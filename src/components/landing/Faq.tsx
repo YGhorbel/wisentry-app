@@ -26,7 +26,7 @@ const ITEMS = [
 
 export function Faq() {
   return (
-    <section className="lp-section lp-bg-white" id="faq" aria-labelledby="faq-title">
+    <section className="lp-section lp-bg-mist" id="faq" aria-labelledby="faq-title">
       <div className="container">
         <div className="lp-sec-head">
           <p className="lp-eyebrow">FAQ</p>

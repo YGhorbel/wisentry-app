@@ -16,7 +16,7 @@ const STEPS = [
 
 export function Steps() {
   return (
-    <section className="lp-section lp-bg-white" id="how-it-works" aria-labelledby="how-title">
+    <section className="lp-section lp-bg-mist" id="how-it-works" aria-labelledby="how-title">
       <div className="container">
         <div className="lp-sec-head">
           <p className="lp-eyebrow">How it works</p>

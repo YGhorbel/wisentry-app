@@ -21,7 +21,7 @@ const CELLS: { kind: EvidenceKind; title: string; body: string }[] = [
 
 export function Trust() {
   return (
-    <section className="lp-section lp-dark" id="evidence" aria-labelledby="trust-title">
+    <section className="lp-section lp-bg-mist" id="evidence" aria-labelledby="trust-title">
       <div className="container">
         <div className="lp-sec-head">
           <p className="lp-eyebrow">Evidence and trust</p>
@@ -46,11 +46,11 @@ export function Trust() {
             <b>Sources and dates are listed.</b> You can check how recent each observed signal is.
           </li>
           <li>
-            <b>Public data only.</b> <Wordmark tone="dark" /> works from public conversations. Data sources and coverage will
+            <b>Public data only.</b> <Wordmark tone="light" /> works from public conversations. Data sources and coverage will
             be listed here before launch.
           </li>
           <li>
-            <b>No guarantees.</b> <Wordmark tone="dark" /> does not predict exact behaviour or promise results. It does not
+            <b>No guarantees.</b> <Wordmark tone="light" /> does not predict exact behaviour or promise results. It does not
             run outreach or ads, do SEO, or send email.
           </li>
         </ul>

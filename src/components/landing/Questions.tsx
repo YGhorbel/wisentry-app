@@ -15,7 +15,7 @@ const QUESTIONS = [
 
 export function Questions() {
   return (
-    <section className="lp-section lp-dark" aria-labelledby="questions-title">
+    <section className="lp-section lp-bg-mist" aria-labelledby="questions-title">
       <div className="container">
         <div className="lp-sec-head">
           <p className="lp-eyebrow">Three questions</p>

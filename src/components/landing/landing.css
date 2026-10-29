@@ -128,11 +128,11 @@
 
 
 
-.lp-qs { display: grid; gap: 0; border-top: 1px solid var(--border-dark); }
-.lp-q { display: grid; gap: var(--s3); padding-block: var(--s8); border-bottom: 1px solid var(--border-dark); }
+.lp-qs { display: grid; gap: 0; border-top: 1px solid var(--border); }
+.lp-q { display: grid; gap: var(--s3); padding-block: var(--s8); border-bottom: 1px solid var(--border); }
 .lp-q-n { font: 700 clamp(var(--fs-4xl), 12vw, var(--fs-5xl))/1 var(--font-display); color: var(--azure-bright); background: var(--grad); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 .lp-q h3 { font-size: var(--fs-2xl); }
-.lp-q p { color: var(--ice); max-width: 46ch; }
+.lp-q p { color: var(--muted); max-width: 46ch; }
 
 .lp-flow { display: grid; gap: 0; border-top: 1px solid var(--border); }
 .lp-fstep { display: grid; gap: var(--s2); padding-block: var(--s6); border-bottom: 1px solid var(--border); }
@@ -146,12 +146,12 @@
 .lp-case p { color: var(--muted); max-width: 56ch; }
 
 .lp-trust-grid { display: grid; gap: var(--s6); }
-.lp-tcell { padding: var(--s6); border: 1px solid var(--border-dark); border-radius: var(--r-lg); background: var(--ink); display: grid; gap: var(--s3); justify-items: start; }
-.lp-tcell p { color: var(--ice); }
+.lp-tcell { padding: var(--s6); border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--white); display: grid; gap: var(--s3); justify-items: start; }
+.lp-tcell p { color: var(--muted); }
 .lp-tcell h3 { font-size: var(--fs-xl); }
 .lp-trust-notes { margin-top: var(--s12); display: grid; gap: var(--s4); max-width: var(--column); }
-.lp-trust-notes li { padding-top: var(--s4); border-top: 1px solid var(--border-dark); color: var(--ice); }
-.lp-trust-notes b { color: var(--white); font-weight: 600; }
+.lp-trust-notes li { padding-top: var(--s4); border-top: 1px solid var(--border); color: var(--muted); }
+.lp-trust-notes b { color: var(--text); font-weight: 600; }
 
 .lp-faq { display: grid; gap: var(--s3); max-width: 880px; }
 .lp-faq details { background: var(--white); border: 1px solid var(--border); border-radius: var(--r-md); }
