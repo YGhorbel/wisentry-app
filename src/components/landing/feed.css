@@ -50,7 +50,8 @@
 .pf-reddit .pf-body { color: #3c3f41; }
 
 /* X: tight, plain, bold names */
-.pf-x { border-color: #eff3f4; } .pf-x .pf-body { font-size: 13px; }
+.pf-x { border-color: #eff3f4; } .pf-x header b { color: #0f1419; } .pf-x .pf-body { font-size: 13px; color: #0f1419; }
+.pf-x-actions { justify-content: space-between; gap: 8px; padding-top: 2px; font-size: 11.5px; } .pf-x-end { gap: 10px; }
 
 /* Threads: lighter, rounded, thin actions */
 .pf-threads { border-radius: 18px; } .pf-threads .pf-foot { gap: 12px; }
