@@ -1,11 +1,11 @@
 /* Platform feed: a tilted wall of sample posts. Each card copies its platform's look (Reddit, X, Threads, Instagram,
    TikTok, YouTube, Facebook, Discord, WhatsApp) with plain CSS; media are gradient placeholders, so nothing is hosted. */
 .pf { margin-top: var(--s12, 48px); }
-#sources { overflow-x: clip; padding-bottom: 5px; } /* 5px gap between the feed and the dark section below, filled white to match the feed's bottom fade */
+#sources { overflow-x: clip; padding-bottom: 5px; } /* 5px of room between the feed and the next section */
 /* Full-bleed: the stage breaks out of the centred container to span the whole viewport width. */
-.pf-stage { position: relative; width: 100vw; margin-left: calc(50% - 50vw); height: 880px; overflow: hidden; perspective: 800px; touch-action: pan-y; box-shadow: 0 5px 0 var(--white); }
+.pf-stage { position: relative; width: 100vw; margin-left: calc(50% - 50vw); height: 880px; overflow: hidden; perspective: 800px; touch-action: pan-y;  }
 .pf-stage::before, .pf-stage::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; }
-.pf-stage::before { z-index: 4; background: linear-gradient(to bottom, var(--mist) 0, transparent 24%, transparent 66%, var(--white) 100%); } /* mist at the top blends into the section; white at the bottom, where the dark section begins */
+.pf-stage::before { z-index: 4; background: linear-gradient(to bottom, var(--mist) 0, transparent 24%, transparent 66%, var(--mist) 100%); } /* mist at both ends: the sections around the feed share the same background */
 .pf-stage::after { background: linear-gradient(to right, var(--mist) 0, transparent 8%, transparent 92%, var(--mist) 100%); }
 .pf-tilt { position: absolute; left: 50%; top: 50%; display: flex; gap: 14px; width: max-content; height: 1200px; transform: translate(calc(-50% - 6vw), -50%) rotateX(12deg) rotateY(-6deg) rotateZ(10deg) scale(1.1); transform-style: preserve-3d; }
 
