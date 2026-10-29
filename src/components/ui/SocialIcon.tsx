@@ -1,9 +1,10 @@
 import type { IconType } from "react-icons";
-import { FaDiscord, FaGithub, FaInstagram, FaLinkedinIn, FaReddit, FaTiktok, FaXTwitter, FaYoutube } from "react-icons/fa6";
+import { FaDiscord, FaFacebookF, FaGithub, FaInstagram, FaLinkedinIn, FaReddit, FaTiktok, FaXTwitter, FaYoutube } from "react-icons/fa6";
 
 /** Brand icons from react-icons (Font Awesome 6 brands): named imports, so only the icons listed here ship. Add new socials to this map. */
 const ICONS = {
   discord: FaDiscord,
+  facebook: FaFacebookF,
   github: FaGithub,
   instagram: FaInstagram,
   linkedin: FaLinkedinIn,

@@ -9,6 +9,12 @@ beforeAll(() => {
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia;
+  window.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() { return []; }
+  } as unknown as typeof IntersectionObserver;
 });
 
 afterEach(() => {
@@ -28,9 +34,12 @@ describe("landing page", () => {
     expect(container.textContent).not.toMatch(/\$/);
   });
 
-  it("shows the brand name only as images, never as visible text", () => {
+  it("shows the brand name only as images outside the footer copyright and phone sample", () => {
     const { container } = render(<Home />);
-    const visible = container.textContent ?? "";
+    const visible = ["footer", ".lp-final-phone"].reduce(
+      (text, sel) => text.replace(container.querySelector(sel)?.textContent ?? "", ""),
+      container.textContent ?? "",
+    );
     expect(visible).not.toMatch(/wisentry/i);
     expect(visible).not.toMatch(/\blogo\b/i);
     const imgs = Array.from(
@@ -118,11 +127,13 @@ describe("landing page", () => {
     expect(within(who).getByRole("link", { name: "Join them" })).toBeTruthy();
   });
 
-  it("footer has no h2 titles and no legal links", () => {
+  it("footer has no h2 titles and the four link groups", () => {
     render(<Home />);
     const footer = screen.getByRole("contentinfo");
     expect(footer.querySelectorAll("h2")).toHaveLength(0);
-    expect(within(footer).queryByText(/privacy|terms/i)).toBeNull();
-    expect(within(footer).getByRole("link", { name: "How it works" })).toBeTruthy();
+    for (const label of ["Product", "Company", "Resources", "Social Links"]) {
+      expect(within(footer).getByText(label)).toBeTruthy();
+    }
+    expect(within(footer).getByRole("link", { name: "Privacy Policy" })).toBeTruthy();
   });
 });
