@@ -6,13 +6,11 @@ import { Hero } from "@/components/landing/Hero";
 import { HeroBoxes } from "@/components/landing/HeroBoxes";
 import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingHeader } from "@/components/landing/LandingHeader";
-import { Questions } from "@/components/landing/Questions";
+import { Jobs } from "@/components/landing/Jobs";
+import { Personas } from "@/components/landing/Personas";
 import { RevealObserver } from "@/components/landing/RevealObserver";
 import { ScrollPanel } from "@/components/landing/ScrollPanel";
 import { Sources } from "@/components/landing/Sources";
-import { Steps } from "@/components/landing/Steps";
-import { Trust } from "@/components/landing/Trust";
-import { UseCases } from "@/components/landing/UseCases";
 
 const TITLE = "Wisentry — AI market intelligence for founders";
 const DESCRIPTION =
@@ -49,10 +47,8 @@ export default function Home() {
           <Hero />
           <ScrollPanel>
             <Sources />
-            <Questions />
-            <Steps />
-            <UseCases />
-            <Trust />
+            <Jobs />
+            <Personas />
             <Faq />
             <FinalCta />
           </ScrollPanel>

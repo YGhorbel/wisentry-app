@@ -4,7 +4,7 @@ import { SourcesHub } from "./SourcesHub";
 
 /** A highlighted word whose highlight fills letter by letter as the heading scrolls through the viewport (see `.lp-hl` in
  *  landing.css). Each letter is its own chip, so the fill sweeps left to right; the word is read as one unit. */
-function Highlight({ word, color, base = 0 }: { word: string; color: string; base?: number }) {
+export function Highlight({ word, color, base = 0 }: { word: string; color: string; base?: number }) {
   return (
     <mark className="lp-hl" style={{ "--hl": color, "--base": `${base}ms` } as CSSProperties} aria-label={word}>
       <span aria-hidden="true">
@@ -42,6 +42,9 @@ export function Sources() {
         <SourcesHub />
        </div>
        <PlatformFeed />
+       <h3 className="pf-tagline lp-hl-group">
+         <Highlight word="Instantly" color="var(--color-azure)" /> know when someone talks about you or needs what you build.
+       </h3>
       </div>
     </section>
   );

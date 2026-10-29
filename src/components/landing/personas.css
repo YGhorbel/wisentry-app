@@ -1,0 +1,45 @@
+/* Who it's for · copy left, a skewed stack of sample personas right (the "display cards" look).
+   --pe-dx / --pe-dy  offset between stacked cards */
+.pe-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); align-items: center; }
+.pe-copy h2 { font-size: clamp(var(--fs-3xl), 6vw, var(--fs-4xl)); }
+.pe-copy .lp-hl { color: var(--white); }
+.pe-lead { margin: var(--s4) 0 var(--s6); font-size: var(--fs-lg); color: var(--muted); max-width: 34em; }
+
+/* "+71 Join them": default profile avatars in palette colors, overlapping */
+.pe-join { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
+.pe-avs { display: flex; }
+.pe-ph { display: grid; place-items: center; width: 36px; height: 36px; margin-left: -10px; border: 2px solid var(--mist); border-radius: 50%; font-size: 14px; }
+.pe-ph:first-child { margin-left: 0; }
+.pe-ph-1 { background: var(--azure); color: var(--white); }
+.pe-ph-2 { background: var(--lime); color: var(--night); }
+.pe-ph-3 { background: var(--rose); color: var(--white); }
+.pe-ph-4 { background: var(--azure-bright); color: var(--night); }
+.pe-ph-n { background: var(--white); color: var(--ink-heading); font: 600 var(--fs-xs)/1 var(--font-mono); }
+.pe-join-t { display: inline-flex; align-items: center; gap: 6px; font: 500 var(--fs-base)/1.3 var(--font-body); color: var(--muted); }
+.pe-join-t .lp-wm { height: 14px; width: auto; opacity: .6; }
+
+.pe-stack { --pe-dx: 24px; --pe-dy: 98px; display: grid; grid-template-areas: "stack"; place-items: start; width: 100%; max-width: calc(22rem + var(--pe-dx) * 2); justify-self: center; margin: 0; padding: 20px 0 calc(var(--pe-dy) * 2 + 20px); list-style: none; }
+.pe-card { --lift: 0px; grid-area: stack; position: relative; display: flex; flex-direction: column; gap: 6px; width: calc(100% - var(--pe-dx) * 2); padding: 10px 14px 12px; background: rgba(255,255,255,.92); border: 2px solid var(--border); border-radius: var(--r-lg); box-shadow: 0 8px 24px rgba(6,18,46,.08); backdrop-filter: blur(4px); transform: translate(calc(var(--i) * var(--pe-dx)), calc(var(--i) * var(--pe-dy) - var(--lift))) skewY(-8deg); transition: transform 700ms var(--ease), filter 700ms var(--ease), box-shadow 700ms var(--ease); }
+.pe-card:nth-child(1) { --i: 0; }
+.pe-card:nth-child(2) { --i: 1; }
+.pe-card:nth-child(3) { --i: 2; }
+
+/* every card is grey and washed out until hovered (or its turn), then it colors up and rises a little (z-order never changes, so every card stays reachable) */
+.pe-card:not(.pe-on):not(:hover) { filter: grayscale(1); }
+.pe-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(238,245,255,.55); transition: opacity 700ms var(--ease); pointer-events: none; }
+.pe-card:hover, .pe-on { --lift: 12px; filter: none; box-shadow: 0 16px 36px rgba(6,18,46,.16); }
+.pe-card:hover::before, .pe-on::before { opacity: 0; }
+
+.pe-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.pe-av { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--ice); border: 2px solid var(--white); box-shadow: 0 0 0 1px var(--border); }
+.pe-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 var(--fs-sm)/1.3 var(--font-display); color: var(--azure-link); }
+.pe-q { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-sm); line-height: 1.45; color: var(--text); }
+
+@media (min-width: 640px) {
+  .pe-stack { --pe-dx: 48px; --pe-dy: 98px; }
+  .pe-title { font-size: var(--fs-base); }
+}
+@media (min-width: 960px) {
+  .pe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s16); }
+}
+@media (prefers-reduced-motion: reduce) { .pe-card, .pe-card::before { transition: none; } }
