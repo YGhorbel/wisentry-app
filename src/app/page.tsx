@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "@/components/landing/landing.css";
-import { ExamplePicker } from "@/components/landing/ExamplePicker";
 import { Faq } from "@/components/landing/Faq";
 import { FinalCta } from "@/components/landing/FinalCta";
 import { Hero } from "@/components/landing/Hero";
@@ -8,10 +7,9 @@ import { HeroBoxes } from "@/components/landing/HeroBoxes";
 import { LandingFooter } from "@/components/landing/LandingFooter";
 import { LandingHeader } from "@/components/landing/LandingHeader";
 import { Questions } from "@/components/landing/Questions";
-import { ReportProvider } from "@/components/landing/ReportContext";
 import { RevealObserver } from "@/components/landing/RevealObserver";
-import { SampleReport } from "@/components/landing/SampleReport";
 import { ScrollPanel } from "@/components/landing/ScrollPanel";
+import { Sources } from "@/components/landing/Sources";
 import { Steps } from "@/components/landing/Steps";
 import { Trust } from "@/components/landing/Trust";
 import { UseCases } from "@/components/landing/UseCases";
@@ -48,19 +46,16 @@ export default function Home() {
           <div className="lp-stage-bg">
             <HeroBoxes />
           </div>
-          <ReportProvider>
-            <Hero />
-            <ScrollPanel>
-              <SampleReport />
-              <ExamplePicker />
-              <Questions />
-              <Steps />
-              <UseCases />
-              <Trust />
-              <Faq />
-              <FinalCta />
-            </ScrollPanel>
-          </ReportProvider>
+          <Hero />
+          <ScrollPanel>
+            <Sources />
+            <Questions />
+            <Steps />
+            <UseCases />
+            <Trust />
+            <Faq />
+            <FinalCta />
+          </ScrollPanel>
         </div>
       </main>
       <LandingFooter />
