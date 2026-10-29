@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "@/components/landing/landing.css";
-import { Faq } from "@/components/landing/Faq";
 import { FinalCta } from "@/components/landing/FinalCta";
 import { Hero } from "@/components/landing/Hero";
 import { HeroBoxes } from "@/components/landing/HeroBoxes";
@@ -49,7 +48,6 @@ export default function Home() {
             <Sources />
             <Jobs />
             <Personas />
-            <Faq />
             <FinalCta />
           </ScrollPanel>
         </div>

@@ -1,38 +1,96 @@
+"use client";
 
 import Image from "next/image";
-import { Wordmark } from "./Wordmark";
+import type { ReactNode } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { SocialIcon, type SocialName } from "@/components/ui/SocialIcon";
 
-const LINKS = [
-  { href: "#how-it-works", label: "How it works" },
-  { href: "#sources", label: "Sources" },
-  { href: "#faq", label: "FAQ" },
+type FooterLink = { title: string; href: string; social?: SocialName };
+
+const SECTIONS: { label: string; links: FooterLink[] }[] = [
+  {
+    label: "Product",
+    links: [
+      { title: "Features", href: "#features" },
+      { title: "Pricing", href: "#pricing" },
+      { title: "Testimonials", href: "#testimonials" },
+      { title: "Integration", href: "/" },
+    ],
+  },
+  {
+    label: "Company",
+    links: [
+      { title: "FAQs", href: "/faqs" },
+      { title: "About Us", href: "/about" },
+      { title: "Privacy Policy", href: "/privacy" },
+      { title: "Terms of Services", href: "/terms" },
+    ],
+  },
+  {
+    label: "Resources",
+    links: [
+      { title: "Blog", href: "/blog" },
+      { title: "Changelog", href: "/changelog" },
+      { title: "Brand", href: "/brand" },
+      { title: "Help", href: "/help" },
+    ],
+  },
+  {
+    label: "Social Links",
+    links: [
+      { title: "Facebook", href: "#", social: "facebook" },
+      { title: "Instagram", href: "#", social: "instagram" },
+      { title: "Youtube", href: "#", social: "youtube" },
+      { title: "LinkedIn", href: "#", social: "linkedin" },
+    ],
+  },
 ];
+
+function Reveal({ delay = 0.1, className, children }: { delay?: number; className?: string; children: ReactNode }) {
+  const reduce = useReducedMotion();
+  if (reduce) return <div className={className}>{children}</div>;
+  return (
+    <motion.div
+      className={className}
+      initial={{ filter: "blur(4px)", y: -8, opacity: 0 }}
+      whileInView={{ filter: "blur(0px)", y: 0, opacity: 1 }}
+      viewport={{ once: true }}
+      transition={{ delay, duration: 0.8 }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 export function LandingFooter() {
   return (
     <footer className="lp-site-footer lp-dark">
       <div className="container">
         <div className="lp-foot-grid">
-          <div className="lp-foot-brand">
+          <Reveal className="lp-foot-brand">
             <a href="#hero" aria-label="Wisentry home">
               <Image src="/brand/wisentry-logo-white.svg" alt="" width={140} height={32} className="lp-logo-img" unoptimized />
             </a>
-            <p>Evidence-grounded market intelligence for B2C founders.</p>
-          </div>
+            <p className="lp-foot-copy">© 2026 Wisentry. All rights reserved.</p>
+          </Reveal>
           <nav className="lp-foot-cols" aria-label="Footer">
-            <div>
-              <p className="lp-foot-title">On this page</p>
-              <ul>
-                {LINKS.map((l) => (
-                  <li key={l.href}>
-                    <a href={l.href}>{l.label}</a>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            {SECTIONS.map((section, i) => (
+              <Reveal key={section.label} delay={0.1 + i * 0.1}>
+                <p className="lp-foot-title">{section.label}</p>
+                <ul>
+                  {section.links.map((l) => (
+                    <li key={l.title}>
+                      <a href={l.href}>
+                        {l.social && <SocialIcon name={l.social} size={16} />}
+                        {l.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </Reveal>
+            ))}
           </nav>
         </div>
-        <p className="lp-copy">© <Wordmark tone="dark" /></p>
       </div>
     </footer>
   );
