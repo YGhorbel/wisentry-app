@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { EVIDENCE_LABEL, type EvidenceKind } from "./sample-data";
+export type EvidenceKind = "o" | "i" | "h";
+
+const EVIDENCE_LABEL: Record<EvidenceKind, string> = {
+  o: "Observed signal",
+  i: "AI interpretation",
+  h: "Hypothesis",
+};
 
 const ICONS: Record<EvidenceKind, ReactNode> = {
   o: <circle cx="12" cy="12" r="9" fill="currentColor" />,

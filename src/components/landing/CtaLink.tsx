@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { track } from "@/lib/track";
 import { GET_STARTED_HREF } from "./cta";
 
-/** "Get started" link: jumps to the sample report (no signup/backend yet). */
+/** "Get started" link: jumps to the sources section (no signup/backend yet). */
 export function CtaLink({
   className,
   onNavigate,

@@ -1,6 +1,5 @@
 import { Wordmark } from "./Wordmark";
-import { EvidenceLabel } from "./EvidenceLabel";
-import type { EvidenceKind } from "./sample-data";
+import { EvidenceLabel, type EvidenceKind } from "./EvidenceLabel";
 
 const CELLS: { kind: EvidenceKind; title: string; body: string }[] = [
   {

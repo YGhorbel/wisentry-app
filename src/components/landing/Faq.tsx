@@ -4,7 +4,7 @@ import { Icon } from "@/components/ui/Icon";
 const ITEMS = [
   {
     q: "Is the live report available?",
-    a: "Not yet. This page shows a sample report with placeholder content, so you can see the format and the way evidence is labelled.",
+    a: "Not yet. This page shows the channels Wisentry reads and how it labels evidence, so you can see the approach before the live report is ready.",
   },
   {
     q: "What if I don't have a website yet?",

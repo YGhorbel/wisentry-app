@@ -7,7 +7,7 @@ export function CtaButtons({ onAzure = false }: { onAzure?: boolean }) {
     <div className="lp-cta-group">
       <CtaLink className={`lp-btn ${onAzure ? "lp-btn-white" : "lp-btn-primary"}`}>Get started</CtaLink>
       <a
-        className="lp-btn lp-btn-lime"
+        className={`lp-btn ${onAzure ? "lp-btn-outline-white" : "lp-btn-lime"}`}
         href={BOOK_DEMO_URL}
         {...(BOOK_DEMO_IS_EXTERNAL ? { rel: "noopener noreferrer" } : {})}
       >

@@ -11,8 +11,7 @@ export function FinalCta() {
         </div>
         <h2 id="final-title">Find your next customers before you spend months chasing them.</h2>
         <p>
-          The live report is not available yet. Explore the sample report to see what a <Wordmark tone="dark" /> brief
-          looks like, or book a demo.
+          The live report is not available yet. See where <Wordmark tone="dark" /> looks for your audience, or book a demo.
         </p>
         <CtaButtons onAzure />
       </div>

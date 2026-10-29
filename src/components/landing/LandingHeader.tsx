@@ -37,7 +37,7 @@ export function LandingHeader() {
     <header className={`lp-site-header${scrolled ? " lp-scrolled" : ""}`}>
       <div className="container lp-bar">
         <a className="lp-brand" href="#hero" aria-label="Wisentry home">
-          <Image src="/brand/wisentry-logo-white.svg" alt="" width={140} height={32} className="lp-logo-img" unoptimized />
+          <Image src="/brand/wisentry-logo-azure.svg" alt="" width={140} height={32} className="lp-logo-img" unoptimized />
         </a>
         <nav className={`lp-site-nav${open ? " lp-open" : ""}`} id="site-nav" aria-label="Primary">
           <ul>
@@ -45,7 +45,7 @@ export function LandingHeader() {
               <a href="#how-it-works" onClick={close}>How it works</a>
             </li>
             <li>
-              <a href="#sample-report" onClick={close}>Sample report</a>
+              <a href="#sources" onClick={close}>Sources</a>
             </li>
             <li className="lp-nav-cta">
               <CtaLink className="lp-btn lp-btn-primary lp-btn-block" onNavigate={close}>

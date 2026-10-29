@@ -7,7 +7,7 @@
 
 ## Deferred (saved for later)
 - StartupInput (URL field, 'Discover my audience', manual toggle) is parked in src/components/landing/StartupInput.tsx, unused, tested in tests/startup-input.test.tsx. Re-add when the live report flow exists.
-- Landing CTAs are now 'Get started' (-> #sample-report) and 'Book a demo' (NEXT_PUBLIC_BOOK_DEMO_URL, else #final-cta). Need real booking URL and signup route.
+- Landing CTAs are now 'Get started' (-> #sources) and 'Book a demo' (NEXT_PUBLIC_BOOK_DEMO_URL, else #final-cta). Need real booking URL and signup route.
 - /features page (old brief) and pricing/about/faq not started.
 
 ## Product
@@ -22,7 +22,7 @@
 - Logos in public/brand/ unmodified.
 
 ## Decisions
-- Landing nav: logo, How it works, Sample report, CTA only (no Community/Pricing/Features/About/FAQ).
+- Landing nav: logo, How it works, Sources, CTA only (no Community/Pricing/Features/About/FAQ).
 - No privacy/terms links (pages do not exist). Subagents may use the Browser pane (user allowed it).
 
 ## Open issues
