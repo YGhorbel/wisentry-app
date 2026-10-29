@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { PlatformFeed } from "./PlatformFeed";
 import { SourcesHub } from "./SourcesHub";
 
 /** A highlighted word whose highlight fills letter by letter as the heading scrolls through the viewport (see `.lp-hl` in
@@ -20,7 +21,8 @@ function Highlight({ word, color, base = 0 }: { word: string; color: string; bas
 export function Sources() {
   return (
     <section className="lp-section lp-bg-mist" id="sources" aria-labelledby="sources-title">
-      <div className="container lp-sources">
+      <div className="container">
+       <div className="lp-sources">
         <div className="lp-sec-head lp-sources-copy">
           <h2 id="sources-title" className="lp-hl-group" tabIndex={-1}>
             <span className="lp-line lp-line-1">
@@ -38,6 +40,8 @@ export function Sources() {
           </p>
         </div>
         <SourcesHub />
+       </div>
+       <PlatformFeed />
       </div>
     </section>
   );

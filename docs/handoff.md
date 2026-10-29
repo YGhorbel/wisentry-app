@@ -1,13 +1,13 @@
 # Wisentry build handoff
 
 ## State
-- Landing page (/) DONE per 'Landing page spec v2' in design-brief.md. Designed (OpenDesign landing.html), built, reviewed PASS at 375 and 1440. Build OK, 16/16 tests, lint clean.
+- Landing page (/) DONE per 'Landing page spec v2' in design-brief.md. Designed (OpenDesign landing.html), built, reviewed PASS at 375 and 1440. The sample report was replaced by the Sources hub (SourcesHub.tsx, commit b9a38ad on feat/sources-hub). Lint clean, build OK, 19/19 tests (checked 2026-10-29).
 - Scope: founder said we are still on the landing page only. Do NOT start pricing/about/faq until told.
 - /features exists (built by a side session from the OLD brief, before the spec change). It is unlinked, out of scope, copy needs redoing from the new spec before use. It lives in src/app/features/ (own layout with the old shared Header/Footer), src/components/features/, tests/features.test.tsx.
 
 ## Deferred (saved for later)
 - StartupInput (URL field, 'Discover my audience', manual toggle) is parked in src/components/landing/StartupInput.tsx, unused, tested in tests/startup-input.test.tsx. Re-add when the live report flow exists.
-- Landing CTAs are now 'Get started' (-> #sources) and 'Book a demo' (NEXT_PUBLIC_BOOK_DEMO_URL, else #final-cta). Need real booking URL and signup route.
+- Landing CTAs are now 'Get started' (-> #sources) and 'Book a demo' (NEXT_PUBLIC_BOOK_DEMO_URL, else https://meet.google.com/new). Need real booking URL and signup route.
 - /features page (old brief) and pricing/about/faq not started.
 
 ## Product
