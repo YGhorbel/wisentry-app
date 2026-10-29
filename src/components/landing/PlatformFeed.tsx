@@ -47,10 +47,13 @@ function Media({ tone, icon, ratio, play }: { tone: number; icon: MediaIcon; rat
   );
 }
 
+/** The grid's brand colours are tuned for the dark hero, so X and Threads (white there) get their own dark ink on these light cards. */
+const TAG_INK: Partial<Record<Post["p"], string>> = { x: "#0F1419", threads: "#101010" };
+
 function Tag({ p }: { p: Post["p"] }) {
   const { Icon, color } = brand(p);
   return (
-    <span className="pf-tag" style={{ color }} title={NAME_OF[p]}>
+    <span className="pf-tag" style={{ color: TAG_INK[p] ?? color }} title={NAME_OF[p]}>
       <Icon size={13} />
     </span>
   );
@@ -76,7 +79,7 @@ function CardBody({ post }: { post: Post }) {
         <article className="pf-card pf-x">
           <header><Avatar name={post.name} tone={2} img={post.img} /><div><b>{post.name}</b><span>{post.handle} · {post.age}</span></div><Tag p="x" /></header>
           <p className="pf-body">{post.text}</p>
-          <p className="pf-foot"><span><FaRegComment /> {post.replies}</span><span><FaRetweet /> {post.reposts}</span><span><FaRegHeart /> {post.likes}</span></p>
+          <p className="pf-foot pf-x-actions"><span><FaRegComment /> {post.replies}</span><span><FaRetweet /> {post.reposts}</span><span><FaRegHeart /> {post.likes}</span><span className="pf-x-end"><FaRegBookmark /><FaShare /></span></p>
         </article>
       );
     case "threads":
@@ -158,9 +161,14 @@ function Card({ post }: { post: Post }) {
 
 /** A tilted wall of sample posts, each drawn in its platform's own style, scrolling in alternating directions.
  *  Purely decorative (aria-hidden) and labelled as sample content. */
-// Ten columns (the four, the same four reversed, then two more in a new order) so the wall stays wider than any normal screen;
-// the stage clips the rest.
-const WALL = [...FEED_COLUMNS, ...FEED_COLUMNS.map((c) => [...c].reverse()), FEED_COLUMNS[2], FEED_COLUMNS[3].slice().reverse()];
+// The four columns, the same four reversed, then two more in a new order; the first two and the last are dropped, leaving seven.
+// The stage clips whatever does not fit.
+const WALL = [
+  ...FEED_COLUMNS,
+  ...FEED_COLUMNS.map((c) => [...c].reverse()),
+  FEED_COLUMNS[2],
+  FEED_COLUMNS[3].slice().reverse(),
+].slice(2, -1);
 
 const TOTAL = new Set(FEED_COLUMNS.flat().map((p) => p.ins[1])).size;
 
