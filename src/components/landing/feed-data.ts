@@ -21,7 +21,7 @@ type PostBody =
   | { p: "discord"; img?: string; server: string; channel: string; user: string; time: string; text: string; replies: string; tone: number }
   | { p: "whatsapp"; group: string; name: string; text: string; time: string };
 
-const IMG = {
+export const IMG = {
   ava: "https://cdn.21st.dev/assets/mirror/55/55cf6231499bcdc496f15ff1d28d4170ac9b99e9279495caa44fca70886d8b2e.jpg",
   ana: "https://cdn.21st.dev/assets/mirror/f0/f07b84f12ef125cbb837a7bd64da401992f5f62bd55fee10d01cd3dcc8abae80.jpg",
   mat: "https://cdn.21st.dev/assets/mirror/7c/7c0d2aa99715b15c218385f5679347782843c02f939d8eee6f9cb1cad6ba6ed0.jpg",

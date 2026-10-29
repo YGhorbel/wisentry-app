@@ -99,12 +99,23 @@ describe("landing page", () => {
     expect(container.textContent).not.toMatch(/Market intelligence brief|Example startup/);
   });
 
-  it("keeps the three evidence types separated in the trust section", () => {
+  it("shows the three jobs", () => {
     render(<Home />);
-    const trust = document.getElementById("evidence") as HTMLElement;
-    for (const l of ["Observed signal", "AI interpretation", "Hypothesis"]) {
-      expect(within(trust).getAllByText(l).length).toBeGreaterThan(0);
-    }
+    const jobs = document.getElementById("how-it-works") as HTMLElement;
+    expect(within(jobs).getByRole("heading", { level: 2 }).textContent).toMatch(/Real conversations\s*in/);
+    expect(within(jobs).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual([
+      "Find your people",
+      "Hear what they say",
+      "Pick your next step",
+    ]);
+  });
+
+  it("says who it is for, with three sample personas", () => {
+    render(<Home />);
+    const who = document.getElementById("who-its-for") as HTMLElement;
+    expect(within(who).getByRole("heading", { level: 2 }).textContent).toMatch(/B2C\s*founders/);
+    expect(who.querySelectorAll(".pe-card")).toHaveLength(3);
+    expect(within(who).getByRole("link", { name: "Join them" })).toBeTruthy();
   });
 
   it("footer has no h2 titles and no legal links", () => {

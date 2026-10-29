@@ -1,6 +1,9 @@
 /* Platform feed: a tilted wall of sample posts. Each card copies its platform's look (Reddit, X, Threads, Instagram,
    TikTok, YouTube, Facebook, Discord, WhatsApp) with plain CSS; media are gradient placeholders, so nothing is hosted. */
-.pf { margin-top: var(--s12, 48px); }
+.pf { margin-top: 160px; }
+/* Closing line under the wall: Space Grotesk display, azure highlight on "Instantly" with white text (azure carries white only). */
+.pf-tagline { max-width: 17em; margin: 40px auto 0; font-size: clamp(30px, 5.6vw, 56px); line-height: 1.12; letter-spacing: -.03em; text-align: center; color: var(--text); text-wrap: balance; }
+.pf-tagline .lp-hl { color: #fff; } /* white on the azure chip */
 #sources { overflow-x: clip; padding-bottom: 5px; } /* 5px of room between the feed and the next section */
 /* Full-bleed: the stage breaks out of the centred container to span the whole viewport width. */
 .pf-stage { position: relative; width: 100vw; margin-left: calc(50% - 50vw); height: 880px; overflow: hidden; perspective: 800px; touch-action: pan-y;  }

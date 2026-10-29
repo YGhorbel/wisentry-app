@@ -428,18 +428,6 @@
 .lp-hl-c:first-child::before { border-radius: 8px 0 0 8px; }
 .lp-hl-c:last-child { padding-right: .16em; }
 .lp-hl-c:last-child::before { border-radius: 0 8px 8px 0; }
-/* Scroll-linked (scrolling up un-fills it): each letter's chip fills over its own slice of the heading's trip through the viewport. */
-@supports (animation-timeline: view()) {
-  .lp-hl-c::before { animation: lp-hl-fill linear both; animation-timeline: view(); animation-range: cover calc(12% + var(--c) * 6%) cover calc(31% + var(--c) * 6%); }
-  @keyframes lp-hl-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-}
-/* Fallback: no scroll timelines, so play the same left-to-right fill once when the heading enters view. */
-@supports not (animation-timeline: view()) {
-  .lp-hl-c::before { transition: transform .35s var(--ease); transition-delay: calc(var(--base, 0ms) + var(--c) * 60ms); }
-  .lp-js .lp-hl-group:not(.lp-in) .lp-hl-c::before { transform: scaleX(0); }
-}
-@media (prefers-reduced-motion: reduce) { .lp-hl-c::before { animation: none; transition: none; transform: none; } }
-
 /* Sources section: copy on the right, beam graphic on the left from 900px up; stacked (copy first) below that. */
 .lp-sources { display: grid; gap: var(--s12); align-items: center; }
 .lp-sources .lp-hub { margin: 0 auto; max-width: 640px; }
