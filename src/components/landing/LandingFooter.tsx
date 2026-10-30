@@ -48,14 +48,14 @@ const SECTIONS: { label: string; links: FooterLink[] }[] = [
 
 function Reveal({ delay = 0.1, className, children }: { delay?: number; className?: string; children: ReactNode }) {
   const reduce = useReducedMotion();
-  if (reduce) return <div className={className}>{children}</div>;
+  // Same markup on server and client (avoids a hydration mismatch); reduced motion just makes the reveal instant.
   return (
     <motion.div
       className={className}
       initial={{ filter: "blur(4px)", y: -8, opacity: 0 }}
       whileInView={{ filter: "blur(0px)", y: 0, opacity: 1 }}
       viewport={{ once: true }}
-      transition={{ delay, duration: 0.8 }}
+      transition={reduce ? { duration: 0 } : { delay, duration: 0.8 }}
     >
       {children}
     </motion.div>
