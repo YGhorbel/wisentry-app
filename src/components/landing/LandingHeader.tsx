@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/shadcn/badge";
 import { Icon } from "@/components/ui/Icon";
 import { CtaLink } from "./CtaLink";
 
@@ -26,12 +27,13 @@ const MENUS: Record<"how" | "sources", { label: string; href: string; items: Men
       { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog", soon: true },
       { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides", soon: true },
       { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases", soon: true },
+      { title: "MD files", text: "Markdown files you can drop into your own docs and tools.", href: "/md-files", soon: true },
     ],
   },
 };
 const FAQ_SOON = true;
 
-const Soon = () => <span className="lp-soon">Soon</span>;
+const Soon = () => <Badge variant="secondary" className="ml-2 align-[1px] text-muted-foreground">Soon</Badge>;
 
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
@@ -126,14 +128,14 @@ export function LandingHeader() {
             </li>
             <li className="lp-nav-cta">
               {/* LAUNCH: change "Start now" back to "Get started". */}
-              <CtaLink className="lp-btn lp-btn-primary lp-btn-block" onNavigate={close}>
+              <CtaLink className="w-full [--edge:#0747b8]" onNavigate={close}>
                 Start now
               </CtaLink>
             </li>
           </ul>
         </nav>
         {/* LAUNCH: change "Start now" back to "Get started". */}
-        <CtaLink className="lp-btn lp-btn-primary lp-btn-sm lp-hdr-cta">Start now</CtaLink>
+        <CtaLink size="cta-sm" className="lp-hdr-cta [--edge:#0747b8]">Start now</CtaLink>
         <button
           ref={btnRef}
           className="lp-menu-btn"

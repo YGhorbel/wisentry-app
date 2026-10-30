@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
 
 @theme {
   --color-azure: #0a6cff;
@@ -49,6 +53,26 @@
   --header-h: 68px;
   --t1: 120ms;
   --t2: 240ms;
+  /* shadcn tokens, mapped to the Wisentry palette */
+  --background: var(--color-page);
+  --foreground: var(--color-body);
+  --card: #fff;
+  --card-foreground: var(--color-body);
+  --popover: #fff;
+  --popover-foreground: var(--color-body);
+  --primary: var(--color-azure);
+  --primary-foreground: #fff;
+  --secondary: var(--color-mist);
+  --secondary-foreground: var(--color-azure-ink);
+  --muted: var(--color-mist);
+  --muted-foreground: var(--color-muted);
+  --accent: var(--color-mist);
+  --accent-foreground: var(--color-azure-ink);
+  --destructive: var(--color-danger);
+  --border: var(--color-line);
+  --input: var(--color-line);
+  --ring: var(--color-azure);
+  --radius: 12px;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -58,8 +82,8 @@ img, svg { max-width: 100%; }
 h1, h2, h3, h4 { font-family: var(--font-display); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; margin: 0; color: var(--color-azure-ink); text-wrap: balance; }
 p { margin: 0; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
-a { color: var(--color-azure-link); text-underline-offset: 3px; cursor: pointer; }
-a:hover { color: var(--color-azure-hover); }
+a:not([data-slot="button"]) { color: var(--color-azure-link); text-underline-offset: 3px; cursor: pointer; }
+a:not([data-slot="button"]):hover { color: var(--color-azure-hover); }
 button { font: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--color-azure); outline-offset: 3px; }
 .dark :focus-visible { outline-color: var(--color-lime); }
@@ -117,7 +141,7 @@ button { font: inherit; cursor: pointer; }
 .section { padding-block: var(--section-y); }
 .bg-white { background: #fff; }
 .bg-mist { background: var(--color-mist); }
-.dark { background: var(--color-night); color: #fff; }
+.dark { background: var(--color-night); color: #fff; --background: var(--color-night); --foreground: #fff; --card: var(--color-ink); --card-foreground: #fff; --popover: var(--color-ink); --popover-foreground: #fff; --primary: var(--color-lime); --primary-foreground: var(--color-night); --secondary: var(--color-ink); --secondary-foreground: #fff; --muted: var(--color-ink); --muted-foreground: var(--color-ice); --accent: var(--color-ink); --accent-foreground: #fff; --border: var(--color-line-dark); --input: var(--color-line-dark); --ring: var(--color-lime); }
 .dark h1, .dark h2, .dark h3 { color: #fff; }
 .on-azure { background: var(--color-azure); color: #fff; }
 .on-azure h2 { color: #fff; }
@@ -335,4 +359,33 @@ button { font: inherit; cursor: pointer; }
 @media (min-width: 1024px) {
   .split { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; }
   .split .viz { margin: 0 0 0 auto; }
+}
+
+@theme inline {
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
 }
