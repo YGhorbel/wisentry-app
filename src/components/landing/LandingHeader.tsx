@@ -5,9 +5,35 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { CtaLink } from "./CtaLink";
 
+type MenuItem = { title: string; text?: string; href: string };
+
+/** Dropdown content for the two nav items. Every item jumps to a section that exists on this page. */
+const MENUS: Record<"how" | "sources", { label: string; href: string; items: MenuItem[] }> = {
+  how: {
+    label: "Solutions",
+    href: "#how-it-works",
+    items: [
+      { title: "Find your people", href: "#how-it-works" },
+      { title: "Hear what they say", href: "#how-it-works" },
+      { title: "Pick your next step", href: "#how-it-works" },
+    ],
+  },
+  sources: {
+    label: "Sources",
+    href: "#sources",
+    items: [
+      { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog" },
+      { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides" },
+      { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases" },
+    ],
+  },
+};
+
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  // Desktop dropdown that was clicked shut; it stays shut until the pointer leaves that item.
+  const [shut, setShut] = useState<string | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -32,6 +58,7 @@ export function LandingHeader() {
   }, [open]);
 
   const close = () => setOpen(false);
+  const isDesktop = () => window.matchMedia("(min-width: 768px)").matches;
 
   return (
     <header className={`lp-site-header${scrolled ? " lp-scrolled" : ""}`}>
@@ -41,20 +68,57 @@ export function LandingHeader() {
         </a>
         <nav className={`lp-site-nav${open ? " lp-open" : ""}`} id="site-nav" aria-label="Primary">
           <ul>
+            {(Object.keys(MENUS) as (keyof typeof MENUS)[]).map((k) => {
+              const m = MENUS[k];
+              return (
+                <li key={k} className={`lp-has-menu${shut === k ? " lp-menu-off" : ""}`} onMouseLeave={() => shut === k && setShut(null)}>
+                  <a
+                    href={m.href}
+                    onClick={(e) => {
+                      if (!isDesktop()) return close();
+                      e.preventDefault();
+                      setShut(shut === k ? null : k);
+                    }}
+                  >
+                    {m.label}
+                  </a>
+                  <div className="lp-menu">
+                    <ul>
+                      {m.items.map((it) => (
+                        <li key={it.title}>
+                          <a
+                            href={it.href}
+                            onClick={(e) => {
+                              close();
+                              if (it.href.startsWith("#")) {
+                                e.preventDefault();
+                                setShut(k);
+                              }
+                            }}
+                          >
+                            <strong>{it.title}</strong>
+                            {it.text && <span>{it.text}</span>}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </li>
+              );
+            })}
             <li>
-              <a href="#how-it-works" onClick={close}>How it works</a>
-            </li>
-            <li>
-              <a href="#sources" onClick={close}>Sources</a>
+              <a href="/faqs" onClick={close}>FAQ</a>
             </li>
             <li className="lp-nav-cta">
+              {/* LAUNCH: change "Start now" back to "Get started". */}
               <CtaLink className="lp-btn lp-btn-primary lp-btn-block" onNavigate={close}>
-                Get started
+                Start now
               </CtaLink>
             </li>
           </ul>
         </nav>
-        <CtaLink className="lp-btn lp-btn-primary lp-btn-sm lp-hdr-cta">Get started</CtaLink>
+        {/* LAUNCH: change "Start now" back to "Get started". */}
+        <CtaLink className="lp-btn lp-btn-primary lp-btn-sm lp-hdr-cta">Start now</CtaLink>
         <button
           ref={btnRef}
           className="lp-menu-btn"
