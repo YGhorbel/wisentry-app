@@ -91,6 +91,8 @@ export function LandingFooter() {
             ))}
           </nav>
         </div>
+        <div className="lp-foot-crop" aria-hidden="true">
+        </div>
       </div>
     </footer>
   );

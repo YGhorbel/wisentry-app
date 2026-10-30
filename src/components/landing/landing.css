@@ -154,7 +154,7 @@
 .lp-trust-notes b { color: var(--text); font-weight: 600; }
 
 
-.lp-final .lp-logo img { display: block; height: 32px; width: auto; margin-bottom: var(--s8); }
+.lp-final .lp-logo img { display: block; height: 56px; width: auto; margin-bottom: var(--s8); }
 .lp-final h2 { font-size: clamp(var(--fs-3xl), 7vw, var(--fs-5xl)); max-width: 18ch; }
 .lp-final p { margin-top: var(--s4); max-width: 520px; font-size: var(--fs-lg); }
 .lp-final .lp-cta-group { margin-top: var(--s8); }
@@ -454,3 +454,42 @@
 @media (min-width: 640px) { .lp-final-phone { width: 280px; } }
 @media (min-width: 1024px) { .lp-final-phone { position: absolute; right: 32px; top: -40px; margin: 0; width: 312px; transform: rotate(6deg); } }
 @media (min-width: 1280px) { .lp-final-phone { right: 112px; width: 340px; } }
+.lp-foot-crop { overflow: hidden; aspect-ratio: 362 / 34.5; margin: var(--s12) 0 calc(-1 * var(--s8)); }
+.lp-foot-title { font-weight: 700; font-size: var(--fs-sm); color: var(--ice); }
+
+/* Navbar dropdowns: desktop only, opened by hover or keyboard focus. */
+.lp-menu { display: none; }
+@media (min-width: 768px) {
+  .lp-bar { position: relative; }
+  .lp-site-nav { position: absolute; left: 50%; flex: none; transform: translateX(-50%); }
+  .lp-brand { margin-right: auto; }
+  .lp-hdr-cta { margin-left: auto; }
+  .lp-has-menu { position: static; }
+  .lp-has-menu > a::after { content: ""; width: 6px; height: 6px; margin: -3px 0 0 var(--s2); border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); transition: transform 200ms var(--ease); }
+  .lp-has-menu:hover > a::after, .lp-has-menu:focus-within > a::after { transform: rotate(225deg) translate(-2px, -2px); }
+  .lp-menu { position: absolute; top: 100%; left: 50%; z-index: 20; display: block; width: 320px; padding: var(--s3); margin-top: var(--s3); background: var(--white); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 20px 50px rgba(6,18,46,.18); opacity: 0; visibility: hidden; transform: translate(-50%, -6px); transition: opacity 200ms var(--ease), transform 200ms var(--ease), visibility 0s 200ms; }
+  .lp-menu::before { content: ""; position: absolute; inset: calc(-1 * var(--s3)) 0 auto 0; height: var(--s3); }
+  .lp-has-menu:hover .lp-menu, .lp-has-menu:focus-within .lp-menu { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+  .lp-menu ul { display: grid; justify-content: stretch; gap: 2px; }
+  .lp-site-nav .lp-menu a:not(.lp-btn) { display: block; min-height: 0; padding: var(--s2) var(--s3); border-radius: var(--r-md); color: var(--ink-heading); background: transparent; }
+  .lp-site-nav .lp-menu a:not(.lp-btn):hover, .lp-site-nav .lp-menu a:not(.lp-btn):focus-visible { background: var(--mist); color: var(--azure-hover); }
+  .lp-menu strong { display: block; font-weight: 600; }
+  .lp-menu span { display: block; margin-top: 2px; font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
+}
+
+/* Headings, copy and cards fade out as they leave the top of the screen. Scroll-driven, so it follows the scrollbar;
+   `forwards` only (no backwards fill) leaves the entrance reveal untouched. */
+@keyframes lp-fade-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .lp-panel :is(h2, h3, .lp-sec-head p, .lp-hub, .pf, .jb-card, .pe-copy, .pe-stack, .lp-final .lp-logo, .lp-final .lp-cta-group, .lp-final-phone) {
+      animation: lp-fade-out linear forwards;
+      animation-timeline: view();
+      animation-range: exit 0% exit 75%;
+    }
+  }
+}
+@media (min-width: 768px) {
+  .lp-has-menu.lp-menu-off .lp-menu, .lp-has-menu.lp-menu-off:hover .lp-menu, .lp-has-menu.lp-menu-off:focus-within .lp-menu { opacity: 0; visibility: hidden; transform: translate(-50%, -6px); pointer-events: none; }
+  .lp-has-menu.lp-menu-off > a::after { transform: rotate(45deg); }
+}

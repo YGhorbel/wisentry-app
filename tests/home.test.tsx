@@ -64,33 +64,34 @@ describe("landing page", () => {
     expect(JSON.stringify(metadata)).not.toMatch(/\blogo\b/);
   });
 
-  it("nav has How it works, Sources and one CTA, and no other site links", () => {
+  it("nav has Solutions, Sources and one CTA, and no other site links", () => {
     render(<Home />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(nav).getByRole("link", { name: "How it works" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Solutions" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Sources" })).toBeTruthy();
-    for (const name of [/community/i, /pricing/i, /features/i, /about/i, /faq/i]) {
+    expect(within(nav).getByRole("link", { name: "FAQ" }).getAttribute("href")).toBe("/faqs");
+    for (const name of [/community/i, /pricing/i, /features/i, /about/i]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }
     expect(screen.getAllByRole("link", { name: "Wisentry home" }).length).toBeGreaterThan(0);
   });
 
-  it("hero has Get started and Book a demo links and no URL input", () => {
+  // LAUNCH: restore "Get started" + "Book a demo" assertions when the buttons are uncommented.
+  it("hero has a Start now link and no URL input", () => {
     render(<Home />);
     const hero = document.getElementById("hero") as HTMLElement;
-    const start = within(hero).getByRole("link", { name: "Get started" });
+    const start = within(hero).getByRole("link", { name: "Start now" });
     expect(start.getAttribute("href")).toBe("#sources");
-    expect(within(hero).getByRole("link", { name: "Book a demo" }).getAttribute("href")).toBeTruthy();
+    expect(within(hero).queryByRole("link", { name: "Book a demo" })).toBeNull();
     expect(screen.queryByText("Discover my audience")).toBeNull();
     expect(screen.queryByLabelText("Your startup website")).toBeNull();
-    expect(screen.getAllByRole("link", { name: "Get started" }).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByRole("link", { name: "Start now" }).length).toBeGreaterThanOrEqual(3);
   });
 
-  it("final CTA shows the same two buttons and is a valid Book a demo fallback target", () => {
+  it("final CTA shows the Start now button", () => {
     render(<Home />);
     const final = document.getElementById("final-cta") as HTMLElement;
-    expect(within(final).getByRole("link", { name: "Get started" })).toBeTruthy();
-    expect(within(final).getByRole("link", { name: "Book a demo" })).toBeTruthy();
+    expect(within(final).getByRole("link", { name: "Start now" })).toBeTruthy();
     expect(final.textContent).not.toMatch(/enter your website|no account needed/i);
   });
 
