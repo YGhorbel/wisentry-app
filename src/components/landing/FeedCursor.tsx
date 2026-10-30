@@ -15,6 +15,12 @@ export function FeedCursor({ children, total }: { children: ReactNode; total: nu
   const [hit, setHit] = useState<{ k: Kind; t: string } | null>(null);
   const [count, setCount] = useState(0);
   const [typing, setTyping] = useState({ t: "", n: 0 });
+  // Pause control for the scrolling wall and its agents (WCAG 2.2.2). Flags the `.pf` wrapper; CSS and FeedAgents read it.
+  const [paused, setPaused] = useState(false);
+
+  useEffect(() => {
+    stage.current?.parentElement?.toggleAttribute("data-paused", paused);
+  }, [paused]);
 
   // Hide the native cursor only when a mouse is present (set from the effect so no-JS keeps the normal cursor).
   useEffect(() => {
@@ -68,6 +74,7 @@ export function FeedCursor({ children, total }: { children: ReactNode; total: nu
   const typed = hit ? hit.t.slice(0, typing.t === hit.t ? typing.n : 0) : "";
 
   return (
+    <>
     <div className="pf-stage" ref={stage} onPointerMove={move} onPointerEnter={move} onPointerLeave={leave} aria-hidden="true">
       {children}
       <FeedAgents />
@@ -84,5 +91,12 @@ export function FeedCursor({ children, total }: { children: ReactNode; total: nu
         )}
       </div>
     </div>
+    <button type="button" className="pf-pause" aria-pressed={paused} onClick={() => setPaused((p) => !p)}>
+      <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+        {paused ? <path d="M4 2.5v11l9-5.5z" /> : <path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" />}
+      </svg>
+      {paused ? "Play feed" : "Pause feed"}
+    </button>
+    </>
   );
 }

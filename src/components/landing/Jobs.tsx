@@ -40,6 +40,9 @@ export function Jobs() {
   return (
     <section className="lp-section lp-bg-mist" id="how-it-works" aria-labelledby="jobs-title">
       <div className="container">
+        <div className="lp-sec-head jb-head lp-rise">
+          <h2 id="jobs-title">Real conversations <Highlight word="in" color="var(--ice)" />.<br />Clear next steps <Highlight word="out" color="#DDF3A8" base={300} />.</h2>
+        </div>
         <div className="jb-grid">
           {JOBS.map(({ id, title, body, icon: ic, Ill }) => (
             <article className={`jb-card jb-card-${id} lp-rise`} key={id}>
@@ -51,9 +54,6 @@ export function Jobs() {
               </div>
             </article>
           ))}
-        </div>
-        <div className="lp-sec-head jb-foot lp-rise">
-          <h2 id="jobs-title">Real conversations <Highlight word="in" color="var(--ice)" />.<br />Clear next steps <Highlight word="out" color="#DDF3A8" base={300} />.</h2>
         </div>
       </div>
     </section>

@@ -5,9 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { CtaLink } from "./CtaLink";
 
-type MenuItem = { title: string; text?: string; href: string };
+/** `soon`: the page isn't built yet, so the item shows a "Soon" tag and is not a link. Drop the flag once the route exists. */
+type MenuItem = { title: string; text?: string; href: string; soon?: boolean };
 
-/** Dropdown content for the two nav items. Every item jumps to a section that exists on this page. */
+/** Dropdown content for the two nav items. */
 const MENUS: Record<"how" | "sources", { label: string; href: string; items: MenuItem[] }> = {
   how: {
     label: "Solutions",
@@ -22,12 +23,15 @@ const MENUS: Record<"how" | "sources", { label: string; href: string; items: Men
     label: "Sources",
     href: "#sources",
     items: [
-      { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog" },
-      { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides" },
-      { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases" },
+      { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog", soon: true },
+      { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides", soon: true },
+      { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases", soon: true },
     ],
   },
 };
+const FAQ_SOON = true;
+
+const Soon = () => <span className="lp-soon">Soon</span>;
 
 export function LandingHeader() {
   const [open, setOpen] = useState(false);
@@ -86,6 +90,12 @@ export function LandingHeader() {
                     <ul>
                       {m.items.map((it) => (
                         <li key={it.title}>
+                          {it.soon ? (
+                            <span className="lp-menu-soon" aria-disabled="true">
+                              <strong>{it.title} <Soon /></strong>
+                              {it.text && <span>{it.text}</span>}
+                            </span>
+                          ) : (
                           <a
                             href={it.href}
                             onClick={(e) => {
@@ -99,6 +109,7 @@ export function LandingHeader() {
                             <strong>{it.title}</strong>
                             {it.text && <span>{it.text}</span>}
                           </a>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -107,7 +118,11 @@ export function LandingHeader() {
               );
             })}
             <li>
-              <a href="/faqs" onClick={close}>FAQ</a>
+              {FAQ_SOON ? (
+                <span className="lp-nav-soon" aria-disabled="true">FAQ <Soon /></span>
+              ) : (
+                <a href="/faqs" onClick={close}>FAQ</a>
+              )}
             </li>
             <li className="lp-nav-cta">
               {/* LAUNCH: change "Start now" back to "Get started". */}

@@ -18,7 +18,7 @@ const PERSONAS = [
 const STEP = 2000;
 
 /** "Who it's for": the audience in words on the left, a stack of sample personas on the right.
- *  The cards take turns lifting every 2 s; it pauses on real hover and off-screen, and stays still under reduced motion. */
+ *  The cards take turns lifting every 2 s; it pauses on real hover, on a tap (tap again to resume) and off-screen, and stays still under reduced motion. */
 export function Personas() {
   const stack = useRef<HTMLUListElement>(null);
   const [on, setOn] = useState(0);
@@ -58,9 +58,9 @@ export function Personas() {
             </span>
             <span className="pe-join-t">{renderWithWordmark("Using Wisentry", "light")}</span>
           </div>
-          <CtaLink className="lp-btn lp-btn-lime">Join them</CtaLink>
+          <CtaLink className="lp-btn lp-btn-primary">Join them</CtaLink>
         </div>
-        <ul className="pe-stack lp-rise" aria-label="Sample personas" ref={stack} onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)}>
+        <ul className="pe-stack lp-rise" aria-label="Sample personas" ref={stack} onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onPointerDown={(e) => e.pointerType !== "mouse" && setHeld((h) => !h)}>
           {PERSONAS.map((p, i) => (
             <li className={`pe-card${seen && !held && i === on ? " pe-on" : ""}`} key={p.name}>
               <div className="pe-head">
