@@ -16,7 +16,7 @@ export function CtaButtons({ onAzure = false }: { onAzure?: boolean }) {
         Book a demo
       </a>
       */}
-      <CtaLink className={`lp-btn ${onAzure ? "lp-btn-white" : "lp-btn-primary"}`}>Start now</CtaLink>
+      <CtaLink variant={onAzure ? "cta-white" : "cta"} className="w-full sm:w-auto">Start now</CtaLink>
     </div>
   );
 }

@@ -58,7 +58,7 @@ export function Personas() {
             </span>
             <span className="pe-join-t">{renderWithWordmark("Using Wisentry", "light")}</span>
           </div>
-          <CtaLink className="lp-btn lp-btn-primary">Join them</CtaLink>
+          <CtaLink>Join them</CtaLink>
         </div>
         <ul className="pe-stack lp-rise" aria-label="Sample personas" ref={stack} onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onPointerDown={(e) => e.pointerType !== "mouse" && setHeld((h) => !h)}>
           {PERSONAS.map((p, i) => (
