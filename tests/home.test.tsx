@@ -69,7 +69,11 @@ describe("landing page", () => {
     const nav = screen.getByRole("navigation", { name: "Primary" });
     expect(within(nav).getByRole("link", { name: "Solutions" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Sources" })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "FAQ" }).getAttribute("href")).toBe("/faqs");
+    // Unbuilt pages show a "Soon" tag and are not links.
+    for (const name of [/faq/i, /blog/i, /guides/i, /use cases/i]) {
+      expect(within(nav).queryByRole("link", { name })).toBeNull();
+    }
+    expect(within(nav).getAllByText("Soon")).toHaveLength(4);
     for (const name of [/community/i, /pricing/i, /features/i, /about/i]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }

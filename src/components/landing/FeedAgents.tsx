@@ -72,6 +72,7 @@ export function FeedAgents() {
 
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
+      if (stage.closest(".pf[data-paused]")) return; // the feed's pause button holds the agents where they are
       const sr = stage.getBoundingClientRect();
       runs.forEach((r, i) => {
         if (r.el.offsetParent === null) return; // hidden on narrow screens

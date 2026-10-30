@@ -67,7 +67,7 @@ function CardBody({ post }: { post: Post }) {
           <div className="pf-vote"><FaArrowUp /><b>{post.up}</b><FaArrowDown /></div>
           <div className="pf-main">
             <p className="pf-meta"><b>{post.sub}</b> · {post.user} · {post.age}</p>
-            <h4>{post.title}</h4>
+            <p className="pf-title">{post.title}</p>
             {post.body && <p className="pf-body">{post.body}</p>}
             <p className="pf-foot"><FaRegComment /> {post.comments} comments <FaShare /> Share</p>
           </div>
@@ -112,7 +112,7 @@ function CardBody({ post }: { post: Post }) {
       return (
         <article className="pf-card pf-yt">
           <div className="pf-yt-thumb"><Media tone={post.tone} icon={post.icon} ratio="16 / 9" play /><span className="pf-dur">{post.dur}</span></div>
-          <div className="pf-yt-row"><Avatar name={post.channel} tone={post.tone + 1} size={32} /><div><h4>{post.title}</h4><p>{post.channel}<br />{post.views} · {post.age}</p></div><Tag p="youtube" /></div>
+          <div className="pf-yt-row"><Avatar name={post.channel} tone={post.tone + 1} size={32} /><div><p className="pf-title">{post.title}</p><p>{post.channel}<br />{post.views} · {post.age}</p></div><Tag p="youtube" /></div>
         </article>
       );
     case "facebook":

@@ -3,6 +3,7 @@
 .pe-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s12); align-items: center; }
 .pe-copy h2 { font-size: clamp(var(--fs-3xl), 6vw, var(--fs-4xl)); }
 .pe-copy .lp-hl { color: var(--white); }
+.pe-copy .lp-btn-primary { --edge: #0747B8; }
 .pe-lead { margin: var(--s4) 0 var(--s6); font-size: var(--fs-lg); color: var(--muted); max-width: 34em; }
 
 /* "+71 Join them": default profile avatars in palette colors, overlapping */
@@ -33,7 +34,7 @@
 .pe-head { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
 .pe-av { flex: none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover; background: var(--ice); border: 2px solid var(--white); box-shadow: 0 0 0 1px var(--border); }
 .pe-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 var(--fs-sm)/1.3 var(--font-display); color: var(--azure-link); }
-.pe-q { margin: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-sm); line-height: 1.45; color: var(--text); }
+.pe-q { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-sm); line-height: 1.45; color: var(--text); }
 
 @media (min-width: 640px) {
   .pe-stack { --pe-dx: 48px; --pe-dy: 98px; }

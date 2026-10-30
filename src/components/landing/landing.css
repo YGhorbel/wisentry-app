@@ -355,8 +355,8 @@
 .lp-boxes-icons { pointer-events: none; }
 .lp-pop { position: relative; display: grid; place-items: center; }
 /* The tile fills the skewed grid square; --bg and --bd are the icon's brand colour at low alpha. */
-.lp-pop-tile { position: absolute; inset: 3px; border-radius: 6px; background: var(--bg); border: 1px solid var(--bd); box-shadow: 0 0 22px var(--bg); animation: lp-tile-in .55s cubic-bezier(.34,1.56,.64,1) both; }
-.lp-pop-icon { position: relative; display: grid; transform: skewY(-14deg) skewX(48deg); filter: drop-shadow(0 2px 6px rgba(6,18,46,.6)); animation: lp-pop-in .55s cubic-bezier(.34,1.56,.64,1) both; }
+.lp-pop-tile { position: absolute; inset: 3px; border-radius: 6px; background: var(--bg); border: 1px solid var(--bd); box-shadow: 0 0 22px var(--bg); animation: lp-tile-in .55s cubic-bezier(.25,1,.5,1) both; }
+.lp-pop-icon { position: relative; display: grid; transform: skewY(-14deg) skewX(48deg); filter: drop-shadow(0 2px 6px rgba(6,18,46,.6)); animation: lp-pop-in .55s cubic-bezier(.25,1,.5,1) both; }
 .lp-pop[data-state="eaten"] .lp-pop-tile { animation: lp-tile-out .38s var(--ease) both; }
 .lp-pop[data-state="eaten"] .lp-pop-icon { animation: lp-pop-out .38s var(--ease) both; }
 @keyframes lp-tile-in { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: none; } }
@@ -397,8 +397,8 @@
 .lp-js .lp-hub:not([data-in]) .lp-node:not(.lp-node-core) { opacity: 0; scale: .3; translate: calc((50 - var(--x)) * 1cqw) calc((50 - var(--y)) * 1cqh); }
 .lp-js .lp-hub:not([data-in]) .lp-beam { opacity: 0; }
 .lp-js .lp-hub:not([data-in]) .lp-beam-base { stroke-dashoffset: 100; }
-.lp-js .lp-hub[data-in] .lp-node-core { transition: opacity .5s var(--ease), scale .7s cubic-bezier(.34,1.56,.64,1); }
-.lp-js .lp-hub[data-in] .lp-node:not(.lp-node-core) { transition: opacity .5s var(--ease), scale .8s cubic-bezier(.34,1.4,.64,1), translate .9s cubic-bezier(.22,1,.36,1); transition-delay: calc(var(--i) * 70ms + 350ms); }
+.lp-js .lp-hub[data-in] .lp-node-core { transition: opacity .5s var(--ease), scale .7s cubic-bezier(.25,1,.5,1); }
+.lp-js .lp-hub[data-in] .lp-node:not(.lp-node-core) { transition: opacity .5s var(--ease), scale .8s cubic-bezier(.25,1,.5,1), translate .9s cubic-bezier(.22,1,.36,1); transition-delay: calc(var(--i) * 70ms + 350ms); }
 .lp-js .lp-hub[data-in] .lp-beam { transition: opacity .4s var(--ease); transition-delay: calc(var(--i) * 70ms + 600ms); }
 .lp-js .lp-beam-base { stroke-dasharray: 100; }
 .lp-js .lp-hub[data-in] .lp-beam-base { transition: stroke-dashoffset .9s var(--ease); transition-delay: calc(var(--i) * 70ms + 600ms); }
@@ -476,6 +476,23 @@
   .lp-menu strong { display: block; font-weight: 600; }
   .lp-menu span { display: block; margin-top: 2px; font-size: var(--fs-sm); font-weight: 400; color: var(--muted); }
 }
+
+/* Mobile menu: drops as its own panel under the bar instead of growing the sticky header (which pushed the hero down). */
+@media (max-width: 767px) {
+  .lp-bar { position: relative; }
+  .lp-site-nav.lp-open { position: absolute; top: calc(100% + var(--s2)); left: 0; right: 0; padding: var(--s2); background: var(--white); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: 0 16px 40px rgba(6,18,46,.18); }
+  .lp-site-nav ul { display: grid; gap: 2px; }
+  .lp-site-nav.lp-open a:not(.lp-btn), .lp-site-nav.lp-open .lp-nav-soon { min-height: 48px; padding-inline: var(--s3); border: 0; border-radius: var(--r-md); font-size: var(--fs-lg); }
+  .lp-nav-cta { margin-top: var(--s2); padding: var(--s3) 0 0; }
+}
+
+/* Nav items whose pages aren't built yet: shown, muted, not links. */
+.lp-soon { display: inline-flex; align-items: center; margin-left: var(--s2); padding: 2px 8px; border-radius: var(--r-pill); background: var(--mist); color: var(--muted); font: 600 var(--fs-xs)/1.4 var(--font-body); vertical-align: 1px; }
+.lp-site-nav .lp-nav-soon { display: flex; align-items: center; min-height: 48px; padding-inline: var(--s2); color: var(--muted); font-weight: 500; border-top: 1px solid var(--border); cursor: default; }
+.lp-site-nav .lp-menu-soon { display: block; padding: var(--s2) var(--s3); cursor: default; }
+.lp-site-nav .lp-menu-soon strong { color: var(--muted); }
+.lp-site-nav .lp-menu .lp-soon { display: inline-flex; margin-top: 0; font-size: var(--fs-xs); font-weight: 600; }
+@media (min-width: 768px) { .lp-site-nav .lp-nav-soon { border: 0; min-height: 44px; padding-inline: var(--s4); } }
 
 /* Headings, copy and cards fade out as they leave the top of the screen. Scroll-driven, so it follows the scrollbar;
    `forwards` only (no backwards fill) leaves the entrance reveal untouched. */
