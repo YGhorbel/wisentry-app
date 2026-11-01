@@ -64,10 +64,11 @@ describe("landing page", () => {
     expect(JSON.stringify(metadata)).not.toMatch(/\blogo\b/);
   });
 
-  it("nav has Solutions, Sources and one CTA, and no other site links", () => {
+  it("nav has Home, Sources and one CTA, and no other site links", () => {
     render(<Home />);
     const nav = screen.getByRole("navigation", { name: "Primary" });
-    expect(within(nav).getByRole("link", { name: "Solutions" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Home" }).getAttribute("href")).toBe("#hero");
+    expect(within(nav).queryByRole("link", { name: "Solutions" })).toBeNull();
     expect(within(nav).getByRole("link", { name: "Sources" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "FAQ" }).getAttribute("href")).toBe("/faqs");
     expect(within(nav).queryByText("Soon")).toBeNull();
