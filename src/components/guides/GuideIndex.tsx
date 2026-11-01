@@ -1,17 +1,21 @@
 import Link from "next/link";
 import type { GuideMeta as Meta } from "@/lib/guides";
+import { GuideCover } from "./GuideCover";
 import { GuideMeta } from "./GuideMeta";
 import "./guides.css";
 
 export function GuideCard({ guide }: { guide: Meta }) {
   return (
     <li className="gd-card">
-      <GuideMeta guide={guide} />
-      <h2 className="gd-card-title">
-        <Link href={`/guides/${guide.slug}`}>{guide.title}</Link>
-      </h2>
-      <p className="gd-card-summary">{guide.summary}</p>
-      <span className="gd-card-more" aria-hidden="true">Read guide →</span>
+      <GuideCover cover={guide.cover} role={guide.role} />
+      <div className="gd-card-body">
+        <GuideMeta guide={guide} />
+        <h2 className="gd-card-title">
+          <Link href={`/guides/${guide.slug}`}>{guide.title}</Link>
+        </h2>
+        <p className="gd-card-summary">{guide.summary}</p>
+        <span className="gd-card-more" aria-hidden="true">Read guide →</span>
+      </div>
     </li>
   );
 }

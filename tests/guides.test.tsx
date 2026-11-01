@@ -50,6 +50,13 @@ describe("guides loader", () => {
     expect(readMinutes(Array(660).fill("word").join(" "))).toBe(3);
   });
 
+  it("reads cover and role, defaulting to no cover and a cluster", () => {
+    const base = "title: T\nsummary: S\ndate: 2026-11-01";
+    expect(parseGuide("a", file(base))).toMatchObject({ cover: "", role: "cluster" });
+    expect(parseGuide("b", file(`${base}\ncover: ladder\nrole: pillar`))).toMatchObject({ cover: "ladder", role: "pillar" });
+    expect(parseGuide("c", file(`${base}\nrole: whatever`)).role).toBe("cluster");
+  });
+
   it("throws with the filename when title or summary is missing", () => {
     expect(() => parseGuide("x", file("summary: S\ndate: 2026-11-01"), "x.md")).toThrow(/x\.md.*title/);
     expect(() => parseGuide("y", file("title: T\ndate: 2026-11-01"), "y.md")).toThrow(/y\.md.*summary/);
@@ -82,6 +89,37 @@ describe("guides pages", () => {
     expect(within(nav).getByRole("link", { name: /guides/i }).getAttribute("href")).toBe("/guides");
     const final = document.getElementById("final-cta") as HTMLElement;
     expect(within(final).getByRole("link", { name: "Start now" }).getAttribute("href")).toBe("/#sources");
+  });
+
+  it("cards show a decorative cover: dark for pillars, light for clusters, plain fallback", () => {
+    const meta = { summary: "S", topic: "T", date: "2026-11-01", draft: false, readMinutes: 1 } as const;
+    const { container } = render(
+      <GuideIndex
+        guides={[
+          { ...meta, slug: "p", title: "Pillar", cover: "ladder", role: "pillar" },
+          { ...meta, slug: "c", title: "Cluster", cover: "signal", role: "cluster" },
+          { ...meta, slug: "x", title: "Unknown", cover: "constructor", role: "cluster" },
+          { ...meta, slug: "n", title: "None", cover: "", role: "cluster" },
+        ]}
+      />,
+    );
+    const covers = Array.from(container.querySelectorAll(".gc"));
+    expect(covers).toHaveLength(4);
+    expect(covers.map((c) => c.getAttribute("data-cover"))).toEqual(["ladder", "signal", "path", "path"]);
+    expect(covers[0].classList.contains("gc--dark")).toBe(true);
+    expect(covers[1].classList.contains("gc--light")).toBe(true);
+    for (const c of covers) {
+      expect(c.getAttribute("aria-hidden")).toBe("true");
+      expect(c.querySelector("svg")?.querySelector("title")).toBeNull();
+      expect(c.textContent).toBe("");
+    }
+    // Covers must not add names to the card link or extra headings.
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(4);
+    expect(screen.getByRole("link", { name: "Pillar" })).toBeTruthy();
+  });
+
+  it("the repo guide uses a known cover", () => {
+    expect(getGuide(SLUG)?.cover).toBe("signal");
   });
 
   it("index shows an empty state with no guides", () => {

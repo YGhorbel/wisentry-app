@@ -15,9 +15,10 @@
 .gd-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
 @media (min-width: 640px) { .gd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1024px) { .gd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6); } }
-.gd-card { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s6); background: var(--white); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); transition: border-color var(--t2) var(--ease), box-shadow var(--t2) var(--ease), transform var(--t2) var(--ease); }
+.gd-card { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--white); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); transition: border-color var(--t2) var(--ease), box-shadow var(--t2) var(--ease), transform var(--t2) var(--ease); }
 .gd-card:hover { border-color: var(--azure); box-shadow: 0 8px 24px rgba(10,108,255,.12); transform: translateY(-2px); }
 .gd-card:focus-within { border-color: var(--azure); }
+.gd-card-body { display: flex; flex: 1; flex-direction: column; gap: var(--s3); padding: var(--s6); }
 .gd-card-title { font-size: var(--fs-xl); line-height: 1.25; overflow-wrap: anywhere; }
 .gd-card-title a { color: var(--ink-heading); text-decoration: none; }
 /* The title link covers the whole card. */
