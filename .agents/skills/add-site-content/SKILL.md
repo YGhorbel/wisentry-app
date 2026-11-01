@@ -1,75 +1,86 @@
 ---
 name: add-site-content
-description: Turn a markdown (.md) file into a published page on the Wisentry site, as a guide, a blog post, or a use case. Use this whenever the user hands over an MD file, article, draft or pasted text and says to add, publish, post or put it on the site, in guides, posts/blog, or use cases, even if they only say "add this" or name the wrong section. Covers front matter, slug, site copy rules, cover choice, verification, and what to do when the target section has no pipeline yet.
+description: Turn a markdown (.md) file, or a topic to write about, into a published page on the Wisentry site as a guide, a blog post or a use case. Use this whenever the user hands over an MD file, article, draft or pasted text, or asks for a new guide, blog post or use case, and says to add, publish, post or put it on the site, even if they only say "add this" or name the wrong section. Covers classification, front matter, slug, site copy rules, writing and QA with the rampstack skills, verification, and how to add a brand-new markdown section.
 ---
 
 # Add site content (guides, blog posts, use cases)
 
-Markdown in, page out. Today only **Guides** has a working pipeline. Blog and Use cases are placeholders in the nav, so this skill also says what to do when the target does not exist yet. Re-check the repo before trusting the table below; it was true on 2026-11-01.
+Markdown in, page out. All three sections are built and share one set of rules. Re-check the repo before trusting the table below; it was true on 2026-11-01.
 
-| Target | Route | Status | Source of truth |
+| Target | Route | Source of truth | Loader |
 |---|---|---|---|
-| Guides | `/guides` | Built | `content/guides/*.md`, loaded by `src/lib/guides.ts` |
-| Blog / posts | `/blog` | Built | `content/blog/*.md`, loaded by `src/lib/blog.ts` (shared `src/lib/collection.ts`) |
-| Use cases | `/use-cases` | Built | `content/use-cases/*.md`, loaded by `src/lib/use-cases.ts`; `landing/UseCases.tsx` is still an unused static list |
+| Guides | `/guides` | `content/guides/*.md` | `src/lib/guides.ts` (own loader, cover art) |
+| Blog | `/blog` | `content/blog/*.md` | `src/lib/blog.ts` on `src/lib/collection.ts` |
+| Use cases | `/use-cases` | `content/use-cases/*.md` | `src/lib/use-cases.ts` on `src/lib/collection.ts` |
 
-Why this matters: guide bodies are rendered as trusted HTML, and the site has hard copy rules (no invented facts, no prices). A pasted file can break either, so every file goes through the steps below instead of being copied in as-is.
+Bodies render as trusted HTML and the site has hard copy rules (no invented facts, no prices). A pasted file can break either, so every file goes through the steps below instead of being copied in as-is. `landing/UseCases.tsx` is an unused static list and is not the use-case pipeline.
 
 ## 1. Read and classify
 
-1. Read the whole file before deciding anything. Note any existing front matter, H1, images, raw HTML, statistics, links and `$` amounts.
-2. Use the target the user named. If they named none: a method, how-to or explainer is a guide; an announcement, story or opinion is a blog post; "how a founder uses Wisentry for X" is a use case. If it is still unclear, ask one short question.
-3. Confirm the target exists: `ls content src/app`. If it does not, go to section 3.
+1. Read the whole file before deciding anything. Note existing front matter, H1, images, raw HTML, statistics, links and `$` amounts. With no file (the user gave a topic), go to step 3 first.
+2. Use the target the user named. If none: a method, how-to or explainer is a guide; an announcement, story or opinion is a blog post; one early decision a founder faces and how Wisentry helps with it is a use case. If still unclear, ask one short question.
+3. Confirm the target exists: `ls content src/app`. All three do today. If the user names a different section, go to section 5.
 
-## 2. Guides (built)
+## 2. Front matter (all three sections)
 
-**Slug.** The filename is the slug: lowercase letters, numbers and dashes only (`^[a-z0-9][a-z0-9-]*$`), derived from the title. It must not already exist in `content/guides/`.
-
-**Front matter.** `title`, `summary` and `date` are required; a missing one makes the loader throw, which breaks the build and the guides tests.
+`title`, `summary` and `date` are required; a missing one makes the loader throw, which breaks the build and the tests.
 
 | Field | Rule |
 |---|---|
 | `title` | From the file's front matter or first H1. Remove that H1 from the body: the page title is the only h1 (a leftover h1 is demoted to h2). |
-| `summary` | One sentence, about 120 to 160 characters, taken from the file's own intro. Do not add claims the file does not make. |
+| `summary` | One sentence, about 120 to 160 characters, from the file's own intro. Add no claims the file does not make. |
 | `date` | `YYYY-MM-DD`, today unless the file says otherwise. |
-| `topic` | Reuse an existing topic (`grep -h '^topic:' content/guides/*.md`); default is "Guide". |
-| `cover` | Art key for the card: `ladder`, `signal`, `objections`, `early-demand`. Pick the closest idea; leave it out for the plain fallback. Rules in `docs/guides-cover-system.md`. |
-| `role` | `pillar` only for a hub anchor (dark cover); otherwise omit (cluster, light cover). |
-| `draft` | `true` if the file has unresolved placeholders or TODOs, or the user did not say to publish. Otherwise `false`. Always tell the user which you chose and why. |
+| `topic` | Reuse an existing topic (`grep -h '^topic:' content/<section>/*.md`). Defaults: "Guide", "Blog", "Use case". |
+| `draft` | `true` if the file has unresolved placeholders or TODOs, or the user did not say to publish. Otherwise `false`. Say which you chose and why. |
 
-**Body cleanup.**
-- Strip `<script>`, `<iframe>`, inline `on*=` handlers and inline styles from pasted HTML. The body is rendered as-is.
+Guides only: `cover` (art key `ladder`, `signal`, `objections` or `early-demand`; omit for the plain fallback; rules in `docs/guides-cover-system.md`) and `role` (`pillar` only for a hub anchor with a dark cover; otherwise omit). Blog and use cases have no cover art and ignore both fields.
+
+The filename is the slug: lowercase letters, numbers and dashes only (`^[a-z0-9][a-z0-9-]*$`), derived from the title, and unique within its folder.
+
+## 3. Write or edit with the rampstack skills
+
+Use these when the content is written or reworked here, not pasted as final. They sharpen the writing. They never override the site rules in section 4: where a skill suggests statistics, pricing, testimonials or named competitors, leave them out.
+
+| When | Skill |
+|---|---|
+| Writing from a topic, before drafting | `rampstack-skills:content-brief-authoring` (intent, audience, heading structure, internal links) |
+| Drafting or editing the body | `rampstack-skills:content-and-copy`, and `rampstack-skills:long-form-content-frameworks` for guides over about 1,200 words |
+| Planning a guide that anchors or joins a hub | `rampstack-skills:pillar-content-architecture` |
+| Before saving, every file | `rampstack-skills:editorial-qa` (voice, fact accuracy, structure, AI-content audit) |
+| Before saving, every file | `rampstack-skills:seo-onpage` for title, summary and headings, and `rampstack-skills:seo-aeo-geo` for answer-first structure |
+| A new layout or component changed | `rampstack-skills:accessibility-audit` |
+
+Voice comes from `docs/design-brief.md`. Plain words, short sentences, a stated limit on every claim.
+
+## 4. Body cleanup and site rules
+
+- Strip `<script>`, `<iframe>`, inline `on*=` handlers and inline styles from pasted HTML.
 - Keep headings in order (h2, then h3). Do not skip levels.
-- Images: no media pipeline exists. If the file has local images, ask before copying them to `public/guides/<slug>/`, and give each real alt text. Do not hotlink remote images.
-- Internal links only to guides that exist (`ls content/guides`). Mention unwritten guides as plain text.
-
-**Site rules** (from `CLAUDE.md` and `docs/design-brief.md`; the guides tests check the first two):
+- Images: no media pipeline exists. If the file has local images, ask before copying them to `public/<section>/<slug>/`, and give each real alt text. Do not hotlink remote images.
+- Internal links only to pages that exist (`ls content/*`). Mention unwritten pages as plain text.
 - Never use the name "Revnu" or copy its claims.
-- No prices or `$` text.
-- No invented statistics, customers, testimonials, quotes, citations or URLs. If the file has a number with no source, replace it with `[PLACEHOLDER: source needed]` and tell the user. Do not delete it silently.
-- Examples must be labelled illustrative; sample data labelled SAMPLE.
+- No prices or `$` text. The content tests check this.
+- No invented statistics, customers, testimonials, quotes, citations or URLs. A number with no source becomes `[PLACEHOLDER: source needed]`, and you tell the user. Do not delete it silently.
+- Examples are labelled illustrative; sample data is labelled SAMPLE. Use cases are "Example only", never a customer story.
 - No promises of guaranteed results. CTAs are "Get started" and "Book a demo".
 
-**Write and verify.**
-1. Save as `content/guides/<slug>.md`.
-2. Run `npm run lint && npm run build && npm test`. The build output should list `/guides/<slug>` when `draft: false`, and should not list it when `draft: true`.
-3. If it is live, open `/guides` and the new page in the dev server (reuse a running one on port 3000 instead of starting a second) and check desktop and 375px: one h1, no horizontal scroll, cover shows.
-4. Report: file path, front matter chosen, live or draft, and every item you flagged or changed in the author's text.
+## 5. Write and verify
+
+1. Save as `content/<section>/<slug>.md`.
+2. Run `npm run lint && npm run build && npm test`. The build lists `/<section>/<slug>` when `draft: false` and omits it when `draft: true`.
+3. If live, open the section index and the new page in the dev server (reuse one on port 3000) at desktop and 375px: one h1, no horizontal scroll, the card appears on the index.
+4. Report: file path, section, front matter chosen, live or draft, which rampstack skills ran, and every item you flagged or changed in the author's text.
 
 Commit and PR only when asked. Never commit to `main`: branch from `origin/main`. Never merge unasked.
 
-## 3. Blog and use cases (not built)
+## 6. A section that does not exist yet
 
-There is no pipeline for them, so do not drop a file into a folder nothing reads, and do not invent a route quietly. Building a section is new scope (`docs/handoff.md` says pages beyond the landing wait for the founder's go-ahead), so:
+An example is `/md-files`, still marked "Soon" in the nav. Do not drop a file into a folder nothing reads, and do not invent a route quietly. Building a section is new scope (`docs/handoff.md`): say it is not built, ask whether to build it or publish the file in an existing section, and on "build it" follow `references/new-section.md`. Prefer a collection on `src/lib/collection.ts` over copying the guides loader.
 
-1. Tell the user plainly that the section is not built yet.
-2. Ask one question: build the section now, or publish this file as a guide instead?
-3. Only on "build it", follow `references/new-section.md`, then add the file the way section 2 does.
+## 7. Sanity checks before reporting done
 
-## 4. Quick sanity checks before reporting done
-
-- The file you wrote has all three required front matter fields.
-- If any `[PLACEHOLDER: ...]` is still in the body, `draft` is `true`. A visible placeholder on a live page is a broken page.
+- The file has all three required front matter fields.
+- Any `[PLACEHOLDER: ...]` left in the body means `draft: true`. A visible placeholder on a live page is a broken page.
 - `npm run lint`, `npm run build` and `npm test` pass; you ran them, not assumed.
-- No temp or preview files left behind in `content/`.
+- No temp or preview files left in `content/`.
 - Anything the user must decide (placeholders, images, draft vs live) is listed, not buried.
