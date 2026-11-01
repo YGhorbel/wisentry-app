@@ -1,8 +1,9 @@
 /* PageShell: non-home pages. The landing header is sticky with a -76px bottom margin (it floats over the home hero),
    so content starts below it here. */
-.ps-root { background: var(--page); overflow-x: clip; }
+.ps-root { background: var(--mist); overflow-x: clip; }
 .ps-main { display: flow-root; padding-top: 76px; }
 
-/* Static stand-in for the home .lp-panel around FinalCta: mist backdrop, flow-root so the section margins stay inside.
-   FinalCta's own layout (incl. the phone overlap) is untouched. */
-.ps-cta { display: flow-root; overflow: clip; background: var(--mist); }
+/* Static stand-in for the home .lp-panel around FinalCta: flow-root so the section margins stay inside. Stacks above the page content and is not clipped, so the phone
+   layers over the previous section. FinalCta's own layout (incl. the phone position) is untouched. */
+.ps-cta { position: relative; z-index: 1; display: flow-root; clip-path: inset(-160px -50vw 0 -50vw); } /* clipped at the bottom only, so the phone never covers the footer */
+.ps-cta .lp-final-phone { z-index: 2; }
