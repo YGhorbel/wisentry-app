@@ -2,6 +2,7 @@
 title: How to tell a real demand signal from noise
 summary: A five-check method for deciding whether what people say in communities is real demand or just a loud moment.
 topic: Validation
+cover: signal
 date: 2026-11-01
 draft: false
 ---

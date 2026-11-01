@@ -11,6 +11,10 @@ export type GuideMeta = {
   title: string;
   summary: string;
   topic: string;
+  /** Card cover art key (see docs/guides-cover-system.md); empty or unknown falls back to a plain cover. */
+  cover: string;
+  /** "pillar" guides get the dark cover; everything else is a cluster (light). */
+  role: "pillar" | "cluster";
   /** YYYY-MM-DD */
   date: string;
   draft: boolean;
@@ -63,6 +67,8 @@ export function parseGuide(slug: string, raw: string, file = `${slug}.md`): Guid
     title,
     summary,
     topic: str(data.topic) || "Guide",
+    cover: str(data.cover),
+    role: str(data.role) === "pillar" ? "pillar" : "cluster",
     date: toDate(data.date, file),
     draft: data.draft === true,
     readMinutes: readMinutes(content),
