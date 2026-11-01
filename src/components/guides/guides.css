@@ -83,3 +83,9 @@
 @media (prefers-reduced-motion: reduce) {
   .gd-card, .gd-card:hover { transition: none; transform: none; }
 }
+
+/* FAQ page (accordion from components/shadcn) */
+.gd-faq { padding-bottom: var(--s16); }
+.gd-faq h2 { margin-top: 2.2em; margin-bottom: .4em; font-size: clamp(24px, 4.5vw, 30px); line-height: 1.2; color: var(--ink-heading); }
+.gd-faq h3 { font-size: inherit; line-height: inherit; }
+.gd-faq [data-slot="accordion-trigger"] { color: var(--ink-heading); min-height: 44px; }

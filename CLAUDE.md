@@ -27,7 +27,7 @@ Marketing site for Wisentry (AI market intelligence for B2C founders). There is 
 - All report content is static data in `landing/sample-data.ts` and `sample-categories.ts`. It must stay labelled SAMPLE/illustrative.
 - Landing styles live in `landing/landing.css` (imported by `page.tsx`); design tokens are in the Tailwind `@theme` block in `src/app/globals.css`. Fonts (Space Grotesk, Inter, JetBrains Mono) load via `next/font` in `src/app/layout.tsx`.
 - Logos are served from `public/brand/` and must not be modified; `assets/logos/` holds the source files.
-- Parked/out-of-scope code that is still in the tree: `landing/StartupInput.tsx` (unused, but tested in `tests/startup-input.test.tsx`), and `/features` (`src/app/features/`, `src/components/features/`, shared `Header`/`Footer`), which is unlinked and built from an outdated brief. Pricing/about/faq pages are not started and should not be until requested.
+- Parked/out-of-scope code that is still in the tree: `landing/StartupInput.tsx` (unused, but tested in `tests/startup-input.test.tsx`), and `/features` (`src/app/features/`, `src/components/features/`, shared `Header`/`Footer`), which is unlinked and built from an outdated brief. `/faqs` is built (data in `src/app/faqs/faq-data.ts`, FAQPage schema from the same data). Pricing/about pages are not started and should not be until requested.
 - Tests are Vitest + Testing Library on jsdom, `tests/**/*.test.tsx` only; the `@` alias maps to `src/`. Tests that render scroll-driven components stub `window.matchMedia`.
 
 ## Product and copy rules

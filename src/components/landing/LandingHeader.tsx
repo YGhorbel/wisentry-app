@@ -28,11 +28,10 @@ const MENUS: Record<"how" | "sources", { label: string; href: string; items: Men
       { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog" },
       { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides" },
       { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases" },
-      { title: "MD files", text: "Markdown files you can drop into your own docs and tools.", href: "/md-files", soon: true },
     ],
   },
 };
-const FAQ_SOON = true;
+const FAQ_SOON = false;
 
 const Soon = () => <Badge variant="secondary" className="ml-2 align-[1px] text-muted-foreground">Soon</Badge>;
 
