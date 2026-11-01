@@ -6,7 +6,8 @@ import { SourcesHub } from "./SourcesHub";
  *  landing.css). Each letter is its own chip, so the fill sweeps left to right; the word is read as one unit. */
 export function Highlight({ word, color, base = 0 }: { word: string; color: string; base?: number }) {
   return (
-    <mark className="lp-hl" style={{ "--hl": color, "--base": `${base}ms` } as CSSProperties} aria-label={word}>
+    <mark className="lp-hl" style={{ "--hl": color, "--base": `${base}ms` } as CSSProperties}>
+      <span className="sr-only">{word}</span>
       <span aria-hidden="true">
         {Array.from(word).map((ch, i) => (
           <span key={i} className="lp-hl-c" style={{ "--c": i } as CSSProperties}>

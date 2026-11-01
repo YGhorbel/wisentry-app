@@ -43,3 +43,6 @@ next-env.d.ts
 # local tool state
 .claude-flow/
 .claude/settings.local.json
+
+# python venv (webapp-testing skill)
+.venv/
