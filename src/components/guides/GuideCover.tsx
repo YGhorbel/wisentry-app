@@ -216,6 +216,26 @@ function firstTests() {
   );
 }
 
+const OPTIONS_Y = [38, 68, 98, 128, 158];
+
+/** Guide: many options narrow to the few an assistant would name. */
+function shortlist() {
+  return (
+    <>
+      {OPTIONS_Y.map((y) => (
+        <g key={y}>
+          <rect className="gc-soft" x={32} y={y - 6} width={76} height={12} rx={6} />
+          <path className="gc-path" d={`M112 ${y}L150 100`} />
+        </g>
+      ))}
+      <line className="gc-path" x1={150} y1={100} x2={168} y2={100} />
+      {marker(178, 100, "dot")}
+      <rect className="gc-hi" x={200} y={84} width={68} height={12} rx={6} />
+      <rect className="gc-hi" x={200} y={106} width={48} height={12} rx={6} />
+    </>
+  );
+}
+
 /** Fallback for guides with no (or an unknown) `cover`: a plain path and marker. */
 function plainPath() {
   return (
@@ -234,6 +254,7 @@ const ART = new Map<string, () => ReactElement>([
   ["readable", readable],
   ["answers", answers],
   ["test-first", testFirst],
+  ["shortlist", shortlist],
   ["listen-first", listenFirst],
   ["first-market", firstMarket],
   ["message", message],

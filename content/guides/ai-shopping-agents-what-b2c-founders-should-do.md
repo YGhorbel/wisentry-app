@@ -2,7 +2,7 @@
 title: AI shopping agents are coming. What B2C founders should do now
 summary: Shoppers are starting to let AI assistants find and compare products for them. Here is how to check whether your product would be picked.
 topic: Guide
-cover: signal
+cover: shortlist
 date: 2026-11-01
 draft: false
 ---
