@@ -10,17 +10,18 @@ import { useHomeHref } from "./home-href";
 /** `soon`: the page isn't built yet, so the item shows a "Soon" tag and is not a link. Drop the flag once the route exists. */
 type MenuItem = { title: string; text?: string; href: string; soon?: boolean };
 
-/** Dropdown content for the two nav items. */
-const MENUS: Record<"how" | "sources", { label: string; href: string; items: MenuItem[] }> = {
-  how: {
-    label: "Solutions",
-    href: "#how-it-works",
-    items: [
-      { title: "Find your people", href: "#how-it-works" },
-      { title: "Hear what they say", href: "#how-it-works" },
-      { title: "Pick your next step", href: "#how-it-works" },
-    ],
-  },
+/** Dropdown content for the nav items. */
+const MENUS: Record<"sources", { label: string; href: string; items: MenuItem[] }> = {
+  // Parked for later: a "Solutions" dropdown. Add `how` back to the key type above to use it.
+  // how: {
+  //   label: "Solutions",
+  //   href: "#how-it-works",
+  //   items: [
+  //     { title: "Find your people", href: "#how-it-works" },
+  //     { title: "Hear what they say", href: "#how-it-works" },
+  //     { title: "Pick your next step", href: "#how-it-works" },
+  //   ],
+  // },
   sources: {
     label: "Sources",
     href: "#sources",
@@ -76,6 +77,9 @@ export function LandingHeader() {
         </a>
         <nav className={`lp-site-nav${open ? " lp-open" : ""}`} id="site-nav" aria-label="Primary">
           <ul>
+            <li>
+              <a href={homeHref("#hero")} onClick={close}>Home</a>
+            </li>
             {(Object.keys(MENUS) as (keyof typeof MENUS)[]).map((k) => {
               const m = MENUS[k];
               return (
