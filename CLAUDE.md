@@ -23,6 +23,7 @@ This is Next 16 / React 19 with breaking changes versus typical training data (`
 Marketing site for Wisentry (AI market intelligence for B2C founders). There is **no backend**: the URL-submit flow is intentionally unavailable and `src/lib/track.ts` is a no-op analytics hook.
 
 - `src/app/page.tsx` is the only live page. It composes `src/components/landing/*` sections inside `ReportProvider` (`ReportContext.tsx`), which holds the shared category/objective/tab/segment state so `SampleReport`, `ExamplePicker` and friends stay in sync. `ScrollPanel` groups the sections into a panel that rises over the fixed hero gradient (`HeroBoxes`), driven by scroll + `prefers-reduced-motion`.
+- Markdown sections: `content/guides`, `content/blog` and `content/use-cases` (filename = slug, front matter `title`, `summary`, `date`, optional `draft`). Guides use `src/lib/guides.ts`; blog and use cases share `src/lib/collection.ts` and `src/components/content/`. See `.claude/skills/add-site-content`.
 - All report content is static data in `landing/sample-data.ts` and `sample-categories.ts`. It must stay labelled SAMPLE/illustrative.
 - Landing styles live in `landing/landing.css` (imported by `page.tsx`); design tokens are in the Tailwind `@theme` block in `src/app/globals.css`. Fonts (Space Grotesk, Inter, JetBrains Mono) load via `next/font` in `src/app/layout.tsx`.
 - Logos are served from `public/brand/` and must not be modified; `assets/logos/` holds the source files.
