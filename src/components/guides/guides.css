@@ -1,0 +1,84 @@
+/* Guides index + post. Uses the landing tokens on .lp-root (landing.css) and the @theme tokens (globals.css). */
+
+/* Shared meta row: topic badge, read time, date */
+.gd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); font: 500 var(--fs-xs)/1.4 var(--font-mono); letter-spacing: .02em; color: var(--muted); }
+.gd-topic { font: 500 var(--fs-xs)/1 var(--font-mono); letter-spacing: .04em; text-transform: uppercase; }
+
+/* Index hero */
+.gd-hero { padding-block: var(--s12) var(--s8); }
+.gd-label { font: 500 var(--fs-sm)/1.4 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--azure-link); }
+.gd-hero h1 { margin-top: var(--s3); max-width: 20ch; font-size: clamp(36px, 8vw, var(--fs-5xl)); line-height: 1.05; letter-spacing: -.03em; color: var(--ink-heading); }
+.gd-intro { margin-top: var(--s4); max-width: 60ch; font-size: var(--fs-lg); color: var(--muted); }
+
+/* Card grid */
+.gd-list { padding-bottom: var(--s16); }
+.gd-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin: 0; padding: 0; list-style: none; }
+@media (min-width: 640px) { .gd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1024px) { .gd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6); } }
+.gd-card { position: relative; display: flex; flex-direction: column; gap: var(--s3); padding: var(--s6); background: var(--white); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); transition: border-color var(--t2) var(--ease), box-shadow var(--t2) var(--ease), transform var(--t2) var(--ease); }
+.gd-card:hover { border-color: var(--azure); box-shadow: 0 8px 24px rgba(10,108,255,.12); transform: translateY(-2px); }
+.gd-card:focus-within { border-color: var(--azure); }
+.gd-card-title { font-size: var(--fs-xl); line-height: 1.25; overflow-wrap: anywhere; }
+.gd-card-title a { color: var(--ink-heading); text-decoration: none; }
+/* The title link covers the whole card. */
+.gd-card-title a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.gd-card-title a:focus-visible { outline: none; }
+.gd-card:has(a:focus-visible) { outline: 3px solid var(--azure); outline-offset: 3px; }
+.gd-card-summary { color: var(--muted); }
+.gd-card-more { margin-top: auto; padding-top: var(--s2); font-weight: 600; color: var(--azure-link); }
+.gd-empty { padding: var(--s8); border: 2px dashed var(--border); border-radius: var(--r-lg); color: var(--muted); text-align: center; }
+
+/* Post */
+.gd-col { width: min(100% - 48px, 70ch); margin-inline: auto; }
+.gd-post { padding-bottom: var(--s16); }
+.gd-post-head { padding-block: var(--s12) var(--s8); margin-bottom: var(--s8); border-bottom: 1px solid var(--border); }
+.gd-post-head .gd-meta { margin-top: var(--s6); }
+.gd-post-head h1 { margin-top: var(--s4); font-size: clamp(32px, 6.5vw, 48px); line-height: 1.08; letter-spacing: -.025em; color: var(--ink-heading); }
+.gd-lead { margin-top: var(--s4); font-size: var(--fs-lg); line-height: 1.6; color: var(--muted); }
+.gd-back { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: var(--azure-link); text-decoration: none; }
+.gd-back:hover { color: var(--azure-hover); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Article body */
+.gd-prose { font-size: 17px; line-height: 1.75; color: var(--text); overflow-wrap: break-word; }
+.gd-prose > * + * { margin-top: 1.1em; }
+.gd-prose h2 { margin-top: 2.2em; font-size: clamp(24px, 4.5vw, 30px); line-height: 1.2; color: var(--ink-heading); scroll-margin-top: 96px; }
+.gd-prose h3 { margin-top: 1.8em; font-size: var(--fs-xl); line-height: 1.3; color: var(--ink-heading); scroll-margin-top: 96px; }
+.gd-prose h4 { margin-top: 1.6em; font-size: var(--fs-lg); color: var(--ink-heading); }
+.gd-prose h2 + *, .gd-prose h3 + *, .gd-prose h4 + * { margin-top: .6em; }
+.gd-prose strong { font-weight: 600; color: var(--ink-heading); }
+.gd-prose a { color: var(--azure-link); text-decoration: underline; text-underline-offset: 3px; }
+.gd-prose a:hover { color: var(--azure-hover); }
+.gd-prose ul, .gd-prose ol { padding-left: 1.4em; }
+.gd-prose ul { list-style: disc; }
+.gd-prose ol { list-style: decimal; }
+.gd-prose li + li { margin-top: .45em; }
+.gd-prose li::marker { color: var(--azure); }
+.gd-prose ol > li::marker { font: 600 .9em var(--font-mono); }
+.gd-prose blockquote { margin-inline: 0; padding: var(--s4) var(--s6); background: var(--mist); border-left: 4px solid var(--azure); border-radius: 0 var(--r-md) var(--r-md) 0; color: var(--ink-heading); }
+.gd-prose code { padding: .1em .35em; background: var(--mist); border: 1px solid var(--border); border-radius: 6px; font: .88em/1.4 var(--font-mono); }
+.gd-prose pre { overflow-x: auto; padding: var(--s4) var(--s6); background: var(--night); border-radius: var(--r-md); color: var(--white); }
+.gd-prose pre code { padding: 0; background: none; border: 0; color: inherit; font-size: var(--fs-sm); line-height: 1.6; }
+.gd-prose hr { margin-block: 2.5em; border: 0; border-top: 1px solid var(--border); }
+.gd-prose img { max-width: 100%; height: auto; border-radius: var(--r-md); }
+
+/* Tables scroll inside their own wrapper, never the page. */
+.gd-table { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--white); }
+.gd-table table { width: 100%; min-width: 480px; border-collapse: collapse; font-size: var(--fs-sm); line-height: 1.5; }
+.gd-table th, .gd-table td { padding: var(--s3) var(--s4); text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+.gd-table th { background: var(--mist); font-weight: 600; color: var(--ink-heading); white-space: nowrap; }
+.gd-table tr:last-child td { border-bottom: 0; }
+.gd-table td:first-child { font-weight: 600; color: var(--ink-heading); }
+
+/* More guides */
+.gd-more { margin-top: var(--s12); padding-top: var(--s8); border-top: 1px solid var(--border); }
+.gd-more h2 { font-size: var(--fs-2xl); }
+.gd-more ul { display: grid; gap: var(--s3); margin: var(--s4) 0 0; padding: 0; list-style: none; }
+.gd-more a { display: grid; gap: var(--s1); padding: var(--s4) var(--s6); background: var(--white); border: 1px solid var(--border); border-radius: var(--r-md); text-decoration: none; transition: border-color var(--t2) var(--ease); }
+.gd-more a:hover { border-color: var(--azure); }
+.gd-more strong { font: 600 var(--fs-lg)/1.3 var(--font-display); color: var(--ink-heading); }
+.gd-more span { font-size: var(--fs-sm); color: var(--muted); }
+.gd-foot { margin-top: var(--s8); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gd-card, .gd-card:hover { transition: none; transform: none; }
+}

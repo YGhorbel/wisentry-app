@@ -70,10 +70,12 @@ describe("landing page", () => {
     expect(within(nav).getByRole("link", { name: "Solutions" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Sources" })).toBeTruthy();
     // Unbuilt pages show a "Soon" tag and are not links.
-    for (const name of [/faq/i, /blog/i, /guides/i, /use cases/i, /md files/i]) {
+    for (const name of [/faq/i, /blog/i, /use cases/i, /md files/i]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }
-    expect(within(nav).getAllByText("Soon")).toHaveLength(5);
+    expect(within(nav).getAllByText("Soon")).toHaveLength(4);
+    expect(within(nav).getByRole("link", { name: /guides/i }).getAttribute("href")).toBe("/guides");
+    expect(within(nav).getByRole("link", { name: "Sources" }).getAttribute("href")).toBe("#sources");
     for (const name of [/community/i, /pricing/i, /features/i, /about/i]) {
       expect(within(nav).queryByRole("link", { name })).toBeNull();
     }

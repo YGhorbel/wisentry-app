@@ -4,6 +4,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { SocialIcon, type SocialName } from "@/components/ui/SocialIcon";
+import { useHomeHref } from "./home-href";
 
 type FooterLink = { title: string; href: string; social?: SocialName };
 
@@ -63,12 +64,13 @@ function Reveal({ delay = 0.1, className, children }: { delay?: number; classNam
 }
 
 export function LandingFooter() {
+  const homeHref = useHomeHref();
   return (
     <footer className="lp-site-footer lp-dark">
       <div className="container">
         <div className="lp-foot-grid">
           <Reveal className="lp-foot-brand">
-            <a href="#hero" aria-label="Wisentry home">
+            <a href={homeHref("#hero")} aria-label="Wisentry home">
               <Image src="/brand/wisentry-logo-white.svg" alt="" width={140} height={32} className="lp-logo-img" unoptimized />
             </a>
             <p className="lp-foot-copy">© 2026 Wisentry. All rights reserved.</p>
