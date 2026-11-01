@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GuideCover } from "@/components/guides/GuideCover";
 import { GuideMeta } from "@/components/guides/GuideMeta";
 import type { EntryMeta } from "@/lib/collection";
 import "@/components/guides/guides.css";
@@ -15,9 +16,11 @@ export type SectionCopy = {
   back: string;
   empty: string;
   moreHeading: string;
+  /** Show the guides-style cover art on cards (needs `cover` front matter; unknown keys fall back to a plain cover). */
+  covers?: boolean;
 };
 
-/** Index hero plus a card grid (newest first, as given). Reuses the guides styles without cover art. */
+/** Index hero plus a card grid (newest first, as given). Reuses the guides styles; cover art only when `copy.covers` is set. */
 export function ContentIndex({ copy, items }: { copy: SectionCopy; items: EntryMeta[] }) {
   return (
     <>
@@ -34,6 +37,7 @@ export function ContentIndex({ copy, items }: { copy: SectionCopy; items: EntryM
             <ul className="gd-grid">
               {items.map((e) => (
                 <li className="gd-card" key={e.slug}>
+                  {copy.covers && <GuideCover cover={e.cover} role={e.role} />}
                   <div className="gd-card-body">
                     <GuideMeta guide={e} />
                     <h2 className="gd-card-title">

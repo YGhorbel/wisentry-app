@@ -1,6 +1,8 @@
-# Guides: card cover system (v1)
+# Guides and blog: card cover system (v1)
 
-Covers sit at the top of each card on `/guides`. Direction picked with `creative-direction`: Conversational tone, Polished Standard aesthetic, Companion relationship, Functional ambition. Mocks were reviewed and approved before this was built.
+Covers sit at the top of each card on `/guides`, `/blog` and `/use-cases` (same `GuideCover` component and css; a section turns them on with `covers: true` in its `copy.ts`).
+
+Blog posts and use cases are always cluster (light) covers; leave `role` out. Blog art keys are listed under Motifs. Add a key in `GuideCover.tsx` for each new post that needs its own idea. Direction picked with `creative-direction`: Conversational tone, Polished Standard aesthetic, Companion relationship, Functional ambition. Mocks were reviewed and approved before this was built.
 
 ## Rule
 
@@ -32,6 +34,13 @@ Covers sit at the top of each card on `/guides`. Direction picked with `creative
 | `signal` | Signal vs noise | Scatter resolving into a grid | Tick |
 | `objections` | Mining customer objections | Hurdles on the path | Dot |
 | `early-demand` | Where early demand shows up | One open cluster, one hidden | Dot |
+| `test-first` | Blog: validate before you spend | Small test first, big spend still ahead | Dot |
+| `answers` | Blog: measure AI answer visibility carefully | Same question asked three times, brand lands differently | Pause bars |
+| `readable` | Blog: products readable to shopping agents | Product card whose facts travel along the path | Dot |
+| `listen-first` | Use case: before you build | Scattered voices drift toward the unbuilt thing | Dot |
+| `first-market` | Use case: choosing a first market | Three markets of different sizes, one chosen | Dot |
+| `message` | Use case: sharpening your message | Customer phrases stack up, the most repeated becomes the headline | Dot |
+| `first-tests` | Use case: picking your first experiments | Three tests in a row, the first ready, the rest waiting | Dot |
 | `path` (fallback) | Any guide without art | A plain path | Dot |
 
 Planned, not yet drawn: synthetic users (identical ticked figures, one different), where customers gather (circles joined by a path), competitor complaints (a gap between two shapes), confirming with real people (two speech shapes), insufficient evidence (path stops at a dashed gap, pause marker), signal to experiment (path ending in one small step), reading a report (stacked sheets). Add a key in `GuideCover.tsx` when each guide is written.
