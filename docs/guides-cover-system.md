@@ -34,6 +34,7 @@ Blog posts and use cases are always cluster (light) covers; leave `role` out. Bl
 | `signal` | Signal vs noise | Scatter resolving into a grid | Tick |
 | `objections` | Mining customer objections | Hurdles on the path | Dot |
 | `early-demand` | Where early demand shows up | One open cluster, one hidden | Dot |
+| `shortlist` | AI shopping agents | Many options narrow to the few an assistant names | Dot |
 | `test-first` | Blog: validate before you spend | Small test first, big spend still ahead | Dot |
 | `answers` | Blog: measure AI answer visibility carefully | Same question asked three times, brand lands differently | Pause bars |
 | `readable` | Blog: products readable to shopping agents | Product card whose facts travel along the path | Dot |
