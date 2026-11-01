@@ -25,9 +25,9 @@ const MENUS: Record<"how" | "sources", { label: string; href: string; items: Men
     label: "Sources",
     href: "#sources",
     items: [
-      { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog", soon: true },
+      { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog" },
       { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides" },
-      { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases", soon: true },
+      { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases" },
       { title: "MD files", text: "Markdown files you can drop into your own docs and tools.", href: "/md-files", soon: true },
     ],
   },

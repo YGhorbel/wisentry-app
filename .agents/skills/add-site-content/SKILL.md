@@ -10,8 +10,8 @@ Markdown in, page out. Today only **Guides** has a working pipeline. Blog and Us
 | Target | Route | Status | Source of truth |
 |---|---|---|---|
 | Guides | `/guides` | Built | `content/guides/*.md`, loaded by `src/lib/guides.ts` |
-| Blog / posts | `/blog` | Not built; nav shows "Soon" (`LandingHeader.tsx`) | none |
-| Use cases | `/use-cases` | Not built; nav shows "Soon"; `landing/UseCases.tsx` is an unused static list | none |
+| Blog / posts | `/blog` | Built | `content/blog/*.md`, loaded by `src/lib/blog.ts` (shared `src/lib/collection.ts`) |
+| Use cases | `/use-cases` | Built | `content/use-cases/*.md`, loaded by `src/lib/use-cases.ts`; `landing/UseCases.tsx` is still an unused static list |
 
 Why this matters: guide bodies are rendered as trusted HTML, and the site has hard copy rules (no invented facts, no prices). A pasted file can break either, so every file goes through the steps below instead of being copied in as-is.
 
