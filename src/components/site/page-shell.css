@@ -1,0 +1,8 @@
+/* PageShell: non-home pages. The landing header is sticky with a -76px bottom margin (it floats over the home hero),
+   so content starts below it here. */
+.ps-root { background: var(--page); overflow-x: clip; }
+.ps-main { display: flow-root; padding-top: 76px; }
+
+/* Static stand-in for the home .lp-panel around FinalCta: mist backdrop, flow-root so the section margins stay inside.
+   FinalCta's own layout (incl. the phone overlap) is untouched. */
+.ps-cta { display: flow-root; overflow: clip; background: var(--mist); }

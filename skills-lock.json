@@ -13,6 +13,13 @@
       "skillPath": "skills/migrate-radix-to-base/SKILL.md",
       "computedHash": "e1f2030ee5059be3dff0812ca0e4b995ee9fa3132176f049ebe6c90346a6755e"
     },
+    "mintlify": {
+      "source": "mintlify/docs",
+      "ref": "main",
+      "sourceType": "github",
+      "skillPath": "agent-context/context/skills/mintlify/SKILL.md",
+      "computedHash": "e21a72f35b054d44dc16eb8eca10b2bacee861d1a389a65bdfd060961dc3fbfe"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",

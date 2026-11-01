@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Icon } from "@/components/ui/Icon";
 import { CtaLink } from "./CtaLink";
+import { useHomeHref } from "./home-href";
 
 /** `soon`: the page isn't built yet, so the item shows a "Soon" tag and is not a link. Drop the flag once the route exists. */
 type MenuItem = { title: string; text?: string; href: string; soon?: boolean };
@@ -25,7 +26,7 @@ const MENUS: Record<"how" | "sources", { label: string; href: string; items: Men
     href: "#sources",
     items: [
       { title: "Blog", text: "Playbooks for finding customers without a big team.", href: "/blog", soon: true },
-      { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides", soon: true },
+      { title: "Guides", text: "Step-by-step guides to reading market signals.", href: "/guides" },
       { title: "Use Cases", text: "How B2C founders put it to work day to day.", href: "/use-cases", soon: true },
       { title: "MD files", text: "Markdown files you can drop into your own docs and tools.", href: "/md-files", soon: true },
     ],
@@ -41,6 +42,8 @@ export function LandingHeader() {
   // Desktop dropdown that was clicked shut; it stays shut until the pointer leaves that item.
   const [shut, setShut] = useState<string | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  // Off the home page, "#anchor" links become "/#anchor" so they lead back to the home sections.
+  const homeHref = useHomeHref();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -69,7 +72,7 @@ export function LandingHeader() {
   return (
     <header className={`lp-site-header${scrolled ? " lp-scrolled" : ""}`}>
       <div className="container lp-bar">
-        <a className="lp-brand" href="#hero" aria-label="Wisentry home">
+        <a className="lp-brand" href={homeHref("#hero")} aria-label="Wisentry home">
           <Image src="/brand/wisentry-logo-azure.svg" alt="" width={140} height={32} className="lp-logo-img" unoptimized />
         </a>
         <nav className={`lp-site-nav${open ? " lp-open" : ""}`} id="site-nav" aria-label="Primary">
@@ -79,7 +82,7 @@ export function LandingHeader() {
               return (
                 <li key={k} className={`lp-has-menu${shut === k ? " lp-menu-off" : ""}`} onMouseLeave={() => shut === k && setShut(null)}>
                   <a
-                    href={m.href}
+                    href={homeHref(m.href)}
                     onClick={(e) => {
                       if (!isDesktop()) return close();
                       e.preventDefault();
@@ -99,10 +102,10 @@ export function LandingHeader() {
                             </span>
                           ) : (
                           <a
-                            href={it.href}
+                            href={homeHref(it.href)}
                             onClick={(e) => {
                               close();
-                              if (it.href.startsWith("#")) {
+                              if (homeHref(it.href).startsWith("#")) {
                                 e.preventDefault();
                                 setShut(k);
                               }

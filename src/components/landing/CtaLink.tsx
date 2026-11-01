@@ -5,6 +5,7 @@ import { buttonVariants } from "@/components/shadcn/button";
 import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 import { GET_STARTED_HREF } from "./cta";
+import { useHomeHref } from "./home-href";
 
 type Variants = NonNullable<Parameters<typeof buttonVariants>[0]>;
 
@@ -23,11 +24,12 @@ export function CtaLink({
   onNavigate?: () => void;
   children: ReactNode;
 }) {
+  const homeHref = useHomeHref();
   return (
     <a
       data-slot="button"
       className={cn(buttonVariants({ variant, size }), className)}
-      href={GET_STARTED_HREF}
+      href={homeHref(GET_STARTED_HREF)}
       onClick={() => {
         track("hero_cta_clicked");
         onNavigate?.();
