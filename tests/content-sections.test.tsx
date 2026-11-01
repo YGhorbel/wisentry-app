@@ -5,6 +5,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import BlogPage from "@/app/blog/page";
 import BlogPostPage, { generateStaticParams as blogParams } from "@/app/blog/[slug]/page";
+import FaqPage from "@/app/faqs/page";
+import { FAQ_GROUPS, faqJsonLd } from "@/app/faqs/faq-data";
 import UseCasesPage from "@/app/use-cases/page";
 import UseCasePage, { generateStaticParams as caseParams } from "@/app/use-cases/[slug]/page";
 import { blog } from "@/lib/blog";
@@ -95,6 +97,20 @@ describe("pages", () => {
     const cases = Array.from(render(<UseCasesPage />).container.querySelectorAll(".gc"));
     expect(cases).toHaveLength(useCases.list().length);
     for (const c of cases) expect(c.getAttribute("data-cover")).not.toBe("path");
+  });
+
+  it("faq page has one h1, every question as an h3, and matching FAQPage data", () => {
+    const { container } = render(<FaqPage />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    const items = FAQ_GROUPS.flatMap((g) => g.items);
+    // Collapsed answers stay in the DOM (hidden), so each question has its answer text in the page.
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(items.length);
+    const ld = JSON.parse(container.querySelector('script[type="application/ld+json"]')!.textContent!);
+    expect(ld).toEqual(faqJsonLd());
+    expect(ld.mainEntity).toHaveLength(items.length);
+    const text = items.map((i) => `${i.q} ${i.a}`).join(" ");
+    expect(text).not.toMatch(/revnu|\$|placeholder/i);
+    for (const i of items) if (i.more) expect(screen.getByRole("link", { name: new RegExp(i.more.label), hidden: true }).getAttribute("href")).toBe(i.more.href);
   });
 
   it("use cases index lists every use case", () => {

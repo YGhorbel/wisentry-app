@@ -89,7 +89,7 @@ Commit and PR only when asked. Never commit to `main`: branch from `origin/main`
 
 ## 6. A section that does not exist yet
 
-An example is `/md-files`, still marked "Soon" in the nav. Do not drop a file into a folder nothing reads, and do not invent a route quietly. Building a section is new scope (`docs/handoff.md`): say it is not built, ask whether to build it or publish the file in an existing section, and on "build it" follow `references/new-section.md`. Prefer a collection on `src/lib/collection.ts` over copying the guides loader.
+An example is `/md-files`, which is not built and is not in the nav. Do not drop a file into a folder nothing reads, and do not invent a route quietly. Building a section is new scope (`docs/handoff.md`): say it is not built, ask whether to build it or publish the file in an existing section, and on "build it" follow `references/new-section.md`. Prefer a collection on `src/lib/collection.ts` over copying the guides loader.
 
 ## 7. Sanity checks before reporting done
 
