@@ -10,8 +10,8 @@ Markdown in, page out. All three sections are built and share one set of rules. 
 | Target | Route | Source of truth | Loader |
 |---|---|---|---|
 | Guides | `/guides` | `content/guides/*.md` | `src/lib/guides.ts` (own loader, cover art) |
-| Blog | `/blog` | `content/blog/*.md` | `src/lib/blog.ts` on `src/lib/collection.ts` |
-| Use cases | `/use-cases` | `content/use-cases/*.md` | `src/lib/use-cases.ts` on `src/lib/collection.ts` |
+| Blog | `/blog` | `content/blog/*.md` | `src/lib/blog.ts` on `src/lib/collection.ts` (cover art on) |
+| Use cases | `/use-cases` | `content/use-cases/*.md` | `src/lib/use-cases.ts` on `src/lib/collection.ts` (cover art on) |
 
 Bodies render as trusted HTML and the site has hard copy rules (no invented facts, no prices). A pasted file can break either, so every file goes through the steps below instead of being copied in as-is. `landing/UseCases.tsx` is an unused static list and is not the use-case pipeline.
 
@@ -33,7 +33,9 @@ Bodies render as trusted HTML and the site has hard copy rules (no invented fact
 | `topic` | Reuse an existing topic (`grep -h '^topic:' content/<section>/*.md`). Defaults: "Guide", "Blog", "Use case". |
 | `draft` | `true` if the file has unresolved placeholders or TODOs, or the user did not say to publish. Otherwise `false`. Say which you chose and why. |
 
-Guides only: `cover` (art key `ladder`, `signal`, `objections` or `early-demand`; omit for the plain fallback; rules in `docs/guides-cover-system.md`) and `role` (`pillar` only for a hub anchor with a dark cover; otherwise omit). Blog and use cases have no cover art and ignore both fields.
+All three sections: `cover` (art key; omit for the plain fallback) and `role`. Guide keys are `ladder`, `signal`, `objections`, `early-demand`; blog keys are `test-first`, `answers`, `readable`; use case keys are `listen-first`, `first-market`, `message`, `first-tests` (full table and rules in `docs/guides-cover-system.md`). `role: pillar` (dark cover) is for a guide hub anchor only; blog posts and use cases are always light, so omit it.
+
+**Every new guide, blog post or use case needs a cover.** Do not reuse a key for a different idea and do not leave a new post on the plain fallback. Follow section 3a.
 
 The filename is the slug: lowercase letters, numbers and dashes only (`^[a-z0-9][a-z0-9-]*$`), derived from the title, and unique within its folder.
 
@@ -49,8 +51,20 @@ Use these when the content is written or reworked here, not pasted as final. The
 | Before saving, every file | `rampstack-skills:editorial-qa` (voice, fact accuracy, structure, AI-content audit) |
 | Before saving, every file | `rampstack-skills:seo-onpage` for title, summary and headings, and `rampstack-skills:seo-aeo-geo` for answer-first structure |
 | A new layout or component changed | `rampstack-skills:accessibility-audit` |
+| Cover art for a guide, blog post or use case | `rampstack-skills:art-direction`, `rampstack-skills:design-system` (section 3a) |
 
 Voice comes from `docs/design-brief.md`. Plain words, short sentences, a stated limit on every claim.
+
+### 3a. Cover art for a new guide, blog post or use case
+
+1. Read `docs/guides-cover-system.md` first. Every cover shares one frame (300x200, no text, flat shapes), one signature (a path with a marker at the end), palette tokens only, and no numbers, fake charts, logos or faces.
+2. Pick one idea that reads in about a second, then a marker that matches the table (tick = validated, pause = insufficient evidence, dot = in progress or finding).
+3. Design it with `rampstack-skills:art-direction` (the idea and composition) and `rampstack-skills:design-system` (tokens only). Use `rampstack-skills:brand-style-guide` if a colour or shape rule is unclear.
+4. Add a function and a key to the `ART` map in `src/components/guides/GuideCover.tsx`, reusing the existing classes in `guide-cover.css` (`gc-soft`, `gc-hi`, `gc-path`, `gc-ring`, `gc-node`, `gc-faint`, `gc-ground`). Add a row to the Motifs table in `docs/guides-cover-system.md`.
+5. Set `cover: <key>` in the front matter.
+6. Approve it against the 7-point list in the doc, and look at the card on the index at desktop and 375px.
+
+Cover art is the one place a new post can need code. If the loader or component has to change beyond a new key, say so and tell the user what changed.
 
 ## 4. Body cleanup and site rules
 
@@ -68,8 +82,8 @@ Voice comes from `docs/design-brief.md`. Plain words, short sentences, a stated 
 
 1. Save as `content/<section>/<slug>.md`.
 2. Run `npm run lint && npm run build && npm test`. The build lists `/<section>/<slug>` when `draft: false` and omits it when `draft: true`.
-3. If live, open the section index and the new page in the dev server (reuse one on port 3000) at desktop and 375px: one h1, no horizontal scroll, the card appears on the index.
-4. Report: file path, section, front matter chosen, live or draft, which rampstack skills ran, and every item you flagged or changed in the author's text.
+3. If live, open the section index and the new page in the dev server (reuse one on port 3000) at desktop and 375px: one h1, no horizontal scroll, the card appears on the index, and for every section the cover shows its own art (`data-cover` is not `path`).
+4. Report: file path, section, front matter chosen, live or draft, which rampstack skills ran (say which ran before drafting and which after, and flag any that were skipped), the cover key and idea, and every item you flagged or changed in the author's text.
 
 Commit and PR only when asked. Never commit to `main`: branch from `origin/main`. Never merge unasked.
 
@@ -82,5 +96,7 @@ An example is `/md-files`, still marked "Soon" in the nav. Do not drop a file in
 - The file has all three required front matter fields.
 - Any `[PLACEHOLDER: ...]` left in the body means `draft: true`. A visible placeholder on a live page is a broken page.
 - `npm run lint`, `npm run build` and `npm test` pass; you ran them, not assumed.
-- No temp or preview files left in `content/`.
+- No temp or preview files left in `content/`, and nothing written to the repo root (check `git status` and that `content/<section>/` exists before writing into it).
+- Every new guide, blog post or use case has a `cover` key that exists in `GuideCover.tsx` and a row in `docs/guides-cover-system.md`.
+- The rampstack steps in section 3 actually ran: brief before drafting, editorial-qa, seo-onpage and seo-aeo-geo before saving. Skipping them is a failure, not a shortcut.
 - Anything the user must decide (placeholders, images, draft vs live) is listed, not buried.

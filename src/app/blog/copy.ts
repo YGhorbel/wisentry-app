@@ -9,4 +9,5 @@ export const COPY: SectionCopy = {
   back: "Back to blog",
   empty: "No posts yet. New posts will appear here.",
   moreHeading: "More posts",
+  covers: true,
 };

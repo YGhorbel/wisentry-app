@@ -9,4 +9,5 @@ export const COPY: SectionCopy = {
   back: "Back to use cases",
   empty: "No use cases yet. They will appear here.",
   moreHeading: "More use cases",
+  covers: true,
 };

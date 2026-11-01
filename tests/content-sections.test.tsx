@@ -82,6 +82,21 @@ describe("pages", () => {
     expect(screen.getByRole("link", { name: first.title }).getAttribute("href")).toBe(`/blog/${first.slug}`);
   });
 
+  it("blog and use case cards show a known decorative cover", () => {
+    const { container, unmount } = render(<BlogPage />);
+    const covers = Array.from(container.querySelectorAll(".gc"));
+    expect(covers).toHaveLength(blog.list().length);
+    for (const c of covers) {
+      expect(c.getAttribute("data-cover")).not.toBe("path");
+      expect(c.classList.contains("gc--light")).toBe(true);
+      expect(c.getAttribute("aria-hidden")).toBe("true");
+    }
+    unmount();
+    const cases = Array.from(render(<UseCasesPage />).container.querySelectorAll(".gc"));
+    expect(cases).toHaveLength(useCases.list().length);
+    for (const c of cases) expect(c.getAttribute("data-cover")).not.toBe("path");
+  });
+
   it("use cases index lists every use case", () => {
     render(<UseCasesPage />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);

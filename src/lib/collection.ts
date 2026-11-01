@@ -10,6 +10,10 @@ export type EntryMeta = {
   title: string;
   summary: string;
   topic: string;
+  /** Card cover art key (see docs/guides-cover-system.md); only sections with `covers` use it. */
+  cover: string;
+  /** "pillar" entries get the dark cover; everything else is a cluster (light). */
+  role: "pillar" | "cluster";
   /** YYYY-MM-DD */
   date: string;
   draft: boolean;
@@ -55,6 +59,8 @@ export function createCollection(folder: string, label: string, defaultTopic: st
       title,
       summary,
       topic: str(data.topic) || defaultTopic,
+      cover: str(data.cover),
+      role: str(data.role) === "pillar" ? "pillar" : "cluster",
       date: toDate(data.date, file),
       draft: data.draft === true,
       readMinutes: readMinutes(content),
