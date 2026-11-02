@@ -6,10 +6,37 @@ import type { WaitlistConfig } from "@/server/config";
 import { waitlistAttempts, waitlistSignups } from "./schema";
 import type { WaitlistStore } from "./types";
 
+const RESUME_RETRIES = 8;
+const RESUME_WAIT_MS = 3000;
+
+/**
+ * Aurora pauses when idle to save cost and takes ~15 s to wake. The Data API answers with
+ * DatabaseResumingException meanwhile, so retry those (up to ~24 s) and nothing else.
+ */
+function wakingClient(client: RDSDataClient, sleep: (ms: number) => Promise<void>): RDSDataClient {
+  const send = async (...args: unknown[]) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await (client.send as (...a: unknown[]) => Promise<unknown>)(...args);
+      } catch (e) {
+        if (!(e instanceof Error && e.name === "DatabaseResumingException") || attempt >= RESUME_RETRIES) throw e;
+        await sleep(RESUME_WAIT_MS);
+      }
+    }
+  };
+  return Object.assign(Object.create(client), { send }) as RDSDataClient;
+}
+
 /** Aurora Serverless store over the RDS Data API (HTTPS + IAM; no connection pool, no DB password in the app). */
-export function createDataApiStore(cfg: WaitlistConfig["db"], region: string, client?: RDSDataClient): WaitlistStore {
+export function createDataApiStore(
+  cfg: WaitlistConfig["db"],
+  region: string,
+  client?: RDSDataClient,
+  opts: { sleep?: (ms: number) => Promise<void> } = {},
+): WaitlistStore {
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const db = drizzle({
-    client: client ?? new RDSDataClient({ region }),
+    client: wakingClient(client ?? new RDSDataClient({ region }), sleep),
     database: cfg.database,
     resourceArn: cfg.resourceArn,
     secretArn: cfg.secretArn,

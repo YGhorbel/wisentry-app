@@ -27,3 +27,36 @@ describe("data api store", () => {
     expect(r).toEqual({ id: "u1", inserted: true, welcomeSentAt: null });
   });
 });
+
+describe("data api store while Aurora resumes from pause", () => {
+  const resuming = Object.assign(new Error("resuming"), { name: "DatabaseResumingException" });
+  const row = {
+    email: "a@b.co", mode: "business" as const, url: "https://x.example.com", idea: null, audience: null,
+    country: "France", model: null, stage: "Building it",
+  };
+
+  it("retries until the database is awake", async () => {
+    const send = vi
+      .fn<(...a: unknown[]) => Promise<object>>()
+      .mockRejectedValueOnce(resuming)
+      .mockRejectedValueOnce(resuming)
+      .mockResolvedValue({ records: [[{ stringValue: "u1" }, { booleanValue: false }, { isNull: true }]] });
+    const store = createDataApiStore(db, "us-east-1", { send } as unknown as RDSDataClient, { sleep: async () => {} });
+    expect(await store.upsertSignup(row)).toMatchObject({ id: "u1", inserted: false });
+    expect(send).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up after the retry budget and rethrows", async () => {
+    const send = vi.fn<(...a: unknown[]) => Promise<object>>().mockRejectedValue(resuming);
+    const store = createDataApiStore(db, "us-east-1", { send } as unknown as RDSDataClient, { sleep: async () => {} });
+    await expect(store.upsertSignup(row)).rejects.toMatchObject({ cause: { name: "DatabaseResumingException" } });
+    expect(send.mock.calls.length).toBeLessThanOrEqual(10);
+  });
+
+  it("does not retry other errors", async () => {
+    const send = vi.fn<(...a: unknown[]) => Promise<object>>().mockRejectedValue(new Error("boom"));
+    const store = createDataApiStore(db, "us-east-1", { send } as unknown as RDSDataClient, { sleep: async () => {} });
+    await expect(store.upsertSignup(row)).rejects.toMatchObject({ cause: { message: "boom" } });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+});
