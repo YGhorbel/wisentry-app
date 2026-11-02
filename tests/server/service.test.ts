@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryStore } from "@/server/db/memory-store";
-import { RATE_LIMIT, joinWaitlist, type JoinDeps } from "@/server/waitlist/service";
+import { RATE_LIMIT, createWarmUp, joinWaitlist, type JoinDeps } from "@/server/waitlist/service";
 
 const IDEA_TEXT = "An app that plans weekly meals around a budget";
 const valid = {
@@ -152,5 +152,36 @@ describe("joinWaitlist", () => {
     const logged = JSON.stringify((deps.log as ReturnType<typeof vi.fn>).mock.calls);
     expect(logged).not.toContain("maker@example.com");
     expect(logged).not.toContain(IDEA_TEXT);
+  });
+});
+
+describe("createWarmUp", () => {
+  it("wakes the database, but at most once a minute", async () => {
+    const { deps, store, tick } = setup();
+    const spy = vi.spyOn(store, "warmUp");
+    const warm = createWarmUp(deps);
+    await warm();
+    await warm();
+    expect(spy).toHaveBeenCalledTimes(1);
+    tick(60_001);
+    await warm();
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it("never throws when the database is unreachable, and logs only the error name", async () => {
+    const { deps, store } = setup();
+    vi.spyOn(store, "warmUp").mockRejectedValue(Object.assign(new Error("secret detail"), { name: "BadThing" }));
+    await expect(createWarmUp(deps)()).resolves.toBeUndefined();
+    expect(deps.log).toHaveBeenCalledWith("waitlist.warmup_failed", { error: "BadThing" });
+    expect(JSON.stringify((deps.log as ReturnType<typeof vi.fn>).mock.calls)).not.toContain("secret detail");
+  });
+
+  it("lets a failed warm-up be retried straight away", async () => {
+    const { deps, store } = setup();
+    const spy = vi.spyOn(store, "warmUp").mockRejectedValueOnce(new Error("x")).mockResolvedValue();
+    const warm = createWarmUp(deps);
+    await warm();
+    await warm();
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 });

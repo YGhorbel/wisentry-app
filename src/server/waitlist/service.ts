@@ -14,6 +14,8 @@ export type JoinDeps = {
   log(event: string, detail?: Record<string, unknown>): void;
 };
 
+export const WARM_UP_GAP_MS = 60 * 1000;
+
 export const RATE_LIMIT = { max: 5, windowMs: 10 * 60 * 1000 };
 
 const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
@@ -74,4 +76,24 @@ export async function joinWaitlist(input: unknown, ctx: { ip: string | null }, d
     }
   });
   return { ok: true };
+}
+
+/**
+ * Wakes a paused database before someone submits. Runs at most once a minute, so it cannot be used
+ * to keep the database awake around the clock, and never throws: a failed warm-up only means the
+ * first submit is slower.
+ */
+export function createWarmUp(deps: Pick<JoinDeps, "store" | "now" | "log">): () => Promise<void> {
+  let lastAttempt = Number.NEGATIVE_INFINITY;
+  return async () => {
+    const now = deps.now().getTime();
+    if (now - lastAttempt < WARM_UP_GAP_MS) return;
+    lastAttempt = now;
+    try {
+      await deps.store.warmUp();
+    } catch (e) {
+      lastAttempt = Number.NEGATIVE_INFINITY;
+      deps.log("waitlist.warmup_failed", { error: errorName(e) });
+    }
+  };
 }

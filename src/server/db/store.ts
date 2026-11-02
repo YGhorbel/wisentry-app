@@ -43,6 +43,9 @@ export function createDataApiStore(
   });
 
   return {
+    async warmUp() {
+      await db.execute(sql`select 1`);
+    },
     async countRecentAttempts(ipHash, since) {
       const [r] = await db
         .select({ n: count() })

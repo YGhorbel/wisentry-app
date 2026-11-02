@@ -7,7 +7,7 @@ import { createMemoryStore } from "@/server/db/memory-store";
 import { createDataApiStore } from "@/server/db/store";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import { sendWelcome } from "@/server/waitlist/email";
-import { joinWaitlist, type JoinDeps } from "@/server/waitlist/service";
+import { createWarmUp, joinWaitlist, type JoinDeps } from "@/server/waitlist/service";
 import { notifySlack } from "@/server/waitlist/slack";
 import type { JoinResult, WaitlistSubmission } from "@/server/waitlist/submission";
 import { verifyTurnstile } from "@/server/waitlist/turnstile";
@@ -15,6 +15,7 @@ import { verifyTurnstile } from "@/server/waitlist/turnstile";
 const log: JoinDeps["log"] = (event, detail) => console.info(JSON.stringify({ event, ...detail }));
 
 let deps: JoinDeps | undefined;
+let warmUp: (() => Promise<void>) | undefined;
 
 function buildDeps(): JoinDeps {
   const cfg = readWaitlistConfig(process.env);
@@ -49,4 +50,11 @@ export async function joinWaitlistAction(input: WaitlistSubmission): Promise<Joi
   deps ??= buildDeps();
   const ip = clientIp(await headers());
   return joinWaitlist(input, { ip }, deps);
+}
+
+/** Called when the dialog opens so a paused database is awake by the time the person submits. Returns nothing. */
+export async function warmWaitlistAction(): Promise<void> {
+  deps ??= buildDeps();
+  warmUp ??= createWarmUp(deps);
+  await warmUp();
 }

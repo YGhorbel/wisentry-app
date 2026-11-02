@@ -11,6 +11,7 @@ export function createMemoryStore(): WaitlistStore & { dump(): Stored[] } {
   const byId = (id: string) => [...signups.values()].find((s) => s.id === id);
 
   return {
+    async warmUp() {},
     async countRecentAttempts(ipHash, since) {
       return attempts.filter((a) => a.ipHash === ipHash && a.at > since).length;
     },

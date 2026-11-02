@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { CheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { Badge } from "@/components/shadcn/badge";
@@ -27,7 +27,7 @@ import {
 import { Textarea } from "@/components/shadcn/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
 import { track } from "@/lib/track";
-import { submitWaitlist } from "@/lib/waitlist";
+import { submitWaitlist, warmWaitlist } from "@/lib/waitlist";
 import type { JoinFailure } from "@/server/waitlist/submission";
 import { COUNTRIES } from "./countries";
 import {
@@ -92,6 +92,11 @@ export function WaitlistDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const turnstile = useRef<TurnstileInstance | undefined>(undefined);
   const honeypot = useRef<HTMLInputElement>(null);
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+
+  // Wake the (idle-paused) database while the person fills in the form.
+  useEffect(() => {
+    if (open) void warmWaitlist();
+  }, [open]);
 
   const set = <K extends keyof WaitlistValues>(key: K, value: WaitlistValues[K]) => {
     setValues((v) => ({ ...v, [key]: value }));

@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WaitlistDialog } from "@/components/landing/WaitlistDialog";
-import { submitWaitlist } from "@/lib/waitlist";
+import { submitWaitlist, warmWaitlist } from "@/lib/waitlist";
 
-vi.mock("@/lib/waitlist", () => ({ submitWaitlist: vi.fn() }));
+vi.mock("@/lib/waitlist", () => ({ submitWaitlist: vi.fn(), warmWaitlist: vi.fn(async () => {}) }));
 vi.mock("@marsidev/react-turnstile", async () => {
   const { useEffect } = await import("react");
   return {
@@ -135,5 +135,22 @@ describe("WaitlistDialog submit", () => {
     expect(hp.tabIndex).toBe(-1);
     expect(hp.getAttribute("autocomplete")).toBe("off");
     expect(hp.closest("[aria-hidden='true']")).toBeTruthy();
+  });
+});
+
+describe("WaitlistDialog warm-up", () => {
+  beforeEach(() => vi.mocked(warmWaitlist).mockClear());
+
+  it("wakes the database when the dialog opens, not before", () => {
+    const { rerender } = render(<WaitlistDialog open={false} onOpenChange={() => {}} />);
+    expect(warmWaitlist).not.toHaveBeenCalled();
+    rerender(<WaitlistDialog open onOpenChange={() => {}} />);
+    expect(warmWaitlist).toHaveBeenCalledTimes(1);
+  });
+
+  it("still opens normally when the warm-up fails", async () => {
+    vi.mocked(warmWaitlist).mockRejectedValueOnce(new Error("offline"));
+    render(<WaitlistDialog open onOpenChange={() => {}} />);
+    expect(await screen.findByRole("dialog", { name: "Join the Wisentry waitlist" })).toBeTruthy();
   });
 });

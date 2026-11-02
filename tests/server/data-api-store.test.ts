@@ -28,6 +28,14 @@ describe("data api store", () => {
   });
 });
 
+describe("data api store warm-up", () => {
+  it("sends a trivial query that wakes the database", async () => {
+    const { client, send } = fakeClient([[{ longValue: 1 }]]);
+    await createDataApiStore(db, "us-east-1", client).warmUp();
+    expect((send.mock.calls[0][0] as { input: { sql: string } }).input.sql).toMatch(/select 1/i);
+  });
+});
+
 describe("data api store welcome claim", () => {
   it("claims atomically only while welcome_sent_at is null", async () => {
     const { client, send } = fakeClient([[{ stringValue: "u1" }]]);
