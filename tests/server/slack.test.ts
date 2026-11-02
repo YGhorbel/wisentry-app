@@ -45,7 +45,7 @@ describe("slackMessage", () => {
 
 describe("notifySlack", () => {
   it("posts JSON to the webhook", async () => {
-    const f = vi.fn(async (..._a: unknown[]) => new Response("ok"));
+    const f = vi.fn<(...a: unknown[]) => Promise<Response>>(async () => new Response("ok"));
     await notifySlack("https://hooks.slack.com/services/x", bizRow, { inserted: true }, f as typeof fetch);
     const [url, init] = f.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("https://hooks.slack.com/services/x");

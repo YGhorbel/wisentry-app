@@ -37,7 +37,7 @@ describe("renderWelcome", () => {
 
 describe("sendWelcome", () => {
   it("sends from the domain address with Reply-To and both bodies", async () => {
-    const send = vi.fn(async (..._a: unknown[]) => ({}));
+    const send = vi.fn<(...a: unknown[]) => Promise<object>>(async () => ({}));
     await sendWelcome(row, ses, { send } as unknown as SESv2Client);
     const input = (send.mock.calls[0][0] as { input: Record<string, unknown> }).input as {
       FromEmailAddress: string; ReplyToAddresses: string[]; Destination: { ToAddresses: string[] };

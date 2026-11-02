@@ -4,7 +4,7 @@ import { verifyTurnstile } from "@/server/waitlist/turnstile";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 
 const reply = (body: unknown, status = 200) =>
-  vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify(body), { status }));
+  vi.fn<(...a: unknown[]) => Promise<Response>>(async () => new Response(JSON.stringify(body), { status }));
 
 describe("verifyTurnstile", () => {
   it("passes when Cloudflare says success", async () => {

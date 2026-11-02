@@ -26,6 +26,7 @@ export function WelcomeEmail({ mode }: { mode: WaitlistMode }): ReactElement {
           <tbody>
             <tr>
               <td style={{ background: "#FFFFFF", border: `1px solid ${C.border}`, borderRadius: "12px", padding: "32px" }}>
+                {/* eslint-disable-next-line @next/next/no-img-element -- email HTML, next/image does not apply */}
                 <img src={LOGO} alt="Wisentry" width={140} style={{ display: "block", marginBottom: "24px", border: 0 }} />
                 <h1 style={{ margin: "0 0 16px", fontSize: "22px", lineHeight: "30px", color: C.heading }}>
                   You&apos;re on the Wisentry waitlist
