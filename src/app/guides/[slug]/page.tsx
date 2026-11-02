@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { JsonLd } from "@/components/site/JsonLd";
-import { articleJsonLd } from "@/lib/json-ld";
+import { articleJsonLd, breadcrumbJsonLd } from "@/lib/json-ld";
 import { notFound } from "next/navigation";
 import { GuidePost } from "@/components/guides/GuidePost";
 import { PageShell } from "@/components/site/PageShell";
@@ -34,6 +34,7 @@ export default async function GuidePage({ params }: Props) {
   return (
     <PageShell>
       <JsonLd data={articleJsonLd(guide, "guides")} />
+      <JsonLd data={breadcrumbJsonLd(guide, "guides")} />
       <GuidePost guide={guide} more={more} />
     </PageShell>
   );
