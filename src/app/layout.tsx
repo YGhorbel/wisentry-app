@@ -4,6 +4,7 @@ import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import { JsonLd } from "@/components/site/JsonLd";
 import { siteJsonLd } from "@/lib/json-ld";
+import { SITE_URL } from "@/lib/seo";
 
 const spaceGrotesk = Space_Grotesk({
   variable: "--font-space-grotesk",
@@ -28,7 +29,7 @@ const DESCRIPTION =
   "Wisentry tells B2C founders where their users are, which platforms and countries, and how they are likely to react, from social media conversations. Free to use.";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL),
   title: "Wisentry — AI market intelligence for founders",
   description: DESCRIPTION,
   icons: {

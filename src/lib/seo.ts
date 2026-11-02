@@ -3,8 +3,17 @@ import type { Metadata } from "next";
 export const SITE_NAME = "Wisentry";
 const OG_IMAGE = { url: "/brand/og-image.png", width: 1200, height: 630, alt: SITE_NAME };
 
+/** Origin for canonicals, sitemap and OG tags. A production deploy without it would publish localhost URLs, so it throws there. */
+export const SITE_URL = (() => {
+  const url = process.env.NEXT_PUBLIC_SITE_URL;
+  if (!url && process.env.VERCEL_ENV === "production") {
+    throw new Error("NEXT_PUBLIC_SITE_URL must be set for production builds");
+  }
+  return (url ?? "http://localhost:3000").replace(/\/$/, "");
+})();
+
 export function siteUrl(path = ""): string {
-  return `${(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "")}${path}`;
+  return `${SITE_URL}${path}`;
 }
 
 type PageMeta = { title: string; description: string; path: string; type?: "website" | "article" };

@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/seo";
 import { getGuides } from "@/lib/guides";
 import { blog } from "@/lib/blog";
 import { useCases } from "@/lib/use-cases";
 
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+const SITE = SITE_URL;
 
 /** Live pages only: `/features` is parked and unlinked, so it is left out. */
 export default function sitemap(): MetadataRoute.Sitemap {
