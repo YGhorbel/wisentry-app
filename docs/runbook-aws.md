@@ -43,7 +43,9 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
    ```bash
    DB_CLUSTER_ARN=<DbClusterArn> DB_SECRET_ARN=<DbSecretArn> DB_NAME=wisentry npm run db:migrate
    ```
-   If it says the database is resuming, wait 30 seconds and run it again.
+   It prints `Migrations are up to date.` when done, and waits by itself while a paused database wakes up.
+   The command runs `scripts/migrate.mjs`. Do not use `drizzle-kit migrate` here: with this driver it exits with no error message at all.
+   To change the tables later: edit `src/server/db/schema.ts`, run `npm run db:generate`, then `npm run db:migrate`.
    The image build in step 6 fails on purpose if the Turnstile site key or the site URL is missing.
 6. **First image** (the web stack starts from the tag `bootstrap`):
    ```bash

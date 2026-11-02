@@ -1,6 +1,7 @@
 import { defineConfig } from "drizzle-kit";
 
-// Migrations run from the owner's machine over the RDS Data API (see docs/runbook-aws.md).
+// Only `npm run db:generate` uses this file. Migrations are applied by scripts/migrate.mjs (see docs/runbook-aws.md):
+// `drizzle-kit migrate` fails silently with the RDS Data API driver.
 export default defineConfig({
   dialect: "postgresql",
   schema: "./src/server/db/schema.ts",
