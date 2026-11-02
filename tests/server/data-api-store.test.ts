@@ -28,6 +28,23 @@ describe("data api store", () => {
   });
 });
 
+describe("data api store welcome claim", () => {
+  it("claims atomically only while welcome_sent_at is null", async () => {
+    const { client, send } = fakeClient([[{ stringValue: "u1" }]]);
+    const store = createDataApiStore(db, "us-east-1", client);
+    expect(await store.claimWelcome("u1")).toBe(true);
+    const sql = (send.mock.calls[0][0] as { input: { sql: string } }).input.sql;
+    expect(sql).toMatch(/update "waitlist_signups" set "welcome_sent_at"/i);
+    expect(sql).toMatch(/"welcome_sent_at" is null/i);
+    expect(sql).toMatch(/returning/i);
+  });
+
+  it("reports false when another submit already claimed it", async () => {
+    const { client } = fakeClient([]);
+    expect(await createDataApiStore(db, "us-east-1", client).claimWelcome("u1")).toBe(false);
+  });
+});
+
 describe("data api store while Aurora resumes from pause", () => {
   const resuming = Object.assign(new Error("resuming"), { name: "DatabaseResumingException" });
   const row = {

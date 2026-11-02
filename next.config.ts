@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { assertBuildEnv } from "./src/lib/build-env";
+
+assertBuildEnv(process.env);
 
 // Static site, so no per-request nonce: inline scripts (Next bootstrap) need 'unsafe-inline'.
 // Dev is skipped because HMR needs eval. Remote images: sample portraits from cdn.21st.dev.
@@ -25,8 +28,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
-  // CloudFront forwards the request to the load balancer under its origin hostname, so the
-  // Server Action CSRF check must accept the public site hosts too.
+  // CloudFront forwards the viewer's Host, so the Server Action CSRF check normally sees wisentry.us;
+  // listing the public hosts keeps it working if Host forwarding is ever turned off.
   experimental: {
     serverActions: { allowedOrigins: ["wisentry.us", "www.wisentry.us"] },
   },

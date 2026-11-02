@@ -50,6 +50,13 @@ describe("parseSubmission", () => {
     expect(!r.ok && r.fieldErrors.email).toBeTruthy();
   });
 
+  it("rejects over-long email, website and audience", () => {
+    expect(parseSubmission({ ...business, email: `${"a".repeat(250)}@example.com` }).ok).toBe(false);
+    expect(parseSubmission({ ...business, url: `https://example.com/${"a".repeat(2100)}` }).ok).toBe(false);
+    expect(parseSubmission({ ...idea, audience: "a".repeat(301) }).ok).toBe(false);
+    expect(parseSubmission({ ...idea, audience: "a".repeat(300) }).ok).toBe(true);
+  });
+
   it("flags a filled honeypot and passes the token through", () => {
     const r = parseSubmission({ ...business, company: "Acme" });
     expect(r.ok && r.honeypot).toBe(true);

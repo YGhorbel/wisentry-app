@@ -27,9 +27,15 @@ export function createMemoryStore(): WaitlistStore & { dump(): Stored[] } {
       signups.set(row.email, { ...row, id, welcomeSentAt: null, teamNotifiedAt: null });
       return { id, inserted: true, welcomeSentAt: null };
     },
-    async markWelcomeSent(id) {
+    async claimWelcome(id) {
       const s = byId(id);
-      if (s) s.welcomeSentAt = new Date();
+      if (!s || s.welcomeSentAt) return false;
+      s.welcomeSentAt = new Date();
+      return true;
+    },
+    async releaseWelcome(id) {
+      const s = byId(id);
+      if (s) s.welcomeSentAt = null;
     },
     async markTeamNotified(id) {
       const s = byId(id);

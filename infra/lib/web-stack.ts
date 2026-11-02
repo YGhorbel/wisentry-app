@@ -40,7 +40,8 @@ export class WebStack extends Stack {
     new route53.TxtRecord(this, "Dmarc", {
       zone,
       recordName: `_dmarc.${domain}`,
-      values: [`v=DMARC1; p=none; rua=mailto:${SETTINGS.sesReplyTo}`],
+      // No rua= report address: a personal mailbox would be public in DNS (add a wisentry.us mailbox later).
+      values: ["v=DMARC1; p=none"],
     });
 
     // App container: smallest Fargate size (0.25 vCPU / 0.5 GB) is enough for a marketing site plus the waitlist.
@@ -93,8 +94,11 @@ export class WebStack extends Stack {
     });
     albSg.addIngressRule(ec2.Peer.prefixList(cloudfrontIps.prefixListId), ec2.Port.tcp(443), "CloudFront only");
     const alb = new elb.ApplicationLoadBalancer(this, "Alb", { vpc: base.vpc, internetFacing: true, securityGroup: albSg });
+    // CloudFront forwards the viewer's Host (wisentry.us) and checks the origin certificate against it,
+    // so the certificate must cover the public names as well as origin.wisentry.us.
     const originCert = new acm.Certificate(this, "OriginCert", {
       domainName: originHost,
+      subjectAlternativeNames: [domain, `www.${domain}`],
       validation: acm.CertificateValidation.fromDns(zone),
     });
     alb.addListener("Https", { port: 443, certificates: [originCert], open: false }).addTargets("Web", {
@@ -116,7 +120,11 @@ export class WebStack extends Stack {
       subjectAlternativeNames: [`www.${domain}`],
       validation: acm.CertificateValidation.fromDns(zone),
     });
-    const origin = new origins.HttpOrigin(originHost, { protocolPolicy: cf.OriginProtocolPolicy.HTTPS_ONLY });
+    // 60 s read timeout: a submit that wakes the paused database can take ~25 s.
+    const origin = new origins.HttpOrigin(originHost, {
+      protocolPolicy: cf.OriginProtocolPolicy.HTTPS_ONLY,
+      readTimeout: Duration.seconds(60),
+    });
     const forwardAll = new cf.OriginRequestPolicy(this, "ForwardAll", {
       headerBehavior: cf.OriginRequestHeaderBehavior.all("CloudFront-Viewer-Address"),
       cookieBehavior: cf.OriginRequestCookieBehavior.all(),

@@ -20,10 +20,19 @@ describe("memory store", () => {
     expect(s.dump()).toHaveLength(1);
   });
 
+  it("lets only one caller claim the welcome, and a release reopens it", async () => {
+    const s = createMemoryStore();
+    const { id } = await s.upsertSignup(row);
+    expect(await s.claimWelcome(id)).toBe(true);
+    expect(await s.claimWelcome(id)).toBe(false);
+    await s.releaseWelcome(id);
+    expect(await s.claimWelcome(id)).toBe(true);
+  });
+
   it("remembers that the welcome was sent", async () => {
     const s = createMemoryStore();
     const { id } = await s.upsertSignup(row);
-    await s.markWelcomeSent(id);
+    await s.claimWelcome(id);
     await s.markTeamNotified(id);
     expect((await s.upsertSignup(row)).welcomeSentAt).toBeInstanceOf(Date);
     expect(s.dump()[0].teamNotifiedAt).toBeInstanceOf(Date);

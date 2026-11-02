@@ -36,6 +36,12 @@ describe("slackMessage", () => {
     expect(idea).toContain("Subscription");
   });
 
+  it("keeps every field inside Slack's 2000-character field limit", () => {
+    const msg = slackMessage({ ...ideaRow, audience: "b".repeat(5000), email: `${"c".repeat(5000)}@x.co` }, { inserted: true });
+    const texts = JSON.stringify(msg).match(/"text":"(?:[^"\\]|\\.)*"/g) ?? [];
+    for (const t of texts) expect(t.length).toBeLessThan(2000);
+  });
+
   it("truncates the idea to 500 characters with an ellipsis", () => {
     const msg = JSON.stringify(slackMessage({ ...ideaRow, idea: "a".repeat(800) }, { inserted: true }));
     expect(msg).toContain(`${"a".repeat(500)}…`);

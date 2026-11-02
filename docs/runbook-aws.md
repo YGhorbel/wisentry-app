@@ -44,6 +44,7 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
    DB_CLUSTER_ARN=<DbClusterArn> DB_SECRET_ARN=<DbSecretArn> DB_NAME=wisentry npm run db:migrate
    ```
    If it says the database is resuming, wait 30 seconds and run it again.
+   The image build in step 6 fails on purpose if the Turnstile site key or the site URL is missing.
 6. **First image** (the web stack starts from the tag `bootstrap`):
    ```bash
    aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin <RepoUri without /wisentry-web>
@@ -60,6 +61,9 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
    - `NEXT_PUBLIC_BOOK_DEMO_URL`: optional
 
    The Deploy workflow stays off until `AWS_DEPLOY_ROLE_ARN` exists.
+10. **Protect `main`** (Settings → Branches → Add rule for `main`): require a pull request and the CI check before merging, and block force pushes.
+    - **Why:** the deploy role runs `cdk deploy`, and CDK's default bootstrap gives CloudFormation admin rights. Anyone who can push to `main` can therefore change the AWS account.
+    - **Optional, stricter:** re-run `cdk bootstrap` with `--cloudformation-execution-policies` set to a narrower policy.
 
 ## Everyday operations
 

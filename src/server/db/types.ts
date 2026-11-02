@@ -7,6 +7,9 @@ export interface WaitlistStore {
   countRecentAttempts(ipHash: string, since: Date): Promise<number>;
   recordAttempt(ipHash: string, at: Date): Promise<void>;
   upsertSignup(row: SignupRow): Promise<UpsertResult>;
-  markWelcomeSent(id: string): Promise<void>;
+  /** Atomically sets welcome_sent_at if still empty; true means this caller should send the email. */
+  claimWelcome(id: string): Promise<boolean>;
+  /** Clears the claim after a failed send so a later submit can retry. */
+  releaseWelcome(id: string): Promise<void>;
   markTeamNotified(id: string): Promise<void>;
 }

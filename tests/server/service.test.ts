@@ -94,6 +94,28 @@ describe("joinWaitlist", () => {
     expect(deps.notifyTeam).toHaveBeenNthCalledWith(2, expect.anything(), { inserted: false });
   });
 
+  it("sends one welcome when two submits race before the first email finishes", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const { deps, flush } = setup({ sendWelcome: vi.fn(async () => { await gate; }) });
+    await joinWaitlist(valid, ctx, deps);
+    await joinWaitlist(valid, ctx, deps);
+    release();
+    await flush();
+    expect(deps.sendWelcome).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets a later submit retry the welcome after a failed send", async () => {
+    const sendWelcome = vi.fn<() => Promise<void>>().mockRejectedValueOnce(new Error("ses down")).mockResolvedValue();
+    const { deps, store, flush } = setup({ sendWelcome });
+    await joinWaitlist(valid, ctx, deps);
+    await flush();
+    await joinWaitlist(valid, ctx, deps);
+    await flush();
+    expect(sendWelcome).toHaveBeenCalledTimes(2);
+    expect(store.dump()[0].welcomeSentAt).toBeInstanceOf(Date);
+  });
+
   it("still succeeds when the welcome email fails, leaving welcome_sent_at empty", async () => {
     const { deps, store, flush } = setup({ sendWelcome: vi.fn(async () => { throw new Error("ses down"); }) });
     expect(await joinWaitlist(valid, ctx, deps)).toEqual({ ok: true });

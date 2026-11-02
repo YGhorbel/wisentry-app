@@ -1,13 +1,14 @@
 import type { SignupRow } from "./submission";
 
 const IDEA_PREVIEW = 500;
+const FIELD_PREVIEW = 300;
 
 /** Slack mrkdwn treats &, < and > as control characters; escaping them stops mentions and fake links. */
 const esc = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const clip = (s: string) => (s.length > IDEA_PREVIEW ? `${s.slice(0, IDEA_PREVIEW)}…` : s);
+const clip = (s: string, max = FIELD_PREVIEW) => (s.length > max ? `${s.slice(0, max)}…` : s);
 
 export function slackMessage(row: SignupRow, opts: { inserted: boolean }): { text: string; blocks: unknown[] } {
-  const title = `${opts.inserted ? "New signup" : "Updated signup"}: ${esc(row.email)}`;
+  const title = `${opts.inserted ? "New signup" : "Updated signup"}: ${esc(clip(row.email))}`;
   const pairs: [string, string | null][] = [
     ["Mode", row.mode === "business" ? "Business" : "Idea"],
     ["Country", row.country],
@@ -18,11 +19,11 @@ export function slackMessage(row: SignupRow, opts: { inserted: boolean }): { tex
   ];
   const fields = pairs
     .filter((p): p is [string, string] => Boolean(p[1]))
-    .map(([k, v]) => ({ type: "mrkdwn", text: `*${k}*\n${esc(v)}` }));
+    .map(([k, v]) => ({ type: "mrkdwn", text: `*${k}*\n${esc(clip(v))}` }));
   const blocks: unknown[] = [
     { type: "section", text: { type: "mrkdwn", text: `*${title}*` }, fields },
   ];
-  if (row.idea) blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Idea*\n${esc(clip(row.idea))}` } });
+  if (row.idea) blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Idea*\n${esc(clip(row.idea, IDEA_PREVIEW))}` } });
   return { text: title, blocks };
 }
 

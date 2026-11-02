@@ -93,8 +93,22 @@ describe("WebStack", () => {
     }
   });
 
-  it("sets up SES for the domain with DKIM and a DMARC record", () => {
+  it("sets up SES for the domain with DKIM and a DMARC record that exposes no personal address", () => {
     webT.hasResourceProperties("AWS::SES::EmailIdentity", { EmailIdentity: "wisentry.us" });
     webT.hasResourceProperties("AWS::Route53::RecordSet", { Name: "_dmarc.wisentry.us.", Type: "TXT" });
+    const dmarc = JSON.stringify(webT.findResources("AWS::Route53::RecordSet", { Properties: { Name: "_dmarc.wisentry.us." } }));
+    expect(dmarc).not.toContain("gmail");
+  });
+
+  it("origin certificate covers the forwarded public Host, so CloudFront's TLS check passes", () => {
+    webT.hasResourceProperties("AWS::CertificateManager::Certificate", {
+      DomainName: "origin.wisentry.us",
+      SubjectAlternativeNames: Match.arrayWith(["wisentry.us", "www.wisentry.us"]),
+    });
+  });
+
+  it("gives the origin 60 s to answer, enough for an Aurora wake-up", () => {
+    const dist = JSON.stringify(webT.findResources("AWS::CloudFront::Distribution"));
+    expect(dist).toContain('"OriginReadTimeout":60');
   });
 });

@@ -51,10 +51,17 @@ export async function joinWaitlist(input: unknown, ctx: { ip: string | null }, d
   if (welcomeSentAt === null) {
     deps.defer(async () => {
       try {
-        await deps.sendWelcome(row);
-        await deps.store.markWelcomeSent(id);
+        // Claim first so two quick submits for one address cannot both send.
+        if (!(await deps.store.claimWelcome(id))) return;
       } catch (e) {
         deps.log("waitlist.welcome_failed", { id, error: errorName(e) });
+        return;
+      }
+      try {
+        await deps.sendWelcome(row);
+      } catch (e) {
+        deps.log("waitlist.welcome_failed", { id, error: errorName(e) });
+        await deps.store.releaseWelcome(id).catch(() => {});
       }
     });
   }

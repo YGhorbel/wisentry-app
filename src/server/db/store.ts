@@ -1,6 +1,6 @@
 import "server-only";
 import { RDSDataClient } from "@aws-sdk/client-rds-data";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/aws-data-api/pg";
 import type { WaitlistConfig } from "@/server/config";
 import { waitlistAttempts, waitlistSignups } from "./schema";
@@ -68,8 +68,16 @@ export function createDataApiStore(
         });
       return { id: r.id, inserted: Boolean(r.inserted), welcomeSentAt: r.welcomeSentAt ?? null };
     },
-    async markWelcomeSent(id) {
-      await db.update(waitlistSignups).set({ welcomeSentAt: sql`now()` }).where(eq(waitlistSignups.id, id));
+    async claimWelcome(id) {
+      const claimed = await db
+        .update(waitlistSignups)
+        .set({ welcomeSentAt: sql`now()` })
+        .where(and(eq(waitlistSignups.id, id), isNull(waitlistSignups.welcomeSentAt)))
+        .returning({ id: waitlistSignups.id });
+      return claimed.length > 0;
+    },
+    async releaseWelcome(id) {
+      await db.update(waitlistSignups).set({ welcomeSentAt: null }).where(eq(waitlistSignups.id, id));
     },
     async markTeamNotified(id) {
       await db.update(waitlistSignups).set({ teamNotifiedAt: sql`now()` }).where(eq(waitlistSignups.id, id));
