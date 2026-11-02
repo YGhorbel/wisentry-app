@@ -83,5 +83,5 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
 
 ## Secrets and keys
 
-- No AWS keys are stored anywhere. GitHub signs in through OIDC, as the role `wisentry-github-deploy`, which only `main` of `Wisentry/wisentry-app` can use.
+- No AWS keys are stored anywhere. GitHub signs in through OIDC, as the role `wisentry-github-deploy`, which only `main` of `Wisentry/wisentry-app` can use. The role matches GitHub's ID-based subject (`repo:Wisentry@347864243/wisentry-app@1437614038:...`); if the deploy ever fails at "Configure AWS credentials" with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, compare it with `gh api repos/Wisentry/wisentry-app/actions/oidc/customization/sub` and the subject in CloudTrail's failed `AssumeRoleWithWebIdentity` event.
 - Runtime secrets live only in `wisentry/app` in Secrets Manager. To rotate the Slack webhook or the Turnstile secret: edit the secret, then force a new deployment (ECS → cluster → service → Update → Force new deployment).
