@@ -5,11 +5,12 @@ const OG_IMAGE = { url: "/brand/og-image.png", width: 1200, height: 630, alt: SI
 
 /** Origin for canonicals, sitemap and OG tags. A production deploy without it would publish localhost URLs, so it throws there. */
 export const SITE_URL = (() => {
-  const url = process.env.NEXT_PUBLIC_SITE_URL;
-  if (!url && process.env.VERCEL_ENV === "production") {
+  const url = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const production = process.env.VERCEL_ENV === "production" || process.env.DEPLOY_ENV === "production";
+  if (!url && production) {
     throw new Error("NEXT_PUBLIC_SITE_URL must be set for production builds");
   }
-  return (url ?? "http://localhost:3000").replace(/\/$/, "");
+  return (url || "http://localhost:3000").replace(/\/$/, "");
 })();
 
 export function siteUrl(path = ""): string {

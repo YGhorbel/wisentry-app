@@ -1,3 +1,4 @@
+import { WaitlistProvider } from "@/components/landing/WaitlistProvider";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
@@ -57,7 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body>
         <JsonLd data={siteJsonLd()} />
-        {children}
+        <WaitlistProvider>{children}</WaitlistProvider>
       </body>
     </html>
   );

@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.github
+.env*
+.venv
+.superpowers
+.claude
+infra
+tests
+docs
+assets
+coverage
+*.log
+Dockerfile
+.dockerignore
