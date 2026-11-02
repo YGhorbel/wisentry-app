@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import { CheckIcon, Loader2Icon, XIcon } from "lucide-react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -27,6 +28,7 @@ import { Textarea } from "@/components/shadcn/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/shadcn/toggle-group";
 import { track } from "@/lib/track";
 import { submitWaitlist } from "@/lib/waitlist";
+import type { JoinFailure } from "@/server/waitlist/submission";
 import { COUNTRIES } from "./countries";
 import {
   EMPTY_WAITLIST,
@@ -41,6 +43,13 @@ import {
 } from "./waitlist-validation";
 
 type Errors = Partial<Record<WaitlistField, string>>;
+
+const FAIL_MESSAGE: Record<JoinFailure, string> = {
+  invalid: "Please check the highlighted fields.",
+  verify: "We could not confirm you are human. Please try again.",
+  rate_limited: "Too many tries. Please wait a few minutes and try again.",
+  error: "Something went wrong. Please try again in a moment.",
+};
 
 function SelectField({
   field, label, placeholder, options, value, error, onChange,
@@ -78,6 +87,11 @@ export function WaitlistDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   const [values, setValues] = useState<WaitlistValues>(EMPTY_WAITLIST);
   const [errors, setErrors] = useState<Errors>({});
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "failed">("idle");
+  const [failure, setFailure] = useState<JoinFailure>("error");
+  const [token, setToken] = useState("");
+  const turnstile = useRef<TurnstileInstance | undefined>(undefined);
+  const honeypot = useRef<HTMLInputElement>(null);
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
   const set = <K extends keyof WaitlistValues>(key: K, value: WaitlistValues[K]) => {
     setValues((v) => ({ ...v, [key]: value }));
@@ -100,13 +114,24 @@ export function WaitlistDialog({ open, onOpenChange }: { open: boolean; onOpenCh
       return;
     }
     setStatus("sending");
+    let reason: JoinFailure = "error";
     try {
-      await submitWaitlist(values);
-      track("waitlist_submitted");
-      setStatus("done");
+      const result = await submitWaitlist({ ...values, turnstileToken: token, company: honeypot.current?.value ?? "" });
+      if (result.ok) {
+        track("waitlist_submitted");
+        setStatus("done");
+        return;
+      }
+      reason = result.reason;
+      if (result.fieldErrors) setErrors(result.fieldErrors);
     } catch {
-      setStatus("failed");
+      // Network error or a stale page after a deploy: the person can simply retry.
     }
+    setFailure(reason);
+    setStatus("failed");
+    // A Turnstile token works once; get a fresh one for the retry.
+    setToken("");
+    turnstile.current?.reset();
   }
 
   function handleOpenChange(next: boolean) {
@@ -155,6 +180,23 @@ export function WaitlistDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
+            {/* Honeypot: hidden from people and screen readers; bots that fill it are ignored. */}
+            <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+              <label>
+                Company
+                <input ref={honeypot} type="text" name="company" tabIndex={-1} autoComplete="off" defaultValue="" />
+              </label>
+            </div>
+            {siteKey && (
+              <Turnstile
+                ref={turnstile}
+                siteKey={siteKey}
+                options={{ size: "invisible" }}
+                onSuccess={setToken}
+                onExpire={() => setToken("")}
+                onError={() => setToken("")}
+              />
+            )}
             <DialogHeader className="relative gap-3 bg-night px-6 pt-5 pb-4">
               {closeButton}
               <div className="flex items-center gap-3 pr-10">
@@ -291,7 +333,7 @@ export function WaitlistDialog({ open, onOpenChange }: { open: boolean; onOpenCh
             </div>
             <DialogFooter className="mx-0 mb-0 flex-col gap-3 rounded-none border-line bg-mist px-6 py-3 sm:flex-col">
               {status === "failed" && (
-                <FieldError>Something went wrong. Please try again in a moment.</FieldError>
+                <FieldError>{FAIL_MESSAGE[failure]}</FieldError>
               )}
               <Button type="submit" variant="cta" size="cta" className="w-full" disabled={status === "sending"}>
                 {status === "sending" && <Loader2Icon data-icon="inline-start" className="animate-spin" />}

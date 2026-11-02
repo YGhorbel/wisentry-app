@@ -2,13 +2,15 @@ import type { NextConfig } from "next";
 
 // Static site, so no per-request nonce: inline scripts (Next bootstrap) need 'unsafe-inline'.
 // Dev is skipped because HMR needs eval. Remote images: sample portraits from cdn.21st.dev.
+// Cloudflare Turnstile (waitlist bot check) loads a script and an iframe from challenges.cloudflare.com.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: https://cdn.21st.dev",
   "font-src 'self'",
   "connect-src 'self'",
+  "frame-src https://challenges.cloudflare.com",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -21,6 +23,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   cacheComponents: true,
   partialPrefetching: true,
+  // CloudFront forwards the request to the load balancer under its origin hostname, so the
+  // Server Action CSRF check must accept the public site hosts too.
+  experimental: {
+    serverActions: { allowedOrigins: ["wisentry.us", "www.wisentry.us"] },
+  },
   // Dev only: lets phones on the same Wi-Fi load dev scripts and HMR.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*"],
   async headers() {

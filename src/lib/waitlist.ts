@@ -1,8 +1,11 @@
-import type { WaitlistValues } from "@/components/landing/waitlist-validation";
+import { joinWaitlistAction } from "@/app/actions/waitlist";
+import type { JoinResult, WaitlistSubmission } from "@/server/waitlist/submission";
 
-/** Waitlist submission. No backend yet: resolves after a short delay and sends nothing anywhere.
- *  BACKEND: replace the body with a POST to the waitlist endpoint and throw on a non-2xx response. */
-export async function submitWaitlist(values: WaitlistValues): Promise<void> {
-  void values;
-  await new Promise((resolve) => setTimeout(resolve, 600));
+/** Sends the waitlist form to the server. Network errors and stale deploys come back as `reason: "error"`. */
+export async function submitWaitlist(values: WaitlistSubmission): Promise<JoinResult> {
+  try {
+    return await joinWaitlistAction(values);
+  } catch {
+    return { ok: false, reason: "error" };
+  }
 }
