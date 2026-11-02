@@ -21,6 +21,8 @@ const csp = [
 const nextConfig: NextConfig = {
   /* config options here */
   poweredByHeader: false,
+  // Self-contained server for the Docker image (see Dockerfile).
+  output: "standalone",
   cacheComponents: true,
   partialPrefetching: true,
   // CloudFront forwards the request to the load balancer under its origin hostname, so the
