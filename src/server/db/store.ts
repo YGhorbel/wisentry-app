@@ -23,8 +23,8 @@ export function createDataApiStore(cfg: WaitlistConfig["db"], region: string, cl
         .where(and(eq(waitlistAttempts.ipHash, ipHash), gt(waitlistAttempts.createdAt, since)));
       return Number(r?.n ?? 0);
     },
-    async recordAttempt(ipHash) {
-      await db.insert(waitlistAttempts).values({ ipHash });
+    async recordAttempt(ipHash, at) {
+      await db.insert(waitlistAttempts).values({ ipHash, createdAt: at });
     },
     async upsertSignup(row) {
       const { email: _email, ...rest } = row;

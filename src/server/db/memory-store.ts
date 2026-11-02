@@ -14,8 +14,8 @@ export function createMemoryStore(): WaitlistStore & { dump(): Stored[] } {
     async countRecentAttempts(ipHash, since) {
       return attempts.filter((a) => a.ipHash === ipHash && a.at > since).length;
     },
-    async recordAttempt(ipHash) {
-      attempts.push({ ipHash, at: new Date() });
+    async recordAttempt(ipHash, at) {
+      attempts.push({ ipHash, at });
     },
     async upsertSignup(row) {
       const existing = signups.get(row.email);

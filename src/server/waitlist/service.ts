@@ -1,0 +1,70 @@
+import type { WaitlistStore } from "@/server/db/types";
+import { parseSubmission, type JoinResult, type SignupRow } from "./submission";
+
+export type JoinDeps = {
+  store: WaitlistStore;
+  verifyTurnstile(token: string, ip: string | null): Promise<boolean>;
+  sendWelcome(row: SignupRow): Promise<void>;
+  notifyTeam(row: SignupRow, opts: { inserted: boolean }): Promise<void>;
+  /** Runs work after the response is sent (`after` in production). */
+  defer(task: () => Promise<void>): void;
+  ipHash(ip: string | null): string;
+  now(): Date;
+  /** Must never receive the email address or the idea text. */
+  log(event: string, detail?: Record<string, unknown>): void;
+};
+
+export const RATE_LIMIT = { max: 5, windowMs: 10 * 60 * 1000 };
+
+const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
+
+/**
+ * Handles one waitlist submit. Only the database write decides success; the welcome email and the
+ * Slack ping run afterwards and their failures are logged, never shown to the person.
+ */
+export async function joinWaitlist(input: unknown, ctx: { ip: string | null }, deps: JoinDeps): Promise<JoinResult> {
+  const parsed = parseSubmission(input);
+  if (!parsed.ok) return { ok: false, reason: "invalid", fieldErrors: parsed.fieldErrors };
+  // Bots get the same answer as people, so they learn nothing.
+  if (parsed.honeypot) {
+    deps.log("waitlist.honeypot");
+    return { ok: true };
+  }
+
+  if (!(await deps.verifyTurnstile(parsed.turnstileToken, ctx.ip))) return { ok: false, reason: "verify" };
+
+  const now = deps.now();
+  const key = deps.ipHash(ctx.ip);
+  let saved;
+  try {
+    const recent = await deps.store.countRecentAttempts(key, new Date(now.getTime() - RATE_LIMIT.windowMs));
+    await deps.store.recordAttempt(key, now);
+    if (recent >= RATE_LIMIT.max) return { ok: false, reason: "rate_limited" };
+    saved = await deps.store.upsertSignup(parsed.row);
+  } catch (e) {
+    deps.log("waitlist.save_failed", { error: errorName(e) });
+    return { ok: false, reason: "error" };
+  }
+
+  const { row } = parsed;
+  const { id, inserted, welcomeSentAt } = saved;
+  if (welcomeSentAt === null) {
+    deps.defer(async () => {
+      try {
+        await deps.sendWelcome(row);
+        await deps.store.markWelcomeSent(id);
+      } catch (e) {
+        deps.log("waitlist.welcome_failed", { id, error: errorName(e) });
+      }
+    });
+  }
+  deps.defer(async () => {
+    try {
+      await deps.notifyTeam(row, { inserted });
+      await deps.store.markTeamNotified(id);
+    } catch (e) {
+      deps.log("waitlist.notify_failed", { id, error: errorName(e) });
+    }
+  });
+  return { ok: true };
+}

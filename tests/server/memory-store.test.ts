@@ -31,9 +31,10 @@ describe("memory store", () => {
 
   it("counts only attempts after the given time, per ip hash", async () => {
     const s = createMemoryStore();
-    await s.recordAttempt("a");
-    await s.recordAttempt("a");
-    await s.recordAttempt("b");
+    const now = new Date();
+    await s.recordAttempt("a", now);
+    await s.recordAttempt("a", now);
+    await s.recordAttempt("b", now);
     expect(await s.countRecentAttempts("a", new Date(Date.now() - 60_000))).toBe(2);
     expect(await s.countRecentAttempts("a", new Date(Date.now() + 60_000))).toBe(0);
   });
