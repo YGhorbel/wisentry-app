@@ -88,7 +88,7 @@ describe("guides pages", () => {
     expect(within(nav).getByRole("link", { name: "Sources" }).getAttribute("href")).toBe("/#sources");
     expect(within(nav).getByRole("link", { name: /guides/i }).getAttribute("href")).toBe("/guides");
     const final = document.getElementById("final-cta") as HTMLElement;
-    expect(within(final).getByRole("link", { name: "Start now" }).getAttribute("href")).toBe("/#sources");
+    expect(within(final).getByRole("button", { name: "Start now" })).toBeTruthy();
   });
 
   it("cards show a decorative cover: dark for pillars, light for clusters, plain fallback", () => {

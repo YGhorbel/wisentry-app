@@ -84,21 +84,20 @@ describe("landing page", () => {
   });
 
   // LAUNCH: restore "Get started" + "Book a demo" assertions when the buttons are uncommented.
-  it("hero has a Start now link and no URL input", () => {
+  it("hero has a Start now button and no URL input", () => {
     render(<Home />);
     const hero = document.getElementById("hero") as HTMLElement;
-    const start = within(hero).getByRole("link", { name: "Start now" });
-    expect(start.getAttribute("href")).toBe("#sources");
+    expect(within(hero).getByRole("button", { name: "Start now" })).toBeTruthy();
     expect(within(hero).queryByRole("link", { name: "Book a demo" })).toBeNull();
     expect(screen.queryByText("Discover my audience")).toBeNull();
     expect(screen.queryByLabelText("Your startup website")).toBeNull();
-    expect(screen.getAllByRole("link", { name: "Start now" }).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByRole("button", { name: "Start now" }).length).toBeGreaterThanOrEqual(3);
   });
 
   it("final CTA shows the Start now button", () => {
     render(<Home />);
     const final = document.getElementById("final-cta") as HTMLElement;
-    expect(within(final).getByRole("link", { name: "Start now" })).toBeTruthy();
+    expect(within(final).getByRole("button", { name: "Start now" })).toBeTruthy();
     expect(final.textContent).not.toMatch(/enter your website|no account needed/i);
   });
 
@@ -132,7 +131,7 @@ describe("landing page", () => {
     const who = document.getElementById("who-its-for") as HTMLElement;
     expect(within(who).getByRole("heading", { level: 2 }).textContent).toMatch(/B2C\s*founders/);
     expect(who.querySelectorAll(".pe-card")).toHaveLength(3);
-    expect(within(who).getByRole("link", { name: "Join them" })).toBeTruthy();
+    expect(within(who).getByRole("button", { name: "Join them" })).toBeTruthy();
   });
 
   it("footer has no h2 titles and the four link groups", () => {

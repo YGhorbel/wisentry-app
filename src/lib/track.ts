@@ -4,7 +4,9 @@ export type TrackEvent =
   | "manual_description_selected"
   | "sample_report_opened"
   | "report_preview_completed"
-  | "signup_started";
+  | "signup_started"
+  | "waitlist_opened"
+  | "waitlist_submitted";
 
 /** Funnel-event hook. Intentionally a no-op until analytics is chosen; sends nothing anywhere. */
 export function track(event: TrackEvent): void {
