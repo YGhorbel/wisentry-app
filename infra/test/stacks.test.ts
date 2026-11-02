@@ -27,6 +27,11 @@ describe("BaseStack", () => {
     });
   });
 
+  it("outputs what the runbook and GitHub need", () => {
+    const keys = Object.keys(baseT.findOutputs("*")).join(" ");
+    for (const k of ["DbClusterArn", "DbSecretArn", "AppSecretArn", "RepoUri", "DeployRoleArn"]) expect(keys).toContain(k);
+  });
+
   it("has no NAT gateway", () => {
     baseT.resourceCountIs("AWS::EC2::NatGateway", 0);
   });

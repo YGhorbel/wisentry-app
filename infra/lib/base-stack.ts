@@ -1,4 +1,4 @@
-import { Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import * as ecr from "aws-cdk-lib/aws-ecr";
 import * as iam from "aws-cdk-lib/aws-iam";
@@ -64,11 +64,17 @@ export class BaseStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
-    this.githubDeployRole();
+    const deployRole = this.githubDeployRole();
+
+    new CfnOutput(this, "DbClusterArn", { value: this.db.clusterArn });
+    new CfnOutput(this, "DbSecretArn", { value: this.db.secret!.secretArn });
+    new CfnOutput(this, "AppSecretArn", { value: this.appSecret.secretArn });
+    new CfnOutput(this, "RepoUri", { value: this.repo.repositoryUri });
+    new CfnOutput(this, "DeployRoleArn", { value: deployRole.roleArn, description: "GitHub variable AWS_DEPLOY_ROLE_ARN" });
   }
 
   /** GitHub Actions on `main` can push images and run `cdk deploy` (through the CDK bootstrap roles). No keys stored. */
-  private githubDeployRole() {
+  private githubDeployRole(): iam.Role {
     const provider = new iam.OidcProviderNative(this, "GithubOidc", {
       url: "https://token.actions.githubusercontent.com",
       clientIds: ["sts.amazonaws.com"],
@@ -90,5 +96,6 @@ export class BaseStack extends Stack {
         resources: [`arn:aws:iam::${this.account}:role/cdk-hnb659fds-*-${this.account}-${this.region}`],
       }),
     );
+    return role;
   }
 }
