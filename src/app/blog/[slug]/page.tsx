@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/site/JsonLd";
+import { articleJsonLd } from "@/lib/json-ld";
 import { notFound } from "next/navigation";
 import { ContentPost } from "@/components/content/ContentPost";
 import { PageShell } from "@/components/site/PageShell";
@@ -17,11 +20,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const entry = blog.get((await params).slug);
   if (!entry) return { title: "Post not found | Wisentry" };
   const title = `${entry.title} | Wisentry`;
-  return {
+  return pageMetadata({
     title,
     description: entry.summary,
-    openGraph: { title, description: entry.summary, siteName: "Wisentry", type: "article" },
-  };
+    path: `/blog/${entry.slug}`,
+    type: "article",
+  });
 }
 
 export default async function Page({ params }: Props) {
@@ -30,6 +34,7 @@ export default async function Page({ params }: Props) {
   const more = blog.list().filter((e) => e.slug !== entry.slug).slice(0, 3);
   return (
     <PageShell>
+      <JsonLd data={articleJsonLd(entry, "blog")} />
       <ContentPost entry={entry} more={more} copy={COPY} />
     </PageShell>
   );

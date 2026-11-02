@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { PageShell } from "@/components/site/PageShell";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/shadcn/accordion";
@@ -8,11 +9,7 @@ import { FAQ_GROUPS, faqJsonLd } from "./faq-data";
 const TITLE = "FAQ | Wisentry";
 const INTRO = "Plain answers about what Wisentry does, where its information comes from, and what it does not do.";
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: INTRO,
-  openGraph: { title: TITLE, description: INTRO, siteName: "Wisentry", type: "website" },
-};
+export const metadata: Metadata = pageMetadata({ title: TITLE, description: INTRO, path: "/faqs" });
 
 export default function Page() {
   // "<" is escaped so the JSON can never close the script tag.

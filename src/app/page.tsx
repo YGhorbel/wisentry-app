@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import "@/components/landing/landing.css";
 import { FinalCta } from "@/components/landing/FinalCta";
 import { Hero } from "@/components/landing/Hero";
@@ -15,23 +16,7 @@ const TITLE = "Wisentry — AI market intelligence for founders";
 const DESCRIPTION =
   "Discover where your audience gathers, what they need, and which markets are worth testing, using evidence from public conversations.";
 
-export const metadata: Metadata = {
-  title: TITLE,
-  description: DESCRIPTION,
-  openGraph: {
-    title: TITLE,
-    description: DESCRIPTION,
-    siteName: "Wisentry",
-    type: "website",
-    images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "Wisentry" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-    images: ["/brand/og-image.png"],
-  },
-};
+export const metadata: Metadata = pageMetadata({ title: TITLE, description: DESCRIPTION, path: "/" });
 
 export default function Home() {
   return (

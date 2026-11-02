@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/site/JsonLd";
+import { articleJsonLd } from "@/lib/json-ld";
 import { notFound } from "next/navigation";
 import { GuidePost } from "@/components/guides/GuidePost";
 import { PageShell } from "@/components/site/PageShell";
@@ -16,11 +19,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const guide = getGuide((await params).slug);
   if (!guide) return { title: "Guide not found | Wisentry" };
   const title = `${guide.title} | Wisentry`;
-  return {
+  return pageMetadata({
     title,
     description: guide.summary,
-    openGraph: { title, description: guide.summary, siteName: "Wisentry", type: "article" },
-  };
+    path: `/guides/${guide.slug}`,
+    type: "article",
+  });
 }
 
 export default async function GuidePage({ params }: Props) {
@@ -29,6 +33,7 @@ export default async function GuidePage({ params }: Props) {
   const more = getGuides().filter((g) => g.slug !== guide.slug).slice(0, 3);
   return (
     <PageShell>
+      <JsonLd data={articleJsonLd(guide, "guides")} />
       <GuidePost guide={guide} more={more} />
     </PageShell>
   );
