@@ -29,7 +29,7 @@ const DESCRIPTION =
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
-  title: "Wisentry — Find out where your users are",
+  title: "Wisentry — AI market intelligence for founders",
   description: DESCRIPTION,
   icons: {
     icon: [
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
     apple: "/brand/apple-touch-icon.png",
   },
   openGraph: {
-    title: "Wisentry — Find out where your users are",
+    title: "Wisentry — AI market intelligence for founders",
     description: DESCRIPTION,
     siteName: "Wisentry",
     images: [{ url: "/brand/og-image.png", width: 1200, height: 630, alt: "Wisentry" }],

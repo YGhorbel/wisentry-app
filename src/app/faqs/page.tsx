@@ -6,7 +6,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import "@/components/guides/guides.css";
 import { FAQ_GROUPS, faqJsonLd } from "./faq-data";
 
-const TITLE = "FAQ | Wisentry";
+const TITLE = "FAQ: What Wisentry Does and Does Not Do | Wisentry";
 const INTRO = "Plain answers about what Wisentry does, where its information comes from, and what it does not do.";
 
 export const metadata: Metadata = pageMetadata({ title: TITLE, description: INTRO, path: "/faqs" });
