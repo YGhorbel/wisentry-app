@@ -2,6 +2,7 @@
 
 ## State
 - Landing page (/) DONE per 'Landing page spec v2' in design-brief.md. Designed (OpenDesign landing.html), built, reviewed PASS at 375 and 1440. The sample report was replaced by the Sources hub (SourcesHub.tsx, commit b9a38ad on feat/sources-hub). Lint clean, build OK, 19/19 tests (checked 2026-10-29).
+- Waitlist backend LIVE since 2026-11-03 on AWS (wisentry.us): form saves signups to Aurora, sends an SES welcome email and a Slack ping. Verified end to end. Architecture and rules are in CLAUDE.md; operations are in docs/runbook-aws.md; learning notes in docs/learning-waitlist-backend.md. Every merge to main deploys automatically.
 - Scope: founder said we are still on the landing page only. Do NOT start pricing/about/faq until told.
 - /features exists (built by a side session from the OLD brief, before the spec change). It is unlinked, out of scope, copy needs redoing from the new spec before use. It lives in src/app/features/ (own layout with the old shared Header/Footer), src/components/features/, tests/features.test.tsx.
 
@@ -11,7 +12,7 @@
 - /features page (old brief) and pricing/about/faq not started.
 
 ## Product
-- resources/ is a COMPETITOR (Revnu): never reuse its claims or prices. Wisentry = evidence-grounded AI market intelligence for B2C founders: where customers are, what they need, what to test next. No backend yet: URL submit shows an honest 'not available yet' message, no network calls.
+- resources/ is a COMPETITOR (Revnu): never reuse its claims or prices. Wisentry = evidence-grounded AI market intelligence for B2C founders: where customers are, what they need, what to test next. The only backend is the waitlist; the report/URL-submit flow has no backend yet and shows an honest 'not available yet' message.
 
 ## OpenDesign
 - Daemon http://127.0.0.1:7456 (API only). Project 'Wisentry website' (id wisentry-website-c210). Approved: landing.html. Stale: index.html, home.html, features.html, features2.html (features2 matches old brief).
@@ -27,6 +28,7 @@
 
 ## Open issues
 - Old home CSS left unused in globals.css; cleanup optional.
-- Needs real backend before the form can generate reports; sample data must stay labelled SAMPLE.
+- Needs a report backend before the form can generate reports; sample data must stay labelled SAMPLE.
+- Waitlist follow-ups (low impact, from the PR 28 review): check the Turnstile `hostname` in the siteverify reply; the www redirect drops query strings (UTM); prune old `waitlist_attempts` rows; pin GitHub Actions by SHA; add a secret origin header between CloudFront and the load balancer (the CloudFront prefix list is shared by all customers); wait for the Turnstile token before enabling submit. Also: owner to review a week-old CloudTrail for failed AssumeRole attempts from Vercel's account.
 - Placeholders/decisions for founder: data sources and coverage, privacy/terms pages, community, free-preview limits.
 - Reviewer notes unverified: side-by-side visual compare of every section; first Tab press lands on the report tabpanel (check tabindex); mobile menu items.

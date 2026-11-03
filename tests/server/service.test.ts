@@ -155,6 +155,51 @@ describe("joinWaitlist", () => {
   });
 });
 
+describe("joinWaitlist logging", () => {
+  const logged = (deps: JoinDeps) => (deps.log as ReturnType<typeof vi.fn>).mock.calls as [string, Record<string, unknown>?][];
+
+  it("logs a failed bot check, saying whether a token was sent", async () => {
+    const { deps } = setup({ verifyTurnstile: vi.fn(async () => false) });
+    await joinWaitlist(valid, ctx, deps);
+    await joinWaitlist({ ...valid, turnstileToken: "" }, ctx, deps);
+    expect(logged(deps)).toEqual([
+      ["waitlist.verify_failed", { hadToken: true }],
+      ["waitlist.verify_failed", { hadToken: false }],
+    ]);
+  });
+
+  it("logs a rate-limited visitor with a short hashed key, never the raw IP", async () => {
+    const { deps } = setup({ ipHash: () => "a1b2c3d4e5f60718" });
+    for (let i = 0; i < RATE_LIMIT.max; i++) await joinWaitlist({ ...valid, email: `u${i}@example.com` }, ctx, deps);
+    await joinWaitlist(valid, ctx, deps);
+    expect(logged(deps).filter(([e]) => e === "waitlist.rate_limited")).toEqual([["waitlist.rate_limited", { ipKey: "a1b2c3d4" }]]);
+    expect(JSON.stringify(logged(deps))).not.toContain(ctx.ip);
+  });
+
+  it("logs invalid submissions with field names only", async () => {
+    const { deps } = setup();
+    await joinWaitlist({ ...valid, email: "not-an-email" }, ctx, deps);
+    expect(logged(deps)).toEqual([["waitlist.invalid", { fields: ["email"] }]]);
+  });
+
+  it("logs each saved signup without personal data", async () => {
+    const { deps, flush } = setup();
+    await joinWaitlist(valid, ctx, deps);
+    await flush();
+    const saved = logged(deps).find(([e]) => e === "waitlist.saved");
+    expect(saved?.[1]).toEqual({ id: expect.any(String), inserted: true });
+  });
+
+  it("never puts the email, idea text or audience in any of the new events", async () => {
+    const { deps, flush } = setup({ verifyTurnstile: vi.fn(async () => false) });
+    await joinWaitlist(valid, ctx, deps);
+    await joinWaitlist({ ...valid, email: "bad" }, ctx, deps);
+    await flush();
+    const text = JSON.stringify(logged(deps));
+    for (const secret of ["maker@example.com", IDEA_TEXT, "Busy parents", "tok"]) expect(text).not.toContain(secret);
+  });
+});
+
 describe("createWarmUp", () => {
   it("wakes the database, but at most once a minute", async () => {
     const { deps, store, tick } = setup();
