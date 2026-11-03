@@ -26,14 +26,22 @@ const errorName = (e: unknown) => (e instanceof Error ? e.name : "unknown");
  */
 export async function joinWaitlist(input: unknown, ctx: { ip: string | null }, deps: JoinDeps): Promise<JoinResult> {
   const parsed = parseSubmission(input);
-  if (!parsed.ok) return { ok: false, reason: "invalid", fieldErrors: parsed.fieldErrors };
+  if (!parsed.ok) {
+    // Field names only: the values are personal data.
+    deps.log("waitlist.invalid", { fields: Object.keys(parsed.fieldErrors) });
+    return { ok: false, reason: "invalid", fieldErrors: parsed.fieldErrors };
+  }
   // Bots get the same answer as people, so they learn nothing.
   if (parsed.honeypot) {
     deps.log("waitlist.honeypot");
     return { ok: true };
   }
 
-  if (!(await deps.verifyTurnstile(parsed.turnstileToken, ctx.ip))) return { ok: false, reason: "verify" };
+  if (!(await deps.verifyTurnstile(parsed.turnstileToken, ctx.ip))) {
+    // hadToken=false means the bot-check widget never produced a token (script blocked or not loaded).
+    deps.log("waitlist.verify_failed", { hadToken: parsed.turnstileToken !== "" });
+    return { ok: false, reason: "verify" };
+  }
 
   const now = deps.now();
   const key = deps.ipHash(ctx.ip);
@@ -41,7 +49,10 @@ export async function joinWaitlist(input: unknown, ctx: { ip: string | null }, d
   try {
     const recent = await deps.store.countRecentAttempts(key, new Date(now.getTime() - RATE_LIMIT.windowMs));
     await deps.store.recordAttempt(key, now);
-    if (recent >= RATE_LIMIT.max) return { ok: false, reason: "rate_limited" };
+    if (recent >= RATE_LIMIT.max) {
+      deps.log("waitlist.rate_limited", { ipKey: key.slice(0, 8) });
+      return { ok: false, reason: "rate_limited" };
+    }
     saved = await deps.store.upsertSignup(parsed.row);
   } catch (e) {
     deps.log("waitlist.save_failed", { error: errorName(e) });
@@ -50,6 +61,7 @@ export async function joinWaitlist(input: unknown, ctx: { ip: string | null }, d
 
   const { row } = parsed;
   const { id, inserted, welcomeSentAt } = saved;
+  deps.log("waitlist.saved", { id, inserted });
   if (welcomeSentAt === null) {
     deps.defer(async () => {
       try {
