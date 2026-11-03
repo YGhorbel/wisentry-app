@@ -85,7 +85,7 @@ export class BaseStack extends Stack {
       assumedBy: new iam.WebIdentityPrincipal(provider.oidcProviderArn, {
         StringEquals: {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": `repo:${SETTINGS.githubRepo}:ref:refs/heads/main`,
+          "token.actions.githubusercontent.com:sub": `${SETTINGS.githubSubjectPrefix}:ref:refs/heads/main`,
         },
       }),
     });

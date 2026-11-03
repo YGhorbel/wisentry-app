@@ -36,14 +36,14 @@ describe("BaseStack", () => {
     baseT.resourceCountIs("AWS::EC2::NatGateway", 0);
   });
 
-  it("trusts only main of Wisentry/wisentry-app for CI", () => {
+  it("trusts only main of Wisentry/wisentry-app for CI, by GitHub's permanent ID-based subject", () => {
     baseT.hasResourceProperties("AWS::IAM::Role", {
       AssumeRolePolicyDocument: Match.objectLike({
         Statement: Match.arrayWith([
           Match.objectLike({
             Condition: Match.objectLike({
               StringEquals: Match.objectLike({
-                "token.actions.githubusercontent.com:sub": "repo:Wisentry/wisentry-app:ref:refs/heads/main",
+                "token.actions.githubusercontent.com:sub": "repo:Wisentry@347864243/wisentry-app@1437614038:ref:refs/heads/main",
                 "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
               }),
             }),
