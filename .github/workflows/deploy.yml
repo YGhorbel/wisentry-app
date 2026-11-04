@@ -3,7 +3,7 @@ name: Deploy
 # Builds the Docker image, pushes it to ECR and rolls it out with CDK on every push to main.
 # AWS access is through GitHub OIDC (role created by the WisentryBase stack); no AWS keys are stored.
 # Repository variables (Settings > Secrets and variables > Actions > Variables):
-#   AWS_DEPLOY_ROLE_ARN, AWS_ACCOUNT_ID, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_TURNSTILE_SITE_KEY, NEXT_PUBLIC_BOOK_DEMO_URL
+#   AWS_DEPLOY_ROLE_ARN, AWS_ACCOUNT_ID, NEXT_PUBLIC_SITE_URL, NEXT_PUBLIC_TURNSTILE_SITE_KEY, NEXT_PUBLIC_BOOK_DEMO_URL, NEXT_PUBLIC_DISCORD_URL
 
 on:
   push:
@@ -66,6 +66,7 @@ jobs:
             --build-arg NEXT_PUBLIC_SITE_URL="${{ vars.NEXT_PUBLIC_SITE_URL }}" \
             --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY="${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}" \
             --build-arg NEXT_PUBLIC_BOOK_DEMO_URL="${{ vars.NEXT_PUBLIC_BOOK_DEMO_URL }}" \
+            --build-arg NEXT_PUBLIC_DISCORD_URL="${{ vars.NEXT_PUBLIC_DISCORD_URL }}" \
             -t "$IMAGE" .
           docker push "$IMAGE"
 

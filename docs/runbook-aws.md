@@ -61,6 +61,7 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
    - `NEXT_PUBLIC_SITE_URL` = `https://wisentry.us`
    - `NEXT_PUBLIC_TURNSTILE_SITE_KEY` = the Turnstile **site** key
    - `NEXT_PUBLIC_BOOK_DEMO_URL`: optional
+   - `NEXT_PUBLIC_DISCORD_URL`: optional. The hero pill falls back to the invite in `src/components/landing/cta.ts` when this is empty.
 
    The Deploy workflow stays off until `AWS_DEPLOY_ROLE_ARN` exists.
 10. **Protect `main`** (Settings → Branches → Add rule for `main`): require a pull request and the CI check before merging, and block force pushes.
