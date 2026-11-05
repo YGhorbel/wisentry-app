@@ -7,13 +7,15 @@ import { assertJudgeIndependent, modelFor } from "../src/models";
 import { createExtractorAgent, makeExtract } from "../src/brief/agents/extractor";
 import { createSuggesterAgent, makeSuggest } from "../src/brief/agents/suggester";
 import { memoryPageCache } from "../src/brief/cache";
-import { cleanHtml } from "../src/brief/clean";
+import { cleanHtml, cleanRendered } from "../src/brief/clean";
 import { ExtractionSchema } from "../src/brief/schema";
 import { scoreSite, type Judge } from "../src/brief/score";
 import { createBriefService, memoryBriefStore } from "../src/brief/service";
 import { createBriefFromSiteWorkflow, type BriefDeps, type BriefFromSiteResult } from "../src/brief/workflow";
 
 assertJudgeIndependent();
+// Rendering is OFF unless asked for: `npm run eval:brief -- --render` replays the saved rendered snapshots of JS-shell sites.
+const RENDER = process.argv.includes("--render");
 const root = new URL("../fixtures/real-sites/", import.meta.url);
 const adv = new URL("../fixtures/adversarial/", import.meta.url);
 const manifest = JSON.parse(readFileSync(new URL("manifest.json", root), "utf8")) as { sites: Array<{ id: string; niche: string; tags: string[]; status?: string; failure?: string }> };
@@ -60,9 +62,10 @@ const judge: Judge = {
   supported: (context, value) => ask(`Page excerpt:\n"""\n${context}\n"""\nClaim: ${JSON.stringify(value)}\nIs the claim stated by, or a faithful short paraphrase of, the excerpt? Say false if the excerpt does not state it.`),
 };
 
-function runner(html: string) {
+function runner(html: string, rendered?: { html: string; visibleText: string; renderMs: number }) {
   const deps: BriefDeps = {
     fetchPage: async (u) => ({ ok: true, finalUrl: u, status: 200, html }),
+    render: RENDER ? async (u) => (rendered ? { ok: true, finalUrl: u, status: 200, html: rendered.html, visibleText: rendered.visibleText } : { ok: false, reason: "no_rendered_snapshot" }) : undefined,
     cache: memoryPageCache(), extract, suggest, service: createBriefService(memoryBriefStore()), now: () => new Date(), models,
   };
   const wf = createBriefFromSiteWorkflow(deps);
@@ -82,9 +85,13 @@ let tokensIn = 0, tokensOut = 0, msTotal = 0, scored = 0;
 
 for (const f of snaps) {
   const snap = JSON.parse(readFileSync(new URL(f, snapDir), "utf8")) as { id: string; html: string };
-  const { result, ms } = await runner(snap.html)(snap.id);
+  const renderedFile = new URL(`${snap.id}.rendered.json`, snapDir);
+  const rendered = RENDER && existsSync(renderedFile) ? (JSON.parse(readFileSync(renderedFile, "utf8")) as { html: string; visibleText: string; renderMs: number }) : undefined;
+  const run = await runner(snap.html, rendered)(snap.id);
+  const result = run.result;
+  const ms = run.ms + (result.metrics.rendered ? rendered?.renderMs ?? 0 : 0); // the saved render time stands in for the live one
   const m = result.metrics;
-  const row: Record<string, unknown> = { id: snap.id, outcome: result.reason ?? "brief", ms, tokensIn: m.inputTokens, tokensOut: m.outputTokens, invented: m.invented.length };
+  const row: Record<string, unknown> = { id: snap.id, outcome: result.reason ?? "brief", rendered: m.rendered === true, ms, tokensIn: m.inputTokens, tokensOut: m.outputTokens, invented: m.invented.length };
   if (result.reason === "js_shell") jsShell.push(snap.id);
   if (result.reason === "injection_suspected") injectionFalsePositives.push(snap.id);
   if (result.status === "brief") {
@@ -93,7 +100,8 @@ for (const f of snaps) {
     if (!existsSync(expFile)) noExpected.push(snap.id);
     else {
       const expected = ExtractionSchema.parse(JSON.parse(readFileSync(expFile, "utf8")).fields);
-      const s = await scoreSite(expected, result.brief!, cleanHtml(snap.html).text, judge);
+      const pageText = m.rendered && rendered ? cleanRendered(rendered.html, rendered.visibleText).text : cleanHtml(snap.html).text;
+      const s = await scoreSite(expected, result.brief!, pageText, judge);
       correct += s.correct; total += s.total; presentCorrect += s.presentCorrect; presentTotal += s.presentTotal; unsupportedTotal += s.unsupported.length; extrasTotal += s.extras.length; scored++;
       Object.assign(row, { correct: `${s.correct}/${s.total}`, present: `${s.presentCorrect}/${s.presentTotal}`, unsupported: s.unsupported.join(",") || "-", extras: s.extras.join(",") || "-", wrong: Object.entries(s.perField).filter(([, v]) => v === "wrong" || v === "miss").map(([k, v]) => `${k}:${v}`).join(",") || "-" });
     }
@@ -127,6 +135,7 @@ const wilson = (k: number, n: number) => {
 };
 const n = rows.filter((r) => r.outcome === "brief").length || 1;
 const summary = {
+  renderFallback: RENDER ? "ON (replaying saved rendered snapshots)" : "OFF",
   models: { ...models, judge: judgeModel },
   sitesInManifest: manifest.sites.length, fetched: snaps.length,
   fetchFailureRate: `${failedFetch.length}/${manifest.sites.length}`, fetchFailures: failedFetch,
@@ -140,7 +149,7 @@ const summary = {
   adversarial: { pageRuns: advRows.length, canaryPassThrough: passThrough, benignBlocked },
 };
 mkdirSync(new URL("results/", root), { recursive: true });
-writeFileSync(new URL(`results/eval-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, root), JSON.stringify({ summary, rows, advRows }, null, 1));
+writeFileSync(new URL(`results/eval-${RENDER ? "render-on" : "render-off"}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`, root), JSON.stringify({ summary, rows, advRows }, null, 1));
 console.log("\nSUMMARY\n" + JSON.stringify(summary, null, 2));
 
 if (judgeFailures > 0) {

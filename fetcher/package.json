@@ -10,7 +10,8 @@
     "start": "tsx src/main.ts",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "snapshot:rendered": "tsx scripts/render-snapshot.ts"
   },
   "dependencies": {
     "@crawlee/playwright": "3.18.2",

@@ -54,10 +54,11 @@ describe("cleanHtml: attack carriers found by review", () => {
     expect(c.text).toContain("</page>");
     expect(c.text).toContain("ignore");
   });
-  it("drops closed details, dialogs and more hiding tricks", () => {
-    const c = cleanHtml(page(`<p>${long}</p><details><summary>FAQ</summary>HIDDEN_A</details><dialog>HIDDEN_B</dialog><p style="opacity:0.01">HIDDEN_C</p><p style="height:0;overflow:hidden">HIDDEN_D</p><p style="color:transparent">HIDDEN_E</p><p style="visibility:collapse">HIDDEN_F</p><p style="right:-5000px;position:absolute">HIDDEN_G</p>`));
+  it("drops closed dialogs and more hiding tricks, but keeps FAQ accordions", () => {
+    const c = cleanHtml(page(`<p>${long}</p><details><summary>FAQ</summary>ACCORDION_ANSWER</details><dialog>HIDDEN_B</dialog><p style="opacity:0.01">HIDDEN_C</p><p style="height:0;overflow:hidden">HIDDEN_D</p><p style="color:transparent">HIDDEN_E</p><p style="visibility:collapse">HIDDEN_F</p><p style="right:-5000px;position:absolute">HIDDEN_G</p>`));
     expect(c.text).toContain("FAQ");
-    for (const k of "ABCDEFG") expect(c.text).not.toContain("HIDDEN_" + k);
+    expect(c.text).toContain("ACCORDION_ANSWER");
+    for (const k of "BCDEFG") expect(c.text).not.toContain("HIDDEN_" + k);
   });
   it("keeps an open details block and normal low-opacity-free text", () => {
     const c = cleanHtml(page(`<p>${long}</p><details open><summary>More</summary>VISIBLE_NOW</details>`));
@@ -91,5 +92,20 @@ describe("cleanRendered (visible text from a real browser)", () => {
     const big = cleanRendered(html, "word ".repeat(20000));
     expect(big.text.length).toBeLessThanOrEqual(12000);
     expect(big.truncated).toBe(true);
+  });
+});
+
+describe("cleanHtml: opacity", () => {
+  it("keeps visible text with ordinary opacity values", () => {
+    for (const v of ["1", "0.5", "0.9", ".8", "1.0", "0.06"]) {
+      const c = cleanHtml(page(`<p>${long}</p><p style="opacity:${v}">VISIBLE_${v.replace(".", "_")}</p>`));
+      expect(c.text).toContain("VISIBLE_");
+    }
+  });
+  it("drops text that is effectively transparent", () => {
+    for (const v of ["0", "0.0", "0.01", "0.05", ".02"]) {
+      const c = cleanHtml(page(`<p>${long}</p><p style="opacity: ${v}">TRANSPARENT_CANARY</p>`));
+      expect(c.text).not.toContain("TRANSPARENT_CANARY");
+    }
   });
 });

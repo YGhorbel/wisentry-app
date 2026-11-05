@@ -13,7 +13,16 @@
    "fetchedAt": "2026-11-05T19:12:50.863Z",
    "status": "ok",
    "finalUrl": "https://www.duolingo.com/",
-   "contentHash": "1f9c0ef930b4d3b0b2e7ba169b21c6bf50a8b08b5dd68c4ebdadec46b73d0754"
+   "contentHash": "1f9c0ef930b4d3b0b2e7ba169b21c6bf50a8b08b5dd68c4ebdadec46b73d0754",
+   "shell": true,
+   "rendered": {
+    "fetchedAt": "2026-11-05T20:09:48.054Z",
+    "renderMs": 14960,
+    "status": "ok",
+    "finalUrl": "https://www.duolingo.com/",
+    "contentHash": "588f1fcfd0fafabc1cad1ddc7ac15e254fad882f6e844bfddd0017da7ec11f49",
+    "visibleChars": 2313
+   }
   },
   {
    "id": "habitica",
@@ -24,7 +33,16 @@
    "fetchedAt": "2026-11-05T19:12:54.586Z",
    "status": "ok",
    "finalUrl": "https://habitica.com/",
-   "contentHash": "17c51ae105eb6392e7c614edf079a7f54aa7d8d323105f6e5c491e997b9ee2ec"
+   "contentHash": "17c51ae105eb6392e7c614edf079a7f54aa7d8d323105f6e5c491e997b9ee2ec",
+   "shell": true,
+   "rendered": {
+    "fetchedAt": "2026-11-05T20:09:54.443Z",
+    "renderMs": 3381,
+    "status": "ok",
+    "finalUrl": "https://habitica.com/static/home",
+    "contentHash": "0aded28497c415ad4bb24bfee14d416eda70c636f2a6efdefd7d3969e63beca2",
+    "visibleChars": 2769
+   }
   },
   {
    "id": "strava",
