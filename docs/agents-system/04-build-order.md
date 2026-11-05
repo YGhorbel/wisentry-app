@@ -19,12 +19,14 @@ One change at a time per eval run (prompt, model, or tool), so improvements can 
 
 | # | Decision | Needed by | Recommendation |
 |---|---|---|---|
-| D1 | Postgres access for Mastra (direct connection vs Data API) | Brick 1 | Direct `pg` to the same Aurora cluster, separate schema; confirm the security-group change and `pgvector` |
+| D1 | Postgres for Mastra | Brick 1 for development; the AWS step for production | Development: the `pgvector/pgvector:pg17` container. Production (later): direct `pg` to Aurora in a separate schema, with the security-group change and `pgvector` confirmed (`01-architecture.md` 6.2) |
 | D2 | Where Mastra runs (separate server vs in the app) | Brick 1 | Separate server (`01-architecture.md` 6.1) |
 | D3 | Auth for the app (sign-in method, who logs in) | Before real users at brick 3 | Open since `docs/stack.md`; a dev session is enough to build |
 | D4 | Anonymous guest preview in v1? | Brick 3 | No; signed-in only, as the long-list review deferred guest preview |
-| D5 | Model providers for generator and judge | Brick 1 | Two different providers; ids from the provider registry at install |
-| D6 | Observability store for metrics | Brick 1 | Local DuckDB for development; production store chosen at deployment |
+| D5 | Model providers for generator and judge | Brick 1 | Decided for testing: generator on Ollama Cloud or OpenRouter, judge on Gemini (`01-architecture.md` 6.4). No local models. Production models chosen later and re-baselined |
+| D12 | Embedding model and vector size (AWS) | Brick 4 | Test Bedrock candidates on multilingual fixtures; verify region and model access; the vector column size follows the model (`01-architecture.md` 6.4) |
+| D6 | Observability store for metrics | Brick 1 | Local DuckDB (or the ClickHouse container) for development; production store chosen at the AWS step. Mastra's `TokenCostControl` needs a metrics-capable store, but our own usage table is the authoritative cost record, so this does not block the cost caps |
+| D11 | Which AWS services replace the containers in production | After the Docker-only phase | Decided later by the founder; the rules in `01-architecture.md` 6.3 keep it a configuration change |
 | D7 | Is the first report free and automatic at the end of onboarding? | Brick 3 | Yes, capped (see budgets below) |
 | D8 | Tier 1 scope: all 31 components or a cut? | This document | Build the cut in section 3; the other Tier 1 items follow in bricks 8 to 10 |
 | D9 | Brief says objection mining and experiments are Phase 2; the long list makes them Tier 1 | Brick 6 | Confirm when the MVP scope is written |
@@ -37,10 +39,10 @@ Dependencies run top to bottom. Bricks marked "parallel" can be built by separat
 | # | Brick | Scope | Depends on | Exit check |
 |---|---|---|---|---|
 | 0 | Prerequisites | Decisions D1 to D3, D5, D6; env var list; this doc set reviewed | none | Decisions recorded in `handoff.md` |
-| 1 | **Mastra skeleton** | `agents/` package with one registered hello agent, Postgres storage, tracing to storage, `SensitiveDataFilter`, scorer registered, `mastra dev` Studio runs, a Next gateway route reaches it with a fake session | 0 | Agent answers through the gateway; thread and trace persist across a restart; a unit test and one eval run pass in CI; a cold database does not break the first call |
+| 1 | **Mastra skeleton and Docker stack** | `agents/` package with one registered hello agent, Postgres storage, tracing to storage, `SensitiveDataFilter`, scorer registered, `mastra dev` Studio runs, a Next gateway route reaches it with a fake session; Compose file with Postgres (pgvector), the Mastra server, the web app and Mailpit; migrations; `.env.example` | 0 | `docker compose up` starts the whole stack from open-source images plus our two images; agent answers through the gateway; thread and trace persist across a restart; a unit test and one eval run pass in CI; a simulated slow first database call does not break the first request |
 | 2 | **Brief** (O02) | Brief schema and table with versions and `fieldStatus`; `briefFromSite` workflow (fetch cache, injection check, extraction, merge, source suggestions); adversarial fixtures | 1 | 20 sites meet the extraction bars in `02-agent-design.md` 9; zero injection pass-through; per-site cost and time recorded |
 | 3 | **Onboarding Guide** (O01) | `onboardingTurn` workflow, planner, finalize, streaming route, chat UI and Brief panel with shadcn, edit by chat, resume, caps, analytics hooks | 2 | The five acceptance checks in `03-onboarding-experience.md` section 10 |
-| 4 | **Evidence Ledger and Verifier** (X01, P02) (parallel with 3) | Ledger tables and functions, claim and evidence schemas, deterministic checks, judge step, output processor that rejects unknown evidence ids | 1 | Fixture claims: supported pass, unsupported and invented-id claims are rejected, partial ones downgraded; all deterministic checks unit-tested |
+| 4 | **Evidence Ledger and Verifier** (X01, P02) (parallel with 3) | Ledger tables and functions (including the vector column, so D12 is decided first), claim and evidence schemas, deterministic checks, judge step, output processor that rejects unknown evidence ids | 1 | Fixture claims: supported pass, unsupported and invented-id claims are rejected, partial ones downgraded; all deterministic checks unit-tested |
 | 5 | **Listener** (D04, D03, S16, S01, S15, P13, P15) | Source adapter interface, Linkup adapter (plan B, flag 2b), query builder, freshness gate, page fetch with retry, classifier step, dedup, schedule, run records and cost quote | 2, 4 | Run on 4 niche Briefs: posts normalised and deduplicated, stale pages dropped before fetch, classifier measured on a labelled sample, cost per project per day recorded, idempotent when a schedule fires twice |
 | 6 | **Insight modes** (I10 explore/segments/objections, I01, I05) | Workflows per mode, read-only evidence tools, claims through the Verifier, quote miner | 4, 5 | Golden Briefs: 0 unsupported claims shipped, every claim cites ledger ids, groundedness judge above the bar set in the first run |
 | 7 | **Evidence Report** (R01) and workspace UI | Parallel section workflow, gaps list, contradiction pass, live-filling report page, evidence explorer view, thumbs feedback | 3, 6 | 5 golden projects: every sentence maps to a claim, gaps are named, a failed section does not fail the report, report appears section by section |
@@ -79,7 +81,8 @@ If measured costs break the G3 margin, the levers are: run the Listener every 2 
 | Risk | Effect | Mitigation |
 |---|---|---|
 | Mastra APIs differ from the skills | Rework | Verify each API against the installed package docs before writing code; brick 1 is deliberately a thin slice |
-| Cold Aurora adds seconds to the first turn | Onboarding feels broken | Warm on page load; keep a visible typing state; consider a minimum capacity once usage justifies it |
+| Cold Aurora adds seconds to the first turn (appears only on AWS, not in Docker) | Onboarding feels broken | Warm on page load; keep a visible typing state; keep the slow-first-call test from brick 1; consider a minimum capacity once usage justifies it |
+| Docker passes but AWS behaves differently | Surprises at the production move | Same Postgres major version and extensions, migrations only, everything via configuration (`01-architecture.md` 6.3) |
 | Streaming an agent step through a workflow route is awkward | UI work | Fall back to `agent.stream` in a route with the planner outside (`03-onboarding-experience.md` 8.1) |
 | Linkup freshness stays near zero | Thin lead and evidence feed | Source adapter interface; Reddit official API application; lead chain stays experimental |
 | Inference in finalize is wrong too often | Founders distrust the report | Labels, quotes, an edit path, and the "edits after finalize" metric |

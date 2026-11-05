@@ -69,7 +69,7 @@ Use a function-valued `model` so tier and plan are one place. Verify exact model
 | Mid | Insight modes, draft writing, section drafts | Use when synthesis across many items is needed |
 | Strong | Final report synthesis, hard contradictions, Brief inference when the site is unclear | Once per report, not per item |
 
-Rules: the judge uses a **different provider** than the generator; every tier has a fallback entry; classification and extraction results are cached by content hash; embeddings are computed once per post.
+Before production the tiers map to hosted test models (Ollama Cloud, OpenRouter, Gemini) and embeddings come from AWS; see `01-architecture.md` section 6.4. Rules: the judge uses a **different provider** than the generator; every tier has a fallback entry; classification and extraction results are cached by content hash; embeddings are computed once per post.
 
 Budget framing from the roadmap: Linkup is about $9.6 a month per project and the AI plus hosting allowance is about $3.4 a month at a 70% margin on a $49 price (G3 draft, unverified). That is a very tight AI budget, so **the cost service quotes every run and the architecture assumes cheap-model-first**. Per-run caps are proposed in `04-build-order.md` and must be replaced by measured numbers after brick 2.
 
@@ -158,7 +158,7 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | O02 | Brief Builder and Maintainer | Workflow | Section 5.2 |
 | P01 | Orchestrator | Service | A tool launcher with a quote, not a fixed chain (review) |
 | P02 | Verifier and Claim Auditor | Service + workflow step + processor | Section 5.3 |
-| P07 | Cost and Quota Controller | Service | Quotes, caps, model routing function |
+| P07 | Cost and Quota Controller | Service | Quotes, caps, model routing function; authoritative usage table fed by provider-reported tokens (`01-architecture.md` 6.4 rule 8) |
 | P08 | Eval and Feedback | Scorers + datasets + feedback table | Mastra evals and `addFeedback`; feedback triage is a small agent step |
 | P09 | Memory Manager | Service | Thread lifecycle, retention; Mastra `Memory` for chat only |
 | P10 | Approval Gate and Queue | Workflow suspend/resume + table | One approval inbox for Brief versions and drafts |
