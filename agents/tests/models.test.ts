@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertJudgeIndependent, modelFor, providerOf } from "../src/models";
+import { assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, familyOf, modelFor, providerOf } from "../src/models";
 
 describe("model tiers", () => {
   it("maps every tier to a router string", () => {
@@ -7,12 +7,39 @@ describe("model tiers", () => {
   });
   it("lets env override a tier", () => {
     expect(modelFor("cheap", { MODEL_CHEAP: "openrouter/x/y" })).toBe("openrouter/x/y");
+    expect(evalJudgeModel({ MODEL_EVAL_JUDGE: "google/gemini-3.5-flash-lite" })).toBe("google/gemini-3.5-flash-lite");
   });
-  it("judge uses a different provider than the generators by default", () => {
+  it("defaults are valid: the detector and the eval judge are independent of the extractor", () => {
     expect(() => assertJudgeIndependent({})).not.toThrow();
-    expect(providerOf(modelFor("judge", {}))).not.toBe(providerOf(modelFor("mid", {})));
+    expect(() => assertEvalJudgeIndependent({})).not.toThrow();
   });
-  it("throws when the judge shares a provider with a generator", () => {
-    expect(() => assertJudgeIndependent({ MODEL_JUDGE: "ollama-cloud/gpt-oss:120b" })).toThrow(/different provider/);
+  it("uses the Ollama Cloud free models, one family per role", () => {
+    expect(familyOf(modelFor("mid", {}))).toBe("openai-oss");
+    expect(familyOf(modelFor("judge", {}))).toBe("google-gemma");
+    expect(familyOf(evalJudgeModel({}))).toBe("nvidia-nemotron");
+    expect(providerOf(modelFor("mid", {}))).toBe("ollama-cloud");
+  });
+});
+
+describe("familyOf", () => {
+  it("groups by who trained the model, not by platform", () => {
+    expect(familyOf("ollama-cloud/gpt-oss:20b")).toBe(familyOf("ollama-cloud/gpt-oss:120b"));
+    expect(familyOf("ollama-cloud/gemma4:31b")).toBe(familyOf("google/gemma-4-26b-a4b-it"));
+    expect(familyOf("ollama-cloud/nemotron-3-nano:30b")).toBe(familyOf("ollama-cloud/nemotron-3-ultra"));
+    expect(familyOf("ollama-cloud/gpt-oss:120b")).not.toBe(familyOf("ollama-cloud/gemma4:31b"));
+    expect(familyOf("openrouter/anthropic/claude-x")).toBe("anthropic");
+  });
+});
+
+describe("independence rules", () => {
+  it("throws when the detector shares a family with a generator", () => {
+    expect(() => assertJudgeIndependent({ MODEL_JUDGE: "ollama-cloud/gpt-oss:120b" })).toThrow(/different model family/);
+  });
+  it("throws when the eval judge shares a family with the extractor or the detector", () => {
+    expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "ollama-cloud/gpt-oss:20b" })).toThrow(/extractor|suggester/);
+    expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "ollama-cloud/gemma4:31b" })).toThrow(/detector/);
+  });
+  it("a different platform does not excuse the same family", () => {
+    expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "openrouter/openai/gpt-oss-120b" })).toThrow();
   });
 });

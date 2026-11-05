@@ -22,7 +22,7 @@ export function createSuggesterAgent(model: MastraModelConfig) {
     description: "Suggests communities, keywords and negative keywords for a Brief. Guesses only.",
     instructions: INSTRUCTIONS,
     model,
-    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0.2, maxOutputTokens: 600, timeout: { totalMs: 60_000 } } },
+    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0.2, maxOutputTokens: 2000, timeout: { totalMs: 60_000 } } },
   });
 }
 
@@ -33,7 +33,7 @@ export function makeSuggest(agent: Agent): (b: { product?: string; oneLiner?: st
     const body = known.map(([k, v]) => `${k}: ${String(v).replace(/<\/?\s*brief\b/gi, "[brief-tag")}`).join("\n");
     try {
       const res = await agent.generate(`<brief>\n${body}\n</brief>`, {
-        structuredOutput: { schema: Suggestions, jsonPromptInjection: "auto", errorStrategy: "fallback", fallbackValue: { targetCommunities: [], keywords: [], negativeKeywords: [] } },
+        structuredOutput: { schema: Suggestions, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: { targetCommunities: [], keywords: [], negativeKeywords: [] } },
       });
       const u = res.usage as { inputTokens?: number; outputTokens?: number } | undefined;
       const usage = { inputTokens: u?.inputTokens ?? 0, outputTokens: u?.outputTokens ?? 0 };

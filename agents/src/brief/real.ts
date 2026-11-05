@@ -12,7 +12,7 @@ import type { BriefDeps } from "./workflow";
 /** Production wiring: real HTTP, Postgres stores, hosted models. */
 export function createRealBriefDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined> }): BriefDeps & { agents: { extractor: ReturnType<typeof createExtractorAgent>; suggester: ReturnType<typeof createSuggesterAgent> } } {
   const env = opts.env ?? process.env;
-  const models = { extractor: modelFor("cheap", env), detector: modelFor("judge", env), suggester: modelFor("cheap", env) };
+  const models = { extractor: modelFor("mid", env), detector: modelFor("judge", env), suggester: modelFor("cheap", env) };
   const extractor = createExtractorAgent(models.extractor, models.detector);
   const suggester = createSuggesterAgent(models.suggester);
   return {
