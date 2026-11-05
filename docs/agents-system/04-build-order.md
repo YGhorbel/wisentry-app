@@ -117,7 +117,7 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 | Brick | Status | Notes |
 |---|---|---|
 | 0 Prerequisites | Done 2026-11-05 | Decisions recorded in `docs/handoff.md`; D6 changed to `PostgresStoreVNext` (traces and metrics in the same Postgres). |
-| 1 Mastra skeleton and Docker stack | Built, live model check pending | `agents/` package, gateway route, `compose.yaml`, CI job. Real-model call and `eval:live` wait for the founder's go-ahead and keys. See `docs/superpowers/plans/2026-11-05-brick-1-mastra-skeleton.md`. |
+| 1 Mastra skeleton and Docker stack | Done 2026-11-05 (CI job untested until a PR) | Evidence: real call through the gateway answered (`ollama-cloud/gpt-oss:20b`); after restarting agents and db the thread kept its messages, 17 trace spans persisted, and a follow-up in the same thread used the history; `eval:live` verdict `passed` (5 items, generator `ollama-cloud/gpt-oss:20b`, judge `google/gemini-3.1-flash-lite`); mock-model eval passes in `agents` tests. See `docs/superpowers/plans/2026-11-05-brick-1-mastra-skeleton.md`. |
 | 2 to 11 | Not started | |
 
 Findings from building brick 1 (docs corrected in the same commit):
