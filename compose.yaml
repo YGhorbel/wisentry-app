@@ -1,0 +1,70 @@
+# Pre-production stack: open-source images plus our two images (see docs/agents-system/01-architecture.md 6.3).
+# Run: docker compose up --build   (needs a gitignored .env; names in .env.example)
+name: wisentry
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: wisentry
+      POSTGRES_DB: wisentry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wisentry -d wisentry"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:5439:5432"
+
+  agents-migrate:
+    build: { context: ./agents, target: migrate }
+    environment:
+      DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  agents:
+    build: { context: ./agents, target: run }
+    environment:
+      DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
+      MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN:?set MASTRA_INTERNAL_TOKEN in .env}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+    depends_on:
+      agents-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4111/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:4111:4111"
+
+  web:
+    build:
+      context: .
+      args:
+        DEPLOY_ENV: development
+        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA # Cloudflare's published always-pass test key
+    environment:
+      DEPLOY_ENV: development
+      AGENTS_URL: http://agents:4111
+      MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
+    depends_on:
+      agents: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+volumes:
+  pgdata:

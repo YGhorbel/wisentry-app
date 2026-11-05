@@ -13,6 +13,7 @@ Design: `docs/agents-system/` (branch `docs/agents-system-design`). Build status
 - D3: app auth still open; a fixed dev session is used while building (refused when `DEPLOY_ENV=production`).
 - D5: test models hosted: generator on Ollama Cloud, judge on Gemini (a different provider). No local models. Embeddings via AWS Bedrock (D12 model still open).
 - D6: traces and metrics in the same Postgres via `PostgresStoreVNext` (no DuckDB).
+- Gateway only runs when `DEPLOY_ENV=development` (allowlist).
 - Env var names: `.env.example` (root) and `agents/.env.example`. Values only in gitignored `.env` files.
 
 ## Deferred (saved for later)

@@ -111,3 +111,21 @@ If measured costs break the G3 margin, the levers are: run the Listener every 2 
 ## 7. Definition of done for the first release (bricks 1 to 7)
 
 A signed-in founder pastes a URL, chats briefly (or not at all), continues, and watches a verified, source-linked report build in the workspace. Every claim traces to evidence, gaps are named, spend is capped and visible to us, nothing posts anywhere, and the whole path is covered by tests and evals that run in CI.
+
+## 8. Status
+
+| Brick | Status | Notes |
+|---|---|---|
+| 0 Prerequisites | Done 2026-11-05 | Decisions recorded in `docs/handoff.md`; D6 changed to `PostgresStoreVNext` (traces and metrics in the same Postgres). |
+| 1 Mastra skeleton and Docker stack | Built, live model check pending | `agents/` package, gateway route, `compose.yaml`, CI job. Real-model call and `eval:live` wait for the founder's go-ahead and keys. See `docs/superpowers/plans/2026-11-05-brick-1-mastra-skeleton.md`. |
+| 2 to 11 | Not started | |
+
+Findings from building brick 1 (docs corrected in the same commit):
+
+1. `PostgresStoreVNext` requires an explicit `observability` connection. In dev it reuses the same database in its own schema (`mastra_obs`) and logs a warning at construction. Its docs call it low-volume only.
+2. `modelSettings.timeout` is an object (`totalMs`, `stepMs`, `firstChunkMs`), not a number.
+3. `runEvals` returns `verdict` only when `gates` are passed; plain `scorers` return averages.
+4. `npm ci` fails on this dependency tree unless `legacy-peer-deps=true` (npm resolver bug); `agents/.npmrc` sets it.
+5. A bare `docker build` of the web image fails by design without `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (production guard). The default (production) image is unchanged by this brick.
+6. Mastra's built-in REST routes (`/api/memory`, `/api/observability`, `/api/logs`) are exposed by the agents server; they sit behind the internal token and must not be published beyond the private network.
+7. Open for brick 8 (privacy): `SensitiveDataFilter` redacts secret-like fields only; `MastraStorageExporter` still stores full message text in traces, readable through `/api/observability`. Decide span redaction or retention before real founder data. Also: `SimpleAuth` compares the token by key lookup (not constant time) and `AGENTS_URL` is not forced to https; acceptable on the private Docker network, revisit at the AWS step.
