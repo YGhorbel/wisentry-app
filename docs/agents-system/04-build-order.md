@@ -10,6 +10,7 @@ Status: design draft, no code. Written 2026-11-05. Order follows dependencies, a
 | 2 | `superpowers:writing-plans` | Task list under `docs/superpowers/plans/` |
 | 3 | `superpowers:test-driven-development` | Schemas and services first, workflows with fake agents, then one real-model eval |
 | 4 | Mastra skills for each primitive (`mastra-agents`, `mastra-workflows`, `mastra-processors-guardrails`, `mastra-evals`, ...) | Verify each API against `node_modules/@mastra/*/dist/docs/` before writing it |
+| 4b | Context-engineering skills (`project-development`, `context-optimization`, `context-degradation`, `tool-design`, `evaluation`, ...; map in `02-agent-design.md` section 11) | Context decisions per agent recorded in its card; each skill-suggested change proven by an eval before it stays |
 | 5 | `superpowers:verification-before-completion`, then `npm run build && npm test` and the Mastra package's own tests | Exit check evidence, not claims |
 | 6 | Trace review in local Studio | Cost and latency noted in the brick's record |
 
@@ -52,6 +53,23 @@ Dependencies run top to bottom. Bricks marked "parallel" can be built by separat
 | 11 | **Lead chain, experimental** (Q01, Q07, E01, X02, Q10, R03) | Lead scoring, thread reading, rules cache, reply drafts through the Verifier, app inbox and email | 5, 4, source freshness | Blocked until a fresher source passes the terms check and the freshness test; labelled experimental in the UI |
 
 Everything not named (Tier 2 and 3) waits until its brick is planned.
+
+### 3.1 Validating the Listener before official APIs
+
+The goal is to prove the machinery works (adapter, dedup, freshness gate, classifier, ledger, report) before Reddit or X access exists. Climb this ladder; each rung is cheaper and more repeatable than the next.
+
+| Rung | Source | What it proves | Limits |
+|---|---|---|---|
+| 1. Replay | A `replay` source adapter reading the saved runs in `research/g1-runs/` (about 4.5 MB: search results, pro-fetched thread pages with comments, and the labelled sheet of 64 threads) | The whole pipeline end to end, deterministically, with no network and no cost. Becomes the golden dataset for the classifier, dedup and freshness checks, and runs in CI | The data is from 2026-11-03, so the freshness gate must take "now" as an injectable clock. The labels are mine, not yours (`g1-pilot-labels.csv` has a `YOUR_LABEL` column to fill, and a second labeler is still needed). Stored Reddit text stays internal: no customer, demo or repo-public use while Linkup terms (flag 2a) are open |
+| 2. Free open APIs | Hacker News API, Bluesky public stream or search, Mastodon public API (all marked "unverified candidates" in the roadmap; check each one's terms first) | The live path: scheduling, throttling, real timestamps, idempotent re-runs, adapter swap | Audience is mostly not B2C, so use these for mechanics only, never as G1 demand evidence |
+| 3. Fetch layer on pages we may read | The founder's own site (brick 2), competitor pages, RSS or sitemaps. Plain HTTP first; Scrapling only if the eval shows JavaScript-heavy sites failing (`01-architecture.md` 6.5) | The `briefFromSite` and competitor paths on real pages | Not a source of leads |
+| 4. Linkup live (plan B) | Small, capped runs | The real plan B route and its cost per run | Known to return late, stale threads |
+
+Not on the ladder: scraping Reddit or X with Scrapling or any scraper, even "just for tests". It breaks R5, risks bans, and gives results we cannot replay.
+
+What passing proves: the mechanics. What it cannot prove: that there is enough fresh B2C demand (G1) or a fresh lead source (flags 2b and 2c). Those gates stay open.
+
+Brick 5 exit check addition: the full Listener run passes in replay mode in CI with the network disabled.
 
 ## 4. Cheap versions that land early, inside bricks 1 to 7
 

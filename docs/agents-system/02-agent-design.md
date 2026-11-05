@@ -86,7 +86,7 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | Field | Content |
 |---|---|
 | Job | Turn a URL or a description into a Brief, keep it current, suggest sources |
-| Form | Workflow `briefFromSite`: normalise URL -> fetch (cached by URL hash) -> clean text (strip scripts, cap length) -> **injection check** -> extraction agent step -> merge into Brief with `fieldStatus` -> source suggestions step |
+| Form | Workflow `briefFromSite`: normalise URL -> fetch (plain HTTP first; the optional fetch layer only if JavaScript-heavy sites fail the eval; cached by URL hash) -> clean text (strip scripts, cap length) -> **injection check** -> extraction agent step -> merge into Brief with `fieldStatus` -> source suggestions step |
 | Extraction agent | Cheap tier, **no tools**, input is site text inside delimiters, output is the Brief schema with a `confidence` and a `quote` per field. Anything not on the page is `missing`, not guessed. |
 | Inference step | Separate, only on `finalize`: fills `missing` fields from context and labels them `inferred` (never `confirmed`) |
 | Source suggestions | Candidate communities and keywords, plus negative keywords for ambiguous words (finding 2 in the roadmap: "Mint", "streak", "budget") |
@@ -112,7 +112,7 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | Job | Collect fresh public posts for a project and normalise them |
 | Form | Workflow on a schedule: build queries from the Brief (D03) -> source adapter fetch (Linkup in plan B, flag 2b) -> URL filter and dedup -> age estimate and freshness gate (S16) -> fetch page with one retry -> normalise + language/region tag -> classify (S01) -> dedup and cluster (S15) -> write posts, signals, evidence |
 | Agent steps | One classifier (S01, one structured call replacing four passes), cheap tier, no tools |
-| Source adapter | One small interface; adding or dropping a route never touches the agents (P13) |
+| Source adapter | One small interface; adding or dropping a route never touches the agents (P13). Adapters: `replay` (saved runs, used for tests and CI), free open APIs, Linkup (plan B), official APIs once approved, and the optional fetch layer for feeds and permitted pages. Platforms that restrict scraping are never fetched by a scraper (`01-architecture.md` 6.5, `04-build-order.md` 3.1) |
 | Schedule | Only the Listener runs on a schedule; everything else runs on demand. Scheduled fires can be skipped or duplicated, so every step is idempotent |
 | Budget | Quote per run; broad "explore" scans have their own budget |
 | Failure | A blocked page is counted and skipped; a failed source falls back through the adapter; the user sees "x of y pages read" |
@@ -236,3 +236,47 @@ Process per change: one change at a time (prompt, model or tool), run `runEvals`
 ## 10. Testing without paying for models
 
 Services and schemas are tested with plain unit tests. Workflows are tested with fake agents (a fixed structured answer per step), as the waitlist service is tested with fakes (`JoinDeps`). Only the eval suite calls real models, and it is run on demand and in CI on a small fixed set.
+
+## 11. Context-engineering skills: which to use where
+
+The 18 skills from [Agent-Skills-for-Context-Engineering](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering) (MIT) are installed for the people and coding agents that design and build this system (user-level `~/.claude/skills/`, installed 2026-11-05). They are design and build aids, not runtime dependencies: nothing in the product imports them. Use the Mastra skills for how to do something in Mastra and these skills for why and how much context to give a model. When a skill and the `01` to `04` docs disagree, the docs win until we change them on purpose.
+
+### 11.1 Use now
+
+| Skill | Use it for | Where it applies here |
+|---|---|---|
+| `project-development` | Is an LLM the right primitive, pipeline shape, token and cost estimates, single vs multi-agent at project level | Every brick's brainstorm; the form test in section 1; the budgets in `04-build-order.md` section 5 |
+| `context-fundamentals` | Shared vocabulary: what is in a context window and why quality beats quantity | Filling the "Context" field of each agent card (section 2); onboarding a new contributor |
+| `context-optimization` | Context budgeting, masking old tool output, prefix and cache layout, retrieval scoping | Section 4 cost posture; `03-onboarding-experience.md` section 5; Insight modes passing evidence ids instead of full posts |
+| `context-degradation` | Diagnosing lost-in-the-middle, context poisoning, clashing evidence | Insight modes over many posts; the report's contradiction pass; why scraped text is delimited and checked (poisoning) |
+| `tool-design` | Tool descriptions, schemas, response formats, error messages, tool consolidation | `readSite`, `searchEvidence`, `getSignals`, `getBrief`; the later MCP surface |
+| `multi-agent-patterns` | Whether and how to split into several agents: isolation, handoffs, supervisor vs swarm | The gate for adopting a supervisor in `I10` (section 5.5); implementation then uses `mastra-multi-agent` |
+| `evaluation` | Deterministic checks, regression suites, quality gates, baselines | Section 9 and the CI gate in brick 1 and brick 8 |
+| `advanced-evaluation` | LLM-as-judge design, bias mitigation, pairwise comparison, rubric calibration | The Verifier's support judge, the tone judge, report clarity; why the judge is a different provider |
+| `harness-engineering` | Control surfaces for autonomous loops: what may be edited, logs, rollback, approval boundaries | The approval inbox (P10), the eval-driven build loop, and any coding agent that works on a brick |
+| `long-horizon-prompting` | Writing launch prompts for long autonomous or parallel agent runs | Briefing parallel build sessions for bricks that can run side by side (`04-build-order.md` section 3) |
+
+### 11.2 Use later
+
+| Skill | Trigger | Where it applies here |
+|---|---|---|
+| `memory-systems` | Cross-session memory, entity tracking, temporal validity | Insight Chat (I20), Memory Manager (P09) growth, Knowledge Graph Builder (R13). The first slice keeps state in the Brief and the ledger, not in model memory |
+| `context-compression` | Long sessions need summaries and handoffs | Long Insight chat threads and long Listener runs once they exist. Onboarding avoids it by never replaying history |
+| `filesystem-context` | File-backed scratchpads and tool-output offloading | Mainly the build workflow (coding agents). In the product, large tool output goes to Postgres and the agent gets ids |
+| `self-improvement-loops` | A loop that mines failures and proposes bounded edits to prompts or workflows | Eval & Feedback (P08) after enough labelled data exists; never an unbounded self-edit |
+| `hosted-agents` | Background or sandboxed agent infrastructure | The AWS step, if report runs outgrow one process |
+| `bdi-mental-states` | Belief-desire-intention modelling | Phase 3 scenario and simulation ideas in the product brief, not before |
+
+### 11.3 Not used
+
+| Skill | Why not |
+|---|---|
+| `self-managed-context` | The model rewriting its own live context conflicts with the design rule that code runs the conversation and the database holds the truth |
+| `latent-briefing` | Needs access to model KV caches and self-hosted models; we use hosted APIs |
+
+### 11.4 How to apply them
+
+1. In each brick's brainstorm and plan (`04-build-order.md` section 1), name which of these skills were consulted and what they changed.
+2. Record context decisions in the agent card: what the agent sees, what it must not see, and the token budget.
+3. After a skill suggests a change, prove it with the eval harness (one change at a time) before keeping it.
+4. Some skills ship reference notes and example scripts. Treat the scripts as examples to read, not code to copy into the product.

@@ -61,6 +61,24 @@ flowchart LR
   Mastra --> Data
 ```
 
+### 3.1 Diagrams
+
+Three diagrams, drawn with [stack-diagram](https://github.com/caru-ini/stack-diagram) (MIT). Each HTML file is self-contained and is the source; the PNGs are rendered from it in light and dark. They live in `diagrams/`.
+
+| Diagram | Shows | Files |
+|---|---|---|
+| Pre-production stack | What runs in Docker (open-source images and our two builds) and which hosted APIs stay outside (section 6.3, 6.4) | `docker-stack.html`, `docker-stack.png`, `docker-stack-dark.png` |
+| From chat to evidence report | The Tier 1 report chain and the records each stage reads and writes (`02-agent-design.md` section 7) | `report-chain.html`, `report-chain.png`, `report-chain-dark.png` |
+| One onboarding turn | Per-message flow of the Onboarding Guide (`03-onboarding-experience.md` section 4) | `onboarding-turn.html`, `onboarding-turn.png`, `onboarding-turn-dark.png` |
+
+![Pre-production stack](diagrams/docker-stack.png)
+
+![From chat to evidence report](diagrams/report-chain.png)
+
+![One onboarding turn](diagrams/onboarding-turn.png)
+
+If a design change touches these, edit the HTML and re-render; do not redraw by hand.
+
 ## 4. Layers and what each owns
 
 | Layer | Owns | Does not own |
@@ -188,6 +206,20 @@ Rules for working with these hosted test models:
 7. **Quality bars are provisional.** Bars in `02-agent-design.md` section 9 are re-measured when the production models are chosen.
 8. **Our cost service is the authority on spend.** Mastra's `TokenCostControl` is only a secondary guard: its reference says cost is approximate (metrics are written asynchronously, so fast agents can overshoot), it reads cost from the observability metrics store (so it needs an analytics-capable store, decision D6), and it counts only model calls made inside agent runs, not direct model calls in workflow steps. So P07 records the provider-reported token usage of every model call in our own table, multiplies by a price table we maintain (hosted open models and gateways may not report a price), and enforces the run and monthly caps from that table. `TokenCostControl` and `TokenLimiterProcessor` stay on agents as extra brakes.
 
+### 6.5 Fetch layer: Scrapling decision (studied 2026-11-05)
+
+[Scrapling](https://github.com/D4Vinci/Scrapling) (BSD-3, Python 3.10+, v0.5.1, one main maintainer) is a possible **page-fetch layer**, not a source of leads. It is not needed to start: plain HTTP plus an HTML-to-text step covers most marketing sites, so add it only when the brick 2 eval shows JavaScript-heavy sites failing.
+
+| Use | Decision |
+|---|---|
+| Founder's own site in `briefFromSite` | Allowed. Plain HTTP first; browser mode only if needed |
+| Competitor pages (D06), RSS and sitemaps, public statistics pages | Allowed after a per-site terms check, on an allow-list of domains |
+| Reddit, X and any platform whose terms restrict scraping | **Not allowed**, with or without Scrapling. This is rule R5 (official APIs or licensed providers only) |
+| Its Cloudflare and anti-bot bypass, proxy rotation, residential proxies | Not used |
+| Its MCP server, given to any agent | Not used. It is built to solve CAPTCHAs, and agents that read scraped text have no tools |
+
+If adopted: a small internal Python container behind one endpoint (`fetch(url, mode)` returning Markdown, status, fetch time and robots result), called by the source adapter (P13) so Next and Mastra stay TypeScript. `robots_txt_obey` on, AutoThrottle on, version pinned, browser mode only on request (the official image bundles browsers and is large). Pages are stored as spans and hashes where possible; check each site's terms and copyright before keeping full text.
+
 ## 7. How components talk to each other
 
 Four channels, and no others.
@@ -233,6 +265,10 @@ Delegation between LLM agents (supervisor pattern) is a fifth channel we deliber
 | Authentication | **Open decision.** `docs/stack.md` lists auth as undecided and the marketing site has no accounts. Needed before brick 3 ships to real users; local development can use a fixed dev session. |
 | Anonymous use | The product brief wants a limited guest preview. The long-list review deferred "guest preview, credits and referral ledger". First version: signed-in users only (open decision, see `04-build-order.md`). |
 
-## 10. What this document does not cover
+## 10. Design aids
+
+Two skill sets guide design and build work: the Mastra skills (how to use each Mastra primitive) and the context-engineering skills (what context to give each model and how to evaluate it). The second set is mapped to our components in `02-agent-design.md` section 11. Neither is a runtime dependency.
+
+## 11. What this document does not cover
 
 The choice of AWS services for production and the deployment pipeline (decided after the Docker-only phase), domain and email changes, the Slack and MCP surfaces, the full Tier 2 and Tier 3 designs. Tier 2 and 3 components are mapped to a Mastra primitive in `02-agent-design.md` section 6 but are not specified.
