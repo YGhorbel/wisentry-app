@@ -1,0 +1,123 @@
+import { isIP } from "node:net";
+import { logFailure } from "./log";
+import { robotsAllows } from "./robots";
+import { isPublicAddress } from "./ssrf";
+
+export type FetchFailure =
+  | "invalid_url" | "blocked_address" | "robots_disallowed" | "too_many_redirects" | "too_large"
+  | "timeout" | "bad_content_type" | "http_error" | "network_error" | "dns_error";
+export type FetchResult =
+  | { ok: true; finalUrl: string; status: number; html: string }
+  | { ok: false; reason: FetchFailure; status?: number };
+
+export type TransportRequest = { url: URL; ip: string; signal: AbortSignal; maxBytes: number; headers: Record<string, string> };
+export type TransportReply = { status: number; headers: Record<string, string>; body: string; truncated: boolean };
+export type Transport = (req: TransportRequest) => Promise<TransportReply>;
+
+export type FetchDeps = {
+  lookup: (host: string) => Promise<string[]>;
+  transport: Transport;
+  userAgent: string;
+  maxBytes?: number;
+  timeoutMs?: number;
+  maxRedirects?: number;
+  /** Test-only: skip the port and address checks so a local server can stand in for the internet. */
+  unsafeAllowLocalForTests?: boolean;
+};
+
+const DEFAULT_MAX_BYTES = 3_000_000; // 1 MB rejected 3 of 20 real homepages (large inline data)
+const DEFAULT_TIMEOUT_MS = 10_000;
+const DEFAULT_MAX_REDIRECTS = 3;
+
+class Fail extends Error {
+  constructor(readonly reason: FetchFailure, readonly status?: number) {
+    super(reason);
+  }
+}
+
+function parse(raw: string, unsafe: boolean): URL {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Fail("invalid_url");
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") throw new Fail("invalid_url");
+  if (u.username || u.password) throw new Fail("invalid_url");
+  if (!unsafe && u.port !== "" && u.port !== "80" && u.port !== "443") throw new Fail("invalid_url");
+  return u;
+}
+
+async function resolve(u: URL, deps: FetchDeps): Promise<string> {
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  let ips: string[];
+  if (isIP(host)) ips = [host];
+  else {
+    try {
+      ips = await deps.lookup(host);
+    } catch {
+      throw new Fail("dns_error");
+    }
+  }
+  if (ips.length === 0) throw new Fail("dns_error");
+  if (!deps.unsafeAllowLocalForTests && !ips.every(isPublicAddress)) throw new Fail("blocked_address");
+  return ips[0];
+}
+
+async function get(url: URL, deps: FetchDeps, signal: AbortSignal, headers: Record<string, string>) {
+  const ip = await resolve(url, deps);
+  try {
+    return await deps.transport({ url, ip, signal, maxBytes: deps.maxBytes ?? DEFAULT_MAX_BYTES, headers });
+  } catch (e) {
+    if (signal.aborted) throw new Fail("timeout");
+    if (e instanceof Fail) throw e;
+    throw new Fail("network_error");
+  }
+}
+
+/**
+ * Safe page fetch for user-supplied URLs: http(s) on 80/443 only, every hop resolved and checked,
+ * the vetted IP is the one connected to, robots.txt obeyed, size and time capped. Never throws.
+ */
+export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchResult> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), deps.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const unsafe = deps.unsafeAllowLocalForTests === true;
+  const headers = { "user-agent": deps.userAgent, accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", "accept-language": "en,*;q=0.5" };
+  const aborted = new Promise<never>((_, rej) => ctrl.signal.addEventListener("abort", () => rej(new Fail("timeout"))));
+  const run = async (): Promise<FetchResult> => {
+    let url = parse(rawUrl, unsafe);
+    for (let hop = 0; hop <= (deps.maxRedirects ?? DEFAULT_MAX_REDIRECTS); hop++) {
+      const robotsUrl = new URL("/robots.txt", url);
+      const robots = await get(robotsUrl, deps, ctrl.signal, headers).catch((e) => {
+        if (e instanceof Fail && (e.reason === "blocked_address" || e.reason === "timeout")) throw e;
+        return null; // robots.txt missing or unreadable: no restriction
+      });
+      if (robots && robots.status === 200 && !robotsAllows(robots.body, deps.userAgent, url.pathname + url.search)) throw new Fail("robots_disallowed");
+      const res = await get(url, deps, ctrl.signal, headers);
+      if (res.status >= 300 && res.status < 400 && res.headers.location) {
+        try {
+          url = parse(new URL(res.headers.location, url).toString(), unsafe);
+        } catch (e) {
+          throw e instanceof Fail ? e : new Fail("invalid_url");
+        }
+        continue;
+      }
+      if (res.status < 200 || res.status >= 300) throw new Fail("http_error", res.status);
+      if (res.truncated) throw new Fail("too_large");
+      const type = (res.headers["content-type"] ?? "").toLowerCase();
+      if (!type.includes("text/html") && !type.includes("application/xhtml")) throw new Fail("bad_content_type");
+      return { ok: true, finalUrl: url.toString(), status: res.status, html: res.body };
+    }
+    throw new Fail("too_many_redirects");
+  };
+  try {
+    return await Promise.race([run(), aborted]);
+  } catch (e) {
+    if (e instanceof Fail) return e.status === undefined ? { ok: false, reason: e.reason } : { ok: false, reason: e.reason, status: e.status };
+    logFailure("fetchPage", e); // an unexpected exception (a bug), not a typed failure
+    return { ok: false, reason: "network_error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}

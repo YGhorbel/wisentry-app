@@ -1,0 +1,283 @@
+{
+ "note": "Hand-written expected Brief VALUES only (null = the page does not state it). No quotes, no page text. Written by Claude from saved snapshots; founder reviews.",
+ "sites": {
+  "bunq-nl": {
+   "product": "bunq",
+   "oneLiner": "Een volledig gelicentieerde Europese online bank, in één app",
+   "audience": "Particulieren en bedrijven (freelancers en teams)",
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "online bank",
+    "bankrekening",
+    "spaarrekening",
+    "zakelijke rekening",
+    "lokale IBAN",
+    "bunq Elite"
+   ],
+   "countries": [
+    "Nederland",
+    "Duitsland",
+    "Frankrijk",
+    "Spanje",
+    "België",
+    "Italië",
+    "Ierland"
+   ],
+   "_notes": "Countries come from local IBAN availability."
+  },
+  "curology": {
+   "product": "Curology",
+   "oneLiner": "Personalized prescription skincare formulas",
+   "audience": null,
+   "problem": "Acne, clogged pores, dark spots, fine lines, rosacea",
+   "competitors": null,
+   "keywords": [
+    "prescription skincare",
+    "personalized",
+    "acne",
+    "dark spots",
+    "fine lines",
+    "rosacea",
+    "dermatology provider"
+   ],
+   "countries": null,
+   "_notes": "Audience and countries not stated."
+  },
+  "fi-collar": {
+   "product": "Fi Smart Dog Collar",
+   "oneLiner": "Smart dog collar with GPS tracking and AI health monitoring",
+   "audience": null,
+   "problem": "Lost dogs",
+   "competitors": [
+    "AirTag"
+   ],
+   "keywords": [
+    "dog collar",
+    "GPS tracking",
+    "health monitoring",
+    "activity tracking",
+    "AI-powered",
+    "Search Party"
+   ],
+   "countries": null,
+   "_notes": "Audience implied (dog owners) but never stated; 'worldwide' is not a country."
+  },
+  "freeletics-de": {
+   "product": "Freeletics",
+   "oneLiner": "Fitness-App mit individuellen Trainingsplänen",
+   "audience": "Vielbeschäftigte",
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "HIIT",
+    "Calisthenics",
+    "Krafttraining",
+    "Cardio",
+    "Muskelaufbau",
+    "Workout-App"
+   ],
+   "countries": null,
+   "_notes": "German page; audience from AI Coach heading only."
+  },
+  "geologie": {
+   "product": "Geologie",
+   "oneLiner": "Personalized skin, hair and body care",
+   "audience": null,
+   "problem": "Skin concerns such as acne, dark or puffy undereyes, dry skin",
+   "competitors": null,
+   "keywords": [
+    "personalized skincare",
+    "acne care",
+    "sun protection",
+    "eye cream",
+    "hair care",
+    "body care"
+   ],
+   "countries": null,
+   "_notes": "Audience is only hinted (men's grooming press, 'guys'), not stated outright."
+  },
+  "goodbudget": {
+   "product": "Goodbudget",
+   "oneLiner": "Home budget app based on the envelope budget system",
+   "audience": "Individuals and households",
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "budget app",
+    "envelope budgeting",
+    "household budget",
+    "sync",
+    "Web",
+    "Android",
+    "iPhone"
+   ],
+   "countries": null,
+   "_notes": "Audience inferred from 'Personal and household'."
+  },
+  "headspace": {
+   "product": "Headspace",
+   "oneLiner": "Mental health app with meditation, sleep and coaching tools",
+   "audience": null,
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "mental health",
+    "meditation",
+    "mindfulness",
+    "sleep",
+    "coaching",
+    "therapy"
+   ],
+   "countries": null,
+   "_notes": "Page mentions 'globally' but no countries."
+  },
+  "monarch": {
+   "product": "Monarch",
+   "oneLiner": "An app to track, budget, plan and manage money in one place",
+   "audience": null,
+   "problem": "Money spread across many accounts and apps; no clear view of where it goes",
+   "competitors": [
+    "Mint",
+    "copilot",
+    "rocket money"
+   ],
+   "keywords": [
+    "budget",
+    "track",
+    "net worth",
+    "goals",
+    "transactions",
+    "recurring",
+    "reports"
+   ],
+   "countries": null,
+   "_notes": "Competitors only appear inside a user review; problem is implied."
+  },
+  "strava": {
+   "product": "Strava",
+   "oneLiner": "A social app and website for athletes to track, analyze and share activities",
+   "audience": "Runners, cyclists, hikers, walkers and other active people",
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "track",
+    "analyze",
+    "share",
+    "community",
+    "segments",
+    "routes",
+    "clubs",
+    "challenges"
+   ],
+   "countries": null
+  },
+  "streaks": {
+   "product": "Streaks",
+   "oneLiner": "A habit tracker and to-do list for Apple devices",
+   "audience": null,
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "habit tracker",
+    "to-do list",
+    "streak",
+    "Apple Health",
+    "widgets",
+    "Apple Watch"
+   ],
+   "countries": null,
+   "_notes": "Audience and problem only implied."
+  },
+  "the-ordinary": {
+   "product": "The Ordinary",
+   "oneLiner": "A brand selling skincare, makeup, hair and body products",
+   "audience": null,
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "Skincare",
+    "Makeup",
+    "Hair",
+    "Body",
+    "clinical formulations"
+   ],
+   "countries": null,
+   "_notes": "Page is mostly promo terms; shipping countries not listed, only currencies."
+  },
+  "tractive": {
+   "product": "Tractive",
+   "oneLiner": "GPS and health tracker for cats and dogs",
+   "audience": "Dog and cat owners",
+   "problem": "Pets getting lost or escaping",
+   "competitors": null,
+   "keywords": [
+    "GPS tracker",
+    "dogs",
+    "cats",
+    "virtual fences",
+    "health monitoring",
+    "activity",
+    "sleep"
+   ],
+   "countries": [
+    "175+ countries"
+   ],
+   "_notes": "Audience derived from product description."
+  },
+  "typology-fr": {
+   "product": "Typology",
+   "oneLiner": "Soins pour la peau naturels, végan et fabriqués en France",
+   "audience": null,
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "soins pour la peau",
+    "naturels",
+    "végan",
+    "Made in France",
+    "sérums visage",
+    "routine"
+   ],
+   "countries": [
+    "France"
+   ],
+   "_notes": "Countries inferred from the delivery-country selector only."
+  },
+  "ynab": {
+   "product": "YNAB",
+   "oneLiner": "A budgeting app that helps you get good at money",
+   "audience": null,
+   "problem": "Worrying about money",
+   "competitors": null,
+   "keywords": [
+    "budgeting app",
+    "get good at money",
+    "make a plan",
+    "free trial",
+    "money stress"
+   ],
+   "countries": null,
+   "_notes": "Australia is only a location-detection banner, not a stated market."
+  },
+  "zooplus-de": {
+   "product": "zooplus",
+   "oneLiner": "Onlineshop für Tierbedarf und Tierfutter",
+   "audience": null,
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "Tierbedarf",
+    "Tierfutter",
+    "Tiernahrung",
+    "Onlineshop",
+    "Katzenfutter",
+    "Hundefutter"
+   ],
+   "countries": [
+    "Germany"
+   ],
+   "_notes": "Country is only a bare 'Germany' flag label; audience is implied (pet owners) but not stated."
+  }
+ }
+}
