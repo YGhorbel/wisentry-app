@@ -9,10 +9,16 @@ import { hasValidToken, resolveTrustedUser } from "../auth";
 import { createHelloAgent } from "./agents/hello";
 import { answerShapeScorer } from "./scorers/answer-shape";
 
-export type MastraDeps = { storage: MastraCompositeStore; model: MastraModelConfig; internalToken: string };
+export type MastraDeps = {
+  storage: MastraCompositeStore;
+  model: MastraModelConfig;
+  internalToken: string;
+  /** Dev only: lets a token holder without the user header (Studio) act as this user. Never set in compose or production. */
+  studioUser?: string;
+};
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model) },
     scorers: { "answer-shape": answerShapeScorer },
@@ -38,6 +44,7 @@ export function buildMastra({ storage, model, internalToken }: MastraDeps) {
             const user = resolveTrustedUser(auth, c.req.header("x-wisentry-user"), internalToken);
             if (user) c.get("requestContext").set(MASTRA_RESOURCE_ID_KEY, user);
             // A caller with the token must name a valid user; without the token, Mastra's own auth answers 401.
+            else if (hasValidToken(auth, internalToken) && studioUser) c.get("requestContext").set(MASTRA_RESOURCE_ID_KEY, studioUser);
             else if (hasValidToken(auth, internalToken)) return c.json({ error: "Missing or invalid user" }, 403);
             await next();
           },

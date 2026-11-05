@@ -10,4 +10,5 @@ export const mastra = buildMastra({
   storage: createStorage(config.databaseUrl),
   model: modelFor("cheap"),
   internalToken: config.internalToken,
+  studioUser: process.env.MASTRA_STUDIO_USER?.trim() || undefined,
 });
