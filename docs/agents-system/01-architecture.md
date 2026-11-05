@@ -110,7 +110,7 @@ Open source only. The Mastra skills list the core as Apache-2.0, but some featur
 | Processors (`@mastra/core/processors`) | `UnicodeNormalizer`, `PromptInjectionDetector`, `PIIDetector`, `ModerationProcessor`, `TokenLimiter`, cost caps, response cache; custom processors for the Verifier gate | Cheap processors first, small model for LLM guardrails. |
 | Model router, fallback arrays, function models | Per-tier model choice, failover, per-plan model | Verify model ids with the provider-registry script at install. Judge model from a different provider than the generator. |
 | Scorers and evals (`@mastra/evals`, `runEvals`, datasets, experiments) | Quality gates in CI, live sampling in production | Deterministic checks first, LLM judge second. |
-| Observability (`Observability`, `MastraStorageExporter`, `SensitiveDataFilter`, OTel exporter) | Traces, token and cost per run, feedback | Metrics need an analytics-capable store for the observability domain (DuckDB locally, ClickHouse or a Postgres variant later; decide at brick 1). |
+| Observability (`Observability`, `MastraStorageExporter`, `SensitiveDataFilter`, OTel exporter) | Traces, token and cost per run, feedback | Decided (D6): `PostgresStoreVNext` from `@mastra/pg` stores traces and metrics in the same Postgres (day-partitioned tables; checked against the `@mastra/pg` 1.35.0 docs). No DuckDB. Never add `MastraPlatformExporter`. |
 | Supervisor agents (`agents` map + delegation hooks) | Only if an eval shows one Insight agent with specialists beats fixed workflows | Not in the first slice. The brief says to use an explicit workflow first. |
 | Schedules (`mastra.schedules`) | The Listener cadence | Best-effort delivery: fires can be skipped or duplicated, so every scheduled run is idempotent (dedup by URL, `first_seen_at`). |
 | Agentic UI (`@mastra/ai-sdk`, AI SDK UI `useChat`) | Streaming chat and workflow progress to the browser | Custom `data-*` parts carry "reading site" progress and Brief patches. Match `version` to the installed `ai` major. |
@@ -163,7 +163,7 @@ Decided by the founder: develop and test on open-source containers first, then c
 | Mastra server | Our own image on the official `node` image (Node 22, as in CI) | ECS task or other | Built from `agents/`; its only config is `DATABASE_URL`, model keys and the run envelope settings |
 | Web app | Our own image (the existing `Dockerfile`) | ECS behind CloudFront | Already standard Next output |
 | Outgoing email (welcome mail, alerts) | `axllent/mailpit` | SES | Catches mail locally; nothing leaves the machine |
-| Traces and cost metrics (optional) | `clickhouse/clickhouse-server`, or local DuckDB inside the Mastra process | Chosen later | Only if Studio metrics or cost reports are needed before production. Langfuse self-hosted is another open-source option, to be evaluated |
+| Traces and cost metrics | Same Postgres container, via `PostgresStoreVNext` (decision D6) | Chosen later | No extra container. ClickHouse or self-hosted Langfuse stay options if trace volume outgrows Postgres |
 | Object storage (only when a feature needs files) | `minio/minio` | S3 | Not needed for the first release |
 
 Rules that keep the later AWS move small:

@@ -1,6 +1,6 @@
 # Build order: brick by brick
 
-Status: design draft, no code. Written 2026-11-05. Order follows dependencies, as in `priority-roadmap.md`. Every brick ships something that runs end to end, has an eval or test, and leaves the system working.
+Status: design draft. Brick 0 recorded 2026-11-05; brick 1 see section 8. Written 2026-11-05. Order follows dependencies, as in `priority-roadmap.md`. Every brick ships something that runs end to end, has an eval or test, and leaves the system working.
 
 ## 1. How each brick is built (the working method)
 
@@ -26,7 +26,7 @@ One change at a time per eval run (prompt, model, or tool), so improvements can 
 | D4 | Anonymous guest preview in v1? | Brick 3 | No; signed-in only, as the long-list review deferred guest preview |
 | D5 | Model providers for generator and judge | Brick 1 | Decided for testing: generator on Ollama Cloud or OpenRouter, judge on Gemini (`01-architecture.md` 6.4). No local models. Production models chosen later and re-baselined |
 | D12 | Embedding model and vector size (AWS) | Brick 4 | Test Bedrock candidates on multilingual fixtures; verify region and model access; the vector column size follows the model (`01-architecture.md` 6.4) |
-| D6 | Observability store for metrics | Brick 1 | Local DuckDB (or the ClickHouse container) for development; production store chosen at the AWS step. Mastra's `TokenCostControl` needs a metrics-capable store, but our own usage table is the authoritative cost record, so this does not block the cost caps |
+| D6 | Observability store for metrics | Brick 1 | **Decided 2026-11-05:** `PostgresStoreVNext` (`@mastra/pg`) in the same Postgres, traces and metrics together; production store chosen at the AWS step. Mastra's `TokenCostControl` needs a metrics-capable store, but our own usage table is the authoritative cost record, so this does not block the cost caps |
 | D11 | Which AWS services replace the containers in production | After the Docker-only phase | Decided later by the founder; the rules in `01-architecture.md` 6.3 keep it a configuration change |
 | D7 | Is the first report free and automatic at the end of onboarding? | Brick 3 | Yes, capped (see budgets below) |
 | D8 | Tier 1 scope: all 31 components or a cut? | This document | Build the cut in section 3; the other Tier 1 items follow in bricks 8 to 10 |
