@@ -48,6 +48,8 @@ function v6Public(ip: string): boolean {
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((n) => n === 0)) return v4Public(v4Of(g[6], g[7])); // NAT64
   if (g[0] === 0x2002) return v4Public(v4Of(g[1], g[2])); // 6to4 embeds an IPv4 address
   if (g[0] === 0x2001 && g[1] === 0) return false; // Teredo
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return false; // local-use NAT64 64:ff9b:1::/48
+  if ((g[0] & 0xffc0) === 0xfec0) return false; // deprecated site-local fec0::/10
   if (g[0] === 0x2001 && g[1] === 0xdb8) return false; // documentation
   if ((g[0] & 0xfe00) === 0xfc00) return false; // unique local fc00::/7
   if ((g[0] & 0xffc0) === 0xfe80) return false; // link-local fe80::/10

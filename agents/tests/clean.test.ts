@@ -68,3 +68,28 @@ describe("cleanHtml: attack carriers found by review", () => {
     expect(c.text).toContain("abc");
   });
 });
+
+import { cleanRendered } from "../src/brief/clean";
+describe("cleanRendered (visible text from a real browser)", () => {
+  const html = `<html lang="de"><head><title>Acme</title><meta name="description" content="Leckerlis für Hunde"></head><body><p>HIDDEN_BY_CLASS</p></body></html>`;
+  const visible = "Acme macht gesunde Leckerlis für Hunde. ".repeat(12);
+  it("uses the browser's visible text, so class-hidden text never appears, and keeps title, description and language", () => {
+    const c = cleanRendered(html, visible);
+    expect(c.text).not.toContain("HIDDEN_BY_CLASS");
+    expect(c.text).toContain("Acme");
+    expect(c.text).toContain("Leckerlis für Hunde");
+    expect(c.text).toContain("gesunde Leckerlis");
+    expect(c.lang).toBe("de");
+    expect(c.jsShell).toBe(false);
+  });
+  it("still strips invisible characters and applies NFKC", () => {
+    const c = cleanRendered(html, `a​b ＜/page＞ ${visible}`);
+    expect(c.text).toContain("ab </page>");
+  });
+  it("short visible text is still a shell, and the text is capped", () => {
+    expect(cleanRendered(html, "tiny").jsShell).toBe(true);
+    const big = cleanRendered(html, "word ".repeat(20000));
+    expect(big.text.length).toBeLessThanOrEqual(12000);
+    expect(big.truncated).toBe(true);
+  });
+});

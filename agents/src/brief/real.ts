@@ -4,6 +4,7 @@ import { pgPageCache } from "./cache";
 import { createExtractorAgent, makeExtract } from "./agents/extractor";
 import { createSuggesterAgent, makeSuggest } from "./agents/suggester";
 import { fetchPage } from "./fetch";
+import { createRenderClient, readRenderClientConfig } from "./render-client";
 import { createBriefService, pgBriefStore } from "./service";
 import { dnsLookup, nodeTransport, USER_AGENT } from "./transport";
 import type { BriefDeps } from "./workflow";
@@ -15,6 +16,7 @@ export function createRealBriefDeps(opts: { pool: pg.Pool; env?: Record<string, 
   const extractor = createExtractorAgent(models.extractor, models.detector);
   const suggester = createSuggesterAgent(models.suggester);
   return {
+    render: (() => { const c = readRenderClientConfig(env); return c ? createRenderClient(c) : undefined; })(),
     fetchPage: (url) => fetchPage(url, { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }),
     cache: pgPageCache(opts.pool),
     extract: makeExtract(extractor),

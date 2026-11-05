@@ -3,7 +3,8 @@ import { z } from "zod";
 import { BriefSchema, ExtractionSchema, type Extraction } from "./schema";
 import { applySuggestions, buildDraft, normalizeUrl, verifyQuotes, type Suggestions } from "./pipeline";
 import { scanForInjection } from "./injection";
-import { cleanHtml } from "./clean";
+import { cleanHtml, cleanRendered } from "./clean";
+import type { Render } from "./render-client";
 import { hashText, hashUrl, type PageCache } from "./cache";
 import type { FetchResult } from "./fetch";
 import type { BriefService } from "./service";
@@ -20,6 +21,8 @@ export type SuggestOutcome = { kind: "ok"; suggestions: Suggestions; usage?: Usa
 /** Everything the workflow touches outside itself. Tests pass fakes; production passes real agents. */
 export type BriefDeps = {
   fetchPage: (url: string) => Promise<FetchResult>;
+  /** Optional headless-browser fallback, used only when plain HTTP returns a JavaScript shell. Never used around a failed fetch. */
+  render?: Render;
   cache: PageCache;
   extract: (page: { text: string; lang?: string }) => Promise<ExtractOutcome>;
   suggest: (brief: { product?: string; oneLiner?: string; audience?: string; problem?: string }) => Promise<SuggestOutcome>;
@@ -29,6 +32,7 @@ export type BriefDeps = {
 };
 
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const LASTING_RENDER_FAILURES = new Set(["still_shell", "robots_disallowed", "blocked_address", "invalid_url", "bad_content_type", "too_large", "http_error"]);
 
 const Reason = z.enum([
   "invalid_url", "blocked_address", "robots_disallowed", "too_many_redirects", "too_large", "timeout", "bad_content_type",
@@ -40,6 +44,8 @@ const Metrics = z.object({
   steps: z.array(z.object({ name: z.string(), ms: z.number() })),
   cached: z.boolean(),
   jsShell: z.boolean(),
+  rendered: z.boolean().optional(),
+  renderFailure: z.string().optional(),
   invented: z.array(z.string()),
   inputTokens: z.number(),
   outputTokens: z.number(),
@@ -70,7 +76,7 @@ const State = z.object({
 });
 type S = z.infer<typeof State>;
 
-const emptyMetrics = (): BriefMetrics => ({ steps: [], cached: false, jsShell: false, invented: [], inputTokens: 0, outputTokens: 0 });
+const emptyMetrics = (): BriefMetrics => ({ steps: [], cached: false, jsShell: false, rendered: false, invented: [], inputTokens: 0, outputTokens: 0 });
 const fail = (s: S, reason: NeedsDescriptionReason): S => ({ ...s, failure: reason });
 const addUsage = (m: BriefMetrics, u?: Usage): BriefMetrics => ({ ...m, inputTokens: m.inputTokens + (u?.inputTokens ?? 0), outputTokens: m.outputTokens + (u?.outputTokens ?? 0) });
 
@@ -98,22 +104,42 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
   const fetchClean = step("fetchAndClean", async (s) => {
     const key = hashUrl(s.normalizedUrl!);
     // The cache is an optimisation: a broken cache is a miss, not a failed run.
-    const hit = await deps.cache.get(key, deps.now()).catch((e) => (logFailure("cache.get", e), null));
+    let hit = await deps.cache.get(key, deps.now()).catch((e) => (logFailure("cache.get", e), null));
+    // A shell cached before a renderer existed (or after a transient render failure) deserves another try.
+    if (hit?.jsShell && deps.render && !hit.renderTried) hit = null;
     if (hit) {
-      const m = { ...s.metrics, cached: true, jsShell: hit.jsShell };
+      const m = { ...s.metrics, cached: true, jsShell: hit.jsShell, rendered: hit.rendered === true };
       if (hit.jsShell) return { ...fail(s, "js_shell"), metrics: m };
       return { ...s, finalUrl: hit.finalUrl, text: hit.text, lang: hit.lang, fetchedAt: hit.fetchedAt, metrics: m };
     }
     const res = await deps.fetchPage(s.normalizedUrl!);
     if (!res.ok) return { ...fail(s, res.reason), metrics: { ...s.metrics, fetchFailure: res.reason } };
-    const page = cleanHtml(res.html);
+    let page = cleanHtml(res.html);
+    let finalUrl = res.finalUrl;
+    let metrics = { ...s.metrics, jsShell: page.jsShell };
+    let rendered = false;
+    if (page.jsShell && deps.render) {
+      // A shell is the only reason to render. A refused or failed fetch above never reaches this line.
+      const t0 = Date.now();
+      const out = await deps.render(s.normalizedUrl!).catch((e) => (logFailure("render", e), { ok: false as const, reason: "render_failed" }));
+      metrics = { ...metrics, steps: [...metrics.steps, { name: "render", ms: Date.now() - t0 }] };
+      if (out.ok) {
+        const r = cleanRendered(out.html, out.visibleText);
+        if (!r.jsShell) (page = r, finalUrl = out.finalUrl, rendered = true, metrics = { ...metrics, jsShell: false, rendered: true });
+        else metrics = { ...metrics, renderFailure: "still_shell" };
+      } else metrics = { ...metrics, renderFailure: out.reason };
+    }
     const fetchedAt = deps.now().toISOString();
-    await deps.cache.put(key, { finalUrl: res.finalUrl, title: page.title, lang: page.lang, text: page.text, textHash: hashText(page.text), truncated: page.truncated, jsShell: page.jsShell, fetchedAt }, CACHE_TTL_MS).catch((e) => logFailure("cache.put", e));
-    const m = { ...s.metrics, jsShell: page.jsShell };
-    // An empty body is almost always a script-rendered page, so it counts as a JS shell (this list decides if a render fetcher is ever needed).
-    if (page.jsShell) return { ...fail(s, "js_shell"), metrics: m };
-    if (page.text.trim().length === 0) return { ...fail(s, "empty_page"), metrics: m };
-    return { ...s, finalUrl: res.finalUrl, text: page.text, lang: page.lang, fetchedAt, metrics: m };
+    // A shell is remembered only when the answer is final: no renderer exists, or rendering gave a lasting "no" (robots, still empty...).
+    // A timeout, a busy fetcher or a crash is transient, so it is not cached and the next request tries again.
+    const lasting = !deps.render || rendered || metrics.renderFailure === undefined || LASTING_RENDER_FAILURES.has(metrics.renderFailure);
+    if (!page.jsShell || lasting) {
+      await deps.cache.put(key, { finalUrl, title: page.title, lang: page.lang, text: page.text, textHash: hashText(page.text), truncated: page.truncated, jsShell: page.jsShell, rendered, renderTried: !!deps.render, fetchedAt }, CACHE_TTL_MS).catch((e) => logFailure("cache.put", e));
+    }
+    // An empty body is almost always a script-rendered page, so it counts as a JS shell (this list decides if a render fetcher is needed).
+    if (page.jsShell) return { ...fail(s, "js_shell"), metrics };
+    if (page.text.trim().length === 0) return { ...fail(s, "empty_page"), metrics };
+    return { ...s, finalUrl, text: page.text, lang: page.lang, fetchedAt, metrics };
   });
 
   const guard = step("injectionCheck", async (s) => (scanForInjection(s.text!).length > 0 ? fail(s, "injection_suspected") : s));
