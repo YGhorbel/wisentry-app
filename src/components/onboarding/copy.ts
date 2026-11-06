@@ -11,6 +11,7 @@ export const COPY = {
   retry: "Try again",
   panelTitle: "Your Brief",
   panelHint: "Check what we got. Tap any line to change it.",
+  suggestionsUnavailable: "We couldn't suggest communities and keywords this time. You can add your own below, or continue without them.",
   progress: (filled: number, total: number) => `${filled} of ${total} filled`,
   more: "More details",
   legendTitle: "What do these labels mean?",

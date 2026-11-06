@@ -74,8 +74,8 @@ export function makeInfer(agent: Agent) {
 /** Streams the Guide's words. `text` resolves to the whole reply, `usage` to token counts, after the stream ends. */
 export type RespondHandle = { textStream: AsyncIterable<string>; text: Promise<string>; usage: Promise<Usage>; fullStream: ReadableStream<unknown> };
 export function makeRespond(agent: Agent) {
-  return async (input: { message: string; context: string }): Promise<RespondHandle> => {
-    const out = await agent.stream(input.message, { system: input.context });
+  return async (input: { message: string; context: string; signal?: AbortSignal }): Promise<RespondHandle> => {
+    const out = await agent.stream(input.message, { system: input.context, ...(input.signal ? { abortSignal: input.signal } : {}) });
     const promptChars = input.context.length + input.message.length;
     return {
       textStream: out.textStream as unknown as AsyncIterable<string>, fullStream: out.fullStream as ReadableStream<unknown>, text: out.text,

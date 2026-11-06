@@ -13,8 +13,10 @@ import type { TurnDeps } from "./turn";
 
 /** Runs briefFromSite and reports each finished step, so the chat can show honest progress while the page is read. */
 export function siteReader(workflow: Workflow<never, never, never, never, never, never, never>): TurnDeps["readSite"] {
-  return async (projectId, url, onStep, onDraft) => {
+  return async (projectId, url, onStep, onDraft, signal) => {
     const run = await workflow.createRun();
+    // The founder left or a cap fired upstream: cancel the run so its model calls stop too.
+    if (signal?.aborted) void run.cancel(); else signal?.addEventListener("abort", () => void run.cancel(), { once: true });
     const stream = run.stream({ inputData: { projectId, url } } as never) as unknown as { fullStream: AsyncIterable<{ type: string; payload?: { id?: string; output?: { brief?: unknown } } }>; result: Promise<{ status: string; result?: unknown }> };
     for await (const ev of stream.fullStream) {
       if (ev.type !== "workflow-step-result" || !ev.payload?.id) continue;

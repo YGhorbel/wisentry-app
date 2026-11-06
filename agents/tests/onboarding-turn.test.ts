@@ -284,3 +284,45 @@ describe("a failing reply stream", () => {
     expect(written.some((w) => typeof (w as { text?: unknown }).text === "string")).toBe(true); // the template reached a writer that stayed open
   });
 });
+
+describe("the turn passes its abort signal on", () => {
+  it("to the site read and to the reply model", async () => {
+    const fx = makeDeps();
+    const ctrl = new AbortController();
+    let siteSignal: AbortSignal | undefined;
+    let replySignal: AbortSignal | undefined;
+    const readSite = fx.deps.readSite;
+    fx.deps.readSite = (...a) => (siteSignal = a[4], readSite(...a));
+    const respond = fx.deps.respond!;
+    fx.deps.respond = (i) => (replySignal = i.signal, respond(i));
+    const rec = recordingEmit();
+    await runTurn(fx.deps, CTX, { message: "habito.app" }, { ...rec.emit, signal: ctrl.signal });
+    expect(siteSignal).toBe(ctrl.signal);
+    expect(replySignal).toBe(ctrl.signal);
+  });
+});
+
+describe("a failed suggestion step is visible in the panel", () => {
+  const run = async (finish: (deps: ReturnType<typeof makeDeps>["deps"], result: BriefFromSiteResult) => Promise<BriefFromSiteResult>) => {
+    const fx = makeDeps();
+    const { release } = stagedSite(fx.deps);
+    const staged = fx.deps.readSite;
+    fx.deps.readSite = async (...a) => finish(fx.deps, await staged(...a));
+    release();
+    const rec = recordingEmit();
+    await runTurn(fx.deps, CTX, { message: "habito.app" }, rec.emit);
+    return panelOf(rec) as Array<{ notice?: string }>;
+  };
+  it("shows a notice when the suggester failed or timed out", async () => {
+    const panels = await run(async (_d, r) => ({ ...r, metrics: { ...r.metrics, failureCause: "suggest:timeout" } }));
+    expect(panels.at(-1)!.notice).toBe("suggestions_unavailable");
+  });
+  it("shows it when the whole read failed after the draft", async () => {
+    const panels = await run(async () => { throw new Error("workflow failed"); });
+    expect(panels.at(-1)!.notice).toBe("suggestions_unavailable");
+  });
+  it("shows nothing when suggestions arrived", async () => {
+    const panels = await run(async (_d, r) => r);
+    expect(panels.some((p) => p.notice)).toBe(false);
+  });
+});

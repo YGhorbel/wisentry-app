@@ -15,8 +15,9 @@ type Writer = { write(chunk: unknown): Promise<void>; custom(chunk: unknown): Pr
  * step writer (so it reaches the browser as ordinary text parts). Fixed template text is written as the same chunk shape.
  * Chosen by the brick 3 spike: same time to first text as a plain route, and per-step traces for free (04-build-order.md section 9).
  */
-function writerEmit(w: Writer): Emit {
+function writerEmit(w: Writer, signal?: AbortSignal): Emit {
   return {
+    signal,
     text: async (d) => { await w.write({ type: "text-delta", runId: "onboarding", from: "AGENT", payload: { id: "reply", text: d } }); },
     data: async (type, data, o) => { await w.custom({ type, data, ...(o?.transient ? { transient: true } : {}) }); },
     pipe: w as unknown as WritableStream<unknown>,
@@ -27,12 +28,12 @@ function writerEmit(w: Writer): Emit {
 export function createOnboardingTurnWorkflow(deps: TurnDeps) {
   const prepare = createStep({
     id: "prepare", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData, writer }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, inputData.ctx as Ctx, inputData.input, writerEmit(writer as unknown as Writer))) }),
+    execute: async ({ inputData, writer, abortSignal }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, inputData.ctx as Ctx, inputData.input, writerEmit(writer as unknown as Writer, abortSignal))) }),
   });
   const complete = createStep({
     id: "complete", inputSchema: Mid, outputSchema: Out,
-    execute: async ({ inputData, writer }) => {
-      const r = await completeTurn(deps, inputData.ctx as Ctx, inputData.prepared, writerEmit(writer as unknown as Writer));
+    execute: async ({ inputData, writer, abortSignal }) => {
+      const r = await completeTurn(deps, inputData.ctx as Ctx, inputData.prepared, writerEmit(writer as unknown as Writer, abortSignal));
       return { reply: r.reply, finalized: r.finalized };
     },
   });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createBriefFromSiteWorkflow, type BriefDeps, type BriefFromSiteResult } from "../src/brief/workflow";
 import { createBriefService, memoryBriefStore } from "../src/brief/service";
 import { memoryPageCache } from "../src/brief/cache";
@@ -116,6 +116,34 @@ describe("briefFromSite", () => {
       expect(r.status).toBe("brief");
       expect(r.brief!.version).toBe(1);
       expect(r.metrics.failureCause).toBe("suggest:timeout");
+    });
+  });
+  describe("abandoned calls are told to stop", () => {
+    it("extract: the signal aborts when the site cap fires", async () => {
+      let seen: AbortSignal | undefined;
+      const { run } = setup({ extract: (_p, o) => (seen = o?.signal, new Promise<never>(() => {})), limits: { siteMs: 60 } });
+      await run();
+      expect(seen).toBeDefined();
+      expect(seen!.aborted).toBe(true);
+    });
+    it("suggest: the signal aborts when the suggestion cap fires", async () => {
+      let seen: AbortSignal | undefined;
+      const { run } = setup({ suggest: (_b, o) => (seen = o?.signal, new Promise<never>(() => {})), limits: { suggestMs: 50 } });
+      await run();
+      expect(seen!.aborted).toBe(true);
+    });
+    it("cancelling the run (the founder left) aborts the call in flight", async () => {
+      let seen: AbortSignal | undefined;
+      let started!: () => void;
+      const inFlight = new Promise<void>((r) => { started = r; });
+      const { deps } = setup({ extract: (_p, o) => (seen = o?.signal, started(), new Promise<never>(() => {})) });
+      const run = await createBriefFromSiteWorkflow(deps).createRun();
+      const result = run.start({ inputData: { projectId: "p1", url: "https://acme.test/" } });
+      await inFlight;
+      expect(seen!.aborted).toBe(false);
+      await run.cancel();
+      await vi.waitFor(() => expect(seen!.aborted).toBe(true));
+      void result.catch(() => {});
     });
   });
   it("invalid URL -> needs_description, nothing called", async () => {

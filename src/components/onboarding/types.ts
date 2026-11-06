@@ -1,7 +1,7 @@
 /** Client-side shapes of what the Guide streams. They mirror agents/src/onboarding (panelState, Chip) and are parsed defensively. */
 export type FieldStatus = "observed" | "inferred" | "missing" | "confirmed";
 export type PanelField = { field: string; status: FieldStatus; value?: string | string[]; basis?: string };
-export type PanelState = { fields: PanelField[]; filled: number; total: number; essentialsDone: boolean; version: number; finalized: boolean };
+export type PanelState = { fields: PanelField[]; filled: number; total: number; essentialsDone: boolean; version: number; finalized: boolean; notice?: "suggestions_unavailable" };
 export type ChipSend = { continue: true } | { action: "confirm_site" | "reject_site" | "skip" } | { edit: { field: "objective"; value: string } };
 export type Chip = { id: string; label: string; send: ChipSend };
 export type SiteStep = { label: string; state: "pending" | "done" };
@@ -17,7 +17,7 @@ export function parsePanel(v: unknown): PanelState | null {
     const value = typeof f.value === "string" ? f.value : Array.isArray(f.value) ? f.value.filter((x): x is string => typeof x === "string") : undefined;
     fields.push({ field: f.field, status: f.status as FieldStatus, value, ...(typeof f.basis === "string" ? { basis: f.basis } : {}) });
   }
-  return { fields, filled: Number(v.filled) || 0, total: Number(v.total) || 6, essentialsDone: v.essentialsDone === true, version: Number(v.version) || 0, finalized: v.finalized === true };
+  return { fields, filled: Number(v.filled) || 0, total: Number(v.total) || 6, essentialsDone: v.essentialsDone === true, version: Number(v.version) || 0, finalized: v.finalized === true, ...(v.notice === "suggestions_unavailable" ? { notice: "suggestions_unavailable" as const } : {}) };
 }
 
 /** Only the payloads the Guide's code ever issues. A chip can never carry free text or touch any other field. */

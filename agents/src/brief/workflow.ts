@@ -24,8 +24,9 @@ export type BriefDeps = {
   /** Optional headless-browser fallback, used only when plain HTTP returns a JavaScript shell. Never used around a failed fetch. */
   render?: Render;
   cache: PageCache;
-  extract: (page: { text: string; lang?: string }) => Promise<ExtractOutcome>;
-  suggest: (brief: { product?: string; oneLiner?: string; audience?: string; problem?: string }) => Promise<SuggestOutcome>;
+  /** `signal` fires when a cap expires or the run is cancelled (the founder left): the model call should stop and stop spending. */
+  extract: (page: { text: string; lang?: string }, opts?: { signal?: AbortSignal }) => Promise<ExtractOutcome>;
+  suggest: (brief: { product?: string; oneLiner?: string; audience?: string; problem?: string }, opts?: { signal?: AbortSignal }) => Promise<SuggestOutcome>;
   service: BriefService;
   now: () => Date;
   models?: { extractor: string; detector: string; suggester: string };
@@ -39,11 +40,13 @@ export const DEFAULT_SITE_MS = 30_000;
 export const DEFAULT_SUGGEST_MS = 20_000;
 
 class Overrun extends Error {}
-/** Races `p` against a timer. The slow call keeps running in the background and its result is dropped. */
-async function within<T>(ms: number, p: Promise<T>): Promise<T> {
+/** Runs `run` against a timer. On expiry the call is told to stop (its signal aborts) and its result is dropped. `outer` aborts it too. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>, outer?: AbortSignal): Promise<T> {
+  const ctrl = new AbortController();
+  const p = run(outer ? AbortSignal.any([ctrl.signal, outer]) : ctrl.signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await Promise.race([p, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Overrun()), Math.max(1, ms)); })]);
+    return await Promise.race([p, new Promise<never>((_, rej) => { timer = setTimeout(() => { ctrl.abort(); rej(new Overrun()); }, Math.max(1, ms)); })]);
   } finally {
     clearTimeout(timer);
     p.catch(() => {}); // a late failure of the abandoned call is not an unhandled rejection
@@ -104,22 +107,23 @@ const fail = (s: S, reason: NeedsDescriptionReason): S => ({ ...s, failure: reas
 const addUsage = (m: BriefMetrics, u?: Usage): BriefMetrics => ({ ...m, inputTokens: m.inputTokens + (u?.inputTokens ?? 0), outputTokens: m.outputTokens + (u?.outputTokens ?? 0) });
 
 export function createBriefFromSiteWorkflow(deps: BriefDeps) {
-  const timed = (name: string, fn: (s: S) => Promise<S>) => async (s: S): Promise<S> => {
+  type StepFn = (s: S, abort?: AbortSignal) => Promise<S>;
+  const timed = (name: string, fn: StepFn) => async (s: S, abort?: AbortSignal): Promise<S> => {
     if (s.failure) return s; // a failed run skips the remaining steps
     const t0 = Date.now();
-    const out = await fn(s);
+    const out = await fn(s, abort);
     return { ...out, metrics: { ...out.metrics, steps: [...out.metrics.steps, { name, ms: Date.now() - t0 }] } };
   };
-  const step = (id: string, fn: (s: S) => Promise<S>) =>
-    createStep({ id, inputSchema: State, outputSchema: State, execute: async ({ inputData }) => timed(id, fn)(inputData) });
+  const step = (id: string, fn: StepFn) =>
+    createStep({ id, inputSchema: State, outputSchema: State, execute: async ({ inputData, abortSignal }) => timed(id, fn)(inputData, abortSignal) });
   /** A step that must finish inside what is left of the site budget; otherwise the run ends as `needs_description: timeout`. */
   const siteMs = deps.limits?.siteMs ?? DEFAULT_SITE_MS;
-  const capped = (id: string, fn: (s: S) => Promise<S>) =>
-    step(id, async (s) => {
+  const capped = (id: string, fn: (s: S, signal: AbortSignal) => Promise<S>) =>
+    step(id, async (s, abort) => {
       const left = siteMs - (Date.now() - (s.startedAt ?? Date.now()));
       if (left <= 0) return { ...fail(s, "timeout"), metrics: { ...s.metrics, failureCause: `timeout:${id}` } }; // out of budget: do not even start
       try {
-        return await within(left, fn(s));
+        return await within(left, (signal) => fn(s, signal), abort);
       } catch (e) {
         if (!(e instanceof Overrun)) throw e;
         logFailure("brief.timeout", { code: id });
@@ -181,8 +185,8 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
 
   const guard = step("injectionCheck", async (s) => (scanForInjection(s.text!).length > 0 ? fail(s, "injection_suspected") : s));
 
-  const extractStep = capped("extract", async (s) => {
-    const out = await deps.extract({ text: s.text!, lang: s.lang });
+  const extractStep = capped("extract", async (s, signal) => {
+    const out = await deps.extract({ text: s.text!, lang: s.lang }, { signal });
     const spent = addUsage(s.metrics, out.usage);
     if (out.kind === "tripwire") return { ...fail(s, "injection_suspected"), metrics: spent };
     if (out.kind !== "ok") return { ...fail(s, "extraction_failed"), metrics: { ...spent, failureCause: out.kind === "error" ? out.cause ?? "error" : out.kind } };
@@ -198,11 +202,11 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
     draft: buildDraft({ projectId: s.projectId, sourceUrl: s.finalUrl ?? s.normalizedUrl!, lang: s.lang, extraction: s.extraction!, fetchedAt: s.fetchedAt! }),
   }));
 
-  const suggest = step("suggestSources", async (s) => {
+  const suggest = step("suggestSources", async (s, abort) => {
     const v = (f: { value?: unknown }) => (typeof f.value === "string" ? f.value : undefined);
     const d = s.brief!;
     // Suggestions are optional, so a slow model costs the founder nothing: the draft is already out and stays as it is.
-    const out: SuggestOutcome = await within(deps.limits?.suggestMs ?? DEFAULT_SUGGEST_MS, deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) }))
+    const out: SuggestOutcome = await within(deps.limits?.suggestMs ?? DEFAULT_SUGGEST_MS, (signal) => deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) }, { signal }), abort)
       .catch((e) => (e instanceof Overrun ? { kind: "error" as const, cause: "timeout" } : Promise.reject(e)));
     // Suggestions are optional: if they fail the Brief is still returned, without them.
     if (out.kind !== "ok") return { ...s, metrics: addUsage({ ...s.metrics, failureCause: out.kind === "error" ? `suggest:${out.cause ?? "error"}` : s.metrics.failureCause }, out.usage) };

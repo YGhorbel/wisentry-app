@@ -108,6 +108,9 @@ export function BriefPanel({ panel, onEdit }: { panel: PanelState; onEdit: (fiel
         <h2 id="brief-title" className="font-display text-lg font-semibold text-foreground">{COPY.panelTitle}</h2>
         <p className="text-sm text-muted-foreground">{COPY.panelHint}</p>
       </div>
+      {panel.notice === "suggestions_unavailable" ? (
+        <p role="status" className="rounded-lg bg-mist p-3 text-sm text-foreground">{COPY.suggestionsUnavailable}</p>
+      ) : null}
       {panel.finalized ? (
         <div role="status" className="rounded-lg bg-secondary p-3 text-sm">
           <p className="font-semibold text-foreground">{COPY.doneTitle}</p>

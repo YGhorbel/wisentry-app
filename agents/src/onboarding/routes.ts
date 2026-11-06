@@ -66,6 +66,9 @@ export function createOnboardingRoutes(deps: TurnDeps, internalToken: string, wo
             try {
               const run = await workflow.createRun();
               const out = run.stream({ inputData: { ctx: id, input: parsed.data } });
+              // The founder closed the tab: stop the turn (and with it the model calls it started) instead of finishing it unseen.
+              const gone = () => void run.cancel().catch((e) => logFailure("onboarding.cancel", e));
+              if (c.req.raw.signal.aborted) gone(); else c.req.raw.signal.addEventListener("abort", gone, { once: true });
               for await (const part of toAISdkStream(out as never, { from: "workflow", version: "v7" })) {
                 // Workflow bookkeeping parts carry step inputs and outputs (Brief, record counters); the browser gets only text and our data parts.
                 if (/^data-workflow/.test((part as { type?: string }).type ?? "")) continue;

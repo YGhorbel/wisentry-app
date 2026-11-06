@@ -6,7 +6,7 @@ import { SiteProgress } from "@/components/onboarding/SiteProgress";
 import { ChatThread } from "@/components/onboarding/ChatThread";
 import { COPY } from "@/components/onboarding/copy";
 import { OnboardingShell } from "@/components/onboarding/OnboardingShell";
-import type { PanelState } from "@/components/onboarding/types";
+import { parsePanel, type PanelState } from "@/components/onboarding/types";
 
 const XSS = "<img src=x onerror=alert(1)>";
 const panel = (over: Partial<PanelState> = {}): PanelState => ({
@@ -33,6 +33,18 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("BriefPanel", () => {
+  it("shows a status notice when suggestions are unavailable, and none otherwise", () => {
+    const { rerender } = render(<BriefPanel panel={panel()} onEdit={async () => true} />);
+    expect(screen.queryByText(COPY.suggestionsUnavailable)).toBeNull();
+    rerender(<BriefPanel panel={panel({ notice: "suggestions_unavailable" })} onEdit={async () => true} />);
+    expect(screen.getByText(COPY.suggestionsUnavailable).getAttribute("role")).toBe("status");
+  });
+  it("parsePanel keeps only the known notice", () => {
+    const base = { fields: [], filled: 0, total: 6, essentialsDone: false, version: 1, finalized: false };
+    expect(parsePanel({ ...base, notice: "suggestions_unavailable" })?.notice).toBe("suggestions_unavailable");
+    expect(parsePanel({ ...base, notice: "<img src=x>" })?.notice).toBeUndefined();
+  });
+
   it("shows the progress line and one text status label per field", () => {
     render(<BriefPanel panel={panel()} onEdit={async () => true} />);
     expect(screen.getAllByText("3 of 6 filled").length).toBeGreaterThan(0);

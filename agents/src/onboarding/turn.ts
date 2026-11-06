@@ -23,6 +23,8 @@ export type Emit = {
   data(type: `data-${string}`, data: unknown, opts?: { transient?: boolean }): Promise<void> | void;
   /** When set (inside a workflow step), the reply is piped from the model's stream into this writer instead of going through `text`. */
   pipe?: WritableStream<unknown>;
+  /** Fires when the founder has gone (request closed) or the run is cancelled: model calls started for this turn should stop. */
+  signal?: AbortSignal;
 };
 export const silentEmit: Emit = { text() {}, data() {} };
 
@@ -31,7 +33,7 @@ export type TurnDeps = {
   store: OnboardingStore;
   transcript: Transcript;
   /** `onDraft` fires once the first Brief version is saved, before suggestions exist; the promise resolves when the whole read is done. */
-  readSite(projectId: string, url: string, onStep?: (name: string) => void, onDraft?: (brief: Brief) => void): Promise<BriefFromSiteResult>;
+  readSite(projectId: string, url: string, onStep?: (name: string) => void, onDraft?: (brief: Brief) => void, signal?: AbortSignal): Promise<BriefFromSiteResult>;
   /** `guarded` runs the model-based injection and PII detectors; `plain` does not. */
   understand: { plain: UnderstandFn; guarded: UnderstandFn };
   respond: RespondFn | null;
@@ -40,11 +42,11 @@ export type TurnDeps = {
   guardPolicy: "conditional" | "always";
 };
 export type UnderstandFn = (i: { message: string; context: string }) => Promise<UnderstandOutcome>;
-export type RespondFn = (i: { message: string; context: string }) => Promise<RespondHandle>;
+export type RespondFn = (i: { message: string; context: string; signal?: AbortSignal }) => Promise<RespondHandle>;
 export type InferFn = (i: { context: string }) => Promise<InferOutcome>;
 
 export type PanelField = { field: PatchField; status: Brief["product"]["status"]; value?: string | string[]; basis?: string };
-export type PanelState = { fields: PanelField[]; filled: number; total: number; essentialsDone: boolean; version: number; finalized: boolean };
+export type PanelState = { fields: PanelField[]; filled: number; total: number; essentialsDone: boolean; version: number; finalized: boolean; notice?: "suggestions_unavailable" };
 
 export type TurnResult = {
   reply: string;
@@ -317,7 +319,11 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
     }
     await emit.data("data-site-progress", { steps: Object.values(SITE_STEP_LABELS).map((label) => ({ label, state: "done" })) }, { transient: true });
     const newest = await deps.briefs.latest(ctx.projectId);
-    if (newest && newest.version > brief.version) { brief = newest; await emit.data("data-brief", panelState(brief, record)); }
+    // A read that finished without suggestions (model failure, timeout, or the read itself failing) says so in the panel instead of leaving the field blank.
+    const failed = late !== undefined && (done === null || (done?.metrics.failureCause ?? "").startsWith("suggest:"));
+    const moved = !!newest && newest.version > brief.version;
+    if (moved) brief = newest!;
+    if (failed || moved) await emit.data("data-brief", { ...panelState(brief, record), ...(failed ? { notice: "suggestions_unavailable" as const } : {}) });
     plog("turn.suggestionsEmit");
     } catch (e) { logFailure("onboarding.late", e); }
   }
@@ -332,7 +338,7 @@ export async function runTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, emit: 
 async function wordReply(respond: RespondFn, p: Plan, brief: Brief, history: Turn[], emit: Emit, latest?: string): Promise<{ reply: string; usage: Usage; fellBack: boolean }> {
   let streamed = "";
   try {
-    const h = await respond({ message: "Write the Guide's next message.", context: respondContext(brief, p, history, latest) });
+    const h = await respond({ message: "Write the Guide's next message.", context: respondContext(brief, p, history, latest), signal: emit.signal });
     if (emit.pipe) await h.fullStream.pipeTo(emit.pipe, { preventClose: true, preventAbort: true }); // a failing model stream must not abort the step writer: the fallback text and the panel still have to reach the founder
     else for await (const d of h.textStream) { streamed += d; await emit.text(d); }
     const text = (await h.text).trim() || streamed.trim();
@@ -364,7 +370,7 @@ async function readSiteStaged(deps: TurnDeps, ctx: Ctx, url: string, emit: Emit)
   const pending: Promise<void>[] = [];
   let onDraft: (b: Brief) => void = () => {};
   const draft = new Promise<Brief>((r) => { onDraft = r; });
-  const full = deps.readSite(ctx.projectId, url, (id) => { pending.push(mark(id)); }, onDraft);
+  const full = deps.readSite(ctx.projectId, url, (id) => { pending.push(mark(id)); }, onDraft, emit.signal);
   const first = await Promise.race([draft.then((brief) => ({ brief })), full.then((result) => ({ result }))]);
   if ("result" in first) {
     await Promise.all(pending);

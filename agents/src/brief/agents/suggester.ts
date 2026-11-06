@@ -35,13 +35,14 @@ export function createSuggesterAgent(model: MastraModelConfig, tuning: Suggester
   });
 }
 
-export function makeSuggest(agent: Agent): (b: { product?: string; oneLiner?: string; audience?: string; problem?: string }) => Promise<SuggestOutcome> {
-  return async (b) => {
+export function makeSuggest(agent: Agent): (b: { product?: string; oneLiner?: string; audience?: string; problem?: string }, opts?: { signal?: AbortSignal }) => Promise<SuggestOutcome> {
+  return async (b, opts) => {
     const known = Object.entries(b).filter(([, v]) => v);
     if (known.length === 0) return { kind: "error" };
     const body = known.map(([k, v]) => `${k}: ${String(v).replace(/<\/?\s*brief\b/gi, "[brief-tag")}`).join("\n");
     try {
       const res = await agent.generate(`<brief>\n${body}\n</brief>`, {
+        ...(opts?.signal ? { abortSignal: opts.signal } : {}),
         structuredOutput: { schema: Suggestions, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: { targetCommunities: [], keywords: [], negativeKeywords: [] } },
       });
       const u = res.usage as { inputTokens?: number; outputTokens?: number } | undefined;
