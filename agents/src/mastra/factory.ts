@@ -10,6 +10,8 @@ import { createHelloAgent } from "./agents/hello";
 import { answerShapeScorer } from "./scorers/answer-shape";
 import { createBriefFromSiteWorkflow, type BriefDeps } from "../brief/workflow";
 import type { Agent } from "@mastra/core/agent";
+import type { ApiRoute } from "@mastra/core/server";
+import type { OnboardingTurnWorkflow } from "../onboarding/workflow";
 
 export type MastraDeps = {
   storage: MastraCompositeStore;
@@ -19,13 +21,15 @@ export type MastraDeps = {
   studioUser?: string;
   /** Brief pipeline dependencies; `agents` are registered so Studio can show them. */
   brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
+  /** Onboarding Guide: its routes and the agents to show in Studio. */
+  onboarding?: { routes: ApiRoute[]; workflow: OnboardingTurnWorkflow; agents?: Record<string, Agent> };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding }: MastraDeps) {
   return new Mastra({
-    agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}) },
-    workflows: brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {},
+    agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
@@ -55,7 +59,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief }
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) })],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? [])],
     },
   });
 }

@@ -5,14 +5,19 @@ export const STATUSES = ["observed", "inferred", "missing", "confirmed"] as cons
 export type Status = (typeof STATUSES)[number];
 
 function fieldWith<T extends z.ZodTypeAny, S extends readonly [string, ...string[]]>(statuses: S, value: T) {
-  return z
-    .object({
-      status: z.enum(statuses),
-      value: value.optional(),
-      confidence: z.number().min(0).max(1).optional(),
-      quote: z.string().optional(),
-    })
+  const shape = {
+    status: z.enum(statuses),
+    value: value.optional(),
+    confidence: z.number().min(0).max(1).optional(),
+    quote: z.string().optional(),
+    // One line on why the model filled an inferred field ("from your pricing page"). Only the inference path may set it.
+    basis: z.string().min(1).max(160).optional(),
+  };
+  // Extraction schemas (observed/missing only) never expose `basis` to the model.
+  const obj = z.object(statuses.includes("inferred") ? shape : { ...shape, basis: z.never().optional() });
+  return obj
     .superRefine((f, ctx) => {
+      if (f.basis !== undefined && f.status !== "inferred") ctx.addIssue({ code: "custom", message: "basis is only for inferred fields" });
       const empty = f.value === undefined || (Array.isArray(f.value) && f.value.length === 0);
       if (f.status === "missing" && f.value !== undefined) ctx.addIssue({ code: "custom", message: "missing must not carry a value" });
       if (f.status !== "missing" && empty) ctx.addIssue({ code: "custom", message: `${f.status} needs a value` });
@@ -44,7 +49,7 @@ export const BriefSchema = z.object({
   objective: text,
 });
 export type Brief = z.infer<typeof BriefSchema>;
-export type Field<T> = { status: Status; value?: T; confidence?: number; quote?: string };
+export type Field<T> = { status: Status; value?: T; confidence?: number; quote?: string; basis?: string };
 
 export const missing = (): { status: "missing" } => ({ status: "missing" });
 

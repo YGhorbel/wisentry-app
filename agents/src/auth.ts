@@ -26,3 +26,18 @@ export function resolveTrustedUser(
   if (!presented || !sameToken(presented, internalToken)) return null;
   return userHeader && USER_ID.test(userHeader) ? userHeader : null;
 }
+
+/**
+ * Project id for onboarding routes. Same rule as the user id: trusted only when the request carries the internal bearer token,
+ * and it must look like an id. The gateway sets it from the session; a browser can never choose it.
+ */
+export function resolveTrustedIdentity(
+  authorization: string | undefined,
+  userHeader: string | undefined,
+  projectHeader: string | undefined,
+  internalToken: string,
+): { userId: string; projectId: string } | null {
+  const userId = resolveTrustedUser(authorization, userHeader, internalToken);
+  if (!userId || !projectHeader || !USER_ID.test(projectHeader)) return null;
+  return { userId, projectId: projectHeader };
+}

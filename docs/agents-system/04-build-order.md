@@ -89,7 +89,7 @@ Guards are not a late phase. Each brick ships with its own minimum:
 
 | Run | Proposed cap | Replace after |
 |---|---|---|
-| Onboarding (all turns plus site read) | A few cents of model spend; 20 turns hard | Brick 3 |
+| Onboarding (all turns plus site read) | 20 turns hard; 40,000 tokens (input plus output) per onboarding, set in brick 3 from the scripted runs (largest used about 16k; typical URL onboarding 4.9k in, 3.7k out, mostly the site read). Free hosted models report no dollar cost, so convert at the production tier's price before the AWS step | Brick 3 measured; dollars after the tier is chosen |
 | First report | Inside the AI allowance in the G3 draft (about $3.4 a month per project including everything else) | Brick 7 |
 | Daily Listener | Model spend for classification only; source cost is separate (about $0.35 a day on Linkup) | Brick 5 |
 | Explore (broad scan) | Own quote, shown to the user before it runs | Brick 6 |
@@ -122,7 +122,8 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 | 1 Mastra skeleton and Docker stack | Done 2026-11-05 (CI job untested until a PR) | Evidence: real call through the gateway answered (`ollama-cloud/gpt-oss:20b`); after restarting agents and db the thread kept its messages, 17 trace spans persisted, and a follow-up in the same thread used the history; `eval:live` verdict `passed` (5 items, generator `ollama-cloud/gpt-oss:20b`, judge `google/gemini-3.1-flash-lite`); mock-model eval passes in `agents` tests. See `docs/superpowers/plans/2026-11-05-brick-1-mastra-skeleton.md`. |
 | 2 Brief (O02) | Built and evaluated 2026-11-05: safety bars met, accuracy bar not met (section 9) | Code, 178 agents tests, adversarial fixtures (10 of 11 pages stopped without a model; 1 model-only), migration with ledger, 17 of 20 real homepages snapshotted (3 blocked: 403, 403, 429), 15 ground-truth Briefs written (2 pages are JS shells). Run `npm run eval:brief` for the exit-check numbers. Accuracy follow-up (values tied to quotes, two scoring artifacts): section 9.1, adjusted 65.9% against the 85% bar, not met. |
 | 2b Render fetcher (Crawlee) | Built and evaluated: Duolingo and Habitica render fine, coverage 15 to 17 Briefs, accuracy unchanged; off by default (section 9) | `fetcher/` package (24 unit tests, 15 real-Chromium tests), fallback wired into `briefFromSite` (render only when plain HTTP gives a JS shell), compose profile `render`. See `docs/agents-system/01-architecture.md` 6.5.1. |
-| 3 to 11 | Not started | |
+| 3 Onboarding Guide (O01) | Batch 3a built 2026-11-06: engine, workflow, routes, gateway, scripted evals. Batch 3b (chat UI, Brief panel, checks 1 and 5) not started | Spike result and design in `03` section 4.1. 10 scripted onboardings on real hosted models: 0 repeated questions, 0 invented fields applied, 0 injected values, PII never stored; Continue after 1, 3 and 8 turns all saved a Brief with inferred fields labelled. See section 10. Exit checks 2, 3, 4 met; 1 and 5 need the UI. |
+| 4 to 11 | Not started | |
 
 Findings from building brick 1 (docs corrected in the same commit):
 
@@ -221,3 +222,15 @@ The old-rules column is 51 here and 52 in run 1: the judge is not perfectly repe
 **Verdict: the 85% bar is not met** (65.9% adjusted, interval upper end 75%; raw 56%). The remaining loss is `audience` (3 of 13), `problem` (6 of 13) and the 18 misses that the support rule created: the model's audience and problem values are paraphrases that are not in the quote it picks. Position check (lost-in-the-middle): errors do not cluster on long pages (8 wrong of 22 on pages over 6k characters, 7 of 26 on shorter ones) or on mid-page quotes (3 of 40 scored quotes were not from the first third), so section-aware chunking is not indicated at the 12k-character cap. Next candidate, not run (needs your OK, one change per run): ask the extractor for a value that is copied or trimmed from its quote, so the support rule stops costing recall.
 
 Tokens: run 1 averaged 2,897 in and 2,476 out per Brief for extraction (13 Briefs); judge tokens were 29,879 (run 1), 38,027 (old-rules replay) and 43,078 (run 2, including the old-rules column): 110,984 in total, all Ollama Cloud free models.
+
+## 10. Brick 3 findings (2026-11-06, batch 3a)
+
+Findings from building the Onboarding Guide engine (docs corrected in the same commit):
+
+16. **Streaming path chosen by measurement** (`03` 4.1): workflow `onboardingTurn` (A) and a plain route (B) are within the noise on time to first text (4.16 s and 4.25 s medians, interleaved, 30 turns each); the combined single call (C) is about 1.9 s faster but cannot honour the off-topic or question preface, so it is parked as a latency lever.
+17. **Ollama Cloud streams carry no token usage** (`finish.usage` is empty), and `generate` usage is reported only for some calls. Streamed counts are estimated at 4 characters a token; treat all onboarding token figures as a lower bound (hidden reasoning excluded).
+18. **Hidden reasoning can empty a reply**: `gpt-oss:20b` sometimes spends the whole output budget on reasoning (1 in 6 short replies at a 220-token cap). Budgets are now 500 (respond), 900 (understand), 1200 (infer) and an empty reply falls back to the template instead of showing nothing (1 fallback in about 40 turns in the last run).
+19. **Small models call statements "questions"**: "I want to see how big the demand is" came back as `question` with the right patch. The patch is applied whenever it is backed by the founder's words, and the intent is corrected to `answer` in that case.
+20. **Guard cost**: model detectors on every message cost about 0.65 s per turn and 66% more input tokens than running them only on flagged or URL messages, with the same Brief results; the conditional policy is used.
+21. **Security review (opus, high)** found no critical issues. Fixed: oversized infer values making a finalize save fail forever, PII and instruction text in panel edits, the lock being taken after the stream started, unbounded rate-limit map, `/state` returning internal counters, onboarding agents callable through Mastra's own REST routes (now registered only when Studio is enabled), body size read in bytes, workflow bookkeeping parts leaking to the browser. Left open on purpose: multi-instance safety (the per-project lock is in-process; the record revision check backs it up but does not stop a losing turn from saving a Brief version, and panel edits do not bump the revision) and project ownership checks, both for the sign-in decision (D3) and the AWS step.
+22. Known limits: fixed reply templates (finalize message, fallbacks) are English; "several products on one site" is not handled (the Brief holds one product); `support.ts` ignores words under 4 letters, so a negation can slip through the support check.
