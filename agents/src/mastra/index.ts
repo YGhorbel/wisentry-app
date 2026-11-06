@@ -14,6 +14,9 @@ const config = readAgentsConfig(process.env);
 assertJudgeIndependent();
 
 const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 5 });
+// An idle client dies when the database restarts. Without a listener Node treats that as unhandled and the whole server exits.
+// The pool discards the client and reconnects on the next checkout, so a restart costs one failed turn, not the process.
+pool.on("error", (e) => console.warn(JSON.stringify({ level: "warn", step: "pool.idle", errClass: e instanceof Error ? e.name : "unknown" })));
 const storage = createStorage(config.databaseUrl);
 const brief = createRealBriefDeps({ pool });
 

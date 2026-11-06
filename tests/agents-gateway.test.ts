@@ -12,6 +12,11 @@ describe("getSession", () => {
     expect(getSession({ DEPLOY_ENV: "development" })).toEqual({ userId: "dev-user", projectId: "dev-project" });
     expect(getSession({ NODE_ENV: "development" })).toEqual({ userId: "dev-user", projectId: "dev-project" });
   });
+  it("takes a throwaway project id from DEV_PROJECT_ID, ignores malformed ones, and never outside development", () => {
+    expect(getSession({ DEPLOY_ENV: "development", DEV_PROJECT_ID: "ui-check-1" }).projectId).toBe("ui-check-1");
+    for (const bad of ["", "A", "x y", "../x", "a".repeat(41)]) expect(getSession({ DEPLOY_ENV: "development", DEV_PROJECT_ID: bad }).projectId).toBe("dev-project");
+    expect(() => getSession({ DEPLOY_ENV: "production", DEV_PROJECT_ID: "ui-check-1" })).toThrow();
+  });
   it("refuses everything except development (auth is undecided, D3)", () => {
     for (const env of [{}, { DEPLOY_ENV: "production" }, { DEPLOY_ENV: "prod" }, { NODE_ENV: "production" }, { DEPLOY_ENV: "Development " }]) {
       expect(() => getSession(env)).toThrow(/DEPLOY_ENV=development/);

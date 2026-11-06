@@ -81,6 +81,7 @@ services:
         NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA # Cloudflare's published always-pass test key
     environment:
       DEPLOY_ENV: development
+      DEV_PROJECT_ID: ${DEV_PROJECT_ID:-} # throwaway project id for UI checks; empty means the shared dev project
       AGENTS_URL: http://agents:4111
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
     depends_on:
