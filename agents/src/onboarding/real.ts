@@ -2,6 +2,8 @@ import { Memory } from "@mastra/memory";
 import type pg from "pg";
 import { modelFor } from "../models";
 import type { Workflow } from "@mastra/core/workflows";
+import { logFailure } from "../brief/log";
+import { BriefSchema } from "../brief/schema";
 import { createBriefService, pgBriefStore, type BriefService } from "../brief/service";
 import type { BriefFromSiteResult } from "../brief/workflow";
 import { createInferAgent, createRespondAgent, createUnderstandAgent, makeInfer, makeRespond, makeUnderstand } from "./agents";
@@ -11,10 +13,18 @@ import type { TurnDeps } from "./turn";
 
 /** Runs briefFromSite and reports each finished step, so the chat can show honest progress while the page is read. */
 export function siteReader(workflow: Workflow<never, never, never, never, never, never, never>): TurnDeps["readSite"] {
-  return async (projectId, url, onStep) => {
+  return async (projectId, url, onStep, onDraft) => {
     const run = await workflow.createRun();
-    const stream = run.stream({ inputData: { projectId, url } } as never) as unknown as { fullStream: AsyncIterable<{ type: string; payload?: { id?: string } }>; result: Promise<{ status: string; result?: unknown }> };
-    for await (const ev of stream.fullStream) if (ev.type === "workflow-step-result" && ev.payload?.id) onStep?.(ev.payload.id);
+    const stream = run.stream({ inputData: { projectId, url } } as never) as unknown as { fullStream: AsyncIterable<{ type: string; payload?: { id?: string; output?: { brief?: unknown } } }>; result: Promise<{ status: string; result?: unknown }> };
+    for await (const ev of stream.fullStream) {
+      if (ev.type !== "workflow-step-result" || !ev.payload?.id) continue;
+      onStep?.(ev.payload.id);
+      if (ev.payload.id === "persistDraft") {
+        const b = BriefSchema.safeParse(ev.payload.output?.brief);
+        if (b.success) onDraft?.(b.data);
+        else logFailure("onboarding.draft", { code: "bad_shape" }); // staging degrades to waiting for the whole read
+      }
+    }
     const res = await stream.result;
     if (res.status !== "success") throw new Error(`briefFromSite ${res.status}`);
     return res.result as BriefFromSiteResult;

@@ -1,3 +1,4 @@
+import { plog, timeStage } from "../profile";
 import { z } from "zod";
 import { BriefSchema, emptyBrief, type Brief } from "../brief/schema";
 import type { BriefService } from "../brief/service";
@@ -11,7 +12,7 @@ import { applyInferred, applyPatch, cleanEditValue, confirmSite, rejectSite } fr
 import { essentialsDone, plan as planTurn, recordPlan, type Plan } from "./planner";
 import { inferContext, respondContext, understandContext, type Turn } from "./prompts";
 import { DEFAULT_OBJECTIVE, ONBOARDING_LIMITS, PANEL_FIELDS, PATCH_FIELDS, PlanSchema, RecordSchema, planField, threadIdFor, type Chip, type Intent, type OnboardingRecord, type PatchField, type TurnInput } from "./schema";
-import type { OnboardingStore } from "./store";
+import { StaleRecordError, type OnboardingStore } from "./store";
 import type { Transcript } from "./transcript";
 
 export type Ctx = { userId: string; projectId: string };
@@ -29,7 +30,8 @@ export type TurnDeps = {
   briefs: BriefService;
   store: OnboardingStore;
   transcript: Transcript;
-  readSite(projectId: string, url: string, onStep?: (name: string) => void): Promise<BriefFromSiteResult>;
+  /** `onDraft` fires once the first Brief version is saved, before suggestions exist; the promise resolves when the whole read is done. */
+  readSite(projectId: string, url: string, onStep?: (name: string) => void, onDraft?: (brief: Brief) => void): Promise<BriefFromSiteResult>;
   /** `guarded` runs the model-based injection and PII detectors; `plain` does not. */
   understand: { plain: UnderstandFn; guarded: UnderstandFn };
   respond: RespondFn | null;
@@ -79,6 +81,35 @@ const SAFE_BLOCK = "I can't use that message. Tell me about your product in your
 const TOO_LONG = "That is too long for one message. A few sentences are enough.";
 
 const unchanged = (a: Brief, b: Brief) => JSON.stringify(a) === JSON.stringify(b);
+const sameContent = (a: Brief, b: Brief) => unchanged({ ...a, version: 0 }, { ...b, version: 0 });
+
+/** Late site tokens are bookkeeping: if another turn saved the record meanwhile, add to its copy instead of failing the stream. */
+async function saveLateUsage(deps: TurnDeps, ctx: Ctx, record: OnboardingRecord, m: { inputTokens: number; outputTokens: number }): Promise<OnboardingRecord> {
+  const bump = (r: OnboardingRecord): OnboardingRecord => ({ ...r, inputTokens: r.inputTokens + m.inputTokens, outputTokens: r.outputTokens + m.outputTokens, rev: r.rev + 1 });
+  try {
+    const next = bump(record);
+    await deps.store.save(next);
+    return next;
+  } catch (e) {
+    if (!(e instanceof StaleRecordError)) throw e;
+    const fresh = bump(await deps.store.getOrCreate(ctx.projectId, threadIdFor(ctx.projectId)));
+    await deps.store.save(fresh);
+    return fresh;
+  }
+}
+
+/** Start from the newest saved version and apply only what this turn changed relative to the version it started from. */
+export function rebase(baseline: Brief, mine: Brief, latest: Brief): Brief {
+  const out = { ...latest } as Record<string, unknown>;
+  for (const k of Object.keys(mine) as Array<keyof Brief>) {
+    if (k === "projectId" || k === "version") continue;
+    if (JSON.stringify(mine[k]) !== JSON.stringify(baseline[k])) out[k] = mine[k];
+  }
+  return out as Brief;
+}
+
+/** Site reads whose suggestions are still on their way, per project. Taken by `completeTurn`, which holds the stream open for them. */
+const lateSite = new Map<string, Promise<BriefFromSiteResult | null>>();
 
 export const PreparedSchema = z.object({
   record: RecordSchema,
@@ -96,11 +127,14 @@ export type Prepared = z.infer<typeof PreparedSchema>;
 
 /** Phase 1: everything up to the plan. Guards, site read, understanding, applying the patch. Nothing is saved yet. */
 export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, emit: Emit = silentEmit): Promise<Prepared> {
+  plog("turn.start");
+  lateSite.delete(ctx.projectId); // an entry left by a turn that failed before completing must not block this one
   const threadId = threadIdFor(ctx.projectId);
   let record = await deps.store.getOrCreate(ctx.projectId, threadId);
   const stored = await deps.briefs.latest(ctx.projectId);
   const startBrief: Brief = stored ?? emptyBrief({ projectId: ctx.projectId, createdBy: "guide" });
   const history: Turn[] = await deps.transcript.recent(threadId, ctx.userId, ONBOARDING_LIMITS.historyForPrompt);
+  plog("turn.dbReads");
   let usage: Usage = { inputTokens: 0, outputTokens: 0 };
 
   if (record.status === "finalized") return { record, brief: startBrief, baseline: startBrief, plan: { action: "finalize", template: true }, history, usage, alreadyFinal: true };
@@ -148,12 +182,16 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
       userLabel = g.text;
       const urlOnly = g.url !== null && !/\p{L}/u.test(g.text.replace(/\S*\.\S*/g, "").replace(/https?:\/\/\S+/g, ""));
       if (g.url && !record.siteRead) {
-        const result = await readSiteWithProgress(deps, ctx, g.url, emit);
+        const staged = await timeStage("turn.readSite", () => readSiteStaged(deps, ctx, g.url!, emit));
+        const result = staged.result;
+        if (staged.late) lateSite.set(ctx.projectId, staged.late);
+        else plog("site.steps", { steps: result.metrics.steps, cached: result.metrics.cached, status: result.status, reason: result.reason });
         record = { ...record, siteRead: true };
         if (result.status === "brief" && result.brief) {
           usage = addUsage(usage, { inputTokens: result.metrics.inputTokens, outputTokens: result.metrics.outputTokens });
           brief = stored ? mergeSite(brief, result.brief) : result.brief;
           if (!stored) baseline = result.brief; // the site workflow already saved this version
+          if (staged.late) { plog("turn.draftEmit"); await emit.data("data-brief", panelState(brief, record)); } // the draft is out before the reply is worded
         } else {
           // The site could not be read: say why in plain words and ask for a description. Never fake a reading.
           blockedReply = siteFailureReply(result.reason);
@@ -164,7 +202,7 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
         if (isContinuePhrase(g.text)) intent = "continue";
         else if (!urlOnly) {
           const useGuard = deps.guardPolicy === "always" || g.needsModelGuard;
-          const out = await (useGuard ? deps.understand.guarded : deps.understand.plain)({ message: g.text, context: understandContext(brief, record.lastPlan?.field, history) });
+          const out = await timeStage("turn.understand", () => (useGuard ? deps.understand.guarded : deps.understand.plain)({ message: g.text, context: understandContext(brief, record.lastPlan?.field, history) }));
           usage = addUsage(usage, out.usage);
           if (out.kind === "tripwire") {
             record = { ...record, injectionBlocks: record.injectionBlocks + 1 };
@@ -207,6 +245,8 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
 /** Phase 2: word the reply, finalize if planned, save, and publish the panel and chips. */
 export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: Emit = silentEmit): Promise<TurnResult> {
   const threadId = threadIdFor(ctx.projectId);
+  const late = lateSite.get(ctx.projectId);
+  lateSite.delete(ctx.projectId);
   let { record, brief, usage } = p;
   const thePlan = p.plan;
   if (p.alreadyFinal) {
@@ -229,14 +269,31 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
     reply = templateReply(thePlan, brief);
     await emit.text(reply);
   } else {
-    const r = await wordReply(deps.respond, thePlan, brief, p.history, emit, p.userLabel);
+    const respond = deps.respond;
+    const r = await timeStage("turn.respond", () => wordReply(respond, thePlan, brief, p.history, emit, p.userLabel));
     reply = r.reply;
     usage = addUsage(usage, r.usage);
     if (r.fellBack) record = { ...record, fallbacks: record.fallbacks + 1 };
   }
 
   // Save order: Brief first (extra versions are harmless), then the record (its revision check is the per-founder lock).
-  if (!unchanged(brief, p.baseline)) brief = await deps.briefs.appendVersion({ ...brief, createdBy: finalized ? "inference" : brief.createdBy });
+  // Something else may have saved a version since this turn started (late suggestions, a panel edit): keep it, change only what this turn changed.
+  const latest = await deps.briefs.latest(ctx.projectId);
+  const ref = latest && latest.version > p.baseline.version ? latest : p.baseline;
+  if (ref !== p.baseline) brief = rebase(p.baseline, brief, ref);
+  if (sameContent(brief, ref)) brief = ref;
+  else {
+    const mine = brief;
+    const save = (b: Brief) => deps.briefs.appendVersion({ ...b, createdBy: finalized ? "inference" : b.createdBy });
+    try {
+      brief = await save(mine);
+    } catch (e) {
+      if ((e as { code?: unknown } | null)?.code !== "23505") throw e;
+      // Late suggestions landed between the read and the append: rebase onto them once and try again.
+      const again = (await deps.briefs.latest(ctx.projectId)) ?? ref;
+      brief = await save(rebase(ref, mine, again));
+    }
+  }
   record = { ...record, inputTokens: record.inputTokens + usage.inputTokens, outputTokens: record.outputTokens + usage.outputTokens, rev: record.rev + 1, ...(finalized ? { status: "finalized" as const, finalBriefVersion: brief.version } : {}) };
   await deps.store.save(record);
   if (p.userLabel) await deps.transcript.append(threadId, ctx.userId, "user", p.userLabel);
@@ -244,9 +301,26 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
 
   const chips = finalized ? [] : chipsFor(thePlan, brief);
   const panel = panelState(brief, record);
+  plog("turn.briefEmit");
   await emit.data("data-brief", panel);
   await emit.data("data-chips", chips);
+  plog("turn.end");
   if (finalized) await emit.data("data-onboarding-done", { briefVersion: brief.version });
+  if (late) {
+    // The reply, Brief and record are saved: a failure here (usage bookkeeping, the final read) is logged, never shown as a failed turn.
+    try {
+    const done = await late;
+    if (done) {
+      plog("site.steps", { steps: done.metrics.steps, cached: done.metrics.cached, status: done.status, reason: done.reason });
+      usage = addUsage(usage, { inputTokens: done.metrics.inputTokens, outputTokens: done.metrics.outputTokens });
+      record = await saveLateUsage(deps, ctx, record, done.metrics);
+    }
+    await emit.data("data-site-progress", { steps: Object.values(SITE_STEP_LABELS).map((label) => ({ label, state: "done" })) }, { transient: true });
+    const newest = await deps.briefs.latest(ctx.projectId);
+    if (newest && newest.version > brief.version) { brief = newest; await emit.data("data-brief", panelState(brief, record)); }
+    plog("turn.suggestionsEmit");
+    } catch (e) { logFailure("onboarding.late", e); }
+  }
   return { reply, chips, plan: thePlan, panel, record, finalized, blocked: p.blockedReply !== undefined, usage };
 }
 
@@ -259,7 +333,7 @@ async function wordReply(respond: RespondFn, p: Plan, brief: Brief, history: Tur
   let streamed = "";
   try {
     const h = await respond({ message: "Write the Guide's next message.", context: respondContext(brief, p, history, latest) });
-    if (emit.pipe) await h.fullStream.pipeTo(emit.pipe, { preventClose: true });
+    if (emit.pipe) await h.fullStream.pipeTo(emit.pipe, { preventClose: true, preventAbort: true }); // a failing model stream must not abort the step writer: the fallback text and the panel still have to reach the founder
     else for await (const d of h.textStream) { streamed += d; await emit.text(d); }
     const text = (await h.text).trim() || streamed.trim();
     if (!text) throw new Error("empty reply");
@@ -273,25 +347,40 @@ async function wordReply(respond: RespondFn, p: Plan, brief: Brief, history: Tur
   }
 }
 
-async function readSiteWithProgress(deps: TurnDeps, ctx: Ctx, url: string, emit: Emit): Promise<BriefFromSiteResult> {
+/**
+ * Reads the site and returns as soon as the first Brief version exists. Suggestions finish in the background (`late`); the caller
+ * keeps the stream open for them. A reader that never reports a draft (or fails first) is simply awaited to the end.
+ */
+async function readSiteStaged(deps: TurnDeps, ctx: Ctx, url: string, emit: Emit): Promise<{ result: BriefFromSiteResult; late?: Promise<BriefFromSiteResult | null> }> {
   const done: string[] = [];
-  await emit.data("data-site-progress", { steps: Object.values(SITE_STEP_LABELS).map((label) => ({ label, state: "pending" })) }, { transient: true });
+  const show = (state: (label: string) => "done" | "pending") => emit.data("data-site-progress", { steps: Object.values(SITE_STEP_LABELS).map((label) => ({ label, state: state(label) })) }, { transient: true });
+  await show(() => "pending");
   const mark = async (stepId: string) => {
     const label = SITE_STEP_LABELS[stepId];
     if (!label || done.includes(label)) return;
     done.push(label);
-    await emit.data("data-site-progress", { steps: Object.values(SITE_STEP_LABELS).map((l) => ({ label: l, state: done.includes(l) ? "done" : "pending" })) }, { transient: true });
+    await show((l) => (done.includes(l) ? "done" : "pending"));
   };
   const pending: Promise<void>[] = [];
-  const result = await deps.readSite(ctx.projectId, url, (id) => { pending.push(mark(id)); });
+  let onDraft: (b: Brief) => void = () => {};
+  const draft = new Promise<Brief>((r) => { onDraft = r; });
+  const full = deps.readSite(ctx.projectId, url, (id) => { pending.push(mark(id)); }, onDraft);
+  const first = await Promise.race([draft.then((brief) => ({ brief })), full.then((result) => ({ result }))]);
+  if ("result" in first) {
+    await Promise.all(pending);
+    for (const st of first.result.metrics.steps) await mark(st.name);
+    return { result: first.result };
+  }
   await Promise.all(pending);
-  for (const s of result.metrics.steps) await mark(s.name);
-  return result;
+  const result: BriefFromSiteResult = { status: "brief", brief: first.brief, metrics: { steps: [], cached: false, jsShell: false, invented: [], inputTokens: 0, outputTokens: 0 } };
+  const late = full.catch((e) => { logFailure("onboarding.suggestions", e); return null; });
+  return { result, late };
 }
 
 function siteFailureReply(reason?: string): string {
   switch (reason) {
-    case "js_shell": case "empty_page": return "I could not read much from that page. Describe what you are building in a sentence and I will take it from there.";
+    case "js_shell": case "empty_page": case "nothing_found": return "I could not read much from that page. Describe what you are building in a sentence and I will take it from there.";
+    case "timeout": return "That page is taking too long to read. Describe what you are building in a sentence and I will take it from there.";
     case "injection_suspected": return "I could not use that page. Describe what you are building in a sentence and I will take it from there.";
     default: return "I could not open that page. Describe what you are building in a sentence and I will take it from there.";
   }

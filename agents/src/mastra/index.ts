@@ -1,5 +1,5 @@
 import { Memory } from "@mastra/memory";
-import pg from "pg";
+import { createPool } from "../db";
 import { readAgentsConfig } from "../config";
 import { createBriefFromSiteWorkflow } from "../brief/workflow";
 import { createRealBriefDeps } from "../brief/real";
@@ -8,16 +8,16 @@ import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "..
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
 import { buildMastra } from "./factory";
+import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
 
+installModelCallProfiler(); // no-op unless PROFILE_STAGES=1 outside production
 const config = readAgentsConfig(process.env);
 assertJudgeIndependent();
 
-const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 5 });
-// An idle client dies when the database restarts. Without a listener Node treats that as unhandled and the whole server exits.
-// The pool discards the client and reconnects on the next checkout, so a restart costs one failed turn, not the process.
-pool.on("error", (e) => console.warn(JSON.stringify({ level: "warn", step: "pool.idle", errClass: e instanceof Error ? e.name : "unknown" })));
-const storage = createStorage(config.databaseUrl);
+// Every call is time-boxed (src/db.ts); the Mastra store gets its own pool so its memory reads obey the same limits.
+const pool = createPool(config.databaseUrl);
+const storage = createStorage(config.databaseUrl, { pool: createPool(config.databaseUrl) });
 const brief = createRealBriefDeps({ pool });
 
 const onboardingAgents = createOnboardingAgents();

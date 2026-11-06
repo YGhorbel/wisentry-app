@@ -94,6 +94,21 @@ export function applySuggestions(draft: Brief, s: Suggestions): Brief {
   return out;
 }
 
+/**
+ * Suggestions that arrive after the Brief was shown. They land on the LATEST saved version and only fill fields that are still
+ * `missing`: whatever the founder typed, confirmed or edited meanwhile (or the page said) stays. Returns null when nothing would change.
+ */
+export function applySuggestionsLate(latest: Brief, s: Suggestions): Brief | null {
+  const out = { ...latest } as Brief;
+  let changed = false;
+  for (const f of ["targetCommunities", "negativeKeywords", "keywords"] as const) {
+    if (latest[f].status !== "missing") continue;
+    const items = clean(s[f]);
+    if (items.length) { out[f] = { status: "inferred", value: items, confidence: 0.5 }; changed = true; }
+  }
+  return changed ? out : null;
+}
+
 /** Stable cache key and tidy URL: no fragment, no tracking params, default ports dropped by URL itself. */
 export function normalizeUrl(raw: string): string | null {
   let u: URL;

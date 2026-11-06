@@ -1,7 +1,7 @@
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { BriefSchema, ExtractionSchema, type Extraction } from "./schema";
-import { applySuggestions, buildDraft, normalizeUrl, verifyQuotes, type Suggestions } from "./pipeline";
+import { applySuggestionsLate, buildDraft, normalizeUrl, verifyQuotes, type Suggestions } from "./pipeline";
 import { scanForInjection } from "./injection";
 import { cleanHtml, cleanRendered } from "./clean";
 import type { Render } from "./render-client";
@@ -31,7 +31,24 @@ export type BriefDeps = {
   models?: { extractor: string; detector: string; suggester: string };
   /** Value-support rules in `verifyQuotes`; on by default. The eval turns them off only to re-score stored outputs with the older rules. */
   verifySupport?: boolean;
+  /** Hard caps. `siteMs` covers everything up to the saved draft (default 30 s); `suggestMs` the optional suggestions (default 20 s). */
+  limits?: { siteMs?: number; suggestMs?: number };
 };
+
+export const DEFAULT_SITE_MS = 30_000;
+export const DEFAULT_SUGGEST_MS = 20_000;
+
+class Overrun extends Error {}
+/** Races `p` against a timer. The slow call keeps running in the background and its result is dropped. */
+async function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([p, new Promise<never>((_, rej) => { timer = setTimeout(() => rej(new Overrun()), Math.max(1, ms)); })]);
+  } finally {
+    clearTimeout(timer);
+    p.catch(() => {}); // a late failure of the abandoned call is not an unhandled rejection
+  }
+}
 
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const LASTING_RENDER_FAILURES = new Set(["still_shell", "robots_disallowed", "blocked_address", "invalid_url", "bad_content_type", "too_large", "http_error"]);
@@ -67,6 +84,7 @@ export type BriefFromSiteResult = z.infer<typeof Result>;
 const State = z.object({
   projectId: z.string(),
   url: z.string(),
+  startedAt: z.number().optional(),
   failure: Reason.optional(),
   normalizedUrl: z.string().optional(),
   finalUrl: z.string().optional(),
@@ -75,6 +93,7 @@ const State = z.object({
   fetchedAt: z.string().optional(),
   extraction: ExtractionSchema.optional(),
   draft: BriefSchema.optional(),
+  suggestions: z.object({ targetCommunities: z.array(z.string()), keywords: z.array(z.string()), negativeKeywords: z.array(z.string()) }).optional(),
   brief: BriefSchema.optional(),
   metrics: Metrics,
 });
@@ -93,19 +112,33 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
   };
   const step = (id: string, fn: (s: S) => Promise<S>) =>
     createStep({ id, inputSchema: State, outputSchema: State, execute: async ({ inputData }) => timed(id, fn)(inputData) });
+  /** A step that must finish inside what is left of the site budget; otherwise the run ends as `needs_description: timeout`. */
+  const siteMs = deps.limits?.siteMs ?? DEFAULT_SITE_MS;
+  const capped = (id: string, fn: (s: S) => Promise<S>) =>
+    step(id, async (s) => {
+      const left = siteMs - (Date.now() - (s.startedAt ?? Date.now()));
+      if (left <= 0) return { ...fail(s, "timeout"), metrics: { ...s.metrics, failureCause: `timeout:${id}` } }; // out of budget: do not even start
+      try {
+        return await within(left, fn(s));
+      } catch (e) {
+        if (!(e instanceof Overrun)) throw e;
+        logFailure("brief.timeout", { code: id });
+        return { ...fail(s, "timeout"), metrics: { ...s.metrics, failureCause: `timeout:${id}` } };
+      }
+    });
 
   const start = createStep({
     id: "normalizeUrl",
     inputSchema: Input,
     outputSchema: State,
     execute: async ({ inputData }): Promise<S> => {
-      const base: S = { projectId: inputData.projectId, url: inputData.url, metrics: { ...emptyMetrics(), models: deps.models } };
+      const base: S = { projectId: inputData.projectId, url: inputData.url, startedAt: Date.now(), metrics: { ...emptyMetrics(), models: deps.models } };
       const n = normalizeUrl(inputData.url);
       return n ? { ...base, normalizedUrl: n } : fail(base, "invalid_url");
     },
   });
 
-  const fetchClean = step("fetchAndClean", async (s) => {
+  const fetchClean = capped("fetchAndClean", async (s) => {
     const key = hashUrl(s.normalizedUrl!);
     // The cache is an optimisation: a broken cache is a miss, not a failed run.
     let hit = await deps.cache.get(key, deps.now()).catch((e) => (logFailure("cache.get", e), null));
@@ -148,7 +181,7 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
 
   const guard = step("injectionCheck", async (s) => (scanForInjection(s.text!).length > 0 ? fail(s, "injection_suspected") : s));
 
-  const extractStep = step("extract", async (s) => {
+  const extractStep = capped("extract", async (s) => {
     const out = await deps.extract({ text: s.text!, lang: s.lang });
     const spent = addUsage(s.metrics, out.usage);
     if (out.kind === "tripwire") return { ...fail(s, "injection_suspected"), metrics: spent };
@@ -167,21 +200,39 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
 
   const suggest = step("suggestSources", async (s) => {
     const v = (f: { value?: unknown }) => (typeof f.value === "string" ? f.value : undefined);
-    const d = s.draft!;
-    const out = await deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) });
+    const d = s.brief!;
+    // Suggestions are optional, so a slow model costs the founder nothing: the draft is already out and stays as it is.
+    const out: SuggestOutcome = await within(deps.limits?.suggestMs ?? DEFAULT_SUGGEST_MS, deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) }))
+      .catch((e) => (e instanceof Overrun ? { kind: "error" as const, cause: "timeout" } : Promise.reject(e)));
     // Suggestions are optional: if they fail the Brief is still returned, without them.
-    if (out.kind !== "ok") return { ...s, brief: d, metrics: addUsage({ ...s.metrics, failureCause: out.kind === "error" ? `suggest:${out.cause ?? "error"}` : s.metrics.failureCause }, out.usage) };
-    return { ...s, brief: applySuggestions(d, out.suggestions), metrics: addUsage(s.metrics, out.usage) };
+    if (out.kind !== "ok") return { ...s, metrics: addUsage({ ...s.metrics, failureCause: out.kind === "error" ? `suggest:${out.cause ?? "error"}` : s.metrics.failureCause }, out.usage) };
+    return { ...s, suggestions: out.suggestions, metrics: addUsage(s.metrics, out.usage) };
   });
 
-  const persist = step("persist", async (s) => {
+  // The draft is saved (and shown) as soon as it exists; suggestions come later and are merged onto whatever is latest by then.
+  const persistDraft = step("persistDraft", async (s) => {
     for (let attempt = 0; ; attempt++) {
       try {
-        return { ...s, brief: await deps.service.appendVersion(s.brief!) };
+        return { ...s, brief: await deps.service.appendVersion(s.draft!) };
       } catch (e) {
         const clash = typeof e === "object" && e !== null && (e as { code?: unknown }).code === "23505"; // two appends raced for the same version
         logFailure("persist", e);
         if (!clash || attempt >= 1) throw e; // a lost Brief is not silent: the run fails
+      }
+    }
+  });
+
+  const persistSuggestions = step("persistSuggestions", async (s) => {
+    if (!s.suggestions) return s;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const latest = (await deps.service.latest(s.projectId)) ?? s.brief!;
+        const merged = applySuggestionsLate(latest, s.suggestions);
+        return merged ? { ...s, brief: await deps.service.appendVersion({ ...merged, createdBy: "site" }) } : { ...s, brief: latest };
+      } catch (e) {
+        const clash = typeof e === "object" && e !== null && (e as { code?: unknown }).code === "23505";
+        logFailure("persist", e);
+        if (!clash || attempt >= 1) throw e;
       }
     }
   });
@@ -197,6 +248,6 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
   });
 
   return createWorkflow({ id: "briefFromSite", inputSchema: Input, outputSchema: Result })
-    .then(start).then(fetchClean).then(guard).then(extractStep).then(merge).then(suggest).then(persist).then(finish)
+    .then(start).then(fetchClean).then(guard).then(extractStep).then(merge).then(persistDraft).then(suggest).then(persistSuggestions).then(finish)
     .commit();
 }

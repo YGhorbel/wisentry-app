@@ -37,13 +37,13 @@ describe("briefFromSite", () => {
     const { run, calls } = setup();
     const r = await run();
     expect(r.status).toBe("brief");
-    expect(r.brief!.version).toBe(1);
+    expect(r.brief!.version).toBe(2); // v1 = the draft, v2 = draft plus suggestions
     expect(r.brief!.product).toMatchObject({ status: "observed", value: "Acme Pets" });
     expect(r.brief!.languages).toMatchObject({ status: "observed", value: ["en"] });
     expect(r.brief!.targetCommunities).toMatchObject({ status: "inferred" });
     expect(r.brief!.objective.status).toBe("missing");
     expect(r.metrics.inputTokens).toBe(130);
-    expect(r.metrics.steps.map((s) => s.name)).toEqual(["fetchAndClean", "injectionCheck", "extract", "merge", "suggestSources", "persist"]);
+    expect(r.metrics.steps.map((s) => s.name)).toEqual(["fetchAndClean", "injectionCheck", "extract", "merge", "persistDraft", "suggestSources", "persistSuggestions"]);
     expect(calls).toEqual({ fetch: 1, extract: 1, suggest: 1 });
   });
   it("second run uses the cache and appends version 2", async () => {
@@ -51,8 +51,72 @@ describe("briefFromSite", () => {
     await run();
     const r = await run("https://acme.test/#top?utm_source=x");
     expect(r.metrics.cached).toBe(true);
-    expect(r.brief!.version).toBe(2);
+    expect(r.brief!.version).toBe(4);
     expect(calls.fetch).toBe(1);
+  });
+  describe("late suggestions", () => {
+    const founderEdit = async (svc: ReturnType<typeof createBriefService>, patch: Record<string, unknown>) => {
+      const latest = (await svc.latest("p1"))!;
+      return svc.appendVersion({ ...latest, createdBy: "user", ...patch } as never);
+    };
+    it("the draft is saved before suggestions are asked for, as its own version", async () => {
+      const service = createBriefService(memoryBriefStore());
+      let seenAtSuggest = 0;
+      const { run } = setup({ service, suggest: async () => { seenAtSuggest = (await service.latest("p1"))!.version; return { kind: "ok", suggestions: { targetCommunities: ["r/dogs"], keywords: [], negativeKeywords: [] } }; } });
+      const r = await run();
+      expect(seenAtSuggest).toBe(1);
+      expect((await service.get("p1", 1))!.targetCommunities.status).toBe("missing");
+      expect(r.brief!.targetCommunities).toMatchObject({ status: "inferred", value: ["r/dogs"] });
+    });
+    it("merge onto the LATEST version: a founder edit and a confirmed field made meanwhile are kept", async () => {
+      const service = createBriefService(memoryBriefStore());
+      const { run } = setup({ service, suggest: async () => {
+        const latest = (await service.latest("p1"))!;
+        await founderEdit(service, { audience: { status: "confirmed", value: "solo founders" }, keywords: { status: "confirmed", value: ["my own"] }, targetCommunities: { status: "confirmed", value: ["r/mine"] }, product: { ...latest.product, status: "confirmed" } });
+        return { kind: "ok", suggestions: { targetCommunities: ["r/dogs"], keywords: ["dog treats"], negativeKeywords: ["treat (verb)"] } };
+      } });
+      const r = await run();
+      expect(r.brief!.version).toBe(3); // draft, founder edit, suggestions
+      expect(r.brief!.audience).toMatchObject({ status: "confirmed", value: "solo founders" });
+      expect(r.brief!.keywords).toMatchObject({ status: "confirmed", value: ["my own"] });
+      expect(r.brief!.targetCommunities).toMatchObject({ status: "confirmed", value: ["r/mine"] });
+      expect(r.brief!.product.status).toBe("confirmed");
+      expect(r.brief!.negativeKeywords).toMatchObject({ status: "inferred", value: ["treat (verb)"] }); // the one field still empty
+    });
+    it("nothing to add -> no extra version; a failed suggester leaves the draft as the Brief", async () => {
+      const service = createBriefService(memoryBriefStore());
+      const none = await setup({ service, suggest: async () => ({ kind: "error", cause: "down" }) }).run();
+      expect(none.brief!.version).toBe(1);
+      expect(none.metrics.failureCause).toBe("suggest:down");
+    });
+  });
+  describe("hard time caps", () => {
+    const never = () => new Promise<never>(() => {});
+    it("a fetch that never answers ends as needs_description: timeout inside the cap", async () => {
+      const { run, calls } = setup({ fetchPage: never, limits: { siteMs: 60 } });
+      const t0 = Date.now();
+      const r = await run();
+      expect(r).toMatchObject({ status: "needs_description", reason: "timeout" });
+      expect(r.metrics.failureCause).toBe("timeout:fetchAndClean");
+      expect(Date.now() - t0).toBeLessThan(2000);
+      expect(calls.extract).toBe(0);
+    });
+    it("a stuck extractor is cut off, and the cap is shared: time spent fetching is not given back", async () => {
+      const slowFetch = async (u: string) => (await new Promise((r) => setTimeout(r, 40)), { ok: true as const, finalUrl: u, status: 200, html });
+      const { run } = setup({ fetchPage: slowFetch, extract: never, limits: { siteMs: 120 } });
+      const t0 = Date.now();
+      const r = await run();
+      expect(r).toMatchObject({ status: "needs_description", reason: "timeout" });
+      expect(r.metrics.failureCause).toBe("timeout:extract");
+      expect(Date.now() - t0).toBeLessThan(1000);
+    });
+    it("a stuck suggester only costs the suggestions: the draft is the Brief", async () => {
+      const service = createBriefService(memoryBriefStore());
+      const r = await setup({ service, suggest: never, limits: { suggestMs: 50 } }).run();
+      expect(r.status).toBe("brief");
+      expect(r.brief!.version).toBe(1);
+      expect(r.metrics.failureCause).toBe("suggest:timeout");
+    });
   });
   it("invalid URL -> needs_description, nothing called", async () => {
     const { run, calls } = setup();
@@ -122,7 +186,7 @@ describe("briefFromSite", () => {
     const real = createBriefService(memoryBriefStore());
     const flaky = { ...real, appendVersion: async (b: never) => { if (n++ === 0) throw clash; return real.appendVersion(b); } };
     const ok = setup({ service: flaky as never });
-    expect((await ok.run()).brief!.version).toBe(1);
+    expect((await ok.run()).brief!.version).toBe(2);
     const always = setup({ service: { ...real, appendVersion: async () => { throw clash; } } as never });
     await expect(always.run()).rejects.toThrow();
     const other = setup({ service: { ...real, appendVersion: async () => { throw new Error("db down"); } } as never });

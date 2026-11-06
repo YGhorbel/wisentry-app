@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BriefSchema } from "../src/brief/schema";
 import { runTurn, loadState } from "../src/onboarding/turn";
 import { StaleRecordError } from "../src/onboarding/store";
-import { CTX, makeDeps, recordingEmit } from "./helpers/onboarding-fakes";
+import { applySuggestionsLate } from "../src/brief/pipeline";
+import type { BriefFromSiteResult } from "../src/brief/workflow";
+import { CTX, makeDeps, recordingEmit, siteBrief } from "./helpers/onboarding-fakes";
 
 describe("onboardingTurn", () => {
   it("a URL turn reads the site, fills the panel and asks the founder to confirm once", async () => {
@@ -170,5 +172,115 @@ describe("onboardingTurn", () => {
     const r = await runTurn(deps, CTX, { message: "Actually it is for dogs" });
     expect(r.finalized).toBe(true);
     expect((await deps.briefs.latest(CTX.projectId))!.version).toBe(v);
+  });
+});
+
+/** A site reader that saves the draft, reports it, then waits for `release()` before the suggestions land on the LATEST version. */
+function stagedSite(deps: ReturnType<typeof makeDeps>["deps"]) {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  let drafted!: () => void;
+  const draftSaved = new Promise<void>((r) => { drafted = r; });
+  deps.readSite = async (projectId, url, onStep, onDraft) => {
+    const draft = siteBrief(projectId);
+    draft.targetCommunities = { status: "missing" };
+    const saved = await deps.briefs.appendVersion({ ...draft, sourceUrl: url });
+    onStep?.("persistDraft");
+    onDraft?.(saved);
+    drafted();
+    await gate;
+    const latest = (await deps.briefs.latest(projectId))!;
+    const merged = applySuggestionsLate(latest, { targetCommunities: ["r/parenting"], keywords: ["habits"], negativeKeywords: [] });
+    const final = merged ? await deps.briefs.appendVersion({ ...merged, createdBy: "site" }) : latest;
+    return { status: "brief", brief: final, metrics: { steps: [{ name: "suggestSources", ms: 1 }], cached: false, jsShell: false, invented: [], inputTokens: 30, outputTokens: 10 } } as BriefFromSiteResult;
+  };
+  return { release, draftSaved };
+}
+const panelOf = (rec: ReturnType<typeof recordingEmit>) => rec.parts.filter((p) => p.type === "data-brief").map((p) => p.data as { version: number; fields: { field: string; status: string; value?: unknown }[] });
+
+describe("first draft shows before suggestions", () => {
+  it("emits the draft and the reply first, then a second data-brief when suggestions land", async () => {
+    const fx = makeDeps();
+    const { release, draftSaved } = stagedSite(fx.deps);
+    const rec = recordingEmit();
+    const turn = runTurn(fx.deps, CTX, { message: "habito.app" }, rec.emit);
+    await draftSaved;
+    await vi.waitFor(() => expect(panelOf(rec).length).toBeGreaterThanOrEqual(2)); // the draft panel, then the panel after the reply, while suggestions are still pending
+    expect(fx.calls.respond).toBe(1);
+    expect(panelOf(rec)[0].fields.find((f) => f.field === "targetCommunities")!.status).toBe("missing");
+    release();
+    const r = await turn;
+    const panels = panelOf(rec);
+    expect(panels).toHaveLength(3); // draft, after the reply, suggestions
+    expect(panels[0].fields.find((f) => f.field === "product")).toMatchObject({ status: "observed", value: "Habito" }); // out before the reply was worded
+    expect(panels[2].fields.find((f) => f.field === "targetCommunities")).toMatchObject({ status: "inferred", value: ["r/parenting"] });
+    expect(r.record.inputTokens).toBeGreaterThanOrEqual(30); // the late site tokens are counted
+  });
+
+  it("a founder edit made before the suggestions arrive survives", async () => {
+    const fx = makeDeps();
+    const { release, draftSaved } = stagedSite(fx.deps);
+    const rec = recordingEmit();
+    const turn = runTurn(fx.deps, CTX, { message: "habito.app" }, rec.emit);
+    await draftSaved;
+    await vi.waitFor(() => expect(panelOf(rec).length).toBeGreaterThanOrEqual(2));
+    const latest = (await fx.deps.briefs.latest(CTX.projectId))!;
+    await fx.deps.briefs.appendVersion({ ...latest, createdBy: "user", targetCommunities: { status: "confirmed", value: ["r/mine"] }, audience: { status: "confirmed", value: "students" } });
+    release();
+    await turn;
+    const final = (await fx.deps.briefs.latest(CTX.projectId))!;
+    expect(final.targetCommunities).toMatchObject({ status: "confirmed", value: ["r/mine"] });
+    expect(final.audience).toMatchObject({ status: "confirmed", value: "students" });
+    expect(final.keywords).toMatchObject({ status: "inferred", value: ["habits"] }); // the still-empty field got its suggestion
+    expect(panelOf(rec).at(-1)!.fields.find((f) => f.field === "audience")).toMatchObject({ value: "students" });
+  });
+
+  it("the founder's next message before suggestions arrive is kept, and so are the suggestions", async () => {
+    const fx = makeDeps({ script: { "Our goal is to help students": { intent: "answer", briefPatch: { audience: "students" } } } });
+    const { release, draftSaved } = stagedSite(fx.deps);
+    const rec = recordingEmit();
+    const first = runTurn(fx.deps, CTX, { message: "habito.app" }, rec.emit);
+    await draftSaved;
+    await vi.waitFor(() => expect(panelOf(rec).length).toBeGreaterThanOrEqual(2));
+    await runTurn(fx.deps, CTX, { message: "Our goal is to help students" }); // second turn runs while the first still waits
+    release();
+    await first;
+    const final = (await fx.deps.briefs.latest(CTX.projectId))!;
+    expect(final.audience.value).toBe("students");
+    expect(final.targetCommunities).toMatchObject({ status: "inferred", value: ["r/parenting"] });
+    expect(final.product.value).toBe("Habito");
+  });
+});
+
+describe("site read timeout", () => {
+  it("tells the founder in plain words and asks for a description, without faking a reading", async () => {
+    const fx = makeDeps();
+    fx.deps.readSite = async () => ({ status: "needs_description", reason: "timeout", metrics: { steps: [], cached: false, jsShell: false, invented: [], inputTokens: 0, outputTokens: 0 } }) as BriefFromSiteResult;
+    const rec = recordingEmit();
+    const r = await runTurn(fx.deps, CTX, { message: "ynab.com" }, rec.emit);
+    expect(rec.text).toMatch(/taking too long/i);
+    expect(r.record.siteRead).toBe(false);
+    expect(await fx.deps.briefs.latest(CTX.projectId)).toBeNull();
+  });
+});
+
+describe("a failing reply stream", () => {
+  it("does not take the panel and the fallback text down with it", async () => {
+    const fx = makeDeps();
+    const failing = Promise.reject(new Error("stream broke"));
+    failing.catch(() => {}); // observed here; the code under test awaits it too
+    fx.deps.respond = async () => ({
+      textStream: (async function* () { throw new Error("stream broke"); })(),
+      fullStream: new ReadableStream({ start(c) { c.enqueue({ type: "text-delta", payload: { id: "t", text: "Hel" } }); c.error(new Error("stream broke")); } }),
+      text: failing, usage: Promise.resolve({ inputTokens: 0, outputTokens: 0 }),
+    }) as never;
+    const written: unknown[] = [];
+    const pipe = new WritableStream({ write(chunk) { written.push(chunk); } });
+    const parts: string[] = [];
+    const emit = { text: async (d: string) => { const w = pipe.getWriter(); await w.write({ text: d }); w.releaseLock(); }, data: (t: string) => { parts.push(t); }, pipe };
+    const r = await runTurn(fx.deps, CTX, { message: "A habit tracker for parents" }, emit as never);
+    expect(r.record.fallbacks).toBe(1);
+    expect(parts).toEqual(expect.arrayContaining(["data-brief", "data-chips"]));
+    expect(written.some((w) => typeof (w as { text?: unknown }).text === "string")).toBe(true); // the template reached a writer that stayed open
   });
 });

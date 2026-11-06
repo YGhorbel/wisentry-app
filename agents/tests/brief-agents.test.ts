@@ -51,6 +51,12 @@ describe("suggester agent", () => {
     const out = await makeSuggest(createSuggesterAgent(m.model))({ product: "Acme Pets" });
     expect(out.kind).toBe("ok");
   });
+  it("asks for a small answer with low reasoning effort (batch 3c: the long tail was hidden reasoning)", async () => {
+    const m = mockModel(JSON.stringify({ targetCommunities: ["r/dogs"], keywords: [], negativeKeywords: [] }));
+    await makeSuggest(createSuggesterAgent(m.model))({ product: "Acme Pets" });
+    expect(m.state.lastOptions).toMatchObject({ maxOutputTokens: 800 });
+    expect(JSON.stringify(m.state.lastOptions?.providerOptions)).toContain('"reasoningEffort":"low"');
+  });
   it("refuses to run with nothing to go on", async () => {
     const m = mockModel("{}");
     expect((await makeSuggest(createSuggesterAgent(m.model))({})).kind).toBe("error");
