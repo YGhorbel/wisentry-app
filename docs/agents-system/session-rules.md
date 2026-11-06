@@ -63,4 +63,5 @@ Do not use: claude-flow swarm, hive-mind, consensus, flow-nexus, sublinear or sp
 - Ask before: real model or embedding spend beyond the small eval, any AWS call, installing global tools, pushing to main, opening a PR, deleting anything, any push.
 - Keys live in a gitignored `.env`; `.env.example` lists names only. Never print key values.
 - If a doc is wrong or a Mastra API differs from it, fix the doc in the same commit and say so.
+- Smoke tests and evals use throwaway project and user ids (for example `smoke-<random>`, `eval-<scenario>`) and never delete or overwrite existing rows, in any database. If a cleanup is needed, ask the founder first and name the rows.
 - Never commit secrets. Fetch only public pages, throttled, with `robots.txt` obeyed.
