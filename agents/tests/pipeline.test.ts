@@ -84,10 +84,15 @@ describe("verifyQuotes: stronger rules", () => {
     expect(r.invented).toEqual(["audience"]);
     expect(r.extraction.product.status).toBe("observed");
   });
-  it("paraphrased free-text fields are still allowed", () => {
+  it("a short paraphrase of the quote is still allowed", () => {
+    const e = base();
+    e.oneLiner = { status: "observed", value: "Healthy dog treats", quote: "Healthy dog treats for busy owners." };
+    expect(verifyQuotes(e, text).invented).toEqual([]);
+  });
+  it("a value the quote does not support is no longer allowed (brick 2 accuracy, step 1)", () => {
     const e = base();
     e.oneLiner = { status: "observed", value: "Dog snacks", quote: "Healthy dog treats for busy owners." };
-    expect(verifyQuotes(e, text).invented).toEqual([]);
+    expect(verifyQuotes(e, text).invented).toEqual(["oneLiner"]);
   });
 });
 

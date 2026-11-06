@@ -29,6 +29,8 @@ export type BriefDeps = {
   service: BriefService;
   now: () => Date;
   models?: { extractor: string; detector: string; suggester: string };
+  /** Value-support rules in `verifyQuotes`; on by default. The eval turns them off only to re-score stored outputs with the older rules. */
+  verifySupport?: boolean;
 };
 
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -47,6 +49,8 @@ const Metrics = z.object({
   rendered: z.boolean().optional(),
   renderFailure: z.string().optional(),
   invented: z.array(z.string()),
+  /** "field:rule" for every rejection, so a report can say which check fired. */
+  inventedRules: z.array(z.string()).optional(),
   inputTokens: z.number(),
   outputTokens: z.number(),
   fetchFailure: z.string().optional(),
@@ -149,8 +153,8 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
     const spent = addUsage(s.metrics, out.usage);
     if (out.kind === "tripwire") return { ...fail(s, "injection_suspected"), metrics: spent };
     if (out.kind !== "ok") return { ...fail(s, "extraction_failed"), metrics: { ...spent, failureCause: out.kind === "error" ? out.cause ?? "error" : out.kind } };
-    const verified = verifyQuotes(out.extraction, s.text!);
-    const m = { ...spent, invented: verified.invented };
+    const verified = verifyQuotes(out.extraction, s.text!, { support: deps.verifySupport !== false });
+    const m = { ...spent, invented: verified.invented, inventedRules: verified.reasons.map((r) => `${r.field}:${r.rule}`) };
     const allMissing = Object.values(verified.extraction).every((f) => f.status === "missing");
     if (allMissing) return { ...fail(s, "nothing_found"), metrics: m };
     return { ...s, extraction: verified.extraction, metrics: m };
