@@ -5,7 +5,7 @@ import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
 import { createBudget } from "../listener/budget";
 import { pgListenerStore } from "../listener/store-pg";
-import { assertVerifierIndependent, modelFor, verifierModel } from "../models";
+import { assertVerifierIndependent, insightModel, modelFor, verifierModel } from "../models";
 import { createInsightAgents } from "./agents";
 import { createThemeLabeller } from "./label";
 import { capsFromEnv } from "./quote";
@@ -35,7 +35,7 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
   const judgeModel = verifierModel(env);
   return {
     ledger, listener, briefs, embedder, insights: pgInsightStore(opts.pool),
-    agents: createInsightAgents(modelFor("mid", env), { knownIds, tools }),
+    agents: createInsightAgents(insightModel(env), { knownIds, tools }),
     labeller: createThemeLabeller(modelFor("cheap", env), knownIds),
     miner: createQuoteMiner(modelFor("cheap", env), knownIds),
     judge: makeJudge(createJudgeAgent(judgeModel), judgeModel),

@@ -25,7 +25,7 @@ import { runMode } from "../src/insights/run";
 import { memoryInsightStore } from "../src/insights/store";
 import { createInsightTools } from "../src/insights/tools";
 import { createInsightWorkflows, type InsightResult } from "../src/insights/workflows";
-import { assertEvalJudgeIndependent, assertVerifierIndependent, evalJudgeModel, modelFor, verifierModel } from "../src/models";
+import { assertEvalJudgeIndependent, assertVerifierIndependent, evalJudgeModel, insightModel, modelFor, verifierModel } from "../src/models";
 import { mockModel } from "../tests/helpers/mock-model";
 
 if (process.env.DEPLOY_ENV === "production") throw new Error("eval:insights must not run against production");
@@ -36,14 +36,14 @@ const NOW = new Date("2026-11-04T12:00:00Z"); // the golden evidence is dated Oc
 const OUT_DIR = new URL("../fixtures/insights/results/", import.meta.url).pathname;
 const verifierId = verifierModel(), groundId = evalJudgeModel();
 let pre;
-try { pre = await preflight(process.env, [modelFor("mid"), modelFor("cheap"), verifierId, groundId]); }
+try { pre = await preflight(process.env, [insightModel(), modelFor("cheap"), verifierId, groundId]); }
 catch (e) { console.error(e instanceof Error ? e.message : "preflight failed"); process.exit(1); }
 const { embedder, mode: embedderMode } = pre;
 console.log(pre.note);
 
 const judge = makeJudge(createJudgeAgent(verifierId as never), verifierId);
 const grounding = makeJudge(createJudgeAgent(groundId as never), groundId);
-const mid = modelFor("mid"), cheap = modelFor("cheap");
+const mid = insightModel(), cheap = modelFor("cheap"); // `mid` here is the insight modes' model (MODEL_INSIGHT, default MODEL_MID)
 
 type Tally = { runs: number; failed: number; cancelled: number; counts: Record<string, number>; calls: number; inputTokens: number; outputTokens: number; seconds: number };
 const tally = (): Tally => ({ runs: 0, failed: 0, cancelled: 0, counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, seconds: 0 });
