@@ -1,4 +1,5 @@
 import type { LinkupClient } from "../../linkup/client";
+import { fetchMarkdown } from "../../linkup/fetch-page";
 import { absoluteDate } from "../freshness";
 import { normalisePostText } from "../normalise";
 import { blockedDomains, entryForUrl, isQueryable, queryable, type DomainEntry, type DomainType } from "./domains";
@@ -23,11 +24,7 @@ const DAY_MS = 86_400_000;
 const MAX_TITLE = 300;
 const MAX_SNIPPET = 2000;
 const MAX_PAGE = 200_000;
-const SHORT_PAGE = 400;
-const CHALLENGE_MAX = 3000; // a long page that merely mentions the phrase is not a challenge page
-const CHALLENGE = /prove your humanity|verify you are (a )?human|are you a robot/i;
 const ymd = (d: Date): string => d.toISOString().slice(0, 10);
-const looksBlocked = (md: string): boolean => md.length < CHALLENGE_MAX && CHALLENGE.test(md);
 
 export function linkupAdapter(o: LinkupAdapterOpts): SourceAdapter {
   const maxResults = o.maxResults ?? 15;
@@ -75,16 +72,8 @@ export function linkupAdapter(o: LinkupAdapterOpts): SourceAdapter {
       const pay = needPay(opts);
       const entry = own(url);
       if (!entry) throw new SourceError("blocked"); // never call Linkup for a URL we did not allow
-      const pro = () => o.client.fetch({ url, mode: "pro", renderJs: true }, pay, opts.signal);
-      let md: string;
-      if (entry.fetch === "pro_js") md = (await pro()).markdown;
-      else {
-        md = (await o.client.fetch({ url }, pay, opts.signal)).markdown;
-        if (md.trim().length < SHORT_PAGE || looksBlocked(md)) md = (await pro()).markdown; // one retry, quoted like any call
-      }
-      if (looksBlocked(md)) throw new SourceError("blocked");
-      if (md.trim().length === 0) throw new SourceError("not_found");
-      return { url, title: "", text: md.slice(0, MAX_PAGE), fetchedAt: o.clock().toISOString() };
+      const md = await fetchMarkdown(o.client, url, pay, { proFirst: entry.fetch === "pro_js", signal: opts.signal, maxChars: MAX_PAGE });
+      return { url, title: "", text: md, fetchedAt: o.clock().toISOString() };
     },
   };
 }
