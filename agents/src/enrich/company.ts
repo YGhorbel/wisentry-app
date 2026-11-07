@@ -137,7 +137,8 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
     pagesRead++;
     if (scanForInjection(text).length > 0) { c("pagesSkippedInjection"); continue; }
     const textHash = sha256(text);
-    const src = await deps.ledger.addSource({ id: newSourceId(), projectId, url, sourceType: "page", fetchedAt: now.toISOString(), language: detectLanguage(text), text, textHash, threadKey: domain });
+    let src;
+    try { src = await deps.ledger.addSource({ id: newSourceId(), projectId, url, sourceType: "page", fetchedAt: now.toISOString(), language: detectLanguage(text), text, textHash, threadKey: domain }); } catch { c("sourceFailed"); continue; }
 
     const key = `enrich-extract-v1:${textHash}:${deps.model}`;
     let raw: RawFact[] | undefined;

@@ -204,6 +204,14 @@ describe("enrichCompany", () => {
     expect(out.counts.stop_payment).toBe(1);
   });
 
+  it("a ledger failure on a page is counted and does not reject the call", async () => {
+    const r = rig();
+    r.deps.ledger.addSource = async () => { throw new Error("db down"); };
+    const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
+    expect(out.counts.sourceFailed).toBeGreaterThanOrEqual(1);
+    expect(out.facts).toHaveLength(0);
+  });
+
   it("logs and counts hold no url, page text or key", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {}); const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const r = rig({ pages: { "https://acme.com/": 500 }, facts: () => good });

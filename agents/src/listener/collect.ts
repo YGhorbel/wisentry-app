@@ -53,7 +53,7 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
   const seenKey = `${a.id}\0${url}`;
   if (!(st.seen ??= new Set()).has(seenKey)) { st.seen.add(seenKey); bumpFor(st, a.id, "uniqueHits"); }
   const rule = matchesNegative(`${hit.title} ${hit.snippet}`, st.negatives, SELF_PROMO_NEGATIVES);
-  if (rule) { bump(st, rule === "self_promotion" ? "selfPromotion" : "negativeKeyword"); return "skip"; }
+  if (rule) { bumpFor(st, a.id, rule === "self_promotion" ? "selfPromotion" : "negativeKeyword"); return "skip"; }
 
   let age = postedAt({ sourceDate: hit.postedAt, url });
   if (gate(age.at, st.now, ageDays) === "stale") { bumpFor(st, a.id, "staleBeforeFetch"); return "skip"; }
@@ -85,7 +85,7 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
   const body = normalisePostText(page.text);
   const text = `${title}\n${body}`;
   const late = matchesNegative(text, st.negatives, SELF_PROMO_NEGATIVES);
-  if (late) { bump(st, late === "self_promotion" ? "selfPromotion" : "negativeKeyword"); return "fetched"; }
+  if (late) { bumpFor(st, a.id, late === "self_promotion" ? "selfPromotion" : "negativeKeyword"); return "fetched"; }
 
   const textHash = sha256(text), nearHash = simhash64(text), urlHash = sha256(url);
   if (await store.findNear(st.projectId, urlHash, nearHash)) { bumpFor(st, a.id, "nearDuplicates"); return "fetched"; }
@@ -124,6 +124,7 @@ export async function collect(deps: ListenerDeps, st: RunState): Promise<void> {
           res = await a.search(q, page, { pay: payHook(st, a), fromDate: st.windowFrom.toISOString().slice(0, 10) });
           for (const [k, n] of Object.entries(a.takeCounts?.() ?? {})) bumpFor(st, a.id, k, n);
         } catch (e) {
+          for (const [k, n] of Object.entries(a.takeCounts?.() ?? {})) bumpFor(st, a.id, k, n);
           if (stopOnFatal(st, e)) break;
           logFailure("listener.search", e);
           bumpFor(st, a.id, "queryFailed");

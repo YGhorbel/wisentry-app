@@ -67,6 +67,13 @@ describe("listener run with Linkup adapters", () => {
     expect(out.counts.newPosts ?? 0).toBe(0);
   });
 
+  it("skips by negative keyword are counted per source too", async () => {
+    const r = rig({ results: () => [{ type: "text", name: "Great deal", url: "https://oldforum.org/t/9", content: "check out my new thing" }], types: ["forum"] });
+    const out = await run(r);
+    expect(out.counts.selfPromotion).toBe(1);
+    expect(out.counts["selfPromotion@linkup:forum"]).toBe(1);
+  });
+
   it("counters are split per source type", async () => {
     const r = rig({ results: (type) => [hit(type === "forum" ? "oldforum.org" : "reviews.io", type === "forum" ? 1 : 2)] });
     const out = await run(r);

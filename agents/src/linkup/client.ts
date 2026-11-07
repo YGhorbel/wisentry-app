@@ -69,8 +69,10 @@ export function createLinkupClient(opts: {
   };
 
   async function call(path: "/search" | "/fetch", body: unknown, op: LinkupOp, pay: Pay, timeoutMs: number, signal?: AbortSignal): Promise<{ status: number; json: unknown }> {
+    if (signal?.aborted) throw new SourceError("transient"); // cancelled: pay nothing, send nothing
     if (!pay(prices[op], op)) throw new BudgetRefused();
     await slot();
+    if (signal?.aborted) throw new SourceError("transient");
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), timeoutMs);
     const onAbort = () => ctl.abort();

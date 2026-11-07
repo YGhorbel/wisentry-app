@@ -118,6 +118,28 @@ describe("linkup client requests", () => {
   });
 });
 
+describe("linkup client cancellation", () => {
+  it("an already-aborted signal pays nothing and sends nothing", async () => {
+    const t = vi.fn(ok({ results: [] })); const pay = vi.fn(() => true);
+    const ctl = new AbortController(); ctl.abort();
+    expect(await kindOf(make(t).search(search, pay, ctl.signal))).toBe("transient");
+    expect(await kindOf(make(t).fetch(fetchBody, pay, ctl.signal))).toBe("transient");
+    expect(t).not.toHaveBeenCalled();
+    expect(pay).not.toHaveBeenCalled();
+  });
+  it("a signal aborted while queued behind the rate limit sends nothing", async () => {
+    const t = vi.fn(ok({ results: [] }));
+    const ctl = new AbortController();
+    const c = make(t);
+    const first = c.search(search, yes);
+    const second = c.search(search, yes, ctl.signal);
+    ctl.abort();
+    await first;
+    expect(await kindOf(second)).toBe("transient");
+    expect(t).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("linkup key handling", () => {
   it("never appears in errors, their properties, the client object or console output", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
