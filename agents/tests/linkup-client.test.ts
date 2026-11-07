@@ -69,7 +69,7 @@ describe("linkup client requests", () => {
 
   it("pay is called with the price before the request, and a refusal sends nothing", async () => {
     const t = vi.fn(ok({ results: [] }));
-    const pay = vi.fn(() => true);
+    const pay = vi.fn((_usd: number, _op: string) => true);
     await make(t).search({ ...search, depth: "deep" }, pay);
     expect(pay).toHaveBeenCalledWith(DEFAULT_PRICES.search_deep, "search_deep");
     expect(pay.mock.invocationCallOrder[0]).toBeLessThan(t.mock.invocationCallOrder[0]);
@@ -80,7 +80,7 @@ describe("linkup client requests", () => {
   });
 
   it("derives the op and price from the body", async () => {
-    const pay = vi.fn(() => true);
+    const pay = vi.fn((_usd: number, _op: string) => true);
     const c = make(ok({ markdown: "x" }));
     await c.fetch({ url: "https://a.com" }, pay);
     await c.fetch({ url: "https://a.com", renderJs: true }, pay);
