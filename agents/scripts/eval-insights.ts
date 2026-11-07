@@ -9,7 +9,6 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { Mastra } from "@mastra/core/mastra";
 import { InMemoryStore } from "@mastra/core/storage";
 import { NICHES, goldenBrief, groupsFound, loadGolden, seedGolden } from "../fixtures/insights/load";
-import { bedrockEmbedder } from "../src/ledger/embed";
 import { createJudgeAgent, makeJudge } from "../src/ledger/judge";
 import { newEvidenceId } from "../src/ledger/schema";
 import { memoryLedgerStore } from "../src/ledger/store";
@@ -20,7 +19,7 @@ import { createInsightAgents } from "../src/insights/agents";
 import { createThemeLabeller } from "../src/insights/label";
 import { quoteBlock } from "../src/insights/prompt";
 import { createQuoteMiner } from "../src/insights/quotes";
-import { hasAwsCredentials } from "../src/insights/real";
+import { assertSemantic, preflight } from "../src/insights/preflight";
 import { MODE_CAPS } from "../src/insights/quote";
 import { runMode } from "../src/insights/run";
 import { memoryInsightStore } from "../src/insights/store";
@@ -35,11 +34,13 @@ assertEvalJudgeIndependent();
 const stamp = Date.now().toString(36);
 const NOW = new Date("2026-11-04T12:00:00Z"); // the golden evidence is dated October 2026
 const OUT_DIR = new URL("../fixtures/insights/results/", import.meta.url).pathname;
-const embedder = hasAwsCredentials(process.env) ? bedrockEmbedder(process.env) : undefined;
-const embedderMode = embedder ? "bedrock" : "filter-only";
-console.log(embedder ? "embedder: Bedrock (AWS credentials found)" : "AWS credentials not found: filter-only run (no semantic search, no clustering)");
-
 const verifierId = verifierModel(), groundId = evalJudgeModel();
+let pre;
+try { pre = await preflight(process.env, [modelFor("mid"), modelFor("cheap"), verifierId, groundId]); }
+catch (e) { console.error(e instanceof Error ? e.message : "preflight failed"); process.exit(1); }
+const { embedder, mode: embedderMode } = pre;
+console.log(pre.note);
+
 const judge = makeJudge(createJudgeAgent(verifierId as never), verifierId);
 const grounding = makeJudge(createJudgeAgent(groundId as never), groundId);
 const mid = modelFor("mid"), cheap = modelFor("cheap");
@@ -58,6 +59,7 @@ let segFound = 0, segN = 0, objFound = 0, objN = 0;
 let groundSupported = 0, groundPartial = 0, groundUnsupported = 0, groundUnavailable = 0, groundIn = 0, groundOut = 0;
 let plantedUnsupportedStopped = 0, plantedInventedStopped = 0, plantedN = 0, shippedTotal = 0;
 const exploreNotes: string[] = [];
+const themedRuns: Array<{ counts: Record<string, number> }> = [];
 const perNiche: Record<string, unknown> = {};
 
 for (const niche of NICHES) {
@@ -85,14 +87,14 @@ for (const niche of NICHES) {
 
   const segTime = Date.now();
   const sr = (await (await wf.insightSegments.createRun()).start({ inputData: { projectId: p } })) as { status: string; result?: InsightResult };
-  if (sr.result) add(byMode.segments, sr.result, (Date.now() - segTime) / 1000);
+  if (sr.result) { add(byMode.segments, sr.result, (Date.now() - segTime) / 1000); themedRuns.push(sr.result); }
   const segShipped = sr.result ? await collect(sr.result) : [];
   const sf = groupsFound(g.expectedSegments, segShipped.filter((c) => c.claimType === "segment"), ids);
   segFound += sf.found.length; segN += g.expectedSegments.length;
 
   const objTime = Date.now();
   const or = (await (await wf.insightObjections.createRun()).start({ inputData: { projectId: p } })) as { status: string; result?: InsightResult };
-  if (or.result) add(byMode.objections, or.result, (Date.now() - objTime) / 1000);
+  if (or.result) { add(byMode.objections, or.result, (Date.now() - objTime) / 1000); themedRuns.push(or.result); }
   const objShipped = or.result ? await collect(or.result) : [];
   const of = groupsFound(g.expectedObjections, objShipped.filter((c) => c.claimType === "objection"), ids);
   objFound += of.found.length; objN += g.expectedObjections.length;
@@ -140,6 +142,7 @@ for (const niche of NICHES) {
   console.log(niche, JSON.stringify(perNiche[niche]));
 }
 
+if (embedder) { try { assertSemantic(themedRuns); } catch (e) { console.error(e instanceof Error ? e.message : "not semantic"); process.exit(1); } }
 const judged = groundSupported + groundPartial + groundUnsupported;
 const model = (t: Tally) => ({ ...t, seconds: +t.seconds.toFixed(1) });
 const out = {

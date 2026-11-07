@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
+    "@aws-sdk/credential-providers": "3.1153.0",
     "@mastra/ai-sdk": "1.11.3",
     "@mastra/core": "1.82.0",
     "@mastra/evals": "1.10.11",

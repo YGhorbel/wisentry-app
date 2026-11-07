@@ -1,4 +1,5 @@
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
+import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { embedMany } from "ai";
 import { EMBED_DIM, embedModelId } from "../models";
 import type { LedgerStore } from "./store";
@@ -22,9 +23,30 @@ export function makeEmbedder(model: EmbeddingModel, embed: EmbedManyFn = embedMa
   };
 }
 
-/** Credentials come from the standard AWS environment variables (never from this repo). Region defaults to AWS_REGION, then us-east-1. */
+const has = (v: string | undefined): boolean => !!v?.trim();
+
+/**
+ * True when the environment names a credential source the provider chain can resolve: access key plus secret, a Bedrock bearer token, a
+ * profile (AWS_PROFILE, SSO), a container role (ECS task role) or a web-identity token. It says "configured", not "valid": use
+ * `awsCredentialsUsable` to find out whether the chain actually resolves. (`@ai-sdk/amazon-bedrock` alone reads only keys and a bearer token.)
+ */
+export function hasAwsCredentials(env: Record<string, string | undefined> = process.env): boolean {
+  return (has(env.AWS_ACCESS_KEY_ID) && has(env.AWS_SECRET_ACCESS_KEY)) || has(env.AWS_BEARER_TOKEN_BEDROCK) || has(env.AWS_PROFILE)
+    || has(env.AWS_CONTAINER_CREDENTIALS_RELATIVE_URI) || has(env.AWS_CONTAINER_CREDENTIALS_FULL_URI) || (has(env.AWS_WEB_IDENTITY_TOKEN_FILE) && has(env.AWS_ROLE_ARN));
+}
+
+/** Resolves the standard Node provider chain once. Never throws and never returns the credentials. */
+export async function awsCredentialsUsable(env: Record<string, string | undefined> = process.env): Promise<boolean> {
+  if (has(env.AWS_BEARER_TOKEN_BEDROCK)) return true;
+  try { const c = await fromNodeProviderChain()(); return !!c.accessKeyId; } catch { return false; }
+}
+
+/**
+ * Credentials come from the standard Node provider chain (environment keys, profiles and SSO, container and task roles), never from this repo.
+ * A Bedrock bearer token, when set, is used as is. Region defaults to AWS_REGION, then us-east-1.
+ */
 export function bedrockEmbedder(env: Record<string, string | undefined> = process.env): Embedder {
-  const bedrock = createAmazonBedrock({ region: env.AWS_REGION?.trim() || "us-east-1" });
+  const bedrock = createAmazonBedrock({ region: env.AWS_REGION?.trim() || "us-east-1", ...(has(env.AWS_BEARER_TOKEN_BEDROCK) ? {} : { credentialProvider: fromNodeProviderChain() }) });
   return makeEmbedder(bedrock.embedding(embedModelId(env)));
 }
 

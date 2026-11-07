@@ -19,7 +19,8 @@ describe("insight wiring", () => {
   });
   it("aws credentials are read from the standard variables only", () => {
     expect(hasAwsCredentials({})).toBe(false);
-    expect(hasAwsCredentials({ AWS_ACCESS_KEY_ID: "x" })).toBe(true);
+    expect(hasAwsCredentials({ AWS_ACCESS_KEY_ID: "x" })).toBe(false); // a key without its secret cannot be used
+    expect(hasAwsCredentials({ AWS_ACCESS_KEY_ID: "x", AWS_SECRET_ACCESS_KEY: "y" })).toBe(true);
     expect(hasAwsCredentials({ AWS_PROFILE: "dev" })).toBe(true);
   });
   it("buildMastra registers the three workflows only when given insights, and agents only when passed", () => {

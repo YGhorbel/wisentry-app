@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { createBriefService, pgBriefStore } from "../brief/service";
-import { bedrockEmbedder } from "../ledger/embed";
+import { bedrockEmbedder, hasAwsCredentials } from "../ledger/embed";
 import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
 import { createBudget } from "../listener/budget";
@@ -14,8 +14,7 @@ import { pgInsightStore } from "./store-pg";
 import { createInsightTools } from "./tools";
 import type { InsightWorkflowDeps } from "./workflows";
 
-/** Credentials are the standard AWS environment variables; without them there is no embedder and the modes run filter-only. */
-export const hasAwsCredentials = (env: Record<string, string | undefined>): boolean => !!(env.AWS_ACCESS_KEY_ID?.trim() || env.AWS_PROFILE?.trim());
+export { hasAwsCredentials };
 
 /**
  * Production-shaped wiring for the insight modes (brick 6). Returns undefined unless INSIGHTS_ENABLED=1, so nothing insight-related is
