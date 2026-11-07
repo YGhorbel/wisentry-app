@@ -2,6 +2,7 @@ import { Mastra } from "@mastra/core/mastra";
 import { InMemoryStore } from "@mastra/core/storage";
 import { describe, expect, it, vi } from "vitest";
 import { memoryLedgerStore } from "../src/ledger/store";
+import { prepareRun, runCollect } from "../src/listener/run";
 import { createListenerWorkflow, type ListenerRunResult } from "../src/listener/workflow";
 import { ensureListenerSchedule, scheduleIdFor } from "../src/listener/schedule";
 import { memoryListenerStore } from "../src/listener/store";
@@ -59,18 +60,29 @@ describe("listenerRun workflow", () => {
     expect(rec.windowFrom.toISOString()).toBe(next.windowTo.toISOString());
     expect(rec.windowTo.getTime() - rec.windowFrom.getTime()).toBe(3 * 86_400_000);
   });
-  it("resumed run counts each post once", async () => {
+  it("resumed run counts each post once (the first attempt dies after collect)", async () => {
     const clean = await fire(makeDeps(), pid());
     const store = memoryListenerStore(), ledger = memoryLedgerStore(); const p = pid();
-    // first attempt dies in the classify step (after collect stored posts and recorded jobs)
-    const dBad = makeDeps({ store, ledger, classify: (async () => { throw new Error("crash"); }) as never });
-    await expect(fire(dBad, p)).rejects.toThrow();
-    // the lease expires, the next fire resumes the same run
-    const dGood = makeDeps({ store, ledger, now: at("2026-11-04T12:30:00Z"), leaseMs: 60_000 });
-    const { result } = await fire(dGood, p);
+    const d1 = makeDeps({ store, ledger, leaseMs: 60_000 });
+    const prep = await prepareRun(d1.deps, p);
+    if (prep.kind !== "ready") throw new Error("not ready");
+    await runCollect(d1.deps, prep.state); // ...and the process dies here: no classify, no finish
+    const d2 = makeDeps({ store, ledger, now: at("2026-11-04T12:30:00Z"), leaseMs: 60_000 });
+    const { result } = await fire(d2, p);
+    expect(result.status).toBe("done");
     expect(result.counts.newPosts).toBe(clean.result.counts.newPosts);
     expect(result.counts.resumedJobs).toBeGreaterThan(0);
-    expect(dGood.classify.calls).toBe(2); // each post classified once, none repeated
+    expect(d2.classify.calls).toBe(2); // each stored post classified once
+    expect(d2.adapter.fetch).toBeDefined();
+  });
+  it("a classify crash is recorded as failed and the same hour resumes it", async () => {
+    const store = memoryListenerStore(), ledger = memoryLedgerStore(); const p = pid();
+    const bad = makeDeps({ store, ledger, classify: (async () => { throw new Error("crash"); }) as never });
+    const { result: first } = await fire(bad, p);
+    expect(first.status).toBe("failed");
+    const { result } = await fire(makeDeps({ store, ledger, now: at("2026-11-04T12:20:00Z") }), p);
+    expect(result.status).toBe("done");
+    expect(result.counts.newPosts).toBe(4);
   });
   it("step outputs carry no post text", async () => {
     const d = makeDeps();
@@ -81,6 +93,12 @@ describe("listenerRun workflow", () => {
 });
 
 describe("ensureListenerSchedule (P15)", () => {
+  it("two concurrent calls end with one schedule and no error", async () => {
+    const mastra = new Mastra({ workflows: { listenerRun: createListenerWorkflow(makeDeps().deps) }, storage: new InMemoryStore() });
+    const p = pid();
+    const [a, b] = await Promise.all([ensureListenerSchedule(mastra, p), ensureListenerSchedule(mastra, p)]);
+    expect([a.created, b.created].filter(Boolean)).toHaveLength(1);
+  });
   it("is idempotent: called twice, one schedule", async () => {
     const d = makeDeps();
     const mastra = new Mastra({ workflows: { listenerRun: createListenerWorkflow(d.deps) }, storage: new InMemoryStore() });
@@ -89,6 +107,8 @@ describe("ensureListenerSchedule (P15)", () => {
     expect(await ensureListenerSchedule(mastra, p)).toMatchObject({ created: false });
     const list = await mastra.schedules.list({ workflowId: "listenerRun" });
     expect(list).toHaveLength(1);
-    expect(scheduleIdFor("Test Listener_A1")).toBe("listener-test-listener-a1");
+    expect(scheduleIdFor("Test Listener_A1")).toMatch(/^listener-test-listener-a1-[0-9a-f]{8}$/);
+    expect(scheduleIdFor("Acme.Co")).not.toBe(scheduleIdFor("acme-co"));
+    expect(scheduleIdFor("x".repeat(100) + "a")).not.toBe(scheduleIdFor("x".repeat(100) + "b"));
   });
 });

@@ -1,14 +1,15 @@
+import { logFailure } from "../brief/log";
 import { buildQueries } from "./query";
 import { fitHash, type FitContext } from "./classifier";
 import { createBudget } from "./budget";
 import { classifyAndWrite } from "./classify-write";
 import { collect, runKeyOf } from "./collect";
-import { DAY_MS, DEFAULT_MAX_AGE_DAYS, bump, type ListenerDeps, type RunState } from "./state";
+import { DAY_MS, DEFAULT_LEASE_MS, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_RUNS_PER_DAY, FAILURE_KEYS, bump, type ListenerDeps, type RunState } from "./state";
 import type { RunRecord } from "./store";
 
 const usable = (s: string): boolean => s === "observed" || s === "inferred" || s === "confirmed";
 
-export type Prepared = { kind: "duplicate"; runId: string; status: string } | { kind: "ready"; state: RunState };
+export type Prepared = { kind: "duplicate"; runId: string; status: string } | { kind: "capped" } | { kind: "ready"; state: RunState };
 
 /** Claims the run for this project, queries, window length and hour. A second fire in the same hour is a duplicate and does nothing. */
 export async function prepareRun(deps: ListenerDeps, projectId: string): Promise<Prepared> {
@@ -19,7 +20,17 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
   const last = await deps.store.lastFinishedWindowEnd(projectId);
   const floor = new Date(now.getTime() - maxAge * DAY_MS);
   const windowFrom = last && last > floor ? last : floor; // a skipped fire leaves `last` old, so the next window widens
-  const claim = await deps.store.claimRun({ projectId, runKey: runKeyOf(projectId, queries.map((q) => q.hash), maxAge, now), windowFrom, windowTo: now, now, leaseMs: deps.leaseMs ?? 15 * 60_000 });
+
+  // Every new hour bucket or Brief change is a new run key, so a hard daily brake stands between a noisy trigger and the budget.
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const today = await deps.store.costPerDay(projectId, dayStart, new Date(dayStart.getTime() + DAY_MS));
+  const runKey = runKeyOf(projectId, queries.map((q) => q.hash), maxAge, now);
+  if ((today[0]?.runs ?? 0) >= (deps.maxRunsPerDay ?? DEFAULT_MAX_RUNS_PER_DAY)) {
+    console.warn(JSON.stringify({ level: "warn", step: "listener.capped", rule: "daily_run_cap" })); // ids and rule names only
+    return { kind: "capped" };
+  }
+
+  const claim = await deps.store.claimRun({ projectId, runKey, windowFrom, windowTo: now, now, leaseMs: deps.leaseMs ?? DEFAULT_LEASE_MS });
   if (claim.kind === "duplicate") return { kind: "duplicate", runId: claim.runId, status: claim.status };
 
   const fit: FitContext = {
@@ -27,9 +38,10 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
     audience: brief && usable(brief.audience.status) ? brief.audience.value : undefined,
     keywords: brief && usable(brief.keywords.status) && Array.isArray(brief.keywords.value) ? brief.keywords.value : [],
   };
-  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price), counts: {}, resumed: claim.kind === "resumed" };
+  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed" };
   if (claim.kind === "resumed") {
     // Jobs finished by the crashed attempt are skipped; their counts come back from the job records so nothing is counted twice or lost.
+    // The budget is per attempt (tokens of the crashed attempt are not restored).
     const t = await deps.store.jobTotals(projectId, claim.runId);
     bump(state, "newPosts", t.newRows);
     bump(state, "pagesRead", t.fetched);
@@ -39,25 +51,47 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
   return { kind: "ready", state };
 }
 
-export async function finishRun(deps: ListenerDeps, st: RunState): Promise<RunRecord> {
+/** An unexpected throw in a step is recorded on the state; the run is finished as failed (resumable) instead of staying 'running'. */
+async function guarded(step: string, st: RunState, fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (e) {
+    st.failed = logFailure(`listener.${step}`, e);
+    st.stop = "error";
+  }
+}
+export const runCollect = (deps: ListenerDeps, st: RunState): Promise<void> => (st.stop ? Promise.resolve() : guarded("collect", st, () => collect(deps, st)));
+export const runClassify = (deps: ListenerDeps, st: RunState): Promise<void> =>
+  !st.stop || st.stop === "budget" ? guarded("classify", st, () => classifyAndWrite(deps, st)) : Promise.resolve();
+
+/**
+ * Writes the result. Status: failed when a step threw or any failure counter is set (the window does not advance past lost work, and the
+ * same hour's re-fire resumes it); cancelled when the run was stopped on purpose (budget, 401/402, no queries); done otherwise.
+ * Returns undefined when another attempt took the run over: nothing is written.
+ */
+export async function finishRun(deps: ListenerDeps, st: RunState): Promise<RunRecord | undefined> {
+  if (st.leaseLost) return undefined;
   const spent = st.budget.spent();
-  const cancelled = st.stop !== undefined;
-  await deps.store.finishRun(st.runId, st.projectId, {
-    status: cancelled ? "cancelled" : "done", stopReason: st.stop, counts: st.counts, calls: spent.modelCalls + spent.paidCalls,
+  const failures = FAILURE_KEYS.reduce((n, k) => n + (st.counts[k] ?? 0), 0);
+  const status = st.failed || failures > 0 ? "failed" : st.stop ? "cancelled" : "done";
+  const stopReason = st.failed ? `error:${st.failed}` : st.stop ?? (failures > 0 ? "partial_failures" : undefined);
+  const wrote = await deps.store.finishRun(st.runId, st.projectId, st.attempt, {
+    status, stopReason, counts: st.counts, calls: spent.modelCalls + spent.paidCalls,
     inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd(),
     quote: { caps: deps.budget, fitHash: fitHash(st.fit).slice(0, 12), queries: st.queries.length }, // numbers and hashes only
     log: Object.entries(st.counts).filter(([, n]) => n > 0).map(([rule, count]) => ({ rule, count })), now: deps.clock(),
   });
-  const rec = await deps.store.getRun(st.projectId, st.runId);
-  if (!rec) throw new Error("run record missing after finish");
-  return rec;
+  if (!wrote) return undefined;
+  return deps.store.getRun(st.projectId, st.runId);
 }
 
+export type RunOutcome = { kind: "duplicate"; runId: string; status: string } | { kind: "capped" } | { kind: "lost" } | { kind: "finished"; run: RunRecord };
 /** The whole Listener run as plain code. The workflow calls the same pieces step by step. */
-export async function runListener(deps: ListenerDeps, projectId: string): Promise<{ kind: "duplicate"; runId: string; status: string } | { kind: "finished"; run: RunRecord }> {
+export async function runListener(deps: ListenerDeps, projectId: string): Promise<RunOutcome> {
   const p = await prepareRun(deps, projectId);
-  if (p.kind === "duplicate") return p;
-  if (!p.state.stop) await collect(deps, p.state);
-  if (!p.state.stop || p.state.stop === "budget") await classifyAndWrite(deps, p.state);
-  return { kind: "finished", run: await finishRun(deps, p.state) };
+  if (p.kind !== "ready") return p;
+  await runCollect(deps, p.state);
+  await runClassify(deps, p.state);
+  const run = await finishRun(deps, p.state);
+  return run ? { kind: "finished", run } : { kind: "lost" };
 }

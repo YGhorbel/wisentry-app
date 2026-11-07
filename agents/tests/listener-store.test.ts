@@ -30,14 +30,14 @@ function contract(name: string, make: () => Promise<{ store: ListenerStore; a: s
       expect((await claim(store, a, "k2", new Date(T0.getTime() + 30_000))).kind).toBe("duplicate");
       const later = await claim(store, a, "k2", new Date(T0.getTime() + 120_000));
       expect(later).toMatchObject({ kind: "resumed", runId: (first as { runId: string }).runId });
-      await store.finishRun((first as { runId: string }).runId, a, fin({ status: "failed" }));
+      await store.finishRun((first as { runId: string }).runId, a, 2, fin({ status: "failed" }));
       expect((await claim(store, a, "k2", new Date(T0.getTime() + 121_000))).kind).toBe("resumed");
     });
     it("a finished run is a duplicate and moves the window end", async () => {
       const { store, a } = await make();
       expect(await store.lastFinishedWindowEnd(a)).toBeUndefined();
       const r = await claim(store, a, "k3");
-      await store.finishRun((r as { runId: string }).runId, a, fin());
+      await store.finishRun((r as { runId: string }).runId, a, 1, fin());
       expect(await claim(store, a, "k3")).toMatchObject({ kind: "duplicate", status: "done" });
       expect((await store.lastFinishedWindowEnd(a))?.toISOString()).toBe(T0.toISOString());
     });
@@ -84,10 +84,10 @@ function contract(name: string, make: () => Promise<{ store: ListenerStore; a: s
       const { store, a, b } = await make();
       for (const [key, day] of [["c1", "2026-11-04T06:00:00Z"], ["c2", "2026-11-04T18:00:00Z"], ["c3", "2026-11-05T06:00:00Z"]] as const) {
         const r = (await claim(store, a, key, new Date(day))) as { runId: string };
-        await store.finishRun(r.runId, a, fin());
+        await store.finishRun(r.runId, a, 1, fin());
       }
       const rb = (await claim(store, b, "cb")) as { runId: string };
-      await store.finishRun(rb.runId, b, fin());
+      await store.finishRun(rb.runId, b, 1, fin());
       const days = await store.costPerDay(a, new Date("2026-11-04T00:00:00Z"), new Date("2026-11-06T00:00:00Z"));
       expect(days.map((d) => [d.day, d.runs, d.calls, d.inputTokens, d.costUsd])).toEqual([["2026-11-04", 2, 6, 200, null], ["2026-11-05", 1, 3, 100, null]]);
     });
@@ -105,11 +105,42 @@ function contract(name: string, make: () => Promise<{ store: ListenerStore; a: s
       expect(await store.jobTotals(a, r.runId)).toEqual({ jobs: 2, newRows: 3, fetched: 4 });
       expect(await store.jobTotals(b, r.runId)).toEqual({ jobs: 0, newRows: 0, fetched: 0 });
     });
+    it("a stale attempt cannot finish or renew a run that another attempt took over", async () => {
+      const { store, a } = await make();
+      const first = (await claim(store, a, "kf", T0, 60_000)) as { runId: string; attempt: number };
+      const second = (await claim(store, a, "kf", new Date(T0.getTime() + 120_000), 60_000)) as { runId: string; attempt: number };
+      expect([first.attempt, second.attempt]).toEqual([1, 2]);
+      expect(await store.renewLease(first.runId, a, 1, new Date(T0.getTime() + 121_000), 60_000)).toBe(false);
+      expect(await store.finishRun(first.runId, a, 1, fin({ counts: { stale: 9 } }))).toBe(false);
+      expect((await store.getRun(a, first.runId))?.status).toBe("running");
+      expect(await store.renewLease(second.runId, a, 2, new Date(T0.getTime() + 121_000), 60_000)).toBe(true);
+      expect(await store.finishRun(second.runId, a, 2, fin())).toBe(true);
+      expect((await store.getRun(a, first.runId))?.counts).toEqual({ newPosts: 2 });
+    });
+    it("a failed job is not 'done' and is replaced by its retry; a done job is never overwritten", async () => {
+      const { store, a } = await make();
+      const r = (await claim(store, a, "kj")) as { runId: string };
+      const j = { projectId: a, runId: r.runId, jobKey: "jf", queryHash: "q", source: "replay", page: 0, newRows: 0, fetched: 0 };
+      await store.recordJob({ ...j, status: "failed" });
+      expect(await store.jobDone(a, "jf")).toBe(false);
+      await store.recordJob({ ...j, status: "done", newRows: 2 });
+      expect(await store.jobDone(a, "jf")).toBe(true);
+      await store.recordJob({ ...j, status: "failed" });
+      expect(await store.jobDone(a, "jf")).toBe(true);
+      expect((await store.jobTotals(a, r.runId)).newRows).toBe(2);
+    });
+    it("a post whose classification failed 3 times is no longer offered", async () => {
+      const { store, a } = await make();
+      const p = post(a, "cf1"), q = post(a, "cf2");
+      await store.insertPosts([p, q]);
+      for (let i = 0; i < 3; i++) await store.noteClassifyFailure(a, p.id);
+      expect((await store.unclassifiedPosts(a, 10)).map((x) => x.externalId)).toEqual(["cf2"]);
+    });
     it("a run of another project is invisible", async () => {
       const { store, a, b } = await make();
       const r = (await claim(store, a, "k9")) as { runId: string };
       expect(await store.getRun(b, r.runId)).toBeUndefined();
-      await expect(store.finishRun(r.runId, b, fin())).rejects.toThrow();
+      await expect(store.finishRun(r.runId, b, 1, fin())).rejects.toThrow();
       expect((await store.getRun(a, r.runId))?.status).toBe("running");
     });
   });

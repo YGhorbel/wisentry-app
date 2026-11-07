@@ -3,6 +3,7 @@ const INVISIBLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏�
 
 export function normalisePostText(raw: string, cap = 8000): string {
   return raw
+    .slice(0, cap * 4) // bound the work first: NFKC can expand one character into many
     .normalize("NFKC")
     .replace(INVISIBLE, "")
     .replace(/(^|[^\w/])u\/[A-Za-z0-9_-]{2,30}/g, "$1u/[user]")

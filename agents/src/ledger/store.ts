@@ -25,7 +25,8 @@ export interface LedgerStore {
   knownIds(projectId: string, ids: string[]): Promise<Set<string>>;
   saveClaims(projectId: string, runId: string, claims: Claim[]): Promise<void>;
   getClaims(projectId: string, runId: string): Promise<Claim[]>;
-  pendingEmbeddings(limit: number): Promise<PendingEmbedding[]>;
+  /** Rows with no vector yet, oldest first. Pass a project id to see only that project's rows (a run must never wait on or spend over another project's). */
+  pendingEmbeddings(limit: number, projectId?: string): Promise<PendingEmbedding[]>;
   setEmbedding(projectId: string, evidenceId: string, vector: number[], model: string): Promise<void>;
   nearest(projectId: string, vector: number[], k: number): Promise<{ id: string; score: number }[]>;
 }
@@ -104,8 +105,8 @@ export function memoryLedgerStore(): LedgerStore {
     async getClaims(projectId, runId) {
       return [...claims.values()].filter((c) => c.projectId === projectId && c.runId === runId).map(({ runId: _r, projectId: _p, ...c }) => c);
     },
-    async pendingEmbeddings(limit) {
-      return [...evidence.values()].filter((e) => !vectors.has(e.id)).slice(0, limit).map((e) => ({ id: e.id, projectId: e.projectId, text: e.quote, contentHash: e.contentHash }));
+    async pendingEmbeddings(limit, projectId) {
+      return [...evidence.values()].filter((e) => !vectors.has(e.id) && (projectId === undefined || e.projectId === projectId)).slice(0, limit).map((e) => ({ id: e.id, projectId: e.projectId, text: e.quote, contentHash: e.contentHash }));
     },
     async setEmbedding(projectId, evidenceId, vector, model) {
       checkVector(vector);
@@ -212,8 +213,8 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
         evidenceIds: x.evidence_ids, caveats: x.caveats, reasons: x.reasons, judge: x.judge ?? undefined,
       }));
     },
-    async pendingEmbeddings(limit) {
-      const r = await pool.query("SELECT id, project_id, quote, content_hash FROM app.evidence WHERE embedding IS NULL ORDER BY created_at, id LIMIT $1", [Math.max(1, Math.min(limit, 1000))]);
+    async pendingEmbeddings(limit, projectId) {
+      const r = await pool.query("SELECT id, project_id, quote, content_hash FROM app.evidence WHERE embedding IS NULL AND ($2::text IS NULL OR project_id = $2) ORDER BY created_at, id LIMIT $1", [Math.max(1, Math.min(limit, 1000)), projectId ?? null]);
       return r.rows.map((x) => ({ id: x.id, projectId: x.project_id, text: x.quote, contentHash: x.content_hash }));
     },
     async setEmbedding(projectId, evidenceId, vector, model) {

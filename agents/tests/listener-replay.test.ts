@@ -66,3 +66,20 @@ describe.skipIf(!g1)("replay adapter on research/g1-runs (skipped: research/g1-r
     expect(r.hits.length).toBeGreaterThan(0);
   }, 30_000);
 });
+
+describe("replay adapter survives a hostile folder", () => {
+  it("skips symlinks (and loops), oversized files and malformed urls, and still loads the rest", async () => {
+    const { symlinkSync } = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "replay-bad-"));
+    mkdirSync(join(dir, "search"));
+    symlinkSync(dir, join(dir, "loop")); // a loop back to the folder
+    symlinkSync("/etc/hostname", join(dir, "search", "outside.json"));
+    writeFileSync(join(dir, "search", "huge.json"), "x".repeat(5_000_001));
+    writeFileSync(join(dir, "search", "ok.json"), JSON.stringify({ q: "alpha", data: { results: [
+      { name: "alpha one", url: "https://www.reddit.com/r/x/comments/1xaa001/t/", content: "alpha", type: "page" },
+      { name: "alpha bad", url: "not a url /comments/zzz", content: "alpha", type: "page" },
+    ] } }));
+    const hits = (await replayAdapter({ dir }).search(q("alpha"), 0, {})).hits;
+    expect(hits).toHaveLength(1);
+  });
+});

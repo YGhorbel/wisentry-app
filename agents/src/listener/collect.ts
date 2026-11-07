@@ -6,7 +6,7 @@ import { detectLanguage, normalisePostText } from "./normalise";
 import { canonicalUrl, externalIdOf, newPostId, sha256, type Post } from "./post";
 import { SELF_PROMO_NEGATIVES } from "./query";
 import { SourceError, type FetchedPage, type SearchHit, type SearchQuery, type SourceAdapter } from "./sources/types";
-import { DAY_MS, DEFAULT_MAX_AGE_DAYS, bump, type ListenerDeps, type RunState } from "./state";
+import { DAY_MS, DEFAULT_MAX_AGE_DAYS, bump, holdLease, type ListenerDeps, type RunState } from "./state";
 
 /** Search -> pre-fetch filters (negatives, freshness, known threads) -> fetch -> post-fetch checks -> normalise -> dedup -> ledger source + post row. */
 
@@ -21,11 +21,11 @@ export const jobKeyOf = (source: string, queryHash: string, maxAgeDays: number, 
 const subreddit = (url: string): string | undefined => { const m = /\/r\/([^/]+)\//i.exec(url); return m ? `r/${m[1].toLowerCase()}` : undefined; };
 const sleepFree = (): Promise<void> => Promise.resolve();
 
-async function fetchWithRetry(a: SourceAdapter, url: string, signal?: AbortSignal): Promise<FetchedPage> {
+async function fetchWithRetry(a: SourceAdapter, url: string, spend: () => boolean, signal?: AbortSignal): Promise<FetchedPage> {
   try {
     return await a.fetch(url, { signal });
   } catch (e) {
-    if (e instanceof SourceError && e.kind === "transient") { await sleepFree(); return a.fetch(url, { signal }); }
+    if (e instanceof SourceError && e.kind === "transient" && spend()) { await sleepFree(); return a.fetch(url, { signal }); } // the retry is a call too: charged and capped
     throw e;
   }
 }
@@ -54,8 +54,10 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
   bump(st, "pagesTotal");
   if (!st.budget.quote("page", {}) || (a.paid && !st.budget.quote("paid", {}))) { st.stop = "budget"; return "skip"; }
   let page: FetchedPage;
+  const charge = (): boolean => { if (!st.budget.quote("page", {}) || (a.paid && !st.budget.quote("paid", {}))) { st.stop = "budget"; return false; } st.budget.spend(a.paid ? "paid" : "page", {}); return true; };
   try {
-    page = await fetchWithRetry(a, url);
+    st.budget.spend(a.paid ? "paid" : "page", {}); // spent when the call is made, so failed and billed-but-failed calls still count
+    page = await fetchWithRetry(a, url, charge);
   } catch (e) {
     if (stopOnFatal(st, e)) return "skip";
     if (e instanceof SourceError && e.kind === "blocked") bump(st, "blocked");
@@ -63,7 +65,6 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
     else { logFailure("listener.fetch", e); bump(st, "fetchFailed"); }
     return "skip";
   }
-  st.budget.spend(a.paid ? "paid" : "page", {});
   bump(st, "pagesRead");
 
   const fromText = postedAt({ pageText: page.text, fetchedAt: new Date(page.fetchedAt), url });
@@ -108,8 +109,10 @@ export async function collect(deps: ListenerDeps, st: RunState): Promise<void> {
         const jobKey = jobKeyOf(a.id, q.hash, maxAge, st.now, page);
         if (await deps.store.jobDone(st.projectId, jobKey)) continue; // resumed run: this page is finished
         if (!st.budget.quote("page", {}) || (a.paid && !st.budget.quote("paid", {}))) { st.stop = "budget"; break; }
+        if (!(await holdLease(deps, st))) return;
         let res;
         try {
+          st.budget.spend(a.paid ? "paid" : "page", {}); // charged when made, even if it fails
           res = await a.search(q, page, {});
         } catch (e) {
           if (stopOnFatal(st, e)) break;
@@ -118,14 +121,19 @@ export async function collect(deps: ListenerDeps, st: RunState): Promise<void> {
           await deps.store.recordJob({ projectId: st.projectId, runId: st.runId, jobKey, queryHash: q.hash, source: a.id, page, status: "failed", newRows: 0, fetched: 0 });
           break; // one failing query never kills the run
         }
-        st.budget.spend(a.paid ? "paid" : "page", {});
         if (page === 0) bump(st, "queries");
         let newRows = 0, fetched = 0;
         for (const hit of res.hits) {
           if (st.stop) break;
           bump(st, "hits");
           const before = st.counts.pagesRead ?? 0;
-          const r = await handleHit(deps, st, a, q, hit, ageDays);
+          let r: Awaited<ReturnType<typeof handleHit>> = "skip";
+          try {
+            r = await handleHit(deps, st, a, q, hit, ageDays);
+          } catch (e) {
+            logFailure("listener.hit", e); // one hostile or broken page must not crash the run or loop it forever
+            bump(st, "hitFailed");
+          }
           if ((st.counts.pagesRead ?? 0) > before) fetched++;
           if (r === "new") newRows++;
         }

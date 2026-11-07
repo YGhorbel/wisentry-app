@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { NEAR_DUP_BITS } from "./dedup";
 import { ClassifierOutputSchema, PostSchema, newRunId, type Post, type Signal } from "./post";
-import { aggregateDays, type ListenerStore, type RunRecord } from "./store";
+import { MAX_CLASSIFY_ATTEMPTS, aggregateDays, type ListenerStore, type RunRecord } from "./store";
 
 const iso = (d: Date | null): string | undefined => (d ? d.toISOString() : undefined);
 const toPost = (x: any): Post => PostSchema.parse({
@@ -21,32 +21,37 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
     async claimRun(r) {
       const lease = new Date(r.now.getTime() + r.leaseMs);
       const ins = await pool.query(
-        `INSERT INTO app.listener_runs (id, project_id, run_key, window_from, window_to, status, lease_until, started_at)
-         VALUES ($1,$2,$3,$4,$5,'running',$6,$7) ON CONFLICT (project_id, run_key) DO NOTHING RETURNING id`,
+        `INSERT INTO app.listener_runs (id, project_id, run_key, window_from, window_to, status, lease_until, started_at, attempt)
+         VALUES ($1,$2,$3,$4,$5,'running',$6,$7,1) ON CONFLICT (project_id, run_key) DO NOTHING RETURNING id`,
         [newRunId(), r.projectId, r.runKey, r.windowFrom, r.windowTo, lease, r.now],
       );
-      if (ins.rows[0]) return { kind: "new", runId: ins.rows[0].id };
+      if (ins.rows[0]) return { kind: "new", runId: ins.rows[0].id, attempt: 1 };
       const take = await pool.query(
-        `UPDATE app.listener_runs SET status = 'running', lease_until = $3, finished_at = NULL
-         WHERE project_id = $1 AND run_key = $2 AND (status = 'failed' OR (status = 'running' AND lease_until < $4)) RETURNING id`,
+        `UPDATE app.listener_runs SET status = 'running', lease_until = $3, finished_at = NULL, attempt = attempt + 1
+         WHERE project_id = $1 AND run_key = $2 AND (status = 'failed' OR (status = 'running' AND lease_until < $4)) RETURNING id, attempt`,
         [r.projectId, r.runKey, lease, r.now],
       );
-      if (take.rows[0]) return { kind: "resumed", runId: take.rows[0].id };
+      if (take.rows[0]) return { kind: "resumed", runId: take.rows[0].id, attempt: take.rows[0].attempt };
       const cur = await pool.query("SELECT id, status FROM app.listener_runs WHERE project_id = $1 AND run_key = $2", [r.projectId, r.runKey]);
       if (!cur.rows[0]) throw new Error("run row vanished while claiming");
       return { kind: "duplicate", runId: cur.rows[0].id, status: cur.rows[0].status };
+    },
+    async renewLease(id, p, attempt, now, leaseMs) {
+      const r = await pool.query("UPDATE app.listener_runs SET lease_until = $5 WHERE id = $1 AND project_id = $2 AND attempt = $3 AND status = 'running' AND $4::timestamptz IS NOT NULL", [id, p, attempt, now, new Date(now.getTime() + leaseMs)]);
+      return (r.rowCount ?? 0) > 0;
     },
     async lastFinishedWindowEnd(p) {
       const r = await pool.query("SELECT max(window_to) AS t FROM app.listener_runs WHERE project_id = $1 AND status = 'done'", [p]);
       return r.rows[0]?.t ?? undefined;
     },
     async jobDone(p, k) {
-      return (await pool.query("SELECT 1 FROM app.listener_jobs WHERE project_id = $1 AND job_key = $2", [p, k])).rowCount! > 0;
+      return ((await pool.query("SELECT 1 FROM app.listener_jobs WHERE project_id = $1 AND job_key = $2 AND status = 'done'", [p, k])).rowCount ?? 0) > 0;
     },
     async recordJob(j) {
       await pool.query(
         `INSERT INTO app.listener_jobs (project_id, run_id, job_key, query_hash, source, page, status, new_rows, fetched)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (project_id, job_key) DO NOTHING`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (project_id, job_key) DO UPDATE SET run_id = EXCLUDED.run_id, status = EXCLUDED.status, new_rows = EXCLUDED.new_rows, fetched = EXCLUDED.fetched WHERE app.listener_jobs.status <> 'done'`,
         [j.projectId, j.runId, j.jobKey, j.queryHash, j.source, j.page, j.status, j.newRows, j.fetched],
       );
     },
@@ -76,17 +81,20 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
     async unclassifiedPosts(p, limit) {
       const r = await pool.query(
         `SELECT p.* FROM app.listener_posts p LEFT JOIN app.listener_signals s ON s.project_id = p.project_id AND s.post_id = p.id
-         WHERE p.project_id = $1 AND s.post_id IS NULL ORDER BY p.first_seen_at, p.id LIMIT $2`,
-        [p, Math.max(1, Math.min(limit, 1000))],
+         WHERE p.project_id = $1 AND s.post_id IS NULL AND p.classify_attempts < $3 ORDER BY p.first_seen_at, p.id LIMIT $2`,
+        [p, Math.max(1, Math.min(limit, 1000)), MAX_CLASSIFY_ATTEMPTS],
       );
       return r.rows.map(toPost);
     },
     async findNear(p, urlHash, nearHash) {
+      // Exact url first (indexed). The near-duplicate comparison scans the project's posts: fine at this scale, see finding 55 for the banded-hash fix.
+      const exact = await pool.query("SELECT 1 FROM app.listener_posts WHERE project_id = $1 AND url_hash = $2 LIMIT 1", [p, urlHash]);
+      if (exact.rowCount) return true;
       const r = await pool.query(
-        `SELECT 1 FROM app.listener_posts WHERE project_id = $1 AND (url_hash = $2 OR bit_count((('x' || near_hash)::bit(64)) # (('x' || $3::text)::bit(64))) <= $4) LIMIT 1`,
-        [p, urlHash, nearHash, NEAR_DUP_BITS],
+        `SELECT 1 FROM app.listener_posts WHERE project_id = $1 AND bit_count((('x' || near_hash)::bit(64)) # (('x' || $2::text)::bit(64))) <= $3 LIMIT 1`,
+        [p, nearHash, NEAR_DUP_BITS],
       );
-      return r.rowCount! > 0;
+      return (r.rowCount ?? 0) > 0;
     },
     async saveSignal(s: Signal) {
       await pool.query(
@@ -95,6 +103,9 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
          ON CONFLICT (project_id, post_id) DO UPDATE SET label = EXCLUDED.label, intent_strength = EXCLUDED.intent_strength, fit = EXCLUDED.fit, reason = EXCLUDED.reason, model = EXCLUDED.model, cache_key = EXCLUDED.cache_key, evidence_id = EXCLUDED.evidence_id`,
         [s.projectId, s.postId, s.label, s.intentStrength, s.fit, s.reason, s.model, s.cacheKey, s.evidenceId ?? null],
       );
+    },
+    async noteClassifyFailure(p, id) {
+      await pool.query("UPDATE app.listener_posts SET classify_attempts = classify_attempts + 1 WHERE project_id = $1 AND id = $2", [p, id]);
     },
     async getPost(p, id) {
       const r = await pool.query("SELECT * FROM app.listener_posts WHERE project_id = $1 AND id = $2", [p, id]);
@@ -109,13 +120,17 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
     async putCached(p, k, model, out) {
       await pool.query("INSERT INTO app.classifier_cache (project_id, cache_key, model, output) VALUES ($1,$2,$3,$4) ON CONFLICT (project_id, cache_key) DO NOTHING", [p, k, model, JSON.stringify(out)]);
     },
-    async finishRun(id, p, f) {
+    async finishRun(id, p, attempt, f) {
       const r = await pool.query(
         `UPDATE app.listener_runs SET status = $3, stop_reason = $4, counts = $5, calls = $6, input_tokens = $7, output_tokens = $8, cost_usd = $9, quote = $10, log = $11, finished_at = $12
-         WHERE id = $1 AND project_id = $2`,
-        [id, p, f.status, f.stopReason ?? null, JSON.stringify(f.counts), f.calls, f.inputTokens, f.outputTokens, f.costUsd, JSON.stringify(f.quote ?? null), JSON.stringify(f.log), f.now],
+         WHERE id = $1 AND project_id = $2 AND attempt = $13 AND status = 'running'`,
+        [id, p, f.status, f.stopReason ?? null, JSON.stringify(f.counts), f.calls, f.inputTokens, f.outputTokens, f.costUsd, JSON.stringify(f.quote ?? null), JSON.stringify(f.log), f.now, attempt],
       );
-      if (!r.rowCount) throw new Error("run not found in this project");
+      if (r.rowCount) return true;
+      const exists = await pool.query("SELECT 1 FROM app.listener_runs WHERE id = $1 AND project_id = $2", [id, p]);
+      if (!exists.rowCount) throw new Error("run not found in this project");
+      return false; // another attempt holds the run
+
     },
     async getRun(p, id) {
       const r = await pool.query("SELECT * FROM app.listener_runs WHERE project_id = $1 AND id = $2", [p, id]);

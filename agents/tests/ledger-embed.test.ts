@@ -79,3 +79,21 @@ describe("makeEmbedder (Bedrock options)", () => {
     expect(seen[1].providerOptions).toEqual({ amazonBedrock: { inputType: "search_query", outputDimension: EMBED_DIM, truncate: "END" } });
   });
 });
+
+describe("embedPending is scoped by project when asked", () => {
+  it("embeds only the given project's rows and leaves the other project pending", async () => {
+    const { memoryLedgerStore } = await import("../src/ledger/store");
+    const { newSourceId } = await import("../src/ledger/schema");
+    const store = memoryLedgerStore();
+    for (const p of ["test-embed-a", "test-embed-b"]) {
+      const s = await store.addSource({ id: newSourceId(), projectId: p, url: "https://example.com/t", sourceType: "fixture", fetchedAt: "2026-11-01T00:00:00Z", text: `hello ${p} world`, textHash: `h-${p}`, threadKey: "t", language: "en" });
+      await store.addEvidence({ projectId: p, sourceId: s.id, quote: `hello ${p}`, kind: "observed", confidence: 0.5 });
+    }
+    const emb = fakeEmbedder();
+    const r = await embedPending(store, emb, { model: "m", projectId: "test-embed-a" });
+    expect(r.embedded).toBe(1);
+    expect(emb.calls.flat()).toEqual(["hello test-embed-a"]);
+    expect((await store.pendingEmbeddings(10, "test-embed-b")).length).toBe(1);
+    expect((await store.pendingEmbeddings(10, "test-embed-a")).length).toBe(0);
+  });
+});

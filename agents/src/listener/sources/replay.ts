@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { canonicalUrl, externalIdOf } from "../post";
 import { SourceError, type FetchedPage, type SearchHit, type SourceAdapter } from "./types";
@@ -9,6 +10,8 @@ import { SourceError, type FetchedPage, type SearchHit, type SourceAdapter } fro
  * `{ url, data: { markdown, data: { title } } }`) and the committed synthetic fixtures in fixtures/listener/.
  * Stored text is internal: this module never logs it.
  */
+/** Saved files are small; anything bigger is skipped rather than read into memory. */
+const MAX_FILE_BYTES = 5_000_000;
 const fold = (s: string): string => s.normalize("NFKC").toLowerCase();
 const subredditOf = (url: string): string | undefined => { const m = /\/r\/([^/]+)\//i.exec(url); return m ? `r/${m[1].toLowerCase()}` : undefined; };
 const normCommunity = (c: string): string => { const l = c.trim().toLowerCase(); return l.startsWith("r/") ? l : `r/${l}`; };
@@ -19,9 +22,11 @@ function* jsonFiles(dir: string): Generator<string> {
   for (const name of readdirSync(dir).sort()) {
     if (name.startsWith(".")) continue;
     const p = join(dir, name);
-    const st = statSync(p);
+    let st;
+    try { st = lstatSync(p); } catch { continue; } // lstat: a symlink (or a loop) is never followed out of the folder
+    if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) yield* jsonFiles(p);
-    else if (name.endsWith(".json")) yield p;
+    else if (name.endsWith(".json") && st.size <= MAX_FILE_BYTES) yield p;
   }
 }
 
@@ -33,13 +38,17 @@ function load(dir: string): Loaded {
     if (d && typeof d === "object" && Array.isArray(d.data?.results)) {
       for (const r of d.data.results) {
         if (typeof r?.url !== "string" || !r.url.includes("/comments/")) continue;
-        const id = externalIdOf("replay", r.url);
-        if (!out.hits.has(id)) out.hits.set(id, { url: canonicalUrl(r.url), title: String(r.name ?? ""), snippet: String(r.content ?? ""), community: subredditOf(r.url) });
+        try {
+          const id = externalIdOf("replay", r.url);
+          if (!out.hits.has(id)) out.hits.set(id, { url: canonicalUrl(r.url), title: String(r.name ?? ""), snippet: String(r.content ?? ""), community: subredditOf(r.url) });
+        } catch { continue; } // a malformed url in one saved result is skipped, not fatal
       }
     } else if (typeof d?.url === "string" && typeof d?.data?.markdown === "string") {
-      const id = externalIdOf("replay", d.url);
-      const c = d.data?.data?.visible_comment_count;
-      out.pages.set(id, { title: String(d.data?.data?.title ?? ""), text: d.data.markdown, comments: Number.isInteger(c) ? c : undefined });
+      try {
+        const id = externalIdOf("replay", d.url);
+        const c = d.data?.data?.visible_comment_count;
+        out.pages.set(id, { title: String(d.data?.data?.title ?? ""), text: d.data.markdown, comments: Number.isInteger(c) && c >= 0 ? c : undefined });
+      } catch { continue; }
     }
   }
   return out;
@@ -85,6 +94,6 @@ export function replayAdapter(opts: ReplayOptions): SourceAdapter {
 /** LISTENER_REPLAY_DIR, else the saved research runs next to the repo; undefined when neither exists (CI, other machines). */
 export function g1RunsDir(env: Record<string, string | undefined> = process.env): string | undefined {
   const explicit = env.LISTENER_REPLAY_DIR?.trim();
-  const dir = explicit || new URL("../../../../../research/g1-runs", import.meta.url).pathname;
+  const dir = explicit || fileURLToPath(new URL("../../../../../research/g1-runs", import.meta.url));
   return existsSync(dir) ? dir : undefined;
 }

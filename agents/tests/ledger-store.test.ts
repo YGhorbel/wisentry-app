@@ -21,6 +21,14 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       expect((await store.getSources(a, [s1.id])).get(s1.id)?.text).toBe(TEXT);
     });
 
+    it("pendingEmbeddings can be scoped to one project", async () => {
+      const { store, a, b } = await make();
+      for (const p of [a, b]) { const s = await store.addSource(source(p)); await store.addEvidence({ projectId: p, sourceId: s.id, quote: "too expensive", kind: "observed", confidence: 0.9, language: "en" }); }
+      expect((await store.pendingEmbeddings(50, a)).every((x) => x.projectId === a)).toBe(true);
+      expect((await store.pendingEmbeddings(50, a)).length).toBe(1);
+      expect((await store.pendingEmbeddings(50)).filter((x) => x.projectId === a || x.projectId === b).length).toBe(2);
+    });
+
     it("computes the span, refuses a quote that is not in the source, and dedups by content hash", async () => {
       const { store, a } = await make();
       const s = await store.addSource(source(a));

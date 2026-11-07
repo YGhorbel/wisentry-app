@@ -51,9 +51,9 @@ export function fakeEmbedder(): Embedder & { calls: string[][]; purposes: string
  * a finished row is never listed again. A failed batch throws and leaves its rows pending; earlier batches stay saved.
  * Errors carry the error class and status only, never the text.
  */
-export async function embedPending(store: LedgerStore, embedder: Embedder, opts: { batch?: number; limit?: number; model: string }): Promise<{ embedded: number }> {
+export async function embedPending(store: LedgerStore, embedder: Embedder, opts: { batch?: number; limit?: number; model: string; projectId?: string }): Promise<{ embedded: number }> {
   const batch = Math.max(1, Math.min(opts.batch ?? 96, 96));
-  const pending = await store.pendingEmbeddings(opts.limit ?? 1000);
+  const pending = await store.pendingEmbeddings(opts.limit ?? 1000, opts.projectId);
   let embedded = 0;
   for (let i = 0; i < pending.length; i += batch) {
     const slice = pending.slice(i, i + batch);

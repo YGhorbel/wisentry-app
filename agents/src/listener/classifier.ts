@@ -23,7 +23,8 @@ A post that promotes the poster's own product is "other". Use only what the post
 
 const clip = (s: string | undefined, n: number): string => (s ?? "").normalize("NFKC").slice(0, n);
 /** NFKC first: the input processor normalises later, and full-width look-alikes would turn back into real tags. */
-const defang = (s: string): string => s.normalize("NFKC").replace(/<\/?\s*(post|brief)\b/gi, "[tag");
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u2060-\u2064\ufeff\u{e0000}-\u{e007f}]/gu;
+const defang = (s: string): string => s.normalize("NFKC").replace(CONTROL, "").replace(/<\/?\s*(post|brief)\b/gi, "[tag");
 
 export type FitContext = { problem?: string; audience?: string; keywords: string[] };
 export const fitHash = (f: FitContext): string => sha256(JSON.stringify([f.problem ?? "", f.audience ?? "", f.keywords]));

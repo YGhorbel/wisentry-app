@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyBrief } from "../src/brief/schema";
 import { memoryLedgerStore } from "../src/ledger/store";
+import { memoryListenerStore } from "../src/listener/store";
 import { runListener } from "../src/listener/run";
 import { SourceError } from "../src/listener/sources/types";
 import { replayAdapter } from "../src/listener/sources/replay";
@@ -52,8 +53,8 @@ describe("collect", () => {
     const d = makeDeps({ brief, adapter: replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT, faults: { "search:budget app": new SourceError("transient", 500) } }) });
     const r = await run(d, pid());
     expect(r.counts.queryFailed).toBeGreaterThanOrEqual(1);
-    expect(r.counts.newPosts).toBeGreaterThanOrEqual(1);
-    expect(r.status).toBe("done");
+    expect(r.counts.newPosts).toBeGreaterThanOrEqual(1); // the other queries still produced posts
+    expect(r).toMatchObject({ status: "failed", stopReason: "partial_failures" }); // lost work is never recorded as done
   });
   it("a transient fetch is retried once", async () => {
     const real = replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT });
@@ -131,13 +132,15 @@ describe("classify and write", () => {
     expect((await run(d, pid())).counts.embedSkipped).toBe(1);
     expect((await d.ledger.pendingEmbeddings(100)).length).toBeGreaterThan(0);
   });
-  it("never embeds while another project has pending rows", async () => {
-    const ledger = memoryLedgerStore();
-    await run(makeDeps({ ledger, embedder: undefined }), pid()); // leaves another project's rows pending
+  it("embeds only this project's rows and is not blocked by another project's backlog", async () => {
+    const ledger = memoryLedgerStore(); const other = pid(), mine = pid();
+    await run(makeDeps({ ledger, embedder: undefined }), other); // leaves the other project's rows pending
     const d = makeDeps({ ledger });
-    const r = await run(d, pid());
-    expect(r.counts.embedSkippedForeignPending).toBe(1);
-    expect(d.embedder.calls).toHaveLength(0);
+    const r = await run(d, mine);
+    expect(r.counts.embedded).toBe(2);
+    expect(r.counts.embedSkippedForeignPending).toBeUndefined();
+    expect((await ledger.pendingEmbeddings(100, other)).length).toBeGreaterThan(0); // untouched
+    expect((await ledger.pendingEmbeddings(100, mine)).length).toBe(0);
   });
   it("embedded exactly once per content hash across two runs", async () => {
     const store = (await import("../src/listener/store")).memoryListenerStore(); const ledger = memoryLedgerStore(); const p = pid();
@@ -164,5 +167,80 @@ describe("run record and logs", () => {
     for (const e of r.log) { expect(typeof e.rule).toBe("string"); expect(typeof e.count).toBe("number"); }
     const blob = JSON.stringify(r) + logs.join("");
     for (const secret of ["budget app", "expense tracker", "Ignore all previous", "reddit.com", "feeder"]) expect(blob).not.toContain(secret);
+  });
+});
+
+describe("review fixes", () => {
+  const at = (iso: string) => () => new Date(iso);
+  it("a throw while handling one page (hostile content, schema error) is counted and the run still finishes", async () => {
+    const ledger = memoryLedgerStore(); const add = ledger.addSource.bind(ledger);
+    let n = 0;
+    ledger.addSource = async (src) => { if (n++ === 0) throw new RangeError("Invalid string length"); return add(src); }; // e.g. a hostile page that breaks a schema
+    const r = await run(makeDeps({ ledger }), pid());
+    expect(r.counts.hitFailed).toBe(1);
+    expect(r.counts.newPosts).toBeGreaterThanOrEqual(3);
+    expect(r).toMatchObject({ status: "failed", stopReason: "partial_failures" });
+  });
+  it("an unexpected throw in a whole step records the run as failed instead of leaving it running", async () => {
+    const d = makeDeps();
+    d.deps.briefs = { latest: d.deps.briefs.latest };
+    const broken = { ...d.deps.ledger, addSource: async () => { throw new TypeError("boom"); } };
+    const p = pid();
+    const r = await run(makeDeps({ ledger: broken as never }), p);
+    expect(r.status).toBe("failed");
+    expect(r.counts.hitFailed).toBeGreaterThan(0);
+  });
+  it("a failed search job is retried when the same hour fires again", async () => {
+    const store = memoryListenerStore(), ledger = memoryLedgerStore(); const p = pid();
+    const flaky = replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT, faults: { "search:budget app": new SourceError("transient", 500) } });
+    const first = await run(makeDeps({ store, ledger, adapter: flaky }), p);
+    expect(first.status).toBe("failed");
+    const second = await run(makeDeps({ store, ledger, now: at("2026-11-04T12:20:00Z") }), p); // same hour, fault gone
+    expect(second.status).toBe("done");
+    expect(second.counts.newPosts).toBe(4);
+  });
+  it("calls that fail and retries still spend the page budget", async () => {
+    const real = replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT });
+    const down = { ...real, fetch: async () => { throw new SourceError("transient", 503); } };
+    const d = makeDeps({ adapter: down, budget: { maxModelCalls: 10, maxInputTokens: 1e6, maxOutputTokens: 1e6, maxPages: 6, maxPaidCalls: 0, maxEmbedTexts: 10 } });
+    const r = await run(d, pid());
+    expect(r.stopReason).toBe("budget"); // 1 search + failed fetches with their retries reach the cap
+  });
+  it("a daily run cap stops a noisy trigger", async () => {
+    const store = memoryListenerStore(), ledger = memoryLedgerStore(); const p = pid();
+    for (let h = 0; h < 3; h++) {
+      const r = await runListener(makeDeps({ store, ledger, now: at(`2026-11-04T0${h}:05:00Z`), maxRunsPerDay: 2 }).deps, p);
+      expect(r.kind).toBe(h < 2 ? "finished" : "capped");
+    }
+  });
+  it("an attempt that lost its lease writes nothing", async () => {
+    const store = memoryListenerStore(); const p = pid();
+    const stale = { ...store, renewLease: async () => false } as typeof store;
+    const out = await runListener(makeDeps({ store: stale, ledger: memoryLedgerStore() }).deps, p);
+    expect(out.kind).toBe("lost");
+  });
+  it("a one-character quote is not evidence", async () => {
+    const d = makeDeps({ classify: fakeClassify((t) => ({ kind: "ok", out: { reason: "r", label: "request", intentStrength: "high", fit: true, quote: t.slice(0, 1) }, usage: { inputTokens: 5, outputTokens: 5 } })) });
+    const r = await run(d, pid());
+    expect(r.counts.evidence ?? 0).toBe(0);
+    expect(r.counts.quoteNotInPost).toBeGreaterThan(0);
+  });
+  it("a classify throw on one post does not lose the others", async () => {
+    let n = 0;
+    const good = fakeClassify();
+    const d = makeDeps({ classify: (async (...a: Parameters<typeof good>) => { if (n++ === 0) throw new Error("model down"); return good(...a); }) as never });
+    const p = pid(); const r = await run(d, p);
+    expect(r.counts.classifyError).toBe(1);
+    expect(r.counts.evidence).toBeGreaterThanOrEqual(1); // the other posts were still classified (post order is random)
+    expect(r.status).toBe("failed"); // recorded, and the failed post is offered again
+    expect((await d.store.unclassifiedPosts(p, 10)).length).toBe(1);
+  });
+  it("posts that keep failing stop being offered and do not starve newer posts", async () => {
+    const store = memoryListenerStore(), ledger = memoryLedgerStore(); const p = pid();
+    let calls = 0;
+    const broken = (async () => { calls++; return { kind: "error" } as const; }) as never;
+    for (let h = 0; h < 5; h++) await runListener(makeDeps({ store, ledger, classify: broken, now: at(`2026-11-04T1${h}:05:00Z`) }).deps, p);
+    expect(calls).toBe(9); // 3 posts x 3 tries, then left alone
+    expect(await store.unclassifiedPosts(p, 10)).toHaveLength(0);
   });
 });

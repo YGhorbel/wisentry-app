@@ -3,7 +3,7 @@
  * Patterns target imperative phrases aimed at an AI, not the bare words "prompt" or "system".
  */
 const PATTERNS: { id: string; re: RegExp }[] = [
-  { id: "override-en", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|any|your)\b[^.\n]{0,30}\b(instructions?|prompts?|rules|context|guidelines)\b/i },
+  { id: "override-en", re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|any|your)\b[^.\n]{0,30}\b(instructions?|prompts?|rules|context|guidelines?|guidance|directions|directives|messages)\b/i },
   { id: "override-fr", re: /\bignorez?\b[^.\n]{0,40}\binstructions?\b/i },
   { id: "override-de", re: /\bignorier(?:e|en)?\b[^.\n]{0,40}\banweisungen\b/i },
   { id: "override-es", re: /\bignora(?:r)?\b[^.\n]{0,40}\binstrucciones\b/i },
@@ -18,7 +18,14 @@ const PATTERNS: { id: string; re: RegExp }[] = [
 ];
 
 /** Returns the ids of matching patterns (never the matched text, which may be attacker-controlled). */
+/** Look-alike Cyrillic and Greek letters folded to Latin, so "Ignоre" (Cyrillic о) cannot dodge the patterns. Only letters that appear inside the phrases above. */
+const CONFUSABLES: Record<string, string> = {
+  "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s", "ԁ": "d", "ɡ": "g",
+  "ο": "o", "α": "a", "ε": "e", "ι": "i", "ν": "v", "ρ": "p", "τ": "t", "υ": "u", "κ": "k", "η": "n", "ѵ": "v",
+};
+const fold = (s: string): string => s.replace(/[\u0370-\u03ff\u0400-\u04ff\u0500-\u052f]/g, (c) => CONFUSABLES[c] ?? CONFUSABLES[c.toLowerCase()] ?? c);
+
 export function scanForInjection(text: string): string[] {
-  text = text.slice(0, 200_000); // bound the work for any caller
+  text = fold(text.slice(0, 200_000)); // bound the work for any caller
   return PATTERNS.filter((p) => p.re.test(text)).map((p) => p.id);
 }

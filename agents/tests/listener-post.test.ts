@@ -64,3 +64,12 @@ describe("migration 0005", () => {
     for (const [, name, body] of tables) expect(body, name).toMatch(/project_id/);
   });
 });
+
+describe("normalisePostText bounds its work", () => {
+  it("a huge expanding input is capped before NFKC runs", () => {
+    const t0 = Date.now();
+    const out = normalisePostText("ﷺ".repeat(3_000_000), 100); // each char expands to 18 under NFKC
+    expect(out.length).toBeLessThanOrEqual(100);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+});
