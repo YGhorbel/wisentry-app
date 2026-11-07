@@ -17,7 +17,8 @@
     "snapshot:sites": "tsx scripts/snapshot-sites.ts",
     "eval:brief": "tsx scripts/eval-brief.ts",
     "check:expected": "tsx scripts/check-expected.ts",
-    "smoke:brief": "tsx scripts/smoke-brief.ts"
+    "smoke:brief": "tsx scripts/smoke-brief.ts",
+    "check:embedder": "tsx scripts/check-embedder.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
