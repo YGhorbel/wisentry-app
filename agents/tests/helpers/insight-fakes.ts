@@ -6,6 +6,7 @@ import { newSourceId, type EvidenceRecord, type Kind } from "../../src/ledger/sc
 import type { LedgerStore } from "../../src/ledger/store";
 import { mockModel } from "./mock-model";
 
+const STOP = new Set(["with", "every", "that", "this", "from", "have", "your", "they", "them", "what", "when", "just", "about", "because", "still", "keeps", "been", "were", "does", "will", "into", "than", "then", "there", "their", "also", "only", "much", "even", "again", "never", "always", "could", "would", "should", "where", "which", "while", "after", "before", "anyone", "everything", "something"]);
 /** Hashed word counts into EMBED_DIM slots: texts that share words are close under cosine. Deterministic, no network. */
 export function bagOfWordsEmbedder(): Embedder & { calls: Array<{ texts: string[]; purpose: string }> } {
   const calls: Array<{ texts: string[]; purpose: string }> = [];
@@ -14,6 +15,7 @@ export function bagOfWordsEmbedder(): Embedder & { calls: Array<{ texts: string[
     return texts.map((t) => {
       const v = new Array<number>(EMBED_DIM).fill(0);
       for (const w of t.toLowerCase().normalize("NFKC").match(/\p{L}+/gu) ?? []) {
+        if (w.length <= 3 || STOP.has(w)) continue; // content words only, so overlap means shared topic
         let h = 2166136261;
         for (const ch of w) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
         v[(h >>> 0) % EMBED_DIM] += 1;

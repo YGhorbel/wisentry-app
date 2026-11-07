@@ -20,7 +20,8 @@
     "smoke:brief": "tsx scripts/smoke-brief.ts",
     "check:embedder": "tsx scripts/check-embedder.ts",
     "eval:verifier": "tsx scripts/eval-verifier.ts",
-    "eval:listener": "tsx scripts/eval-listener.ts"
+    "eval:listener": "tsx scripts/eval-listener.ts",
+    "eval:insights": "tsx scripts/eval-insights.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
