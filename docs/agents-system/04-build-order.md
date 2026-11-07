@@ -32,7 +32,7 @@ One change at a time per eval run (prompt, model, or tool), so improvements can 
 | D11 | Which AWS services replace the containers in production | After the Docker-only phase | Decided later by the founder; the rules in `01-architecture.md` 6.3 keep it a configuration change |
 | D7 | Is the first report free and automatic at the end of onboarding? | Brick 3 | Yes, capped (see budgets below) |
 | D8 | Tier 1 scope: all 31 components or a cut? | This document | Build the cut in section 3; the other Tier 1 items follow in bricks 8 to 10 |
-| D9 | Brief says objection mining and experiments are Phase 2; the long list makes them Tier 1 | Brick 6 | Confirm when the MVP scope is written |
+| D9 | Brief says objection mining and experiments are Phase 2; the long list makes them Tier 1 | Brick 6 | **Decided 2026-11-07 (founder):** objections are in the MVP scope (brick 6). Experiments stay in brick 10 |
 | D10 | Data gates G1 (demand), G2 (terms), G3 (cost) and flags 2a to 2c | Bricks 5, 9, 11 | Unchanged and still open; they gate the Listener's customer use, country statistics and the lead chain |
 
 ## 3. The bricks
