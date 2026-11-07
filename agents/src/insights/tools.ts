@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LEDGER_PROJECT_KEY } from "../ledger/guard";
 import { Kind } from "../ledger/schema";
 import { SignalLabel } from "../listener/post";
+import { meterFrom } from "./budget-guard";
 import { briefBlock } from "./prompt";
 import { searchEvidenceFor, type InsightReadDeps } from "./search";
 
@@ -48,7 +49,8 @@ export function createInsightTools(deps: InsightReadDeps) {
     execute: async (input, context) => {
       const projectId = projectFrom(context?.requestContext);
       if (!projectId) return { error: "no_project" };
-      const r = await searchEvidenceFor(deps, projectId, input);
+      // The run budget travels in the request context; without it the (zero-allowance) default of the deps applies.
+      const r = await searchEvidenceFor({ ...deps, budget: meterFrom(context?.requestContext)?.budget ?? deps.budget }, projectId, input);
       return { items: r.items, semantic: r.semantic, withheld: r.withheld, ...(r.note ? { note: r.note } : {}) };
     },
   });

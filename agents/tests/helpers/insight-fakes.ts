@@ -65,3 +65,40 @@ export function scriptedModel(fn: (prompt: string, call: number) => string) {
 export const idsIn = (prompt: string): string[] => [...new Set(prompt.match(/ev_[a-z0-9]{20}/g) ?? [])];
 
 export const rid = (): string => Math.random().toString(36).slice(2, 10);
+
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import type { Judge } from "../../src/ledger/judge";
+
+export type Turn = { text: string | (() => string) } | { tool: string; input: unknown };
+/** A model that plays a fixed list of turns, one per call: either text or a tool call. Counts calls. */
+export function turnsModel(turns: Turn[]) {
+  const state = { calls: 0 };
+  const usage = { inputTokens: { total: 40 }, outputTokens: { total: 20 } };
+  const next = () => turns[Math.min(state.calls++, turns.length - 1)];
+  const parts = (t: Turn) => ("text" in t
+    ? { content: [{ type: "text", text: typeof t.text === "function" ? t.text() : t.text }], finish: { unified: "stop", raw: "stop" } }
+    : { content: [{ type: "tool-call", toolCallId: `call_${state.calls}`, toolName: t.tool, input: JSON.stringify(t.input) }], finish: { unified: "tool-calls", raw: "tool_calls" } });
+  const model = new MockLanguageModelV4({
+    doGenerate: async () => { const p = parts(next()); return { content: p.content, finishReason: p.finish, usage, warnings: [] }; },
+    doStream: async () => {
+      const p = parts(next());
+      const chunks = p.content.flatMap((c) => c.type === "text"
+        ? [{ type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: c.text }, { type: "text-end", id: "t" }]
+        : [c]);
+      return { stream: simulateReadableStream({ chunks: [...chunks, { type: "finish", finishReason: p.finish, usage }] }) };
+    },
+  } as never);
+  return { model: model as never, state };
+}
+
+export type JudgeScript = "supported" | "partial" | "unsupported" | "unavailable";
+export function scriptedJudge(f: (claimText: string) => JudgeScript = () => "supported"): Judge & { calls: number } {
+  const fn = (async (claim) => {
+    fn.calls++;
+    const v = f(claim.text);
+    if (v === "unavailable") return { kind: "unverified", cause: "error" } as const;
+    return { kind: "verdict", verdict: v, reason: "scripted", model: "judge/test", usage: { inputTokens: 50, outputTokens: 20 } } as const;
+  }) as Judge & { calls: number };
+  fn.calls = 0;
+  return fn;
+}
