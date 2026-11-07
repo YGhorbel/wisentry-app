@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, familyOf, modelFor, providerOf } from "../src/models";
+import { assertEvalJudgeIndependent, assertJudgeIndependent, EMBED_DIM, embedModelId, evalJudgeModel, familyOf, modelFor, providerOf } from "../src/models";
 
 describe("model tiers", () => {
   it("maps every tier to a router string", () => {
@@ -41,5 +41,13 @@ describe("independence rules", () => {
   });
   it("a different platform does not excuse the same family", () => {
     expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "openrouter/openai/gpt-oss-120b" })).toThrow();
+  });
+});
+
+describe("embedding model (D12)", () => {
+  it("defaults to Cohere Embed v4 at 1024 dimensions and can be overridden", () => {
+    expect(embedModelId({})).toBe("cohere.embed-v4:0");
+    expect(embedModelId({ EMBED_MODEL: " amazon.titan-embed-text-v2:0 " })).toBe("amazon.titan-embed-text-v2:0");
+    expect(EMBED_DIM).toBe(1024);
   });
 });

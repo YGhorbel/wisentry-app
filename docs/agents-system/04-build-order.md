@@ -27,7 +27,7 @@ One change at a time per eval run (prompt, model, or tool), so improvements can 
 | D3 | Auth for the app (sign-in method, who logs in) | Before real users at brick 3 | Open since `docs/stack.md`; a dev session is enough to build |
 | D4 | Anonymous guest preview in v1? | Brick 3 | No; signed-in only, as the long-list review deferred guest preview |
 | D5 | Model providers for generator and judge | Brick 1 | Decided for testing: generator on Ollama Cloud or OpenRouter, judge on Gemini (`01-architecture.md` 6.4). No local models. Production models chosen later and re-baselined |
-| D12 | Embedding model and vector size (AWS) | Brick 4 | Test Bedrock candidates on multilingual fixtures; verify region and model access; the vector column size follows the model (`01-architecture.md` 6.4) |
+| D12 | Embedding model and vector size (AWS) | Brick 4 | **Decided 2026-11-07:** `cohere.embed-v4:0` on Bedrock (`us-east-1`) at 1024 dimensions, so `vector(1024)`. Numbers from the multilingual test are in `docs/superpowers/plans/2026-11-07-brick-4-ledger.md` and `01-architecture.md` 6.4 |
 | D6 | Observability store for metrics | Brick 1 | **Decided 2026-11-05:** `PostgresStoreVNext` (`@mastra/pg`) in the same Postgres, traces and metrics together; production store chosen at the AWS step. Mastra's `TokenCostControl` needs a metrics-capable store, but our own usage table is the authoritative cost record, so this does not block the cost caps |
 | D11 | Which AWS services replace the containers in production | After the Docker-only phase | Decided later by the founder; the rules in `01-architecture.md` 6.3 keep it a configuration change |
 | D7 | Is the first report free and automatic at the end of onboarding? | Brick 3 | Yes, capped (see budgets below) |
