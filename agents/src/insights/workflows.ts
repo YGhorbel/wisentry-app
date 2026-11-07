@@ -1,0 +1,256 @@
+import type { Agent } from "@mastra/core/agent";
+import { createStep, createWorkflow } from "@mastra/core/workflows";
+import { z } from "zod";
+import type { Brief } from "../brief/schema";
+import { logFailure } from "../brief/log";
+import type { Embedder } from "../ledger/embed";
+import type { Judge } from "../ledger/judge";
+import type { LedgerStore } from "../ledger/store";
+import { createBudget, type Budget, type Price } from "../listener/budget";
+import type { ListenerStore } from "../listener/store";
+import type { InsightAgents } from "./agents";
+import { gatherCandidates } from "./candidates";
+import { clusterEvidence, minSimFromEnv, prepareEmbeddings } from "./cluster";
+import { labelTheme } from "./label";
+import { briefBlock, defang, quoteBlock } from "./prompt";
+import { mineQuotes, shortlist } from "./quotes";
+import { quoteInsightRun, type ModeCaps } from "./quote";
+import { runMode, type ModeResult } from "./run";
+import { newThemeId, type Gap, type Insight, type InsightMode, type Theme } from "./schema";
+import type { InsightStore } from "./store";
+
+/**
+ * One workflow per mode (02-agent-design.md 5.5). Steps pass ids and numbers only: traces store step input and output, and evidence text,
+ * labels and Brief values must not land there. Run state (budget, themes, quotes) lives in the closure keyed by run id; a crash leaves the
+ * run `running` and a new fire starts a fresh run (insight runs are on demand, not scheduled).
+ */
+export type InsightWorkflowDeps = {
+  ledger: LedgerStore;
+  listener: Pick<ListenerStore, "signals">;
+  briefs: { latest(projectId: string): Promise<Brief | null> };
+  embedder?: Embedder;
+  insights: InsightStore;
+  agents: InsightAgents;
+  labeller: Agent;
+  miner: Agent;
+  judge: Judge;
+  clock: () => Date;
+  caps: (mode: InsightMode) => ModeCaps;
+  price?: Price;
+  minSim?: number;
+};
+
+const Input = z.object({ projectId: z.string().min(1).max(200) });
+const Mid = z.object({ projectId: z.string(), runId: z.string(), skip: z.boolean() });
+const Result = z.object({
+  runId: z.string(),
+  status: z.enum(["done", "cancelled", "failed"]),
+  stopReason: z.string().optional(),
+  counts: z.record(z.string(), z.number()),
+  insightIds: z.array(z.string()),
+  gapCount: z.number(),
+  calls: z.number(), inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number().nullable(),
+});
+export type InsightResult = z.infer<typeof Result>;
+
+const FLAT_QUOTES = 40;
+type Packed = { evidenceId: string; quote: string };
+type State = {
+  projectId: string; runId: string; mode: InsightMode; budget: Budget; caps: ModeCaps;
+  counts: Record<string, number>; gaps: Gap[]; candidates: string[];
+  themes: Theme[]; packed: Map<string, Packed[]>; result?: ModeResult; failed?: string; skipReason?: string;
+};
+const bump = (st: State, k: string, n = 1): void => { st.counts[k] = (st.counts[k] ?? 0) + n; };
+
+async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReason?: string }): Promise<InsightResult> {
+  const insights: Insight[] = st.result?.insights ?? [];
+  const stopReason = st.failed ? st.failed : extra?.stopReason ?? st.result?.stopReason ?? (st.counts.answerError ? "answer_error" : undefined);
+  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" ? "cancelled" : "done";
+  const gaps = [...st.gaps, ...(st.result?.gaps ?? [])];
+  const counts = { ...st.counts, ...Object.fromEntries(Object.entries(st.result?.counts ?? {})) };
+  const spent = st.budget.spent();
+  if (insights.length) await deps.insights.saveInsights(st.projectId, st.runId, insights);
+  await deps.insights.finishRun(st.projectId, st.runId, {
+    status, stopReason, counts, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd(), gaps, now: deps.clock(),
+  });
+  return { runId: st.runId, status, stopReason, counts, insightIds: insights.map((i) => i.id), gapCount: gaps.length, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd() };
+}
+
+async function briefText(deps: InsightWorkflowDeps, projectId: string): Promise<string> {
+  const b = await deps.briefs.latest(projectId);
+  return b ? briefBlock(b) : "<brief>\n(no brief yet)\n</brief>";
+}
+
+const themeBlock = (t: Theme, packed: Packed[]): string =>
+  `<theme id="${t.id}" label="${(t.label ?? "unlabelled").replace(/["\n]/g, "")}">\n${packed.map((q) => quoteBlock({ id: q.evidenceId, quote: q.quote })).join("\n")}\n</theme>`;
+
+const TASK: Record<Exclude<InsightMode, "explore">, string> = {
+  segments: "Write the audience segment claims the quotes support.",
+  objections: "Write the objection claims the quotes support.",
+};
+
+function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWorkflowDeps) {
+  const states = new Map<string, State>();
+  const get = (id: string): State => { const s = states.get(id); if (!s) throw new Error("run state missing"); return s; };
+  /** An unexpected throw fails the run on the record and skips the remaining steps; it never looks like an empty result. */
+  const guarded = async (st: State, step: string, fn: () => Promise<void>): Promise<void> => {
+    if (st.failed || st.skipReason) return;
+    try { await fn(); } catch (e) { st.failed = logFailure(`insights.${mode}.${step}`, e) || "step_error"; }
+  };
+
+  const start = createStep({
+    id: "start", inputSchema: Input, outputSchema: Mid,
+    execute: async ({ inputData }) => {
+      const caps = deps.caps(mode);
+      const budget = createBudget(caps.budget, deps.price);
+      const projectId = inputData.projectId;
+      const now = deps.clock();
+      const st: State = { projectId, runId: "", mode, budget, caps, counts: { themes: 0 }, gaps: [], candidates: [], themes: [], packed: new Map() };
+      let quote: unknown = null;
+      try {
+        const c = await gatherCandidates({ ledger: deps.ledger, listener: deps.listener, briefs: deps.briefs, embedder: deps.embedder, budget }, projectId, mode, caps.itemCap, budget);
+        st.candidates = c.ids; st.counts.candidates = c.ids.length; st.counts.withheld = c.withheld;
+        quote = quoteInsightRun(mode, caps, c.ids.length, !!deps.embedder, deps.price);
+      } catch (e) { st.failed = logFailure(`insights.${mode}.start`, e) || "step_error"; }
+      st.runId = await deps.insights.startRun({ projectId, mode, quote, now });
+      if (!st.failed && st.candidates.length === 0) { st.skipReason = "no_evidence"; st.gaps.push({ reason: "no_evidence" }); }
+      states.set(st.runId, st);
+      return { projectId, runId: st.runId, skip: !!st.skipReason };
+    },
+  });
+
+  const themes = createStep({
+    id: "themes", inputSchema: Mid, outputSchema: Mid,
+    execute: async ({ inputData }) => {
+      const st = get(inputData.runId);
+      await guarded(st, "themes", async () => {
+        let ready = false;
+        try {
+          const prep = await prepareEmbeddings({ ledger: deps.ledger, embedder: deps.embedder, budget: st.budget }, st.projectId);
+          st.counts.embedded = prep.embedded;
+          ready = !prep.skipped;
+        } catch (e) { logFailure(`insights.${mode}.embed`, e); bump(st, "embedFailed"); }
+        if (!ready) { bump(st, "clusteringSkipped"); return; }
+        const { clusters, unclustered } = await clusterEvidence(deps.ledger, st.projectId, st.candidates, { maxClusters: st.caps.maxClusters, minSim: deps.minSim ?? minSimFromEnv() });
+        st.counts.unclustered = unclustered;
+        if (clusters.length === 0) { bump(st, "clusteringSkipped"); return; }
+        for (const cluster of clusters) {
+          const quotes = (await shortlist(deps.ledger, st.projectId, cluster, 8)).map((q) => ({ id: q.id, quote: q.quote }));
+          const label = await labelTheme(deps.labeller, { id: "-", quotes }, { projectId: st.projectId, budget: st.budget });
+          if (label.kind === "dropped") bump(st, `labelDropped:${label.rule}`);
+          st.themes.push({ id: newThemeId(), projectId: st.projectId, runId: st.runId, label: label.kind === "ok" ? label.label : undefined, evidenceIds: cluster.slice(0, 40), size: cluster.length });
+        }
+        st.counts.themes = st.themes.length;
+        await deps.insights.saveThemes(st.projectId, st.runId, st.themes);
+      });
+      return inputData;
+    },
+  });
+
+  const quotes = createStep({
+    id: "quotes", inputSchema: Mid, outputSchema: Mid,
+    execute: async ({ inputData }) => {
+      const st = get(inputData.runId);
+      await guarded(st, "quotes", async () => {
+        for (const t of st.themes) {
+          const short = await shortlist(deps.ledger, st.projectId, t.evidenceIds, 8);
+          const r = await mineQuotes(deps.miner, deps.ledger, st.projectId, short, st.budget);
+          if (r.fallback) bump(st, `quoteFallback:${r.fallback}`);
+          for (const d of r.dropped) bump(st, `quoteDropped:${d.rule}`, d.n);
+          st.packed.set(t.id, r.quotes);
+        }
+      });
+      return inputData;
+    },
+  });
+
+  const generate = createStep({
+    id: "generate", inputSchema: Mid, outputSchema: Mid,
+    execute: async ({ inputData, abortSignal }) => {
+      const st = get(inputData.runId);
+      await guarded(st, "generate", async () => {
+        let body: string;
+        if (st.themes.length > 0) {
+          body = st.themes.map((t) => themeBlock(t, st.packed.get(t.id) ?? [])).join("\n\n");
+        } else {
+          const rows = await deps.ledger.getEvidence(st.projectId, st.candidates.slice(0, FLAT_QUOTES));
+          body = `<theme id="none" label="ungrouped evidence">\n${st.candidates.slice(0, FLAT_QUOTES).flatMap((id) => (rows.has(id) ? [quoteBlock({ id, quote: rows.get(id)!.quote })] : [])).join("\n")}\n</theme>`;
+        }
+        const prompt = `${await briefText(deps, st.projectId)}\n\n${body}\n\n${TASK[mode]}`;
+        st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId: st.projectId, runId: st.runId, mode, prompt, budget: st.budget, themes: st.themes, signal: abortSignal });
+      });
+      return inputData;
+    },
+  });
+
+  const finish = createStep({
+    id: "finish", inputSchema: Mid, outputSchema: Result,
+    execute: async ({ inputData }) => {
+      const st = get(inputData.runId);
+      try { return await finalize(deps, st); } finally { states.delete(inputData.runId); }
+    },
+  });
+
+  return createWorkflow({ id: mode === "segments" ? "insightSegments" : "insightObjections", inputSchema: Input, outputSchema: Result })
+    .then(start).then(themes).then(quotes).then(generate).then(finish).commit();
+}
+
+const ExploreResume = z.object({ approve: z.boolean() });
+const ExploreSuspend = z.object({ runId: z.string(), quote: z.record(z.string(), z.unknown()) });
+
+function exploreWorkflow(deps: InsightWorkflowDeps) {
+  const mode = "explore" as const;
+  const quoteStep = createStep({
+    id: "quote", inputSchema: Input, outputSchema: Mid, resumeSchema: ExploreResume, suspendSchema: ExploreSuspend,
+    execute: async ({ inputData, resumeData, suspendData, suspend }) => {
+      const projectId = inputData.projectId;
+      if (!resumeData) {
+        const caps = deps.caps(mode);
+        const n = (await deps.ledger.searchEvidence(projectId, { k: 150, kinds: ["observed", "inferred"] })).length;
+        const quote = quoteInsightRun(mode, caps, n, !!deps.embedder, deps.price);
+        const runId = await deps.insights.startRun({ projectId, mode, quote, status: "suspended", now: deps.clock() });
+        return await suspend({ runId, quote: quote as unknown as Record<string, unknown> });
+      }
+      const runId = suspendData?.runId;
+      if (!runId) throw new Error("explore resumed without a run");
+      if (!resumeData.approve) {
+        const caps = deps.caps(mode);
+        const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map() };
+        await finalize(deps, st, { stopReason: "quote_declined" });
+        return { projectId, runId, skip: true };
+      }
+      await deps.insights.setRunStatus(projectId, runId, "running");
+      return { projectId, runId, skip: false };
+    },
+  });
+
+  const explore = createStep({
+    id: "explore", inputSchema: Mid, outputSchema: Result,
+    execute: async ({ inputData, abortSignal }) => {
+      const { projectId, runId } = inputData;
+      const caps = deps.caps(mode);
+      const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map() };
+      if (inputData.skip) {
+        const run = await deps.insights.getRun(projectId, runId);
+        if (!run) throw new Error("run not found");
+        return { runId, status: run.status === "done" || run.status === "failed" ? run.status : "cancelled" as const, stopReason: run.stopReason, counts: run.counts, insightIds: [], gapCount: run.gaps.length, calls: run.calls, inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: run.costUsd };
+      }
+      try {
+        const prompt = `${await briefText(deps, projectId)}\n\nExplore the evidence with your tools and write the claims it supports.`;
+        st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId, runId, mode, prompt, budget: st.budget, signal: abortSignal });
+      } catch (e) { st.failed = logFailure("insights.explore", e) || "step_error"; }
+      return finalize(deps, st);
+    },
+  });
+
+  return createWorkflow({ id: "insightExplore", inputSchema: Input, outputSchema: Result }).then(quoteStep).then(explore).commit();
+}
+
+export function createInsightWorkflows(deps: InsightWorkflowDeps) {
+  return {
+    insightSegments: themedWorkflow("segments", deps),
+    insightObjections: themedWorkflow("objections", deps),
+    insightExplore: exploreWorkflow(deps),
+  };
+}
+export type InsightWorkflows = ReturnType<typeof createInsightWorkflows>;

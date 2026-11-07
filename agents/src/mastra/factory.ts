@@ -13,6 +13,7 @@ import type { Agent } from "@mastra/core/agent";
 import type { ApiRoute } from "@mastra/core/server";
 import type { OnboardingTurnWorkflow } from "../onboarding/workflow";
 import type { ListenerWorkflow } from "../listener/workflow";
+import type { InsightWorkflows } from "../insights/workflows";
 
 export type MastraDeps = {
   storage: MastraCompositeStore;
@@ -26,13 +27,15 @@ export type MastraDeps = {
   onboarding?: { routes: ApiRoute[]; workflow: OnboardingTurnWorkflow; agents?: Record<string, Agent> };
   /** Listener workflow (brick 5). Registered only when a source is configured; no schedule is created here. */
   listener?: { workflow: ListenerWorkflow };
+  /** Insight modes (brick 6). Registered only when INSIGHTS_ENABLED=1; agents are shown in Studio only. */
+  insights?: { workflows: InsightWorkflows; agents?: Record<string, Agent> };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights }: MastraDeps) {
   return new Mastra({
-    agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}) },
+    agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
