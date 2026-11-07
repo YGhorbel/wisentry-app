@@ -58,3 +58,13 @@ describe("domain allow-list", () => {
     expect(queryable(all, "review").map((d) => d.domain)).not.toContain("trustpilot.com");
   });
 });
+
+describe("most specific entry wins", () => {
+  it("a blocked subdomain is not shadowed by its queryable parent", async () => {
+    const { blockedDomains } = await import("../src/listener/sources/domains");
+    const d = parseDomains([e("reddit.com", "community"), e("business.reddit.com", "community", "blocked")]);
+    expect(entryForUrl(d, "https://business.reddit.com/x")?.terms).toBe("blocked");
+    expect(entryForUrl(d, "https://www.reddit.com/x")?.terms).toBe("internal_test_only");
+    expect(blockedDomains(d, "community")).toEqual(["business.reddit.com"]);
+  });
+});

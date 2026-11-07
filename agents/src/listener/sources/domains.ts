@@ -39,7 +39,7 @@ export function loadDomains(path?: string): DomainEntry[] {
   return parseDomains(file ? JSON.parse(readFileSync(file, "utf8")) : committed);
 }
 
-const isQueryable = (e: DomainEntry): boolean => e.terms === "internal_test_only" || e.terms === "ok";
+export const isQueryable = (e: DomainEntry): boolean => e.terms === "internal_test_only" || e.terms === "ok";
 
 /** Domains of one type that may be queried, sorted, at most 50 (the list we send as includeDomains). */
 export function queryable(entries: DomainEntry[], type: DomainType): DomainEntry[] {
@@ -48,12 +48,19 @@ export function queryable(entries: DomainEntry[], type: DomainType): DomainEntry
   return list;
 }
 
-/** The entry whose domain is the URL's host or a parent of it at a dot boundary. Unsafe URLs (userinfo, other ports, non-http) match nothing. */
+/** Blocked domains of one type: sent as excludeDomains (for example marketing subdomains of an included site). */
+export function blockedDomains(entries: DomainEntry[], type: DomainType): string[] {
+  return entries.filter((e) => e.type === type && e.terms === "blocked").map((e) => e.domain).sort();
+}
+
+/** The most specific entry whose domain is the URL's host or a parent of it at a dot boundary. Unsafe URLs (userinfo, other ports, non-http) match nothing. */
 export function entryForUrl(entries: DomainEntry[], url: string): DomainEntry | undefined {
   let u: URL;
   try { u = new URL(url); } catch { return undefined; }
   if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
   if (u.username || u.password || u.port) return undefined;
   const host = u.hostname.toLowerCase();
-  return entries.find((e) => host === e.domain || host.endsWith(`.${e.domain}`));
+  let best: DomainEntry | undefined;
+  for (const e of entries) if ((host === e.domain || host.endsWith(`.${e.domain}`)) && (!best || e.domain.length > best.domain.length)) best = e;
+  return best;
 }
