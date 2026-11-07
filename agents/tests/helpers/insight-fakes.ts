@@ -45,16 +45,23 @@ export const ctxFor = (projectId?: string): { requestContext: RequestContext } =
   return { requestContext: rc };
 };
 
-/** A model that reads the prompt it was given and answers with `fn(prompt)`. */
-export function scriptedModel(fn: (prompt: string) => string) {
-  let last = "";
-  const m = mockModel(() => fn(last));
-  const original = (m.model as { doGenerate: (o: Record<string, unknown>) => Promise<unknown>; doStream: (o: Record<string, unknown>) => Promise<unknown> });
-  const g = original.doGenerate.bind(original), s = original.doStream.bind(original);
-  const grab = (o: Record<string, unknown>) => { last = JSON.stringify(o.prompt ?? ""); };
-  original.doGenerate = (o) => { grab(o); return g(o); };
-  original.doStream = (o) => { grab(o); return s(o); };
-  return { ...m, prompts: () => last };
+/** Plain text of every message in a model call (system and user), so tests can look inside the prompt. */
+export function promptText(prompt: unknown): string {
+  if (!Array.isArray(prompt)) return String(prompt ?? "");
+  return prompt.map((m: { content?: unknown }) => (typeof m.content === "string" ? m.content : Array.isArray(m.content) ? m.content.map((p: { text?: string }) => p.text ?? "").join("") : "")).join("\n");
 }
+
+/** A model that reads the prompt it was given and answers with `fn(promptText)`. The mock records the call options before it replies. */
+export function scriptedModel(fn: (prompt: string, call: number) => string) {
+  const prompts: string[] = [];
+  const m = mockModel(() => {
+    const t = promptText((m.state.lastOptions as { prompt?: unknown } | undefined)?.prompt);
+    prompts.push(t);
+    return fn(t, prompts.length);
+  });
+  return { ...m, prompts };
+}
+
+export const idsIn = (prompt: string): string[] => [...new Set(prompt.match(/ev_[a-z0-9]{20}/g) ?? [])];
 
 export const rid = (): string => Math.random().toString(36).slice(2, 10);
