@@ -10,7 +10,7 @@ const usable = (s: string): boolean => s === "observed" || s === "inferred" || s
 const list = (f: { status: string; value?: string[] }): string[] => (usable(f.status) && Array.isArray(f.value) ? f.value : []);
 const words = (s: string): string[] => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}' -]/gu, " ").split(/\s+/).filter(Boolean);
 
-export function buildQueries(brief: Brief, opts: { perSource?: number } = {}): { queries: SearchQuery[]; negatives: string[] } {
+export function buildQueries(brief: Brief, opts: { perSource?: number; plain?: boolean } = {}): { queries: SearchQuery[]; negatives: string[] } {
   const perSource = Math.max(5, Math.min(10, opts.perSource ?? 8));
   const banned = [brief.product, ...[brief.competitors]].flatMap((f) => (usable(f.status) ? (Array.isArray(f.value) ? f.value : [f.value as string]) : []))
     .map((s) => s.normalize("NFKC").toLowerCase().trim()).filter((s) => s.length > 1);
@@ -20,7 +20,8 @@ export function buildQueries(brief: Brief, opts: { perSource?: number } = {}): {
     .map((c) => c.trim().toLowerCase().replace(/^\/?r\//, ""))
     .filter((c) => /^[a-z0-9_]{2,40}$/.test(c))
     .map((c) => `r/${c}`);
-  if (communities.length === 0) communities.push(undefined);
+  // `plain` also adds community-free queries, for sources that are not communities (a target community names a community-type source only).
+  if (communities.length === 0 || opts.plain) communities.push(undefined);
 
   const texts: { text: string; intent: SearchQuery["intent"] }[] = [];
   const seen = new Set<string>();

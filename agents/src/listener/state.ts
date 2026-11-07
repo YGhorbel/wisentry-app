@@ -19,6 +19,12 @@ export type ListenerDeps = {
   clock: Clock;
   budget: RunBudget;
   price?: Price;
+  /** An outer ceiling (the live eval's total) checked and charged by every run's budget. */
+  parentBudget?: Budget;
+  /** Queries per source and community (5 to 10). */
+  queriesPerSource?: number;
+  /** Also build community-free queries (needed when non-community sources such as forums are configured). */
+  plainQueries?: boolean;
   /** Longest look-back, in days (also the first run's window). */
   maxAgeDays?: number;
   /** Search result pages read per query and adapter. */

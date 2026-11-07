@@ -16,7 +16,7 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
   const now = deps.clock();
   const maxAge = deps.maxAgeDays ?? DEFAULT_MAX_AGE_DAYS;
   const brief = await deps.briefs.latest(projectId);
-  const { queries, negatives } = brief ? buildQueries(brief) : { queries: [], negatives: [] };
+  const { queries, negatives } = brief ? buildQueries(brief, { perSource: deps.queriesPerSource, plain: deps.plainQueries }) : { queries: [], negatives: [] };
   const last = await deps.store.lastFinishedWindowEnd(projectId);
   const floor = new Date(now.getTime() - maxAge * DAY_MS);
   const windowFrom = last && last > floor ? last : floor; // a skipped fire leaves `last` old, so the next window widens
@@ -38,7 +38,7 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
     audience: brief && usable(brief.audience.status) ? brief.audience.value : undefined,
     keywords: brief && usable(brief.keywords.status) && Array.isArray(brief.keywords.value) ? brief.keywords.value : [],
   };
-  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed" };
+  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price, deps.parentBudget), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed" };
   if (claim.kind === "resumed") {
     // Jobs finished by the crashed attempt are skipped; their counts come back from the job records so nothing is counted twice or lost.
     // The budget is per attempt (tokens of the crashed attempt are not restored).

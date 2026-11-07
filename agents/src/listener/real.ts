@@ -54,5 +54,6 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     clock,
     budget,
     price,
+    plainQueries: adapters.some((a) => a.id.startsWith("linkup:")),
   };
 }

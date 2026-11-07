@@ -102,6 +102,14 @@ describe("listener run with Linkup adapters", () => {
     expect(out).toMatchObject({ status: "cancelled", stopReason: "budget" });
   });
 
+  it("an outer ceiling stops a run that still has room of its own", async () => {
+    const r = rig({ results: () => [hit("oldforum.org", 1)], types: ["forum"] });
+    r.deps.deps.parentBudget = createBudget({ ...DEFAULT_BUDGET, maxPaidCalls: 100, maxUsd: 0.006 });
+    const out = await run(r);
+    expect(out).toMatchObject({ status: "cancelled", stopReason: "budget" });
+    expect(r.deps.deps.parentBudget.spent().paidUsd).toBeLessThanOrEqual(0.006 + 1e-9);
+  });
+
   it("a 402 cancels the remaining jobs", async () => {
     const r = rig({ results: () => [hit("oldforum.org", 1)], page: () => 402, kw: ["budget app", "app best"] });
     const out = await run(r);
