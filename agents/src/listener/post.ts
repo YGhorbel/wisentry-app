@@ -77,3 +77,13 @@ export function externalIdOf(_source: string, url: string): string {
   const m = /\/comments\/([a-z0-9]+)/i.exec(url);
   return m ? m[1].toLowerCase() : sha1(canonicalUrl(url));
 }
+
+/** The classifier's typed answer (S01). `reason` comes first so the model writes it before the label. */
+export const ClassifierOutputSchema = z.object({
+  reason: z.string().max(200),
+  label: SignalLabel,
+  intentStrength: IntentStrength,
+  fit: z.boolean(),
+  quote: z.string().max(300),
+}).strict();
+export type ClassifierOutput = z.infer<typeof ClassifierOutputSchema>;
