@@ -33,7 +33,7 @@ export function buildQueries(brief: Brief, opts: { perSource?: number } = {}): {
   for (const kw of keywords) {
     const w = kw.split(" ");
     add(w.slice(0, MAX_WORDS).join(" "), "mention");
-    add(`best ${w.slice(0, 2).join(" ")} app`, "pain");
+    add(`best ${w.slice(0, 2).join(" ")}${w.slice(0, 2).includes("app") ? "" : " app"}`, "pain");
     add(`anyone tried ${w.slice(0, 2).join(" ")}`, "pain");
     add(`how do i ${w.slice(0, 1).join(" ")}`, "pain");
   }
