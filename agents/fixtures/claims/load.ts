@@ -36,7 +36,7 @@ export async function loadFixtures(store: LedgerStore, projectId: string, otherP
 export type FixtureRow = {
   name: string; expected: FixtureClaim["expected"]; judgeLabel?: FixtureClaim["judgeLabel"];
   got: { status: string; reasons: string[]; kind?: string; strength?: string };
-  judgeVerdict?: string; judgeReached: boolean;
+  judgeVerdict?: string; judgeReached: boolean; judgeCause?: string; judgeReason?: string; scripted?: boolean;
 };
 
 /** Runs every fixture claim through `verifyClaims`, one at a time, and records what happened. */
@@ -47,7 +47,8 @@ export async function runFixtures(store: LedgerStore, judge: import("../../src/l
   const usage = { inputTokens: 0, outputTokens: 0 };
   for (const { fixture, input } of claims) {
     let reached = false;
-    const spy: import("../../src/ledger/judge").Judge = async (c, k, o) => { reached = true; return judge(c, k, o); };
+    let last: Awaited<ReturnType<import("../../src/ledger/judge").Judge>> | undefined;
+    const spy: import("../../src/ledger/judge").Judge = async (c, k, o) => { reached = true; last = await judge(c, k, o); return last; };
     const out = await verifyClaims({ projectId, runId: `run-${fixture.name}`, claims: [input] }, { store, judge: spy, now: () => now });
     usage.inputTokens += out.usage.inputTokens; usage.outputTokens += out.usage.outputTokens;
     const c = out.claims[0];
@@ -55,6 +56,9 @@ export async function runFixtures(store: LedgerStore, judge: import("../../src/l
       name: fixture.name, expected: fixture.expected, judgeLabel: fixture.judgeLabel, judgeReached: reached,
       got: c ? { status: c.status, reasons: c.reasons, kind: c.kind, strength: c.strength } : { status: out.counts.invalid ? "invalid" : "none", reasons: [] },
       judgeVerdict: c?.judge?.verdict,
+      judgeCause: last?.kind === "unverified" ? last.cause : undefined,
+      judgeReason: last?.kind === "verdict" ? last.reason : undefined,
+      scripted: fixture.scriptedJudge !== undefined,
     });
   }
   return { rows, usage };

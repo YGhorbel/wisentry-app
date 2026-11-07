@@ -51,14 +51,12 @@ export function fakeEmbedder(): Embedder & { calls: string[][]; purposes: string
  * a finished row is never listed again. A failed batch throws and leaves its rows pending; earlier batches stay saved.
  * Errors carry the error class and status only, never the text.
  */
-export async function embedPending(store: LedgerStore, embedder: Embedder, opts: { batch?: number; limit?: number; model: string }): Promise<{ embedded: number; skipped: number }> {
+export async function embedPending(store: LedgerStore, embedder: Embedder, opts: { batch?: number; limit?: number; model: string }): Promise<{ embedded: number }> {
   const batch = Math.max(1, Math.min(opts.batch ?? 96, 96));
   const pending = await store.pendingEmbeddings(opts.limit ?? 1000);
-  const seen = new Set<string>();
-  const todo = pending.filter((p) => (seen.has(p.contentHash) ? false : (seen.add(p.contentHash), true)));
   let embedded = 0;
-  for (let i = 0; i < todo.length; i += batch) {
-    const slice = todo.slice(i, i + batch);
+  for (let i = 0; i < pending.length; i += batch) {
+    const slice = pending.slice(i, i + batch);
     let vectors: number[][];
     try {
       vectors = await embedder(slice.map((s) => s.text), "document");
@@ -70,5 +68,5 @@ export async function embedPending(store: LedgerStore, embedder: Embedder, opts:
     for (let j = 0; j < slice.length; j++) await store.setEmbedding(slice[j].projectId, slice[j].id, vectors[j], opts.model);
     embedded += slice.length;
   }
-  return { embedded, skipped: pending.length - todo.length };
+  return { embedded };
 }

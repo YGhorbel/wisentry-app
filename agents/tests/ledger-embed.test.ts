@@ -19,11 +19,11 @@ describe("embedPending", () => {
     const { store } = await seed(5);
     const emb = fakeEmbedder();
     const r1 = await embedPending(store, emb, { batch: 2, model: "m" });
-    expect(r1).toEqual({ embedded: 5, skipped: 0 });
+    expect(r1).toEqual({ embedded: 5 });
     expect(emb.calls.map((c) => c.length)).toEqual([2, 2, 1]);
     expect(emb.calls.flat()).toHaveLength(5);
     const r2 = await embedPending(store, emb, { batch: 2, model: "m" });
-    expect(r2).toEqual({ embedded: 0, skipped: 0 });
+    expect(r2).toEqual({ embedded: 0 });
     expect(emb.calls).toHaveLength(3); // no new call
   });
 
@@ -55,7 +55,7 @@ describe("embedPending", () => {
     await expect(embedPending(store, flaky, { batch: 2, model: "m" })).rejects.toThrow(/embedding batch failed \(Error\)/);
     expect((await store.pendingEmbeddings(10)).filter((p) => p.projectId === projectId)).toHaveLength(2);
     const retry = fakeEmbedder();
-    expect(await embedPending(store, retry, { batch: 2, model: "m" })).toEqual({ embedded: 2, skipped: 0 });
+    expect(await embedPending(store, retry, { batch: 2, model: "m" })).toEqual({ embedded: 2 });
     expect(retry.calls.flat()).toHaveLength(2);
   });
 

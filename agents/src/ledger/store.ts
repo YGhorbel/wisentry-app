@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 import { EMBED_DIM } from "../models";
-import { EVIDENCE_ID_RE, EvidenceRecordSchema, SourceDocSchema, newEvidenceId, type Claim, type EvidenceRecord, type Kind, type SourceDoc } from "./schema";
+import { ClaimSchema, EVIDENCE_ID_RE, EvidenceRecordSchema, SourceDocSchema, newEvidenceId, type Claim, type EvidenceRecord, type Kind, type SourceDoc } from "./schema";
 
 /** Most ids one lookup will take. A caller with more is misbehaving (the schema already caps a claim at 20). */
 export const MAX_LOOKUP_IDS = 500;
@@ -10,7 +10,7 @@ export type NewEvidence = {
   projectId: string; sourceId: string; quote: string; kind: Kind; confidence: number;
   language?: string; publishedAt?: string; counterOf?: string;
 };
-export type StoredClaim = Omit<Claim, "window"> & { runId: string; window?: Claim["window"] };
+export type StoredClaim = Claim & { runId: string; projectId: string };
 export type PendingEmbedding = { id: string; projectId: string; text: string; contentHash: string };
 
 /** Every method is scoped by project id. An id that exists in another project is simply unknown. */
@@ -34,8 +34,11 @@ export const sha256 = (s: string): string => createHash("sha256").update(s).dige
 /** One row per (source, quote text). Whitespace differences do not make a new row. */
 export const evidenceHash = (sourceId: string, quote: string): string => sha256(`${sourceId}\0${quote.replace(/\s+/g, " ").trim()}`);
 
-function wellFormed(ids: string[]): string[] {
+function capIds(ids: string[]): void {
   if (ids.length > MAX_LOOKUP_IDS) throw new Error(`too many ids in one lookup (${ids.length})`);
+}
+function wellFormed(ids: string[]): string[] {
+  capIds(ids);
   return [...new Set(ids.filter((i) => typeof i === "string" && EVIDENCE_ID_RE.test(i)))];
 }
 function checkVector(v: number[]): void {
@@ -72,6 +75,7 @@ export function memoryLedgerStore(): LedgerStore {
       return parsed;
     },
     async getSources(projectId, ids) {
+      capIds(ids);
       return new Map(ids.flatMap((i) => { const s = sources.get(i); return s && s.projectId === projectId ? [[i, s] as const] : []; }));
     },
     async addEvidence(e) {
@@ -92,13 +96,13 @@ export function memoryLedgerStore(): LedgerStore {
     async saveClaims(projectId, runId, cs) {
       for (const c of cs) {
         const prev = claims.get(c.id);
-        if (prev && (prev as unknown as { projectId: string }).projectId !== projectId) throw new Error("claim id belongs to another project");
+        if (prev && prev.projectId !== projectId) throw new Error("claim id belongs to another project");
         if (prev && prev.runId !== runId) throw new Error("claim id belongs to another run");
-        claims.set(c.id, { ...c, runId, projectId } as StoredClaim & { projectId: string });
+        claims.set(c.id, { ...c, runId, projectId });
       }
     },
     async getClaims(projectId, runId) {
-      return [...claims.values()].filter((c) => (c as unknown as { projectId: string }).projectId === projectId && c.runId === runId).map(({ runId: _r, ...c }) => c as unknown as Claim);
+      return [...claims.values()].filter((c) => c.projectId === projectId && c.runId === runId).map(({ runId: _r, projectId: _p, ...c }) => c);
     },
     async pendingEmbeddings(limit) {
       return [...evidence.values()].filter((e) => !vectors.has(e.id)).slice(0, limit).map((e) => ({ id: e.id, projectId: e.projectId, text: e.quote, contentHash: e.contentHash }));
@@ -128,11 +132,12 @@ const vecLiteral = (v: number[]): string => `[${v.join(",")}]`;
 
 export function pgLedgerStore(pool: pg.Pool): LedgerStore {
   const getSources: LedgerStore["getSources"] = async (projectId, ids) => {
-    const r = await pool.query("SELECT * FROM app.ledger_sources WHERE project_id = $1 AND id = ANY($2::text[])", [projectId, ids.slice(0, MAX_LOOKUP_IDS)]);
-    return new Map(r.rows.map((x) => [x.id as string, {
+    capIds(ids); // never truncate silently: a dropped source would look like a missing span and reject a real claim
+    const r = await pool.query("SELECT * FROM app.ledger_sources WHERE project_id = $1 AND id = ANY($2::text[])", [projectId, ids]);
+    return new Map(r.rows.map((x) => [x.id as string, SourceDocSchema.parse({
       id: x.id, projectId: x.project_id, url: x.url, sourceType: x.source_type, fetchedAt: (x.fetched_at as Date).toISOString(),
       publishedAt: iso(x.published_at), language: x.language ?? undefined, text: x.text, textHash: x.text_hash, threadKey: x.thread_key,
-    } as SourceDoc]));
+    })]));
   };
   return {
     getSources,
@@ -157,6 +162,7 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
         [rec.id, rec.projectId, rec.sourceId, rec.quote, rec.spanStart, rec.spanEnd, rec.kind, rec.language ?? null, rec.publishedAt ?? null, rec.confidence, rec.counterOf ?? null, rec.contentHash],
       );
       const r = await pool.query("SELECT * FROM app.evidence WHERE project_id = $1 AND content_hash = $2", [rec.projectId, rec.contentHash]);
+      if (!r.rows[0]) throw new Error("evidence row missing after insert");
       return toEvidence(r.rows[0]);
     },
     async getEvidence(projectId, ids) {
@@ -179,11 +185,12 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
           const res = await c.query(
             `INSERT INTO app.claims (id, project_id, run_id, text, claim_type, strength, kind, status, evidence_ids, caveats, reasons, judge)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
-             ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, evidence_ids = EXCLUDED.evidence_ids, caveats = EXCLUDED.caveats, reasons = EXCLUDED.reasons, judge = EXCLUDED.judge
+             ON CONFLICT (id) DO UPDATE SET text = EXCLUDED.text, claim_type = EXCLUDED.claim_type, strength = EXCLUDED.strength, kind = EXCLUDED.kind, status = EXCLUDED.status, evidence_ids = EXCLUDED.evidence_ids, caveats = EXCLUDED.caveats, reasons = EXCLUDED.reasons, judge = EXCLUDED.judge
              WHERE app.claims.project_id = EXCLUDED.project_id AND app.claims.run_id = EXCLUDED.run_id`,
             [x.id, projectId, runId, x.text, x.claimType, x.strength, x.kind, x.status, JSON.stringify(x.evidenceIds), JSON.stringify(x.caveats), JSON.stringify(x.reasons), x.judge ? JSON.stringify(x.judge) : null],
           );
           if (!res.rowCount) throw new Error("claim id belongs to another project or run");
+          await c.query("DELETE FROM app.claim_evidence WHERE project_id = $1 AND claim_id = $2", [projectId, x.id]);
           await c.query(
             `INSERT INTO app.claim_evidence (project_id, claim_id, evidence_id)
              SELECT $1, $2, id FROM app.evidence WHERE project_id = $1 AND id = ANY($3::text[]) ON CONFLICT DO NOTHING`,
@@ -200,10 +207,10 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
     },
     async getClaims(projectId, runId) {
       const r = await pool.query("SELECT * FROM app.claims WHERE project_id = $1 AND run_id = $2 ORDER BY created_at, id", [projectId, runId]);
-      return r.rows.map((x) => ({
+      return r.rows.map((x) => ClaimSchema.parse({
         id: x.id, text: x.text, claimType: x.claim_type, strength: x.strength, kind: x.kind, status: x.status,
         evidenceIds: x.evidence_ids, caveats: x.caveats, reasons: x.reasons, judge: x.judge ?? undefined,
-      }) as Claim);
+      }));
     },
     async pendingEmbeddings(limit) {
       const r = await pool.query("SELECT id, project_id, quote, content_hash FROM app.evidence WHERE embedding IS NULL ORDER BY created_at, id LIMIT $1", [Math.max(1, Math.min(limit, 1000))]);

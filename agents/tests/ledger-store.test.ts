@@ -94,6 +94,24 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       expect(near.map((n) => n.id).sort()).toEqual([f1.id, f2.id].sort());
     });
 
+    it("throws instead of truncating when a lookup has too many ids", async () => {
+      const { store, a } = await make();
+      const many = Array.from({ length: 501 }, newSourceId);
+      await expect(store.getSources(a, many)).rejects.toThrow(/too many ids/);
+      await expect(store.getEvidence(a, Array.from({ length: 501 }, newEvidenceId))).rejects.toThrow(/too many ids/);
+    });
+
+    it("a re-save in the same run replaces every field and the evidence links", async () => {
+      const { store, a } = await make();
+      const s = await store.addSource(source(a, { text: "re-save text one two three four" }));
+      const e1 = await store.addEvidence({ projectId: a, sourceId: s.id, quote: "one two", kind: "observed", confidence: 1 });
+      const e2 = await store.addEvidence({ projectId: a, sourceId: s.id, quote: "three four", kind: "observed", confidence: 1 });
+      const base = { id: newClaimId(), text: "first", claimType: "fact" as const, evidenceIds: [e1.id], strength: "strong" as const, kind: "observed" as const, status: "verified" as const, caveats: [], reasons: [] };
+      await store.saveClaims(a, "run-x", [base]);
+      await store.saveClaims(a, "run-x", [{ ...base, text: "second", strength: "weak", kind: "inferred", status: "downgraded", evidenceIds: [e2.id] }]);
+      expect((await store.getClaims(a, "run-x"))[0]).toMatchObject({ text: "second", strength: "weak", kind: "inferred", status: "downgraded", evidenceIds: [e2.id] });
+    });
+
     it("refuses to overwrite a claim saved in another run", async () => {
       const { store, a } = await make();
       const claim = { id: newClaimId(), text: "x", claimType: "fact" as const, evidenceIds: [newEvidenceId()], strength: "weak" as const, kind: "inferred" as const, status: "rejected" as const, caveats: [], reasons: ["unknown_evidence_id" as const] };

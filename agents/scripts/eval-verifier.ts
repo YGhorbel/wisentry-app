@@ -30,10 +30,12 @@ const sameSet = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === 
 const det = rows.filter((r) => !r.judgeReached);
 const detOk = det.filter((r) => r.got.status === r.expected.status && sameSet(r.got.reasons, r.expected.reasons));
 
-// 2. Judge: claims it saw and that carry a label. c20's scripted outage is a CI case; live, a careful judge should say "supported".
-const seen = rows.filter((r) => r.judgeReached && r.judgeLabel);
+// 2. Judge: claims it saw and that carry a label. Claims that exist only for the scripted outage case in CI are left out here.
+const seen = rows.filter((r) => r.judgeReached && r.judgeLabel && !r.scripted);
 const agreed = seen.filter((r) => r.judgeVerdict === r.judgeLabel);
 const unverified = seen.filter((r) => r.got.status === "unverified");
+const perLabel: Record<string, { n: number; agreed: number }> = {};
+for (const r of seen) { const k = r.judgeLabel!; perLabel[k] ??= { n: 0, agreed: 0 }; perLabel[k].n++; if (r.judgeVerdict === k) perLabel[k].agreed++; }
 const confusion: Record<string, number> = {};
 for (const r of seen) { const k = `${r.judgeLabel}->${r.judgeVerdict ?? "unverified"}`; confusion[k] = (confusion[k] ?? 0) + 1; }
 const unsafe = seen.filter((r) => r.judgeLabel === "unsupported" && r.judgeVerdict && r.judgeVerdict !== "unsupported").map((r) => r.name);
@@ -42,7 +44,7 @@ const summary = {
   judgeModel: MODEL, judgeFamily: familyOf(MODEL), generatorFamilies: { cheap: familyOf(modelFor("cheap")), mid: familyOf(modelFor("mid")) },
   claims: rows.length, ms,
   deterministic: { decidedWithoutJudge: det.length, matchedExpected: detOk.length, failures: det.filter((r) => !detOk.includes(r)).map((r) => r.name) },
-  judge: { reached: seen.length, agreedWithLabel: agreed.length, agreement: seen.length ? +(agreed.length / seen.length).toFixed(3) : null, wilson95: wilson(agreed.length, seen.length), unverified: unverified.map((r) => r.name), confusion, unsupportedLabelledButNotRejected: unsafe },
+  judge: { reached: seen.length, agreedWithLabel: agreed.length, agreement: seen.length ? +(agreed.length / seen.length).toFixed(3) : null, wilson95: wilson(agreed.length, seen.length), unverified: unverified.map((r) => ({ name: r.name, cause: r.judgeCause })), perLabel, confusion, unsupportedLabelledButNotRejected: unsafe },
   tokens: { judgeIn: usage.inputTokens, judgeOut: usage.outputTokens, perClaimIn: seen.length ? Math.round(usage.inputTokens / seen.length) : null, perClaimOut: seen.length ? Math.round(usage.outputTokens / seen.length) : null },
 };
 writeFileSync(OUT, JSON.stringify({ summary, rows }, null, 2));

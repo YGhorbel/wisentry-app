@@ -84,6 +84,8 @@ export function runChecks(
   sources: Map<string, SourceDoc>,
   opts: { now: Date; staleDays?: number; thresholds?: Partial<Record<ClaimType, number>> },
 ): CheckResult {
+  // The claim was written by a model that read untrusted text; its own wording is scanned like a quote.
+  if (scanForInjection(claim.text).length > 0) return { kept: [], dropped: [], downgrades: [], caveats: [], reject: "injection_suspected" };
   const unknown = claim.evidenceIds.filter((id) => !evidence.has(id));
   if (unknown.length > 0) {
     return { kept: [], dropped: unknown.map((id) => ({ id, rule: "unknown_evidence_id" as Rule })), downgrades: [], caveats: [], reject: "unknown_evidence_id" };

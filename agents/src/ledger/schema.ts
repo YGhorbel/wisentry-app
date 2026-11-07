@@ -40,12 +40,12 @@ export const RULES = [
 export const Rule = z.enum(RULES);
 export type Rule = z.infer<typeof Rule>;
 
-const iso = z.string().datetime({ offset: true });
+const iso = z.iso.datetime({ offset: true });
 
 export const SourceDocSchema = z.object({
   id: z.string().regex(SOURCE_ID_RE),
   projectId: z.string().min(1).max(200),
-  url: z.string().url().max(2000),
+  url: z.url().max(2000),
   sourceType: SourceType,
   fetchedAt: iso,
   publishedAt: iso.optional(),

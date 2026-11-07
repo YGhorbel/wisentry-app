@@ -109,4 +109,29 @@ describe("EvidenceIdGuard", () => {
     const nested = JSON.stringify({ sections: [{ claims: [{ evidenceIds: [id] }, { evidenceIds: [newEvidenceId()] }] }] });
     expect((await run(nested, store)).res.tripwire).toBeDefined();
   });
+
+  it("blocks ids hidden behind JSON unicode escapes, in the key and in the id", async () => {
+    const { store } = await known();
+    const fake = newEvidenceId();
+    const escaped = String.raw`{"evidenc\u0065Ids":["\u0065v_${fake.slice(3)}"]}`;
+    expect(JSON.parse(escaped).evidenceIds[0]).toBe(fake); // what a downstream JSON.parse would see
+    expect((await run(escaped, store)).res.tripwire).toBeDefined();
+    const quotes = String.raw`{"evidenceIds":[\u0022${fake}\u0022]}`;
+    expect((await run(quotes, store)).res.tripwire).toBeDefined();
+  });
+
+  it("does not take long on crafted input and blocks oversized answers", async () => {
+    const { store } = await known();
+    const t0 = Date.now();
+    const { res } = await run('"evidenceIds":['.repeat(20_000), store);
+    expect(Date.now() - t0).toBeLessThan(1500);
+    expect(res.tripwire).toBeDefined();
+    const huge = await run("a".repeat(1_100_000), store);
+    expect(huge.res.tripwire?.reason).toMatch(/too large/i);
+  });
+
+  it("blocks an unterminated evidenceIds list", async () => {
+    const { store } = await known();
+    expect((await run('{"claims":[{"evidenceIds":["x"', store)).res.tripwire).toBeDefined();
+  });
 });

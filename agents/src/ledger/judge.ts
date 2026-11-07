@@ -27,8 +27,8 @@ export type JudgeResult =
   | { kind: "unverified"; cause: "no_evidence" | "aborted" | "error" | "fallback" | "foreign_id" | "no_citation"; usage?: JudgeUsage };
 export type Judge = (claim: ClaimInput, kept: EvidenceRecord[], opts?: { signal?: AbortSignal }) => Promise<JudgeResult>;
 
-/** A literal closing tag inside the data cannot end its block early. */
-const defang = (s: string): string => s.replace(/<\/?\s*(evidence|claim)\b/gi, "[tag");
+/** A literal tag inside the data cannot open or end a block. NFKC first: the input processor normalises later, and full-width look-alikes would turn back into real tags. */
+const defang = (s: string): string => s.normalize("NFKC").replace(/<\/?\s*(evidence|claim)\b/gi, "[tag");
 
 export function buildJudgePrompt(claim: ClaimInput, kept: EvidenceRecord[]): string {
   const blocks = kept.map((e) => `<evidence id="${e.id}">\n${defang(e.quote)}\n</evidence>`).join("\n");
