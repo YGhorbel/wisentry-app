@@ -150,6 +150,7 @@ describe("listener run with Linkup adapters", () => {
     expect(out.counts.fetchFailed).toBe(1);
     expect(out.counts["fetchFailed:transient"]).toBe(1);
     expect(out.counts["fetchFailed:transient@linkup:forum"]).toBe(1);
+    expect(out.counts["fetchFailed:transient:504@linkup:forum"]).toBe(1);
   });
 
   it("a paid fetch failing with a bad request is a failed fetch, not a stop", async () => {

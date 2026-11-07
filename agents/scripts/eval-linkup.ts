@@ -17,8 +17,9 @@ import { budgetFromEnv, createBudget, type Budget } from "../src/listener/budget
 import { createClassifierAgent, makeClassify, toBuyerStage } from "../src/listener/classifier";
 import { buildQueries } from "../src/listener/query";
 import { runListener } from "../src/listener/run";
-import { loadDomains } from "../src/listener/sources/domains";
+import { loadDomains, queryable } from "../src/listener/sources/domains";
 import { linkupAdapter } from "../src/listener/sources/linkup";
+import type { Post } from "../src/listener/post";
 import { memoryListenerStore } from "../src/listener/store";
 import type { ListenerDeps } from "../src/listener/state";
 import { requireModelKeys } from "../src/insights/preflight";
@@ -79,12 +80,19 @@ const perType: Record<string, Row> = {};
 const add = (type: string, k: string, n = 1): void => { (perType[type] ??= {})[k] = ((perType[type] ??= {})[k] ?? 0) + n; };
 const totals = { calls: 0, inputTokens: 0, outputTokens: 0, evidence: 0, classified: 0, runStatus: {} as Record<string, number> };
 const enrichTotals = { companies: 0, kept: 0, dropped: {} as Record<string, number>, statuses: {} as Record<string, number>, modelCalls: 0, inputTokens: 0, outputTokens: 0 };
+const funnel = { classified: 0, cached: 0, evidence: 0, quoteNotInPost: 0, injectionBlocked: 0, classifyFallback: 0, classifyError: 0, missingSource: 0 };
+const threadLines: string[] = []; // local file only: url, stage, type (never printed)
+const anchorPairs: [string, string][] = []; // Reddit (base36 id, ISO date) from page-text ages, numbers only
+const stopReasons: string[] = [];
 const COUNT_KEYS = ["hits", "uniqueHits", "hitDated", "newPosts", "ageUnknown", "staleBeforeFetch", "staleAfterFetch", "pagesRead", "blocked", "notFound", "duplicates", "nearDuplicates", "offAllowlist", "queries", "fetchFailed", "fetchFailed:transient", "fetchFailed:bad_request", "fetchFailed:blocked", "queryFailed"];
 
 for (const b of locals) {
   const projectId = `eval-linkup-${b.niche}-${stamp}`;
   const brief = briefOf(projectId, b);
   const store = memoryListenerStore(), ledger = memoryLedgerStore();
+  const stored: Post[] = [];
+  const insert = store.insertPosts.bind(store);
+  store.insertPosts = async (ps) => { const res = await insert(ps); stored.push(...res.inserted); return res; };
   const deps: ListenerDeps = {
     adapters: TYPES.map((type) => linkupAdapter({ client, domains, type, clock })), store, ledger, classify, classifierModel,
     briefs: { latest: async () => brief }, clock, budget: caps, price, parentBudget: parent, queriesPerSource: PER_PROMPT, plainQueries: true, maxSearchPages: 1,
@@ -96,12 +104,28 @@ for (const b of locals) {
   totals.calls += r.calls; totals.inputTokens += r.inputTokens; totals.outputTokens += r.outputTokens;
   totals.evidence += r.counts.evidence ?? 0; totals.classified += r.counts.classified ?? 0;
   for (const type of TYPES) for (const k of COUNT_KEYS) add(type, k, r.counts[`${k}@linkup:${type}`] ?? 0);
+  for (const k of Object.keys(funnel) as (keyof typeof funnel)[]) funnel[k] += r.counts[k] ?? 0;
+  for (const [k, n] of Object.entries(r.counts)) { // fetch failures by error kind and status, per source type
+    const m = /^(fetchFailed:[a-z_]+(?::\d+)?)@linkup:(\w+)$/.exec(k);
+    if (m) add(m[2], m[1], n);
+  }
+  stopReasons.push(`${b.niche}:${r.stopReason ?? "none"}`);
   for (const s of await store.signals(projectId, { limit: 200 })) {
     const post = await store.getPost(projectId, s.postId);
     if (!post) continue;
     const type = post.source.replace("linkup:", "");
-    add(type, toBuyerStage({ reason: s.reason, label: s.label, intentStrength: s.intentStrength, fit: s.fit, quote: "" }));
-    if (s.fit && toBuyerStage({ reason: s.reason, label: s.label, intentStrength: s.intentStrength, fit: s.fit, quote: "" }) === "P1") add(type, "P1fit");
+    const stage = toBuyerStage({ reason: s.reason, label: s.label, intentStrength: s.intentStrength, fit: s.fit, quote: "" });
+    add(type, stage);
+    add(type, `label:${s.label}`);
+    if (s.fit) add(type, "fitTrue");
+    if (s.fit && s.label !== "other") add(type, "evidenceCandidate");
+    if (s.evidenceId) add(type, "withEvidence");
+    if (stage === "P1" && s.fit) add(type, "P1fit");
+    if ((stage === "P1" || stage === "P2") && threadLines.length < 25) threadLines.push(`${post.url}\t${stage}\t${type}\t${s.label}\tfit=${s.fit}`);
+  }
+  for (const p of stored) {
+    const id = /\/comments\/([a-z0-9]+)/i.exec(p.url)?.[1]?.toLowerCase();
+    if (id && p.ageBasis === "page_text" && p.postedAt) anchorPairs.push([id, p.postedAt.slice(0, 10)]);
   }
 
   const enrichBudget = createBudget({ ...caps, maxModelCalls: 60, maxPaidCalls: 100, maxPages: 100 }, undefined, parent);
@@ -128,6 +152,19 @@ for (const r of rows) {
   const fresh = Math.max(0, g("newPosts") - g("ageUnknown"));
   console.log(`${r.type.padEnd(9)} hits ${g("hits")} unique ${g("uniqueHits")} dated ${g("hitDated")} (${pct(g("hitDated"), g("hits"))}) | fresh<14d ${fresh} staleBefore ${g("staleBeforeFetch")} staleAfter ${g("staleAfterFetch")} unknown ${g("ageUnknown")} | fetched ok ${g("pagesRead")} blocked ${g("blocked")} notFound ${g("notFound")} | fetchFailed ${g("fetchFailed")} (transient ${g("fetchFailed:transient")}, bad_request ${g("fetchFailed:bad_request")}) | dup ${g("duplicates")} near ${g("nearDuplicates")} offList ${g("offAllowlist")} | P1 ${g("P1")} (fit ${g("P1fit")}) P2 ${g("P2")} No ${g("No")}`);
 }
+console.log("\nClassifier funnel per source type (labels, fit, evidence):");
+for (const r of rows) {
+  const g = (k: string): number => r.row[k] ?? 0;
+  const labels = ["request", "switching", "complaint", "question", "other"].map((l) => `${l} ${g(`label:${l}`)}`).join(", ");
+  console.log(`${r.type.padEnd(9)} labels: ${labels} | fit true ${g("fitTrue")} | evidence candidates (fit and label not other) ${g("evidenceCandidate")} | with evidence ${g("withEvidence")}`);
+}
+console.log(`Funnel totals: classified ${funnel.classified}, cached ${funnel.cached}, evidence rows ${funnel.evidence}, quote_not_in_post ${funnel.quoteNotInPost}, injection_blocked ${funnel.injectionBlocked}, fallback ${funnel.classifyFallback}, error ${funnel.classifyError}, missing source ${funnel.missingSource}.`);
+console.log("\nFetch failures by error kind (and HTTP status) per source type:");
+for (const r of rows) {
+  const parts = Object.entries(r.row).filter(([k]) => k.startsWith("fetchFailed:")).map(([k, n]) => `${k.slice(12)} ${n}`);
+  console.log(`${r.type.padEnd(9)} failed ${r.row.fetchFailed ?? 0}: ${parts.join(", ") || "none"}`);
+}
+console.log(`News diagnostics: queryable news domains ${queryable(domains, "news").length}; searches completed ${perType.news?.queries ?? 0}; search failures ${perType.news?.queryFailed ?? 0}; run stop reasons ${stopReasons.join(" ")}.`);
 const community: Row = rows.find((r) => r.type === "community")?.row ?? {};
 console.log(`\nComparison with 2026-11-03 (Reddit only: 3 of 19 fetched threads under 14 days old, none a lead): community sources now ${Math.max(0, (community.newPosts ?? 0) - (community.ageUnknown ?? 0))} fresh of ${community.pagesRead ?? 0} fetched, P1 ${community.P1 ?? 0} (with fit ${community.P1fit ?? 0}).`);
 console.log(`Run outcomes: ${JSON.stringify(totals.runStatus)}. Classified ${totals.classified}, evidence rows ${totals.evidence}.`);
@@ -137,4 +174,6 @@ console.log("Internal testing. Linkup terms (flag 2a) and per-site terms are ope
 
 const outDir = new URL("../fixtures/linkup/results/", import.meta.url).pathname;
 mkdirSync(outDir, { recursive: true });
-writeFileSync(`${outDir}eval-linkup-${stamp}.json`, JSON.stringify({ stamp, perType, totals, enrichTotals, spentUsd, estimate: total, seconds, models: { classifierModel, extractModel } }, null, 2));
+writeFileSync(`${outDir}eval-linkup-${stamp}.json`, JSON.stringify({ stamp, perType, totals, funnel, enrichTotals, spentUsd, estimate: total, seconds, stopReasons, anchorPairs, models: { classifierModel, extractModel } }, null, 2));
+writeFileSync(`${outDir}threads-${stamp}.txt`, threadLines.join("\n") + "\n"); // local only (gitignored): P1 and P2 threads to read by hand
+console.log(`Local files in fixtures/linkup/results/: eval-linkup-${stamp}.json (counts, ${anchorPairs.length} Reddit id/date pairs), threads-${stamp}.txt (${threadLines.length} P1/P2 urls).`);
