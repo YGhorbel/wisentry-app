@@ -12,6 +12,7 @@ import { createBriefFromSiteWorkflow, type BriefDeps } from "../brief/workflow";
 import type { Agent } from "@mastra/core/agent";
 import type { ApiRoute } from "@mastra/core/server";
 import type { OnboardingTurnWorkflow } from "../onboarding/workflow";
+import type { ListenerWorkflow } from "../listener/workflow";
 
 export type MastraDeps = {
   storage: MastraCompositeStore;
@@ -23,13 +24,15 @@ export type MastraDeps = {
   brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
   /** Onboarding Guide: its routes and the agents to show in Studio. */
   onboarding?: { routes: ApiRoute[]; workflow: OnboardingTurnWorkflow; agents?: Record<string, Agent> };
+  /** Listener workflow (brick 5). Registered only when a source is configured; no schedule is created here. */
+  listener?: { workflow: ListenerWorkflow };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),

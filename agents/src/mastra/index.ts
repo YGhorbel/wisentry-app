@@ -3,6 +3,8 @@ import { createPool } from "../db";
 import { readAgentsConfig } from "../config";
 import { createBriefFromSiteWorkflow } from "../brief/workflow";
 import { createRealBriefDeps } from "../brief/real";
+import { createRealListenerDeps } from "../listener/real";
+import { createListenerWorkflow } from "../listener/workflow";
 import { assertJudgeIndependent, modelFor } from "../models";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
@@ -27,6 +29,7 @@ const onboardingDeps = createRealOnboardingDeps({
   agents: onboardingAgents,
   readSite: siteReader(createBriefFromSiteWorkflow(brief) as never),
 });
+const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
 const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps);
 
@@ -38,6 +41,7 @@ export const mastra = buildMastra({
     // Registered agents are callable through Mastra's own REST routes, which skip the Guide's guards and caps: Studio (dev) only.
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
+  listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps) } : undefined,
   storage,
   model: modelFor("cheap"),
   internalToken: config.internalToken,

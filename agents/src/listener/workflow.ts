@@ -1,0 +1,74 @@
+import { createStep, createWorkflow } from "@mastra/core/workflows";
+import { z } from "zod";
+import { classifyAndWrite } from "./classify-write";
+import { collect } from "./collect";
+import { finishRun, prepareRun } from "./run";
+import type { ListenerDeps, RunState } from "./state";
+
+/**
+ * Listener workflow (D04). Steps pass ids and numbers only: Mastra traces store step input and output, and post text must not land there.
+ * The run state (budget, counts) lives in the closure, keyed by run id; a crash leaves the run `running` until its lease expires, and the next fire resumes it.
+ */
+const Input = z.object({ projectId: z.string().min(1).max(200) });
+const Mid = z.object({ projectId: z.string(), runId: z.string(), skip: z.boolean() });
+const Result = z.object({
+  runId: z.string(),
+  status: z.enum(["duplicate", "done", "cancelled", "failed"]),
+  stopReason: z.string().optional(),
+  counts: z.record(z.string(), z.number()),
+  calls: z.number(), inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number().nullable(),
+});
+export type ListenerRunResult = z.infer<typeof Result>;
+
+export function createListenerWorkflow(deps: ListenerDeps) {
+  const states = new Map<string, RunState>();
+  const get = (runId: string): RunState => {
+    const s = states.get(runId);
+    if (!s) throw new Error("run state missing (restart during a run?)");
+    return s;
+  };
+
+  const claim = createStep({
+    id: "claim", inputSchema: Input, outputSchema: Mid,
+    execute: async ({ inputData }) => {
+      const p = await prepareRun(deps, inputData.projectId);
+      if (p.kind === "duplicate") return { projectId: inputData.projectId, runId: p.runId, skip: true };
+      states.set(p.state.runId, p.state);
+      return { projectId: inputData.projectId, runId: p.state.runId, skip: false };
+    },
+  });
+  const collectStep = createStep({
+    id: "collect", inputSchema: Mid, outputSchema: Mid,
+    execute: async ({ inputData }) => {
+      if (inputData.skip) return inputData;
+      const st = get(inputData.runId);
+      if (!st.stop) await collect(deps, st);
+      return inputData;
+    },
+  });
+  const classifyStep = createStep({
+    id: "classify", inputSchema: Mid, outputSchema: Mid,
+    execute: async ({ inputData }) => {
+      if (inputData.skip) return inputData;
+      const st = get(inputData.runId);
+      if (!st.stop || st.stop === "budget") await classifyAndWrite(deps, st);
+      return inputData;
+    },
+  });
+  const finish = createStep({
+    id: "finish", inputSchema: Mid, outputSchema: Result,
+    execute: async ({ inputData }) => {
+      if (inputData.skip) return { runId: inputData.runId, status: "duplicate" as const, counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: null };
+      const st = get(inputData.runId);
+      try {
+        const r = await finishRun(deps, st);
+        return { runId: r.id, status: r.status === "running" ? ("failed" as const) : r.status, stopReason: r.stopReason, counts: r.counts, calls: r.calls, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd };
+      } finally {
+        states.delete(inputData.runId);
+      }
+    },
+  });
+
+  return createWorkflow({ id: "listenerRun", inputSchema: Input, outputSchema: Result }).then(claim).then(collectStep).then(classifyStep).then(finish).commit();
+}
+export type ListenerWorkflow = ReturnType<typeof createListenerWorkflow>;
