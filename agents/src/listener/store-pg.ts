@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { NEAR_DUP_BITS } from "./dedup";
-import { ClassifierOutputSchema, PostSchema, newRunId, type Post, type Signal } from "./post";
-import { MAX_CLASSIFY_ATTEMPTS, aggregateDays, type ListenerStore, type RunRecord } from "./store";
+import { ClassifierOutputSchema, PostSchema, SignalSchema, newRunId, type Post, type Signal } from "./post";
+import { MAX_CLASSIFY_ATTEMPTS, MAX_SIGNALS, aggregateDays, type ListenerStore, type RunRecord } from "./store";
 
 const iso = (d: Date | null): string | undefined => (d ? d.toISOString() : undefined);
 const toPost = (x: any): Post => PostSchema.parse({
@@ -103,6 +103,19 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
          ON CONFLICT (project_id, post_id) DO UPDATE SET label = EXCLUDED.label, intent_strength = EXCLUDED.intent_strength, fit = EXCLUDED.fit, reason = EXCLUDED.reason, model = EXCLUDED.model, cache_key = EXCLUDED.cache_key, evidence_id = EXCLUDED.evidence_id`,
         [s.projectId, s.postId, s.label, s.intentStrength, s.fit, s.reason, s.model, s.cacheKey, s.evidenceId ?? null],
       );
+    },
+    async signals(p, q) {
+      const params: unknown[] = [p];
+      const where = ["project_id = $1"];
+      if (q.labels?.length) { params.push(q.labels); where.push(`label = ANY($${params.length}::text[])`); }
+      if (q.fitOnly) where.push("fit = true");
+      if (q.withEvidence) where.push("evidence_id IS NOT NULL");
+      params.push(Math.max(1, Math.min(q.limit, MAX_SIGNALS)));
+      const r = await pool.query(`SELECT * FROM app.listener_signals WHERE ${where.join(" AND ")} ORDER BY created_at, post_id LIMIT $${params.length}`, params);
+      return r.rows.map((x) => SignalSchema.parse({
+        projectId: x.project_id, postId: x.post_id, label: x.label, intentStrength: x.intent_strength, fit: x.fit, reason: x.reason,
+        model: x.model, cacheKey: x.cache_key, evidenceId: x.evidence_id ?? undefined,
+      }));
     },
     async noteClassifyFailure(p, id) {
       await pool.query("UPDATE app.listener_posts SET classify_attempts = classify_attempts + 1 WHERE project_id = $1 AND id = $2", [p, id]);

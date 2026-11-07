@@ -127,6 +127,55 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       await expect(store.saveClaims(a, "run-2", [{ ...claim, status: "verified", reasons: [] }])).rejects.toThrow(/another (run|project)/);
       expect((await store.getClaims(a, "run-1"))[0].status).toBe("rejected");
     });
+
+    it("searchEvidence filters by language, window and kind", async () => {
+      const { store, a } = await make();
+      const text = "uno dos tres cuatro cinco seis siete ocho";
+      const s = await store.addSource(source(a, { text, textHash: `h-${a}-search`, language: "es" }));
+      const mk = (quote: string, o: { language?: string; publishedAt?: string; kind?: "observed" | "inferred" }) =>
+        store.addEvidence({ projectId: a, sourceId: s.id, quote, kind: o.kind ?? "observed", confidence: 0.8, language: o.language, publishedAt: o.publishedAt });
+      const e1 = await mk("uno dos", { language: "es", publishedAt: "2026-10-01T00:00:00Z" });
+      const e2 = await mk("tres cuatro", { language: "en", publishedAt: "2026-10-20T00:00:00Z" });
+      const e3 = await mk("cinco seis", { language: "es", publishedAt: "2026-10-25T00:00:00Z", kind: "inferred" });
+      const ids = async (q: Parameters<LedgerStore["searchEvidence"]>[1]) => (await store.searchEvidence(a, q)).map((r) => r.id);
+      expect(await ids({ k: 10 })).toEqual([e3.id, e2.id, e1.id]); // newest first without a vector
+      expect(await ids({ k: 10, language: "es" })).toEqual([e3.id, e1.id]);
+      expect(await ids({ k: 10, from: "2026-10-15T00:00:00Z", to: "2026-10-22T00:00:00Z" })).toEqual([e2.id]);
+      expect(await ids({ k: 10, kinds: ["inferred"] })).toEqual([e3.id]);
+      expect(await ids({ k: 2 })).toHaveLength(2);
+    });
+
+    it("searchEvidence with a vector orders by cosine and never returns another project's row", async () => {
+      const { store, a, b } = await make();
+      const sa = await store.addSource(source(a, { text: "near one far one", textHash: `h-${a}-v` }));
+      const sb = await store.addSource(source(b, { text: "near one far one", textHash: `h-${b}-v` }));
+      const near = await store.addEvidence({ projectId: a, sourceId: sa.id, quote: "near one", kind: "observed", confidence: 1, language: "en" });
+      const far = await store.addEvidence({ projectId: a, sourceId: sa.id, quote: "far one", kind: "observed", confidence: 1, language: "en" });
+      const other = await store.addEvidence({ projectId: b, sourceId: sb.id, quote: "near one", kind: "observed", confidence: 1, language: "en" });
+      await store.setEmbedding(a, near.id, vec(1), "m");
+      await store.setEmbedding(a, far.id, vec(40), "m");
+      await store.setEmbedding(b, other.id, vec(1), "m");
+      const r = await store.searchEvidence(a, { vector: vec(1), k: 5 });
+      expect(r.map((x) => x.id)).toEqual([near.id, far.id]);
+      expect(r[0].score).toBeGreaterThan(r[1].score!);
+      expect((await store.searchEvidence(a, { vector: vec(1), k: 5, language: "de" }))).toEqual([]);
+    });
+
+    it("nearestToEvidence excludes the row itself and other projects, and an unembedded id has no neighbours", async () => {
+      const { store, a, b } = await make();
+      const sa = await store.addSource(source(a, { text: "alpha beta gamma delta", textHash: `h-${a}-n` }));
+      const sb = await store.addSource(source(b, { text: "alpha beta gamma delta", textHash: `h-${b}-n` }));
+      const e = (p: string, s: string, quote: string) => store.addEvidence({ projectId: p, sourceId: s, quote, kind: "observed", confidence: 1 });
+      const x = await e(a, sa.id, "alpha"), y = await e(a, sa.id, "beta"), z = await e(a, sa.id, "gamma"), o = await e(b, sb.id, "alpha");
+      await store.setEmbedding(a, x.id, vec(1), "m");
+      await store.setEmbedding(a, y.id, vec(1.001), "m");
+      await store.setEmbedding(b, o.id, vec(1), "m");
+      const n = await store.nearestToEvidence(a, x.id, 5);
+      expect(n.map((r) => r.id)).toEqual([y.id]);
+      expect(await store.nearestToEvidence(a, z.id, 5)).toEqual([]); // not embedded
+      expect(await store.nearestToEvidence(b, x.id, 5)).toEqual([]); // x is not in project b
+      expect(await store.nearestToEvidence(a, "ev_zzzzzzzzzzzzzzzzzzzz", 5)).toEqual([]);
+    });
   });
 }
 

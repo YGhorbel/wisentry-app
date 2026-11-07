@@ -16,6 +16,9 @@ export type RunRecord = {
 export type ClaimResult = { kind: "new" | "resumed"; runId: string; attempt: number } | { kind: "duplicate"; runId: string; status: RunStatus };
 export type DayCost = { day: string; runs: number; calls: number; inputTokens: number; outputTokens: number; costUsd: number | null };
 
+export type SignalQuery = { labels?: Signal["label"][]; fitOnly?: boolean; withEvidence?: boolean; limit: number };
+export const MAX_SIGNALS = 200;
+
 /** Every method is scoped by project id. */
 export interface ListenerStore {
   /** One run per (project, run key). An expired lease or a failed run is taken over; anything else is a duplicate. */
@@ -36,6 +39,8 @@ export interface ListenerStore {
   /** True when the project already holds this url or a post within the near-duplicate distance. */
   findNear(projectId: string, urlHash: string, nearHash: string): Promise<boolean>;
   saveSignal(s: Signal): Promise<void>;
+  /** Read for the insight modes: the project's signals, oldest first. `withEvidence` keeps only signals that carry an evidence id. */
+  signals(projectId: string, q: SignalQuery): Promise<Signal[]>;
   noteClassifyFailure(projectId: string, postId: string): Promise<void>;
   getPost(projectId: string, postId: string): Promise<Post | undefined>;
   getCached(projectId: string, cacheKey: string): Promise<ClassifierOutput | undefined>;
@@ -121,6 +126,11 @@ export function memoryListenerStore(): ListenerStore {
       return [...posts.values()].some((x) => x.projectId === p && (x.urlHash === urlHash || hamming(x.nearHash, nearHash) <= NEAR_DUP_BITS));
     },
     async saveSignal(s) { signals.set(`${s.projectId}\0${s.postId}`, s); },
+    async signals(p, q) {
+      return [...signals.values()]
+        .filter((s) => s.projectId === p && (!q.labels || q.labels.includes(s.label)) && (!q.fitOnly || s.fit) && (!q.withEvidence || s.evidenceId !== undefined))
+        .slice(0, Math.max(1, Math.min(q.limit, MAX_SIGNALS)));
+    },
     async noteClassifyFailure(p, id) { if (posts.get(id)?.projectId === p) fails.set(id, (fails.get(id) ?? 0) + 1); },
     async getPost(p, id) { const x = posts.get(id); return x && x.projectId === p ? x : undefined; },
     async getCached(p, k) { return cache.get(`${p}\0${k}`); },

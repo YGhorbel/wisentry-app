@@ -29,7 +29,15 @@ export interface LedgerStore {
   pendingEmbeddings(limit: number, projectId?: string): Promise<PendingEmbedding[]>;
   setEmbedding(projectId: string, evidenceId: string, vector: number[], model: string): Promise<void>;
   nearest(projectId: string, vector: number[], k: number): Promise<{ id: string; score: number }[]>;
+  /** Filtered read for the insight tools. With a vector: cosine order over embedded rows; without: newest published first. Filters are exact and project-scoped. */
+  searchEvidence(projectId: string, q: EvidenceQuery): Promise<{ id: string; score?: number }[]>;
+  /** Neighbours of a stored row by its own stored vector (no vector leaves the store). Excludes the row; unknown or unembedded id gives []. */
+  nearestToEvidence(projectId: string, evidenceId: string, k: number): Promise<{ id: string; score: number }[]>;
 }
+
+export type EvidenceQuery = { vector?: number[]; k: number; language?: string; from?: string; to?: string; kinds?: Kind[] };
+export const MAX_SEARCH_K = 150;
+const clampK = (k: number, max: number): number => Math.max(1, Math.min(Math.floor(k), max));
 
 export const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
 /** One row per (source, quote text). Whitespace differences do not make a new row. */
@@ -119,6 +127,35 @@ export function memoryLedgerStore(): LedgerStore {
         .filter(([id]) => evidence.get(id)?.projectId === projectId)
         .map(([id, { v }]) => ({ id, score: cosine(vector, v) }))
         .sort((a, b) => b.score - a.score).slice(0, k);
+    },
+    async searchEvidence(projectId, q) {
+      if (q.vector) checkVector(q.vector);
+      const from = q.from ? Date.parse(q.from) : undefined, to = q.to ? Date.parse(q.to) : undefined;
+      const rows = [...evidence.values()].filter((e) => {
+        if (e.projectId !== projectId) return false;
+        if (q.language && e.language !== q.language) return false;
+        if (q.kinds && !q.kinds.includes(e.kind)) return false;
+        if (from !== undefined || to !== undefined) {
+          const t = e.publishedAt ? Date.parse(e.publishedAt) : NaN;
+          if (Number.isNaN(t) || (from !== undefined && t < from) || (to !== undefined && t > to)) return false;
+        }
+        return q.vector ? vectors.has(e.id) : true;
+      });
+      const k = clampK(q.k, MAX_SEARCH_K);
+      if (q.vector) {
+        const v = q.vector;
+        return rows.map((e) => ({ id: e.id, score: cosine(v, vectors.get(e.id)!.v) })).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, k);
+      }
+      const at = (e: EvidenceRecord) => (e.publishedAt ? Date.parse(e.publishedAt) : -Infinity);
+      return rows.sort((a, b) => at(b) - at(a) || (a.id < b.id ? -1 : 1)).slice(0, k).map((e) => ({ id: e.id }));
+    },
+    async nearestToEvidence(projectId, evidenceId, k) {
+      const self = evidence.get(evidenceId), mine = vectors.get(evidenceId);
+      if (!self || self.projectId !== projectId || !mine) return [];
+      return [...vectors.entries()]
+        .filter(([id]) => id !== evidenceId && evidence.get(id)?.projectId === projectId)
+        .map(([id, { v }]) => ({ id, score: cosine(mine.v, v) }))
+        .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, clampK(k, 100));
     },
   };
 }
@@ -232,6 +269,58 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
         const r = await c.query(
           "SELECT id, 1 - (embedding <=> $2::vector) AS score FROM app.evidence WHERE project_id = $1 AND embedding IS NOT NULL ORDER BY embedding <=> $2::vector LIMIT $3",
           [projectId, vecLiteral(vector), Math.max(1, Math.min(k, 100))],
+        );
+        await c.query("COMMIT");
+        return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
+      } catch (e) {
+        await c.query("ROLLBACK").catch(() => undefined);
+        throw e;
+      } finally {
+        c.release();
+      }
+    },
+    async searchEvidence(projectId, q) {
+      if (q.vector) checkVector(q.vector);
+      const params: unknown[] = [projectId];
+      const where = ["project_id = $1"];
+      const bind = (v: unknown): string => { params.push(v); return `$${params.length}`; };
+      if (q.language) where.push(`language = ${bind(q.language)}`);
+      if (q.kinds?.length) where.push(`kind = ANY(${bind(q.kinds)}::text[])`);
+      if (q.from) where.push(`published_at >= ${bind(q.from)}::timestamptz`);
+      if (q.to) where.push(`published_at <= ${bind(q.to)}::timestamptz`);
+      const k = clampK(q.k, MAX_SEARCH_K);
+      if (!q.vector) {
+        const r = await pool.query(`SELECT id FROM app.evidence WHERE ${where.join(" AND ")} ORDER BY published_at DESC NULLS LAST, id LIMIT ${bind(k)}`, params);
+        return r.rows.map((x) => ({ id: x.id as string }));
+      }
+      where.push("embedding IS NOT NULL");
+      const vp = bind(vecLiteral(q.vector));
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
+        const r = await c.query(`SELECT id, 1 - (embedding <=> ${vp}::vector) AS score FROM app.evidence WHERE ${where.join(" AND ")} ORDER BY embedding <=> ${vp}::vector, id LIMIT ${bind(k)}`, params);
+        await c.query("COMMIT");
+        return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
+      } catch (e) {
+        await c.query("ROLLBACK").catch(() => undefined);
+        throw e;
+      } finally {
+        c.release();
+      }
+    },
+    async nearestToEvidence(projectId, evidenceId, k) {
+      if (!EVIDENCE_ID_RE.test(evidenceId)) return [];
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
+        const r = await c.query(
+          `SELECT o.id, 1 - (o.embedding <=> e.embedding) AS score
+           FROM app.evidence e JOIN app.evidence o ON o.project_id = e.project_id AND o.id <> e.id AND o.embedding IS NOT NULL
+           WHERE e.project_id = $1 AND e.id = $2 AND e.embedding IS NOT NULL
+           ORDER BY o.embedding <=> e.embedding, o.id LIMIT $3`,
+          [projectId, evidenceId, clampK(k, 100)],
         );
         await c.query("COMMIT");
         return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
