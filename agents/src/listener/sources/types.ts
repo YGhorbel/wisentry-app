@@ -5,8 +5,8 @@ export type SearchQuery = { text: string; community?: string; intent: "pain" | "
 export type SearchHit = { url: string; title: string; snippet: string; community?: string; postedAt?: string; engagement?: Engagement };
 export type FetchedPage = { url: string; title: string; text: string; fetchedAt: string; postedAt?: string; engagement?: Engagement };
 
-/** auth = 401, payment = 402, blocked = 403/429/robots, not_found = 404/unknown, transient = retryable. */
-export type SourceErrorKind = "auth" | "payment" | "blocked" | "not_found" | "transient";
+/** auth = 401, payment = 402, blocked = 403/429/robots, not_found = 404/unknown, transient = retryable, bad_request = 400/409 (never retried). */
+export type SourceErrorKind = "auth" | "payment" | "blocked" | "not_found" | "transient" | "bad_request";
 export class SourceError extends Error {
   constructor(public readonly kind: SourceErrorKind, public readonly status?: number) {
     super(`source error: ${kind}${status ? ` ${status}` : ""}`); // never carries a URL or text
