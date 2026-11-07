@@ -93,7 +93,7 @@ export async function mineQuotes(agent: Agent, ledger: LedgerStore, projectId: s
       structuredOutput: { schema: QuotePickSchema, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: { picks: [] } },
     });
     const u = res.usage as { inputTokens?: number; outputTokens?: number } | undefined;
-    const usage = { inputTokens: u?.inputTokens ?? estIn, outputTokens: u?.outputTokens ?? MINER_MAX_OUTPUT };
+    const usage = { inputTokens: u?.inputTokens || estIn, outputTokens: u?.outputTokens || MINER_MAX_OUTPUT };
     budget.spend("model", usage);
     if (res.tripwire) return code("guard", usage);
     const parsed = QuotePickSchema.safeParse(res.object);

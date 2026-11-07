@@ -56,7 +56,8 @@ export async function runMode(deps: ModeDeps, input: ModeInput): Promise<ModeRes
     });
   } catch (e) {
     logFailure("insights.generate", e);
-    settleSteps(meter, []);
+    // The step that was in flight was quoted but never paid: charge its estimate so a failing loop is not free.
+    if (meter.lastEstimate.inputTokens > 0) budget.spend("model", meter.lastEstimate);
     counts.answerError = 1;
     return { insights: [], gaps: [{ reason: "answer_error" }], counts };
   }

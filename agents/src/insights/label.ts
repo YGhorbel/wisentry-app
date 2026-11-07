@@ -66,7 +66,7 @@ export async function labelTheme(
       structuredOutput: { schema: LabelOutputSchema, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: FALLBACK },
     });
     const u = res.usage as { inputTokens?: number; outputTokens?: number } | undefined;
-    const usage = { inputTokens: u?.inputTokens ?? estIn, outputTokens: u?.outputTokens ?? LABEL_MAX_OUTPUT };
+    const usage = { inputTokens: u?.inputTokens || estIn, outputTokens: u?.outputTokens || LABEL_MAX_OUTPUT };
     ctx.budget.spend("model", usage);
     if (res.tripwire) return { kind: "dropped", rule: "label_guard_blocked" };
     if (res.usedFallbackValue) return { kind: "dropped", rule: "label_fallback" };

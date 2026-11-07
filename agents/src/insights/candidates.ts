@@ -27,16 +27,18 @@ export async function safeIds(ledger: Pick<LedgerStore, "getEvidence">, projectI
 
 export async function gatherCandidates(
   deps: InsightReadDeps, projectId: string, mode: InsightMode, itemCap: number, budget: Budget,
-): Promise<{ ids: string[]; withheld: number; semantic: boolean }> {
+): Promise<{ ids: string[]; withheld: number; semantic: boolean; note?: string }> {
   const read = { ...deps, budget };
   let raw: string[] = [];
   let semantic = false;
+  let note: string | undefined;
   if (mode === "objections") {
     const sig = await deps.listener.signals(projectId, { labels: ["complaint", "switching"], fitOnly: true, withEvidence: true, limit: Math.min(itemCap, 200) });
     raw = sig.flatMap((s) => (s.evidenceId ? [s.evidenceId] : []));
     if (deps.embedder) {
       const r = await searchEvidenceFor(read, projectId, { query: OBJECTION_QUERY, kinds: [...KINDS], k: Math.min(Math.ceil(itemCap / 2), 150) });
       semantic = r.semantic;
+      note = r.note;
       raw.push(...r.items.map((i) => i.id));
     }
   } else {
@@ -45,5 +47,5 @@ export async function gatherCandidates(
   }
   const unique = [...new Set(raw)].slice(0, itemCap);
   const safe = await safeIds(deps.ledger, projectId, unique);
-  return { ids: safe.ids, withheld: safe.withheld, semantic };
+  return { ids: safe.ids, withheld: safe.withheld, semantic, ...(note ? { note } : {}) };
 }

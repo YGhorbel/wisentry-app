@@ -129,7 +129,7 @@ export function memoryListenerStore(): ListenerStore {
     async signals(p, q) {
       return [...signals.values()]
         .filter((s) => s.projectId === p && (!q.labels || q.labels.includes(s.label)) && (!q.fitOnly || s.fit) && (!q.withEvidence || s.evidenceId !== undefined))
-        .slice(0, Math.max(1, Math.min(q.limit, MAX_SIGNALS)));
+        .slice(0, Number.isFinite(q.limit) ? Math.max(1, Math.min(Math.floor(q.limit), MAX_SIGNALS)) : 1);
     },
     async noteClassifyFailure(p, id) { if (posts.get(id)?.projectId === p) fails.set(id, (fails.get(id) ?? 0) + 1); },
     async getPost(p, id) { const x = posts.get(id); return x && x.projectId === p ? x : undefined; },

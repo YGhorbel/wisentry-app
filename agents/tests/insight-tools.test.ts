@@ -96,9 +96,9 @@ describe("insight read tools", () => {
     expect(embedder!.calls.filter((c) => c.purpose === "query")).toHaveLength(1);
   });
   it("a query embed is refused when the budget is spent", async () => {
-    const { a, ledger, embedder, tools } = await setup({ caps: { maxEmbedTexts: 0 } });
+    const { a, ledger, embedder, tools, budget } = await setup({ caps: { maxEmbedTexts: 0 } });
     await seedLedger(ledger, a, [{ text: "some stored text" }]);
-    const r = await run(tools.searchEvidence, { query: "stored", k: 5 }, ctxFor(a));
+    const r = await run(tools.searchEvidence, { query: "stored", k: 5 }, ctxFor(a, budget));
     expect(embedder!.calls).toHaveLength(0);
     expect(r).toMatchObject({ semantic: false, note: "embed_refused" });
   });

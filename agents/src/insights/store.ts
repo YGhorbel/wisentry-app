@@ -51,11 +51,13 @@ export function memoryInsightStore(): InsightStore {
     async finishRun(projectId, runId, f) {
       const r = runs.get(key(projectId, runId));
       if (!r) throw new Error("run not found in this project");
+      if (r.status !== "running" && r.status !== "suspended") throw new Error("run is already finished");
       Object.assign(r, { status: f.status, stopReason: f.stopReason, counts: f.counts, calls: f.calls, inputTokens: f.inputTokens, outputTokens: f.outputTokens, costUsd: f.costUsd, gaps: cleanGaps(f.gaps), finishedAt: f.now });
     },
     async setRunStatus(projectId, runId, status) {
       const r = runs.get(key(projectId, runId));
       if (!r) throw new Error("run not found in this project");
+      if (r.status !== "suspended") throw new Error("run is not suspended"); // only a suspended run can be resumed
       r.status = status;
     },
     async getRun(projectId, runId) { const r = runs.get(key(projectId, runId)); return r && { ...r }; },

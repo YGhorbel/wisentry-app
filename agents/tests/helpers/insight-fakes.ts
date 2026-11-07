@@ -4,6 +4,8 @@ import type { Embedder } from "../../src/ledger/embed";
 import { LEDGER_PROJECT_KEY } from "../../src/ledger/guard";
 import { newSourceId, type EvidenceRecord, type Kind } from "../../src/ledger/schema";
 import type { LedgerStore } from "../../src/ledger/store";
+import { RUN_METER_KEY, newMeter } from "../../src/insights/budget-guard";
+import { createBudget, DEFAULT_BUDGET, type Budget } from "../../src/listener/budget";
 import { mockModel } from "./mock-model";
 
 const STOP = new Set(["with", "every", "that", "this", "from", "have", "your", "they", "them", "what", "when", "just", "about", "because", "still", "keeps", "been", "were", "does", "will", "into", "than", "then", "there", "their", "also", "only", "much", "even", "again", "never", "always", "could", "would", "should", "where", "which", "while", "after", "before", "anyone", "everything", "something"]);
@@ -41,9 +43,10 @@ export async function seedLedger(ledger: LedgerStore, projectId: string, items: 
   return out;
 }
 
-export const ctxFor = (projectId?: string): { requestContext: RequestContext } => {
+export const ctxFor = (projectId?: string, budget: Budget | false = createBudget({ ...DEFAULT_BUDGET })): { requestContext: RequestContext } => {
   const rc = new RequestContext();
   if (projectId !== undefined) rc.set(LEDGER_PROJECT_KEY, projectId);
+  if (budget) rc.set(RUN_METER_KEY, newMeter(budget));
   return { requestContext: rc };
 };
 

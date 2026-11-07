@@ -110,7 +110,7 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
       if (q.labels?.length) { params.push(q.labels); where.push(`label = ANY($${params.length}::text[])`); }
       if (q.fitOnly) where.push("fit = true");
       if (q.withEvidence) where.push("evidence_id IS NOT NULL");
-      params.push(Math.max(1, Math.min(q.limit, MAX_SIGNALS)));
+      params.push(Number.isFinite(q.limit) ? Math.max(1, Math.min(Math.floor(q.limit), MAX_SIGNALS)) : 1);
       const r = await pool.query(`SELECT * FROM app.listener_signals WHERE ${where.join(" AND ")} ORDER BY created_at, post_id LIMIT $${params.length}`, params);
       return r.rows.map((x) => SignalSchema.parse({
         projectId: x.project_id, postId: x.post_id, label: x.label, intentStrength: x.intent_strength, fit: x.fit, reason: x.reason,

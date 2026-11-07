@@ -49,8 +49,9 @@ export function createInsightTools(deps: InsightReadDeps) {
     execute: async (input, context) => {
       const projectId = projectFrom(context?.requestContext);
       if (!projectId) return { error: "no_project" };
-      // The run budget travels in the request context; without it the (zero-allowance) default of the deps applies.
-      const r = await searchEvidenceFor({ ...deps, budget: meterFrom(context?.requestContext)?.budget ?? deps.budget }, projectId, input);
+      const meter = meterFrom(context?.requestContext);
+      if (!meter) return { error: "no_run" }; // only code that starts a run sets the meter: a bare request context is not enough
+      const r = await searchEvidenceFor({ ...deps, budget: meter.budget }, projectId, input);
       return { items: r.items, semantic: r.semantic, withheld: r.withheld, ...(r.note ? { note: r.note } : {}) };
     },
   });
@@ -69,6 +70,7 @@ export function createInsightTools(deps: InsightReadDeps) {
     execute: async (input, context) => {
       const projectId = projectFrom(context?.requestContext);
       if (!projectId) return { error: "no_project" };
+      if (!meterFrom(context?.requestContext)) return { error: "no_run" };
       const rows = await deps.listener.signals(projectId, { labels: input.labels, fitOnly: input.fitOnly, limit: input.limit });
       return { items: rows.map((s) => ({ postId: s.postId, label: s.label, intentStrength: s.intentStrength, fit: s.fit, ...(s.evidenceId ? { evidenceId: s.evidenceId } : {}) })) };
     },
@@ -82,6 +84,7 @@ export function createInsightTools(deps: InsightReadDeps) {
     execute: async (_input, context) => {
       const projectId = projectFrom(context?.requestContext);
       if (!projectId) return { error: "no_project" };
+      if (!meterFrom(context?.requestContext)) return { error: "no_run" };
       const b = await deps.briefs.latest(projectId);
       return b ? { brief: briefBlock(b) } : { error: "no_brief" };
     },

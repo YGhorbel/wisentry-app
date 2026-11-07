@@ -48,7 +48,10 @@ describe("shortlist (I05, code)", () => {
 
 describe("mineQuotes (I05)", () => {
   it("a trimmed real span is kept as the stored text", async () => {
-    const t = await setup((pr) => picks({ evidenceId: idsIn(pr)[0], quote: "who paid for" }));
+    const t = await setup((pr) => {
+      const m = /<quote id="(ev_[a-z0-9]{20})">\n([^\n]*)\n<\/quote>/.exec(pr)!;
+      return picks({ evidenceId: m[1], quote: m[2].slice(2, 22) }); // a real middle part of that quote
+    });
     const s = await t.short();
     const r = await t.mine();
     const stored = new Map(t.rows.map((x) => [x.id, x.quote]));

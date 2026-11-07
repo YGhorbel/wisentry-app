@@ -17,7 +17,7 @@ export const newMeter = (budget: Budget): RunMeter => ({ budget, counted: 0, ref
 type Ctx = { get(key: string): unknown } | undefined;
 export const meterFrom = (rc: Ctx): RunMeter | undefined => {
   const m = rc?.get(RUN_METER_KEY) as RunMeter | undefined;
-  return m && typeof m === "object" && "budget" in m ? m : undefined;
+  return m && typeof m === "object" && "budget" in m && typeof m.counted === "number" && typeof m.refusals === "number" && typeof (m.budget as Budget | undefined)?.quote === "function" ? m : undefined;
 };
 
 type StepUsage = { usage?: { inputTokens?: number; outputTokens?: number } };
@@ -65,7 +65,7 @@ export function budgetedJudge(judge: Judge, budget: Budget): Judge & { refusals:
     } catch (e) {
       logFailure("insights.judge", e);
       budget.spend("model", { inputTokens: est.inputTokens, outputTokens: 0 });
-      throw e;
+      return { kind: "unverified", cause: "error" } as const; // a judge that throws leaves this claim unverified, not the whole batch lost
     }
   }) as Judge & { refusals: () => number };
   fn.refusals = () => refusals;

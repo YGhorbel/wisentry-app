@@ -58,21 +58,34 @@ type Packed = { evidenceId: string; quote: string };
 type State = {
   projectId: string; runId: string; mode: InsightMode; budget: Budget; caps: ModeCaps;
   counts: Record<string, number>; gaps: Gap[]; candidates: string[];
-  themes: Theme[]; packed: Map<string, Packed[]>; result?: ModeResult; failed?: string; skipReason?: string;
+  themes: Theme[]; packed: Map<string, Packed[]>; shortlists: Map<string, Array<{ id: string; quote: string }>>; result?: ModeResult; failed?: string; skipReason?: string;
 };
 const bump = (st: State, k: string, n = 1): void => { st.counts[k] = (st.counts[k] ?? 0) + n; };
 
 async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReason?: string }): Promise<InsightResult> {
   const insights: Insight[] = st.result?.insights ?? [];
-  const stopReason = st.failed ? st.failed : extra?.stopReason ?? st.result?.stopReason ?? (st.counts.answerError ? "answer_error" : undefined);
-  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" ? "cancelled" : "done";
+  const rc = st.result?.counts;
+  const stopReason = st.failed ? st.failed : extra?.stopReason ?? st.result?.stopReason
+    ?? (rc?.answerError ? "answer_error" : rc?.answerFallback ? "answer_fallback" : rc?.guardBlocked ? "guard_blocked" : undefined);
+  // guard_blocked is the designed fail-closed outcome (the run is done, with a reason); an unusable or failed answer is a failed run.
+  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" ? "cancelled" : "done";
   const gaps = [...st.gaps, ...(st.result?.gaps ?? [])];
   const counts = { ...st.counts, ...Object.fromEntries(Object.entries(st.result?.counts ?? {})) };
   const spent = st.budget.spent();
-  if (insights.length) await deps.insights.saveInsights(st.projectId, st.runId, insights);
-  await deps.insights.finishRun(st.projectId, st.runId, {
-    status, stopReason, counts, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd(), gaps, now: deps.clock(),
+  const open = await deps.insights.getRun(st.projectId, st.runId);
+  if (open && open.status !== "running" && open.status !== "suspended") throw new Error("run is already finished"); // never overwrite a finished run's insights
+  const finish = (s: InsightResult["status"], reason: string | undefined) => deps.insights.finishRun(st.projectId, st.runId, {
+    status: s, stopReason: reason, counts, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd(), gaps, now: deps.clock(),
   });
+  try {
+    if (insights.length) await deps.insights.saveInsights(st.projectId, st.runId, insights);
+    await finish(status, stopReason);
+  } catch (e) {
+    // A store error here must not leave the run `running` for ever: record it as failed (best effort), then raise.
+    const cls = logFailure("insights.finalize", e) || "finalize_error";
+    await finish("failed", cls).catch((e2) => logFailure("insights.finalize.fallback", e2));
+    throw e;
+  }
   return { runId: st.runId, status, stopReason, counts, insightIds: insights.map((i) => i.id), gapCount: gaps.length, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd() };
 }
 
@@ -105,11 +118,12 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
       const budget = createBudget(caps.budget, deps.price);
       const projectId = inputData.projectId;
       const now = deps.clock();
-      const st: State = { projectId, runId: "", mode, budget, caps, counts: { themes: 0 }, gaps: [], candidates: [], themes: [], packed: new Map() };
+      const st: State = { projectId, runId: "", mode, budget, caps, counts: { themes: 0 }, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map() };
       let quote: unknown = null;
       try {
         const c = await gatherCandidates({ ledger: deps.ledger, listener: deps.listener, briefs: deps.briefs, embedder: deps.embedder, budget }, projectId, mode, caps.itemCap, budget);
         st.candidates = c.ids; st.counts.candidates = c.ids.length; st.counts.withheld = c.withheld;
+        if (c.note) { bump(st, `search:${c.note}`); st.gaps.push({ reason: `search_${c.note}` }); }
         quote = quoteInsightRun(mode, caps, c.ids.length, !!deps.embedder, deps.price);
       } catch (e) { st.failed = logFailure(`insights.${mode}.start`, e) || "step_error"; }
       st.runId = await deps.insights.startRun({ projectId, mode, quote, now });
@@ -121,24 +135,28 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
 
   const themes = createStep({
     id: "themes", inputSchema: Mid, outputSchema: Mid,
-    execute: async ({ inputData }) => {
+    execute: async ({ inputData, abortSignal }) => {
       const st = get(inputData.runId);
       await guarded(st, "themes", async () => {
         let ready = false;
+        let why = "embed_failed";
         try {
           const prep = await prepareEmbeddings({ ledger: deps.ledger, embedder: deps.embedder, budget: st.budget }, st.projectId);
           st.counts.embedded = prep.embedded;
           ready = !prep.skipped;
+          if (prep.reason) why = prep.reason;
         } catch (e) { logFailure(`insights.${mode}.embed`, e); bump(st, "embedFailed"); }
-        if (!ready) { bump(st, "clusteringSkipped"); return; }
+        if (!ready) { bump(st, "clusteringSkipped"); st.gaps.push({ reason: `clustering_skipped_${why}` }); return; }
         const { clusters, unclustered } = await clusterEvidence(deps.ledger, st.projectId, st.candidates, { maxClusters: st.caps.maxClusters, minSim: deps.minSim ?? minSimFromEnv() });
         st.counts.unclustered = unclustered;
-        if (clusters.length === 0) { bump(st, "clusteringSkipped"); return; }
+        if (clusters.length === 0) { bump(st, "clusteringSkipped"); st.gaps.push({ reason: "clustering_skipped_no_clusters" }); return; }
         for (const cluster of clusters) {
-          const quotes = (await shortlist(deps.ledger, st.projectId, cluster, 8)).map((q) => ({ id: q.id, quote: q.quote }));
-          const label = await labelTheme(deps.labeller, { id: "-", quotes }, { projectId: st.projectId, budget: st.budget });
+          const short = await shortlist(deps.ledger, st.projectId, cluster, 8);
+          const label = await labelTheme(deps.labeller, { id: "-", quotes: short }, { projectId: st.projectId, budget: st.budget, signal: abortSignal });
           if (label.kind === "dropped") bump(st, `labelDropped:${label.rule}`);
-          st.themes.push({ id: newThemeId(), projectId: st.projectId, runId: st.runId, label: label.kind === "ok" ? label.label : undefined, evidenceIds: cluster.slice(0, 40), size: cluster.length });
+          const id = newThemeId();
+          st.shortlists.set(id, short);
+          st.themes.push({ id, projectId: st.projectId, runId: st.runId, label: label.kind === "ok" ? label.label : undefined, evidenceIds: cluster.slice(0, 40), size: cluster.length });
         }
         st.counts.themes = st.themes.length;
         await deps.insights.saveThemes(st.projectId, st.runId, st.themes);
@@ -149,12 +167,12 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
 
   const quotes = createStep({
     id: "quotes", inputSchema: Mid, outputSchema: Mid,
-    execute: async ({ inputData }) => {
+    execute: async ({ inputData, abortSignal }) => {
       const st = get(inputData.runId);
       await guarded(st, "quotes", async () => {
         for (const t of st.themes) {
-          const short = await shortlist(deps.ledger, st.projectId, t.evidenceIds, 8);
-          const r = await mineQuotes(deps.miner, deps.ledger, st.projectId, short, st.budget);
+          const short = st.shortlists.get(t.id) ?? [];
+          const r = await mineQuotes(deps.miner, deps.ledger, st.projectId, short, st.budget, abortSignal);
           if (r.fallback) bump(st, `quoteFallback:${r.fallback}`);
           for (const d of r.dropped) bump(st, `quoteDropped:${d.rule}`, d.n);
           st.packed.set(t.id, r.quotes);
@@ -215,7 +233,7 @@ function exploreWorkflow(deps: InsightWorkflowDeps) {
       if (!runId) throw new Error("explore resumed without a run");
       if (!resumeData.approve) {
         const caps = deps.caps(mode);
-        const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map() };
+        const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map() };
         await finalize(deps, st, { stopReason: "quote_declined" });
         return { projectId, runId, skip: true };
       }
@@ -229,12 +247,15 @@ function exploreWorkflow(deps: InsightWorkflowDeps) {
     execute: async ({ inputData, abortSignal }) => {
       const { projectId, runId } = inputData;
       const caps = deps.caps(mode);
-      const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map() };
+      const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map() };
       if (inputData.skip) {
         const run = await deps.insights.getRun(projectId, runId);
         if (!run) throw new Error("run not found");
         return { runId, status: run.status === "done" || run.status === "failed" ? run.status : "cancelled" as const, stopReason: run.stopReason, counts: run.counts, insightIds: [], gapCount: run.gaps.length, calls: run.calls, inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: run.costUsd };
       }
+      // Only an approved run may spend (the quote step moves it from suspended to running): a replayed or time-travelled step cannot skip the quote.
+      const current = await deps.insights.getRun(projectId, runId);
+      if (current?.status !== "running") throw new Error("explore run was not approved");
       try {
         const prompt = `${await briefText(deps, projectId)}\n\nExplore the evidence with your tools and write the claims it supports.`;
         st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId, runId, mode, prompt, budget: st.budget, signal: abortSignal });

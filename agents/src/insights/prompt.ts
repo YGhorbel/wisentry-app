@@ -6,10 +6,15 @@ import { EVIDENCE_ID_RE } from "../ledger/schema";
  * tag that could open or close one of our blocks is broken before it is placed inside a block (NFKC first, so full-width look-alikes
  * cannot turn back into real tags later).
  */
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f​-‏⁠-⁤﻿\u{e0000}-\u{e007f}]/gu;
-const TAGS = /<\/?\s*(quote|theme|brief|evidence|claim|post)\b/gi;
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}]/gu;
 
-export const defang = (s: string): string => s.normalize("NFKC").replace(CONTROL, "").replace(/\s+/g, " ").trim().replace(TAGS, "[tag");
+/**
+ * Whitespace is collapsed first (tabs and newlines are control characters), then everything that renders as nothing is removed, then every angle
+ * bracket is replaced, so no tag can be formed whatever the spelling (`< /quote>`, zero-width splits). An id-like `ev_` in stored text is rewritten
+ * so that a quote echoed by a model is never mistaken for a citation by the evidence-id guard.
+ */
+export const defang = (s: string): string =>
+  s.normalize("NFKC").replace(/\s+/g, " ").replace(INVISIBLE, "").replace(/[<>]/g, (c) => (c === "<" ? "‹" : "›")).replace(/\bev_/gi, "ev-").trim();
 export const clip = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
 
 /** One stored evidence row as a block. The id must be a ledger id (it is placed in an attribute). */

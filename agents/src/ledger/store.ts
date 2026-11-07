@@ -37,7 +37,10 @@ export interface LedgerStore {
 
 export type EvidenceQuery = { vector?: number[]; k: number; language?: string; from?: string; to?: string; kinds?: Kind[] };
 export const MAX_SEARCH_K = 150;
-const clampK = (k: number, max: number): number => Math.max(1, Math.min(Math.floor(k), max));
+const clampK = (k: number, max: number): number => (Number.isFinite(k) ? Math.max(1, Math.min(Math.floor(k), max)) : 1);
+function checkDate(v: string | undefined): void {
+  if (v !== undefined && Number.isNaN(Date.parse(v))) throw new Error("invalid date in evidence query");
+}
 
 export const sha256 = (s: string): string => createHash("sha256").update(s).digest("hex");
 /** One row per (source, quote text). Whitespace differences do not make a new row. */
@@ -130,6 +133,7 @@ export function memoryLedgerStore(): LedgerStore {
     },
     async searchEvidence(projectId, q) {
       if (q.vector) checkVector(q.vector);
+      checkDate(q.from); checkDate(q.to);
       const from = q.from ? Date.parse(q.from) : undefined, to = q.to ? Date.parse(q.to) : undefined;
       const rows = [...evidence.values()].filter((e) => {
         if (e.projectId !== projectId) return false;
@@ -281,6 +285,7 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
     },
     async searchEvidence(projectId, q) {
       if (q.vector) checkVector(q.vector);
+      checkDate(q.from); checkDate(q.to);
       const params: unknown[] = [projectId];
       const where = ["project_id = $1"];
       const bind = (v: unknown): string => { params.push(v); return `$${params.length}`; };
@@ -311,16 +316,16 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
     },
     async nearestToEvidence(projectId, evidenceId, k) {
       if (!EVIDENCE_ID_RE.test(evidenceId)) return [];
+      // The row's own vector is read first, then compared with a bound literal, so the HNSW index can serve the order (a vector taken from a joined row cannot).
+      const own = await pool.query("SELECT embedding::text AS v FROM app.evidence WHERE project_id = $1 AND id = $2 AND embedding IS NOT NULL", [projectId, evidenceId]);
+      if (!own.rows[0]) return [];
       const c = await pool.connect();
       try {
         await c.query("BEGIN");
         await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
         const r = await c.query(
-          `SELECT o.id, 1 - (o.embedding <=> e.embedding) AS score
-           FROM app.evidence e JOIN app.evidence o ON o.project_id = e.project_id AND o.id <> e.id AND o.embedding IS NOT NULL
-           WHERE e.project_id = $1 AND e.id = $2 AND e.embedding IS NOT NULL
-           ORDER BY o.embedding <=> e.embedding, o.id LIMIT $3`,
-          [projectId, evidenceId, clampK(k, 100)],
+          "SELECT id, 1 - (embedding <=> $2::vector) AS score FROM app.evidence WHERE project_id = $1 AND id <> $4 AND embedding IS NOT NULL ORDER BY embedding <=> $2::vector, id LIMIT $3",
+          [projectId, own.rows[0].v, clampK(k, 100), evidenceId],
         );
         await c.query("COMMIT");
         return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
