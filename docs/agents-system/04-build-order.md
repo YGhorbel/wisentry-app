@@ -73,6 +73,52 @@ What passing proves: the mechanics. What it cannot prove: that there is enough f
 
 Brick 5 exit check addition: the full Listener run passes in replay mode in CI with the network disabled.
 
+### 3.2 Reference: lead-signal-listener (studied 2026-11-07)
+
+[lead-signal-listener](https://github.com/yangyixxxx/lead-signal-listener) (MIT, Python, about 1,600 lines, no dependencies) is a local tool that searches public posts, scores them by rules, dedups and queues them. We port patterns, not code (we are TypeScript on Mastra); if any code is copied, keep its MIT notice.
+
+| Their piece | Our component | What to take |
+|---|---|---|
+| Normalised signal shape (`source, kind, external_id, url, title, text, community, created_utc, engagement, query`), `listener/sources.py` | Post (`02-agent-design.md` section 3) | Add `kind` (pain, hiring, funding, mention), `community` and `engagement` to Post. Author stays hashed or dropped (privacy) |
+| Run loop, `listener/runner.py`: one job per source x query x page | D04, P07 | Check the run budget before every paid page and stop paging when spent; a 401 or 402 cancels the rest of the run; one failing query never kills the run; each run records new, fetched, calls, cost and a log (gives "x of y pages read") |
+| `UNIQUE(source, external_id)` with insert-or-ignore returning the new-row count, `listener/store.py` | S15, schedule idempotency | Base layer of dedup; S15 adds the near-duplicate hash and viral filter on top |
+| Idempotency key `sha256(query + window + hour bucket)` sent to the paid API | Paid adapter (Linkup) | A duplicate scheduled fire is not billed twice |
+| `fetch_hn` (Algolia search API) | Rung 2 | Template for the Hacker News adapter; Algolia/HN terms still to check |
+| `parse_feed` (RSS and Atom, keyword filter), `listener/generic.py` | Rung 3 | Port as the feed adapter |
+| Pure parsers tested offline; `pick()` (dotted paths with fallbacks); `to_epoch()` (mixed date formats) | Replay adapter, S16 | Same approach as rung 1; `to_epoch` covers the date formats S16 must read |
+| Rule scoring, `listener/scoring.py`: pain, intent, persona and negative phrase tables, capped 0 to 100 | Pre-filter before S01 | Free first pass to drop obvious noise before a classifier call (cheap-model-first). Their weights are B2B/SEO; rebuild ours from the G1 labels. A rule score ranks posts, it is never evidence |
+
+For bricks 2 and 3 (not built here, decide separately):
+
+- Brief suggestions (`targetCommunities`, `keywords`, `negativeKeywords`) already match their config (queries, feeds, negative rules), so D03 can build queries from them directly.
+- Their query rules could go into the suggester prompt: write like the buyer, not the seller; 2 to 4 words per query; first-person questions ("how do I", "anyone tried"); 5 to 10 queries per source; always add negatives for self-promotion ("we help", "DM me", "check out my").
+- Their setup interview asks two things our Guide does not: the trigger (what happens right before someone needs the product) and 3 to 5 sentences of pain in the buyer's own words. Both would sharpen keywords; adding them is a product decision.
+
+Later: their review loop (top 20, each false positive becomes a negative phrase, rescore) is a cheap version of brick 7 feedback; their lead statuses (new, qualified, contacted, replied, ignored) with notes and CSV/JSON export are a model for the brick 11 inbox.
+
+Not used:
+
+- Treg as a source. Its Reddit, X, LinkedIn, Facebook and Instagram endpoints resell scraper vendors, which breaks R5 unless it passes the same terms check as Linkup (flag 2a). At about $0.002 a call it is a candidate for the flag 2b/2c terms review, not a shortcut.
+- Reddit `.rss` feeds (their guide recommends them): still Reddit, so R5 and the terms check apply.
+- Their SQLite store, local server and UI: Postgres, Mastra and Next cover these.
+
+### 3.3 Where Linkup helps (benchmarks read 2026-11-07)
+
+[Linkup's benchmarks](https://www.linkup.so/benchmarks) are published by Linkup itself (not independent): SimpleQA factual accuracy, Linkup Fast 94% (Perplexity Sonar 87%, Tavily 79%, Exa 63%); SealQA-0 hard retrieval, Linkup Research 61% (Parallel 56%, GPT-5 48%); GTM people and company data, job-change freshness 74% (others 9 to 14%), enrichment 94%, funding 83%; FinSearchComp, first on both tiers. They measure answering facts correctly. Our own runs (2026-11-03, `research/g1-runs/`, findings in `.claude/skills/linkup-source-test/references/findings.md`) measured something else, finding niche Reddit posts within days: only 3 of 19 fetched threads were under 14 days old, none a lead. Both hold: Linkup is strong for research and evidence, weak as a timely lead feed.
+
+| Brick | Use of Linkup | Why it helps | Check before relying on it |
+|---|---|---|---|
+| 2 Brief (O02) | Fill fields the site does not state (competitors, countries, category) with `sourcedAnswer`, labelled `inferred` with its source links, never `observed` | Factual-lookup accuracy is what the benchmarks measure; the 3 of 20 sites that refused plain HTTP could get a fallback read through Linkup fetch | Inferred values stay separate from extraction; the extractor accuracy work stays parked until paid models; cost per Brief added to the quote |
+| 3 Onboarding Guide (O01) | Optional "who are your competitors?" suggestion chips from one search, shown as suggestions the founder confirms | Makes the chat shorter without inventing facts | Fits inside the 40,000-token onboarding cap and the 30 s site budget; off if it slows the first draft |
+| 4 Evidence Ledger | Every Linkup result stored as evidence with URL, fetch time and source type | Source links are what the Verifier checks claims against | Page age read from the page, not from `fromDate` (it let an 11-year-old thread through) |
+| 5 Listener (D04) | Plan B source adapter for demand evidence: plain search to find threads, `fetch --mode pro` to read them, classify the page ourselves | Pro fetch read 9 of 9 threads correctly; community-named queries work best | Reddit ID age filter before fetch; freshness stays low, so Listener results count as demand evidence, not alerts; terms answer (flag 2a) before customer use |
+| 6 Insight modes (I10 explore, objections, segments) | Linkup Research or `deep` depth for the broad scan and competitor research | The research tier leads SealQA-0 and FinSearchComp; this is the mode closest to our explore use | Never tested by us: run it on the 4 niche Briefs first and record cost and quality; its answers go through the Verifier like any claim |
+| 7 Evidence Report (R01) | Fill named gaps with a targeted search per gap | Turns "gap" into a sourced answer or a confirmed gap | Each fill is a quoted, capped call |
+| 9 Country Opportunity (I13) | Look up public statistics sources per country | Factual lookup | Still blocked on the statistics terms check; social volume never shown as market size |
+| 11 Lead chain (experimental) | Company and people signals: job changes, funding, company facts | GTM benchmark leads on freshness of job changes (74%) and funding accuracy (83%) | People data is personal data (privacy rules, EU and UK lawful basis); still not a fresh source for forum posts |
+
+Next test (cheapest first, each capped): `deep` depth and the research agent on the 4 niche Briefs, measured on freshness and relevance against our labelled threads; `sourcedAnswer` on 5 Briefs with missing competitors; then a second-day pro-fetch run to check stability. Untested modes listed in finding 8 of the findings file.
+
 ## 4. Cheap versions that land early, inside bricks 1 to 7
 
 Guards are not a late phase. Each brick ships with its own minimum:
