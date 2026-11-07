@@ -1,0 +1,31 @@
+{
+ "q": "pet app",
+ "data": {
+  "results": [
+   {
+    "name": "Anyone tried a smart feeder app",
+    "url": "https://www.reddit.com/r/petcare/comments/1xmm007/cat_feeder_app/",
+    "content": "Anyone tried a smart cat feeder with an app? Mine keeps disconnecting. 2 days ago",
+    "type": "page"
+   },
+   {
+    "name": "Dog collar tracker recommendations",
+    "url": "https://www.reddit.com/r/petcare/comments/1xmm008/blocked_page/",
+    "content": "Looking for a dog collar tracker. 1 day ago",
+    "type": "page"
+   },
+   {
+    "name": "Missing page example",
+    "url": "https://www.reddit.com/r/petcare/comments/1xmm009/not_stored/",
+    "content": "Best pet insurance app? 1 day ago",
+    "type": "page"
+   },
+   {
+    "name": "Pet app without a date",
+    "url": "https://www.reddit.com/r/petcare/comments/1xmm010/no_date_here/",
+    "content": "Is there an app to remind me of the vet? No date text here.",
+    "type": "page"
+   }
+  ]
+ }
+}
