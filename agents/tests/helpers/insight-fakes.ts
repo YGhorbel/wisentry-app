@@ -75,7 +75,8 @@ export function turnsModel(turns: Turn[]) {
   const state = { calls: 0 };
   const usage = { inputTokens: { total: 40 }, outputTokens: { total: 20 } };
   const next = () => turns[Math.min(state.calls++, turns.length - 1)];
-  const parts = (t: Turn) => ("text" in t
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const parts = (t: Turn): { content: any[]; finish: { unified: string; raw: string } } => ("text" in t
     ? { content: [{ type: "text", text: typeof t.text === "function" ? t.text() : t.text }], finish: { unified: "stop", raw: "stop" } }
     : { content: [{ type: "tool-call", toolCallId: `call_${state.calls}`, toolName: t.tool, input: JSON.stringify(t.input) }], finish: { unified: "tool-calls", raw: "tool_calls" } });
   const model = new MockLanguageModelV4({
@@ -93,12 +94,12 @@ export function turnsModel(turns: Turn[]) {
 
 export type JudgeScript = "supported" | "partial" | "unsupported" | "unavailable";
 export function scriptedJudge(f: (claimText: string) => JudgeScript = () => "supported"): Judge & { calls: number } {
-  const fn = (async (claim) => {
+  const fn = (async (claim: { text: string }) => {
     fn.calls++;
     const v = f(claim.text);
     if (v === "unavailable") return { kind: "unverified", cause: "error" } as const;
     return { kind: "verdict", verdict: v, reason: "scripted", model: "judge/test", usage: { inputTokens: 50, outputTokens: 20 } } as const;
-  }) as Judge & { calls: number };
+  }) as unknown as Judge & { calls: number };
   fn.calls = 0;
   return fn;
 }
