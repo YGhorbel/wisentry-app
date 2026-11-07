@@ -17,7 +17,7 @@ Standing rules for every build session. When a rule here and a design doc disagr
 - shadcn is set up (base-nova): do not re-run `shadcn init`; follow `docs/stack.md`.
 - Next 16 / React 19 have breaking changes: read the relevant guide in `node_modules/next/dist/docs/` first.
 - Brand and copy: `docs/design-brief.md`. No prices, no invented stats, unknown facts get `[PLACEHOLDER: ...]`.
-- Open on purpose: D3 (auth) and D12 (embedding model). Use a fixed dev session; ask only if a brick truly needs them.
+- Open on purpose: D3 (auth). D12 is decided (Cohere Embed v4, 1024, `04-build-order.md` section 11). Use a fixed dev session; ask only if a brick truly needs it.
 - Privacy: logs must never contain emails or idea text. Traces store message text today, so tests and evals use only synthetic or public data until the brick 8 decision.
 
 ## Working method for every brick

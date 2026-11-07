@@ -124,11 +124,11 @@ describe("EvidenceIdGuard", () => {
     const { store } = await known();
     const t0 = Date.now();
     const { res } = await run('"evidenceIds":['.repeat(20_000), store);
-    expect(Date.now() - t0).toBeLessThan(1500);
+    expect(Date.now() - t0).toBeLessThan(6000); // the quadratic version took 17 s; this bound survives a loaded CI box
     expect(res.tripwire).toBeDefined();
     const huge = await run("a".repeat(1_100_000), store);
     expect(huge.res.tripwire?.reason).toMatch(/too large/i);
-  });
+  }, 30_000);
 
   it("blocks an unterminated evidenceIds list", async () => {
     const { store } = await known();

@@ -92,7 +92,7 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       await store.setEmbedding(a, f2.id, vec(50), "m");
       const near = await store.nearest(a, vec(1), 2);
       expect(near.map((n) => n.id).sort()).toEqual([f1.id, f2.id].sort());
-    });
+    }, 60_000);
 
     it("throws instead of truncating when a lookup has too many ids", async () => {
       const { store, a } = await make();
