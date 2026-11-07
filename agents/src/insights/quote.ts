@@ -6,7 +6,7 @@ import type { InsightMode } from "./schema";
  * they are recorded in each run's `quote`. Numbers only, never text.
  */
 export type ModeCaps = { itemCap: number; maxClusters: number; budget: RunBudget };
-const base = { maxPages: 0, maxPaidCalls: 0, maxEmbedTexts: 300 };
+const base = { maxPages: 0, maxPaidCalls: 0, maxEmbedTexts: 300, maxUsd: 0 };
 export const MODE_CAPS: Record<InsightMode, ModeCaps> = {
   segments: { itemCap: 120, maxClusters: 8, budget: { ...base, maxModelCalls: 40, maxInputTokens: 120_000, maxOutputTokens: 40_000 } },
   objections: { itemCap: 80, maxClusters: 8, budget: { ...base, maxModelCalls: 40, maxInputTokens: 100_000, maxOutputTokens: 40_000 } },

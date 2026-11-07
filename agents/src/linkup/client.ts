@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { SourceError } from "../listener/sources/types";
+import { BudgetRefused, SourceError } from "../listener/sources/types";
+export { BudgetRefused };
 import { DEFAULT_PRICES, type LinkupOp } from "./prices";
 
 /**
@@ -11,10 +12,6 @@ import { DEFAULT_PRICES, type LinkupOp } from "./prices";
 const HOST = "https://api.linkup.so/v1";
 const SEARCH_TIMEOUT_MS = 30_000;
 const FETCH_TIMEOUT_MS = 60_000;
-
-export class BudgetRefused extends Error {
-  constructor() { super("budget refused the call"); this.name = "BudgetRefused"; }
-}
 
 export type SearchBody = {
   q: string; depth: "fast" | "standard" | "deep"; outputType: "searchResults";

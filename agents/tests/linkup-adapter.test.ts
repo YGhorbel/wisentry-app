@@ -68,6 +68,12 @@ describe("linkup adapter search", () => {
     expect(r.calls[0].body.q).toBe("r/personalfinance budget app");
   });
 
+  it("a community-scoped query is searched by the community type only", async () => {
+    const r = rig([{ json: { results: [] } }]);
+    expect(await r.adapter("forum").search({ ...q, community: "r/x" }, 0, { pay })).toEqual({ hits: [], hasMore: false });
+    expect(r.calls).toHaveLength(0);
+  });
+
   it("page 1 and an empty queryable list make no call", async () => {
     const r = rig([{ json: { results: [] } }]);
     expect(await r.adapter("forum").search(q, 1, { pay })).toEqual({ hits: [], hasMore: false });

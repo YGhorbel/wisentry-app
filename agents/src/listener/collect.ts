@@ -5,8 +5,8 @@ import { gate, postedAt } from "./freshness";
 import { detectLanguage, normalisePostText } from "./normalise";
 import { canonicalUrl, externalIdOf, newPostId, sha256, type Post } from "./post";
 import { SELF_PROMO_NEGATIVES } from "./query";
-import { SourceError, type FetchedPage, type SearchHit, type SearchQuery, type SourceAdapter } from "./sources/types";
-import { DAY_MS, DEFAULT_MAX_AGE_DAYS, bump, holdLease, type ListenerDeps, type RunState } from "./state";
+import { BudgetRefused, SourceError, type CallOpts, type FetchedPage, type SearchHit, type SearchQuery, type SourceAdapter } from "./sources/types";
+import { DAY_MS, DEFAULT_MAX_AGE_DAYS, bump, bumpFor, holdLease, type ListenerDeps, type RunState } from "./state";
 
 /** Search -> pre-fetch filters (negatives, freshness, known threads) -> fetch -> post-fetch checks -> normalise -> dedup -> ledger source + post row. */
 
@@ -21,17 +21,22 @@ export const jobKeyOf = (source: string, queryHash: string, maxAgeDays: number, 
 const subreddit = (url: string): string | undefined => { const m = /\/r\/([^/]+)\//i.exec(url); return m ? `r/${m[1].toLowerCase()}` : undefined; };
 const sleepFree = (): Promise<void> => Promise.resolve();
 
-async function fetchWithRetry(a: SourceAdapter, url: string, spend: () => boolean, signal?: AbortSignal): Promise<FetchedPage> {
+/** A paid adapter's dollars are quoted by its own `pay` hook before every HTTP call (search, fetch, pro retry); the page cap counts calls for all adapters. */
+const payHook = (st: RunState, a: SourceAdapter): CallOpts["pay"] =>
+  a.paid ? (usd: number) => { if (!st.budget.quote("paid", { usd })) { st.stop = "budget"; return false; } st.budget.spend("paid", { usd }); return true; } : undefined;
+
+async function fetchWithRetry(a: SourceAdapter, url: string, spend: () => boolean, opts: CallOpts): Promise<FetchedPage> {
   try {
-    return await a.fetch(url, { signal });
+    return await a.fetch(url, opts);
   } catch (e) {
-    if (e instanceof SourceError && e.kind === "transient" && spend()) { await sleepFree(); return a.fetch(url, { signal }); } // the retry is a call too: charged and capped
+    if (e instanceof SourceError && e.kind === "transient" && spend()) { await sleepFree(); return a.fetch(url, opts); } // the retry is a call too: charged and capped
     throw e;
   }
 }
 
 /** auth and payment end the whole run; the caller stops looping when `st.stop` is set. */
 function stopOnFatal(st: RunState, e: unknown): boolean {
+  if (e instanceof BudgetRefused) { st.stop = "budget"; return true; } // the pay hook refused: nothing was sent, nothing failed
   if (e instanceof SourceError && (e.kind === "auth" || e.kind === "payment")) {
     st.stop = e.kind === "auth" ? "source_auth" : "source_payment";
     bump(st, st.stop);
@@ -44,34 +49,37 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
   const { store, ledger } = deps;
   const url = canonicalUrl(hit.url);
   const externalId = externalIdOf(a.id, url);
+  if (hit.dated || hit.postedAt) bumpFor(st, a.id, "hitDated");
+  const seenKey = `${a.id}\0${url}`;
+  if (!(st.seen ??= new Set()).has(seenKey)) { st.seen.add(seenKey); bumpFor(st, a.id, "uniqueHits"); }
   const rule = matchesNegative(`${hit.title} ${hit.snippet}`, st.negatives, SELF_PROMO_NEGATIVES);
   if (rule) { bump(st, rule === "self_promotion" ? "selfPromotion" : "negativeKeyword"); return "skip"; }
 
   let age = postedAt({ sourceDate: hit.postedAt, url });
-  if (gate(age.at, st.now, ageDays) === "stale") { bump(st, "staleBeforeFetch"); return "skip"; }
-  if ((await store.knownExternal(st.projectId, a.id, [externalId])).has(externalId)) { bump(st, "duplicates"); return "skip"; }
+  if (gate(age.at, st.now, ageDays) === "stale") { bumpFor(st, a.id, "staleBeforeFetch"); return "skip"; }
+  if ((await store.knownExternal(st.projectId, a.id, [externalId])).has(externalId)) { bumpFor(st, a.id, "duplicates"); return "skip"; }
 
-  bump(st, "pagesTotal");
-  if (!st.budget.quote("page", {}) || (a.paid && !st.budget.quote("paid", {}))) { st.stop = "budget"; return "skip"; }
+  bumpFor(st, a.id, "pagesTotal");
+  if (!st.budget.quote("page", {})) { st.stop = "budget"; return "skip"; }
   let page: FetchedPage;
-  const charge = (): boolean => { if (!st.budget.quote("page", {}) || (a.paid && !st.budget.quote("paid", {}))) { st.stop = "budget"; return false; } st.budget.spend(a.paid ? "paid" : "page", {}); return true; };
+  const charge = (): boolean => { if (!st.budget.quote("page", {})) { st.stop = "budget"; return false; } st.budget.spend("page", {}); return true; };
   try {
-    st.budget.spend(a.paid ? "paid" : "page", {}); // spent when the call is made, so failed and billed-but-failed calls still count
-    page = await fetchWithRetry(a, url, charge);
+    st.budget.spend("page", {}); // spent when the call is made, so failed and billed-but-failed calls still count
+    page = await fetchWithRetry(a, url, charge, { pay: payHook(st, a) });
   } catch (e) {
     if (stopOnFatal(st, e)) return "skip";
-    if (e instanceof SourceError && e.kind === "blocked") bump(st, "blocked");
-    else if (e instanceof SourceError && e.kind === "not_found") bump(st, "notFound");
-    else { logFailure("listener.fetch", e); bump(st, "fetchFailed"); }
+    if (e instanceof SourceError && e.kind === "blocked") bumpFor(st, a.id, "blocked");
+    else if (e instanceof SourceError && e.kind === "not_found") bumpFor(st, a.id, "notFound");
+    else { logFailure("listener.fetch", e); bumpFor(st, a.id, "fetchFailed"); }
     return "skip";
   }
-  bump(st, "pagesRead");
+  bumpFor(st, a.id, "pagesRead");
 
   const fromText = postedAt({ pageText: page.text, fetchedAt: new Date(page.fetchedAt), url });
   if (fromText.basis === "page_text") age = fromText;
   const verdict = gate(age.at, st.now, ageDays);
-  if (verdict === "stale") { bump(st, "staleAfterFetch"); return "fetched"; }
-  if (verdict === "unknown") bump(st, "ageUnknown");
+  if (verdict === "stale") { bumpFor(st, a.id, "staleAfterFetch"); return "fetched"; }
+  if (verdict === "unknown") bumpFor(st, a.id, "ageUnknown");
 
   const title = normalisePostText(page.title || hit.title, 300);
   const body = normalisePostText(page.text);
@@ -80,7 +88,7 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
   if (late) { bump(st, late === "self_promotion" ? "selfPromotion" : "negativeKeyword"); return "fetched"; }
 
   const textHash = sha256(text), nearHash = simhash64(text), urlHash = sha256(url);
-  if (await store.findNear(st.projectId, urlHash, nearHash)) { bump(st, "nearDuplicates"); return "fetched"; }
+  if (await store.findNear(st.projectId, urlHash, nearHash)) { bumpFor(st, a.id, "nearDuplicates"); return "fetched"; }
 
   const language = detectLanguage(text);
   const src = await ledger.addSource({
@@ -93,9 +101,9 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
     postedAt: age.at?.toISOString(), ageBasis: age.basis, firstSeenAt: st.now.toISOString(), ledgerSourceId: src.id,
   };
   const { inserted } = await store.insertPosts([post]);
-  if (inserted.length === 0) { bump(st, "duplicates"); return "fetched"; }
-  bump(st, "newPosts");
-  if (isViral({ engagement: post.engagement, communitiesSeen: 1 })) bump(st, "viral");
+  if (inserted.length === 0) { bumpFor(st, a.id, "duplicates"); return "fetched"; }
+  bumpFor(st, a.id, "newPosts");
+  if (isViral({ engagement: post.engagement, communitiesSeen: 1 })) bumpFor(st, a.id, "viral");
   return "new";
 }
 
@@ -108,31 +116,32 @@ export async function collect(deps: ListenerDeps, st: RunState): Promise<void> {
       for (let page = 0; page < maxPages && !st.stop; page++) {
         const jobKey = jobKeyOf(a.id, q.hash, maxAge, st.now, page);
         if (await deps.store.jobDone(st.projectId, jobKey)) continue; // resumed run: this page is finished
-        if (!st.budget.quote("page", {}) || (a.paid && !st.budget.quote("paid", {}))) { st.stop = "budget"; break; }
+        if (!st.budget.quote("page", {})) { st.stop = "budget"; break; }
         if (!(await holdLease(deps, st))) return;
         let res;
         try {
-          st.budget.spend(a.paid ? "paid" : "page", {}); // charged when made, even if it fails
-          res = await a.search(q, page, {});
+          st.budget.spend("page", {}); // charged when made, even if it fails
+          res = await a.search(q, page, { pay: payHook(st, a), fromDate: st.windowFrom.toISOString().slice(0, 10) });
+          for (const [k, n] of Object.entries(a.takeCounts?.() ?? {})) bumpFor(st, a.id, k, n);
         } catch (e) {
           if (stopOnFatal(st, e)) break;
           logFailure("listener.search", e);
-          bump(st, "queryFailed");
+          bumpFor(st, a.id, "queryFailed");
           await deps.store.recordJob({ projectId: st.projectId, runId: st.runId, jobKey, queryHash: q.hash, source: a.id, page, status: "failed", newRows: 0, fetched: 0 });
           break; // one failing query never kills the run
         }
-        if (page === 0) bump(st, "queries");
+        if (page === 0) bumpFor(st, a.id, "queries");
         let newRows = 0, fetched = 0;
         for (const hit of res.hits) {
           if (st.stop) break;
-          bump(st, "hits");
+          bumpFor(st, a.id, "hits");
           const before = st.counts.pagesRead ?? 0;
           let r: Awaited<ReturnType<typeof handleHit>> = "skip";
           try {
             r = await handleHit(deps, st, a, q, hit, ageDays);
           } catch (e) {
             logFailure("listener.hit", e); // one hostile or broken page must not crash the run or loop it forever
-            bump(st, "hitFailed");
+            bumpFor(st, a.id, "hitFailed");
           }
           if ((st.counts.pagesRead ?? 0) > before) fetched++;
           if (r === "new") newRows++;

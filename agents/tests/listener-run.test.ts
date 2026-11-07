@@ -70,7 +70,7 @@ describe("collect", () => {
     expect(spy).not.toHaveBeenCalled();
   });
   it("the page budget stops the run mid-way with reason budget", async () => {
-    const d = makeDeps({ budget: { maxModelCalls: 200, maxInputTokens: 300_000, maxOutputTokens: 120_000, maxPages: 3, maxPaidCalls: 0, maxEmbedTexts: 300 } });
+    const d = makeDeps({ budget: { maxModelCalls: 200, maxInputTokens: 300_000, maxOutputTokens: 120_000, maxPages: 3, maxPaidCalls: 0, maxEmbedTexts: 300, maxUsd: 0.5 } });
     expect(await run(d, pid())).toMatchObject({ status: "cancelled", stopReason: "budget" });
   });
 });
@@ -114,7 +114,7 @@ describe("classify and write", () => {
     expect(d2.classify.calls).toBe(0);
   });
   it("the model budget stops classification with reason budget and leaves the rest unclassified", async () => {
-    const d = makeDeps({ budget: { maxModelCalls: 1, maxInputTokens: 300_000, maxOutputTokens: 120_000, maxPages: 100, maxPaidCalls: 0, maxEmbedTexts: 300 } });
+    const d = makeDeps({ budget: { maxModelCalls: 1, maxInputTokens: 300_000, maxOutputTokens: 120_000, maxPages: 100, maxPaidCalls: 0, maxEmbedTexts: 300, maxUsd: 0.5 } });
     const p = pid();
     const r = await run(d, p);
     expect(r).toMatchObject({ status: "cancelled", stopReason: "budget" });
@@ -202,7 +202,7 @@ describe("review fixes", () => {
   it("calls that fail and retries still spend the page budget", async () => {
     const real = replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT });
     const down = { ...real, fetch: async () => { throw new SourceError("transient", 503); } };
-    const d = makeDeps({ adapter: down, budget: { maxModelCalls: 10, maxInputTokens: 1e6, maxOutputTokens: 1e6, maxPages: 6, maxPaidCalls: 0, maxEmbedTexts: 10 } });
+    const d = makeDeps({ adapter: down, budget: { maxModelCalls: 10, maxInputTokens: 1e6, maxOutputTokens: 1e6, maxPages: 6, maxPaidCalls: 0, maxEmbedTexts: 10, maxUsd: 0.5 } });
     const r = await run(d, pid());
     expect(r.stopReason).toBe("budget"); // 1 search + failed fetches with their retries reach the cap
   });

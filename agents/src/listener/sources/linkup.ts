@@ -51,7 +51,8 @@ export function linkupAdapter(o: LinkupAdapterOpts): SourceAdapter {
     async search(q: SearchQuery, page: number, opts: CallOpts) {
       const pay = needPay(opts);
       const include = queryable(o.domains, o.type).map((d) => d.domain);
-      if (page > 0 || include.length === 0) return { hits: [], hasMore: false }; // Linkup has no pagination
+      // A target community ("r/name") names a community-type source; other types would search for the label as plain words.
+      if (page > 0 || include.length === 0 || (q.community && o.type !== "community")) return { hits: [], hasMore: false }; // Linkup has no pagination
       const exclude = blockedDomains(o.domains, o.type);
       const now = o.clock();
       const results = await o.client.search({

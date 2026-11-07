@@ -18,6 +18,11 @@ export class SourceError extends Error {
 export type Pay = (usd: number, op: string) => boolean;
 export type CallOpts = { signal?: AbortSignal; pay?: Pay; /** YYYY-MM-DD, start of the search window */ fromDate?: string };
 
+/** Thrown by a paid adapter when the run budget refuses a call (nothing was sent). It is a stop, not a source failure. */
+export class BudgetRefused extends Error {
+  constructor() { super("budget refused the call"); this.name = "BudgetRefused"; }
+}
+
 export interface SourceAdapter {
   id: string;
   /** A paid adapter's calls are quoted against the run budget and carry an idempotency key (5c). */
