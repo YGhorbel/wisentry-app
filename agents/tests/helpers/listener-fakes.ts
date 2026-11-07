@@ -44,3 +44,10 @@ export function makeDeps(over: Partial<ListenerDeps> & { brief?: Brief; adapter?
   };
   return { deps, store, ledger, classify, embedder, adapter };
 }
+
+export type SyntheticBrief = { niche: string; problem: string; audience: string; keywords: string[]; communities: string[] };
+export async function loadBriefs(): Promise<SyntheticBrief[]> {
+  return JSON.parse((await import("node:fs")).readFileSync(`${FIXTURES}briefs.json`, "utf8"));
+}
+export const briefFrom = (projectId: string, b: SyntheticBrief): Brief =>
+  budgetBrief(projectId, { problem: f(b.problem), audience: f(b.audience), keywords: f(b.keywords), targetCommunities: f(b.communities) });
