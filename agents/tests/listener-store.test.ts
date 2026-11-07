@@ -91,6 +91,20 @@ function contract(name: string, make: () => Promise<{ store: ListenerStore; a: s
       const days = await store.costPerDay(a, new Date("2026-11-04T00:00:00Z"), new Date("2026-11-06T00:00:00Z"));
       expect(days.map((d) => [d.day, d.runs, d.calls, d.inputTokens, d.costUsd])).toEqual([["2026-11-04", 2, 6, 200, null], ["2026-11-05", 1, 3, 100, null]]);
     });
+    it("knownExternal, jobTotals and unclassifiedPosts", async () => {
+      const { store, a, b } = await make();
+      const r = (await claim(store, a, "k7")) as { runId: string };
+      const p1 = post(a, "u1"), p2 = post(a, "u2", { firstSeenAt: "2026-11-04T07:00:00Z" });
+      await store.insertPosts([p1, p2, post(b, "u1")]);
+      expect([...(await store.knownExternal(a, "replay", ["u1", "u2", "u3"]))].sort()).toEqual(["u1", "u2"]);
+      expect((await store.unclassifiedPosts(a, 10)).map((p) => p.externalId)).toEqual(["u1", "u2"]);
+      await store.saveSignal({ projectId: a, postId: p1.id, label: "other", intentStrength: "none", fit: false, reason: "r", model: "m", cacheKey: "c" });
+      expect((await store.unclassifiedPosts(a, 10)).map((p) => p.externalId)).toEqual(["u2"]);
+      await store.recordJob({ projectId: a, runId: r.runId, jobKey: "ja", queryHash: "q", source: "replay", page: 0, status: "done", newRows: 2, fetched: 3 });
+      await store.recordJob({ projectId: a, runId: r.runId, jobKey: "jb", queryHash: "q", source: "replay", page: 1, status: "done", newRows: 1, fetched: 1 });
+      expect(await store.jobTotals(a, r.runId)).toEqual({ jobs: 2, newRows: 3, fetched: 4 });
+      expect(await store.jobTotals(b, r.runId)).toEqual({ jobs: 0, newRows: 0, fetched: 0 });
+    });
     it("a run of another project is invisible", async () => {
       const { store, a, b } = await make();
       const r = (await claim(store, a, "k9")) as { runId: string };

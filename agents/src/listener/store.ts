@@ -25,6 +25,11 @@ export interface ListenerStore {
   recordJob(j: JobRecord): Promise<void>;
   /** Insert-or-ignore on (project, source, external_id). Returns the rows that were new and how many were ignored. */
   insertPosts(posts: Post[]): Promise<{ inserted: Post[]; ignored: number }>;
+  /** Which of these external ids the project already holds for the source (so known threads are never fetched again). */
+  knownExternal(projectId: string, source: string, externalIds: string[]): Promise<Set<string>>;
+  jobTotals(projectId: string, runId: string): Promise<{ jobs: number; newRows: number; fetched: number }>;
+  /** Posts of the project that have no signal yet, oldest first. A resumed run classifies what a crashed one stored. */
+  unclassifiedPosts(projectId: string, limit: number): Promise<Post[]>;
   /** True when the project already holds this url or a post within the near-duplicate distance. */
   findNear(projectId: string, urlHash: string, nearHash: string): Promise<boolean>;
   saveSignal(s: Signal): Promise<void>;
@@ -53,7 +58,7 @@ export function aggregateDays(runs: RunRecord[]): DayCost[] {
 
 export function memoryListenerStore(): ListenerStore {
   const runs = new Map<string, RunRecord & { leaseUntil: Date }>();
-  const jobs = new Set<string>();
+  const jobs = new Map<string, JobRecord>();
   const posts = new Map<string, Post>();
   const signals = new Map<string, Signal>();
   const cache = new Map<string, ClassifierOutput>();
@@ -77,7 +82,18 @@ export function memoryListenerStore(): ListenerStore {
       return ends.length ? new Date(Math.max(...ends)) : undefined;
     },
     async jobDone(p, k) { return jobs.has(`${p}\0${k}`); },
-    async recordJob(j) { jobs.add(`${j.projectId}\0${j.jobKey}`); },
+    async recordJob(j) { const k = `${j.projectId}\0${j.jobKey}`; if (!jobs.has(k)) jobs.set(k, j); },
+    async knownExternal(p, source, ids) {
+      const want = new Set(ids);
+      return new Set([...posts.values()].filter((x) => x.projectId === p && x.source === source && want.has(x.externalId)).map((x) => x.externalId));
+    },
+    async jobTotals(p, runId) {
+      const js = [...jobs.values()].filter((j) => j.projectId === p && j.runId === runId);
+      return { jobs: js.length, newRows: js.reduce((a, j) => a + j.newRows, 0), fetched: js.reduce((a, j) => a + j.fetched, 0) };
+    },
+    async unclassifiedPosts(p, limit) {
+      return [...posts.values()].filter((x) => x.projectId === p && !signals.has(`${p}\0${x.id}`)).sort((a, b) => (a.firstSeenAt < b.firstSeenAt ? -1 : a.firstSeenAt > b.firstSeenAt ? 1 : a.id < b.id ? -1 : 1)).slice(0, limit);
+    },
     async insertPosts(ps) {
       const inserted: Post[] = [];
       let ignored = 0;

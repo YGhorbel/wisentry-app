@@ -64,6 +64,23 @@ export function pgListenerStore(pool: pg.Pool): ListenerStore {
       }
       return { inserted, ignored };
     },
+    async knownExternal(p, source, ids) {
+      if (!ids.length) return new Set();
+      const r = await pool.query("SELECT external_id FROM app.listener_posts WHERE project_id = $1 AND source = $2 AND external_id = ANY($3::text[])", [p, source, ids]);
+      return new Set(r.rows.map((x) => x.external_id as string));
+    },
+    async jobTotals(p, runId) {
+      const r = await pool.query("SELECT count(*)::int AS jobs, coalesce(sum(new_rows),0)::int AS new_rows, coalesce(sum(fetched),0)::int AS fetched FROM app.listener_jobs WHERE project_id = $1 AND run_id = $2", [p, runId]);
+      return { jobs: r.rows[0].jobs, newRows: r.rows[0].new_rows, fetched: r.rows[0].fetched };
+    },
+    async unclassifiedPosts(p, limit) {
+      const r = await pool.query(
+        `SELECT p.* FROM app.listener_posts p LEFT JOIN app.listener_signals s ON s.project_id = p.project_id AND s.post_id = p.id
+         WHERE p.project_id = $1 AND s.post_id IS NULL ORDER BY p.first_seen_at, p.id LIMIT $2`,
+        [p, Math.max(1, Math.min(limit, 1000))],
+      );
+      return r.rows.map(toPost);
+    },
     async findNear(p, urlHash, nearHash) {
       const r = await pool.query(
         `SELECT 1 FROM app.listener_posts WHERE project_id = $1 AND (url_hash = $2 OR bit_count((('x' || near_hash)::bit(64)) # (('x' || $3::text)::bit(64))) <= $4) LIMIT 1`,
