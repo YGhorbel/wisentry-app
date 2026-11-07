@@ -55,6 +55,7 @@ export function blockedDomains(entries: DomainEntry[], type: DomainType): string
 
 /** The most specific entry whose domain is the URL's host or a parent of it at a dot boundary. Unsafe URLs (userinfo, other ports, non-http) match nothing. */
 export function entryForUrl(entries: DomainEntry[], url: string): DomainEntry | undefined {
+  if (/[\\\s]|%5c/i.test(url)) return undefined; // a backslash or space makes parsers disagree about the host
   let u: URL;
   try { u = new URL(url); } catch { return undefined; }
   if (u.protocol !== "https:" && u.protocol !== "http:") return undefined;
@@ -63,4 +64,11 @@ export function entryForUrl(entries: DomainEntry[], url: string): DomainEntry | 
   let best: DomainEntry | undefined;
   for (const e of entries) if ((host === e.domain || host.endsWith(`.${e.domain}`)) && (!best || e.domain.length > best.domain.length)) best = e;
   return best;
+}
+
+/** The only URL we ever send to Linkup for a search result: https + the allow-listed host + the path, with no query, fragment or credentials. */
+export function safeUrl(entries: DomainEntry[], url: string): string | undefined {
+  if (!entryForUrl(entries, url)) return undefined;
+  const u = new URL(url);
+  return `https://${u.hostname.toLowerCase()}${u.pathname}`;
 }

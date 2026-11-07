@@ -9,10 +9,10 @@ import type { Budget } from "../listener/budget";
 import type { Clock } from "../listener/freshness";
 import { detectLanguage, normalisePostText } from "../listener/normalise";
 import { sha256 } from "../listener/post";
-import { entryForUrl, isQueryable, queryable, type DomainEntry } from "../listener/sources/domains";
+import { entryForUrl, isQueryable, queryable, safeUrl, type DomainEntry } from "../listener/sources/domains";
 import { SourceError, type Pay } from "../listener/sources/types";
 import type { Extract } from "./extract";
-import { filterFacts, pricingSpan, type FactField, type RawFact } from "./facts";
+import { REDACT, filterFacts, pricingSpan, type FactField, type RawFact } from "./facts";
 
 /**
  * Company enrichment (brick 5c). COMPANY-LEVEL ONLY: what the company does, product categories, whether a pricing page exists,
@@ -26,7 +26,6 @@ const DAY_MS = 86_400_000;
 const MAX_COMPETITORS = 5;
 const PAGE_CHARS = 20_000;
 const PRICING_PATH = /\/(pricing|plans?)(\/|$)/i;
-const ABOUT_PATH = /\/(about|about-us|company|who-we-are)(\/|$)/i;
 
 export type EnrichFact = { field: FactField; value: string; evidenceId: string };
 export type EnrichStatus = "ok" | "cached" | "domain_not_allowed" | "site_not_found" | "budget" | "failed";
@@ -117,23 +116,23 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
   // 3. Pages: the homepage (built from the allow-list, not from a result) plus at most one pricing and one about page on the same host.
   const pageUrls = [`https://${domain}/`];
   const seen = new Set(pageUrls);
-  for (const re of [PRICING_PATH, ABOUT_PATH]) {
-    for (const r of results) {
-      const e = r.type === "text" ? entryForUrl(deps.domains, r.url) : undefined;
-      let path = "";
-      try { path = new URL(r.url).pathname; } catch { continue; }
-      if (e?.domain === domain && re.test(path) && !seen.has(r.url)) { seen.add(r.url); pageUrls.push(r.url); break; }
-    }
+  // Only the homepage and one pricing page: about pages list staff, and this is company-level only. URLs are rebuilt, never forwarded as given.
+  for (const r of results) {
+    const clean = r.type === "text" ? safeUrl(deps.domains, r.url) : undefined;
+    if (!clean || seen.has(clean) || entryForUrl(deps.domains, clean)?.domain !== domain || !PRICING_PATH.test(new URL(clean).pathname)) continue;
+    seen.add(clean); pageUrls.push(clean); break;
   }
 
   const facts: EnrichFact[] = [];
   const have = new Set<string>();
   let stop: EnrichStatus | undefined;
   let pagesRead = 0;
+  let extracted = 0; // pages whose facts were read (fresh or cached); an outage must not look like "no facts"
   for (const url of pageUrls) {
     let md: string;
     try { md = await fetchMarkdown(deps.client, url, pay, { signal: deps.signal, maxChars: 60_000 }); } catch (e) { stop = failure(e, "page"); if (stop) break; continue; }
-    const text = normalisePostText(md, PAGE_CHARS).replace(/[<>]/g, " "); // the text we store is the text the model sees
+    // The text we store is the text the model sees. Emails, phone numbers and profile links are removed before anything is stored (company-level only).
+    const text = normalisePostText(md, PAGE_CHARS).replace(/[<>]/g, " ").replace(REDACT, "[removed]");
     pagesRead++;
     if (scanForInjection(text).length > 0) { c("pagesSkippedInjection"); continue; }
     const textHash = sha256(text);
@@ -143,7 +142,7 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
     const key = `enrich-extract-v1:${textHash}:${deps.model}`;
     let raw: RawFact[] | undefined;
     const hit = CachedFacts.safeParse((await deps.cache.get(projectId, key))?.data);
-    if (hit.success) raw = hit.data as RawFact[];
+    if (hit.success) { raw = hit.data as RawFact[]; extracted++; }
     else {
       if (!deps.budget.quote("model", { inputTokens: Math.ceil(Math.min(text.length, 12_000) / 4) + 500, outputTokens: 600 })) { stop = "budget"; break; }
       const res = await deps.extract(text, { signal: deps.signal });
@@ -151,6 +150,7 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
       c("modelCalls");
       if (res.kind !== "ok") { c("extractFailed"); continue; }
       raw = res.out.facts as RawFact[];
+      extracted++;
       await deps.cache.put(projectId, key, raw, now.toISOString());
     }
 
@@ -174,7 +174,7 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
   }
 
   if (stop) return done(stop, facts);
-  if (pagesRead === 0) return done("failed", facts);
+  if (pagesRead === 0 || extracted === 0) return done("failed", facts); // nothing is cached: the next call tries again
   await deps.cache.put(projectId, `enrich-domain-v1:${domain}`, { facts }, now.toISOString());
   return done("ok", facts);
 }

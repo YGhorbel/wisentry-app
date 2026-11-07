@@ -11,20 +11,23 @@ export function countSearches(queries: { community?: string }[], types: string[]
   return queries.reduce((n, q) => n + (q.community ? withCommunity : other + withCommunity), 0);
 }
 
+/** Worst page: a standard fetch that comes back short or blocked, then the pro + JS retry. */
+const worstFetch = (p: Prices): number => p.fetch_standard + p.fetch_pro_js;
+
 export function estimateRun(i: { searches: number; typicalFetches: number; maxFetches: number; maxUsd: number; prices: Prices }): Estimate {
   const searchUsd = i.searches * i.prices.search_standard;
   const typicalFetch = (i.prices.fetch_standard_js + i.prices.fetch_pro_js) / 2; // between the JS-render and the pro+JS price
   return {
     searchUsd,
     typicalUsd: searchUsd + i.typicalFetches * typicalFetch,
-    worstUsd: Math.min(i.maxUsd, searchUsd + i.maxFetches * i.prices.fetch_pro_js),
+    worstUsd: Math.min(i.maxUsd, searchUsd + i.maxFetches * worstFetch(i.prices)),
   };
 }
 
 /** One search and up to three pages (homepage, pricing, about) per company; worst case reads every page in pro + JS mode. */
 export function estimateEnrichment(companies: number, prices: Prices): Estimate {
   const searchUsd = companies * prices.search_standard;
-  return { searchUsd, typicalUsd: searchUsd + companies * 3 * prices.fetch_standard_js, worstUsd: searchUsd + companies * 3 * prices.fetch_pro_js };
+  return { searchUsd, typicalUsd: searchUsd + companies * 3 * prices.fetch_standard_js, worstUsd: searchUsd + companies * 3 * worstFetch(prices) };
 }
 
 export const sumEstimates = (parts: Estimate[]): Estimate => parts.reduce((a, p) => ({ searchUsd: a.searchUsd + p.searchUsd, typicalUsd: a.typicalUsd + p.typicalUsd, worstUsd: a.worstUsd + p.worstUsd }), { searchUsd: 0, typicalUsd: 0, worstUsd: 0 });

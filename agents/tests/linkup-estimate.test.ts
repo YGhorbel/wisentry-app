@@ -12,14 +12,14 @@ describe("eval cost estimate", () => {
     const e = estimateRun({ searches: 20, typicalFetches: 25, maxFetches: 100, maxUsd: 0.5, prices: DEFAULT_PRICES });
     expect(e.searchUsd).toBeCloseTo(0.1, 9);
     expect(e.typicalUsd).toBeCloseTo(0.1 + 25 * 0.0075, 9);
-    expect(e.worstUsd).toBe(0.5); // 0.1 + 100 * 0.01 would pass the ceiling
+    expect(e.worstUsd).toBe(0.5); // 0.1 + 100 * 0.011 would pass the ceiling
     const small = estimateRun({ searches: 4, typicalFetches: 2, maxFetches: 10, maxUsd: 0.5, prices: DEFAULT_PRICES });
-    expect(small.worstUsd).toBeCloseTo(4 * 0.005 + 10 * 0.01, 9);
+    expect(small.worstUsd).toBeCloseTo(4 * 0.005 + 10 * 0.011, 9); // a standard fetch plus a pro+JS retry per page
   });
 
   it("enrichment estimate per company: one search and up to three pro+JS fetches", () => {
     const e = estimateEnrichment(8, DEFAULT_PRICES);
-    expect(e.worstUsd).toBeCloseTo(8 * (0.005 + 3 * 0.01), 9);
+    expect(e.worstUsd).toBeCloseTo(8 * (0.005 + 3 * 0.011), 9);
     expect(e.typicalUsd).toBeLessThan(e.worstUsd);
   });
 

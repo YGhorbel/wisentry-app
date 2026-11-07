@@ -21,6 +21,9 @@ export const PRICE = /[$€£¥]\s?\d|\d\s?(usd|eur|gbp|dollars?|euros?)\b|\bper
 // Emails, phone numbers, platform profile links, person titles.
 export const PEOPLE = /[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s().-]{8,}\d|linkedin\.com|twitter\.com|facebook\.com|instagram\.com|\bx\.com\/|\b(ceo|cto|cfo|coo|founders?|co-?founders?|chief [a-z]+ officer)\b/i;
 
+/** Contact details and profile links removed from stored page text. */
+export const REDACT = /[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s().-]{8,}\d|(?:https?:\/\/)?(?:[\w-]+\.)?(?:linkedin|twitter|facebook|instagram)\.com\S*/gi;
+
 const fold1 = (s: string): string => s.replace(/[‘’‚′]/g, "'").replace(/[“”„″]/g, '"').toLowerCase();
 
 /** The page's own text for a quote that matches it ignoring case and curly quotes (so the ledger gets a real, exact span). */

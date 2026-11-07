@@ -177,6 +177,17 @@ describe("linkup adapter fetch", () => {
     expect(r.calls).toHaveLength(1);
   });
 
+  it("a short but real page is kept when the paid retry is refused, fails or is blocked", async () => {
+    const short = "A short but real forum post about budgeting.";
+    const refused = rig([{ json: { markdown: short } }]);
+    const pay1 = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+    expect((await refused.adapter("forum").fetch("https://oldforum.org/a", { pay: pay1 })).text).toBe(short);
+    const failed = rig([{ json: { markdown: short } }, { status: 504, json: {} }]);
+    expect((await failed.adapter("forum").fetch("https://oldforum.org/a", { pay })).text).toBe(short);
+    const blocked = rig([{ json: { markdown: short } }, { json: { markdown: "prove your humanity" } }]);
+    expect((await blocked.adapter("forum").fetch("https://oldforum.org/a", { pay })).text).toBe(short);
+  });
+
   it("fetch of an off-list, other-type or look-alike url makes no call", async () => {
     const r = rig([{ json: { markdown: long } }]);
     const a = r.adapter("forum");

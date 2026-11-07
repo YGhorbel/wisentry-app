@@ -32,6 +32,7 @@ const classifierModel = modelFor("cheap", env), extractModel = enrichModel(env);
 try { requireModelKeys([classifierModel, extractModel], env); assertVerifierIndependent(env); } catch (e) { fail(String((e as Error).message)); }
 const RUN = process.argv.includes("--run");
 const CEILING = Number(env.LINKUP_EVAL_MAX_USD ?? "3");
+if (!Number.isFinite(CEILING) || CEILING <= 0) fail("LINKUP_EVAL_MAX_USD must be a number above 0");
 const PER_PROMPT = 5; // queries per source and community
 const FILE = new URL("../fixtures/linkup/briefs.local.json", import.meta.url).pathname;
 if (!existsSync(FILE)) fail("fixtures/linkup/briefs.local.json is missing (gitignored local file with the four niche Briefs)");

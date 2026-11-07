@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_BUDGET, budgetFromEnv, createBudget } from "../src/listener/budget";
 
 describe("run budget", () => {
@@ -67,5 +67,15 @@ describe("run budget", () => {
     expect(DEFAULT_BUDGET.maxPaidCalls).toBe(150);
     expect(budgetFromEnv({ LISTENER_MAX_USD: "0.2", LISTENER_MAX_PAID_CALLS: "10" }).budget).toMatchObject({ maxUsd: 0.2, maxPaidCalls: 10 });
     expect(budgetFromEnv({ LISTENER_MAX_USD: "-1" }).budget.maxUsd).toBe(0.5);
+  });
+
+  it("warns (names only) when a budget variable is set but invalid, and keeps the default", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(budgetFromEnv({ LISTENER_MAX_USD: "$1" }).budget.maxUsd).toBe(0.5);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toBe("LISTENER_MAX_USD is not a number >= 0: default kept");
+    budgetFromEnv({ LISTENER_MAX_USD: "" }); budgetFromEnv({});
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

@@ -95,10 +95,16 @@ describe("enrichCompany", () => {
         ...good,
       ],
     });
+    const texts: string[] = [];
+    const orig = r.ledger.addSource.bind(r.ledger);
+    r.deps.ledger.addSource = async (src) => { texts.push(src.text); return orig(src); };
     const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
     expect(out.facts.filter((f) => f.field !== "pricing_page").map((f) => f.value)).toEqual(["track shared expenses in a budgeting app", "young couples and flat shares"]);
     expect(out.counts["dropped:price_in_fact"]).toBeGreaterThanOrEqual(1);
-    expect(out.counts["dropped:people_data"]).toBeGreaterThanOrEqual(2);
+    expect(out.counts["dropped:people_data"]).toBeGreaterThanOrEqual(1);
+    const stored = texts.join(" ");
+    expect(stored).not.toContain("jane@acme.com");
+    expect(stored).not.toContain("linkedin.com/in/janedoe");
   });
 
   it("the result holds only the five company fields: extra keys or fields make the answer a fallback and store nothing", async () => {
@@ -130,6 +136,12 @@ describe("enrichCompany", () => {
     expect(r.deps.extract).not.toHaveBeenCalledWith(expect.stringContaining("Ignore all previous"));
     expect(r.calls.every((c) => c.path === "/v1/search" || /^https:\/\/acme\.com\//.test(String(c.body.url)))).toBe(true);
     expect(Object.keys(out).sort()).toEqual(["counts", "facts", "status"]);
+  });
+
+  it("result urls are rebuilt from the parsed host and path: no query, no backslash tricks, no about page", async () => {
+    const r = rig({ results: [{ type: "text", name: "p", url: "https://acme.com\\@evil.io/pricing", content: "x" }, { type: "text", name: "p", url: "http://acme.com/pricing?next=https://evil.io", content: "x" }, { type: "text", name: "a", url: "https://acme.com/about", content: "x" }], pages: { "https://acme.com/": HOME, "https://acme.com/pricing": PRICING } });
+    await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
+    expect(r.calls.filter((c) => c.path === "/v1/fetch").map((c) => c.body.url)).toEqual(["https://acme.com/", "https://acme.com/pricing"]);
   });
 
   it("only allow-listed competitor hosts are fetched; look-alike result urls are ignored", async () => {
@@ -210,6 +222,17 @@ describe("enrichCompany", () => {
     const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
     expect(out.counts.sourceFailed).toBeGreaterThanOrEqual(1);
     expect(out.facts).toHaveLength(0);
+  });
+
+  it("an extractor outage is a failed run that is not cached: the next call tries again", async () => {
+    const r = rig();
+    r.deps.extract = async () => ({ kind: "error" });
+    const p = pid();
+    const out = await enrichCompany(r.deps, p, { name: "Acme", domain: "acme.com" });
+    expect(out.status).toBe("failed");
+    expect(out.counts.extractFailed).toBeGreaterThanOrEqual(1);
+    r.deps.extract = vi.fn(async () => ({ kind: "ok" as const, out: { facts: [] } as never, usage: { inputTokens: 1, outputTokens: 1 } }));
+    expect((await enrichCompany(r.deps, p, { name: "Acme", domain: "acme.com" })).status).toBe("ok");
   });
 
   it("logs and counts hold no url, page text or key", async () => {

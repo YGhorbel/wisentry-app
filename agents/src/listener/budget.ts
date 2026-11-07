@@ -52,7 +52,11 @@ const num = (v: string | undefined): number | undefined => { const n = Number(v)
 export function budgetFromEnv(env: Record<string, string | undefined> = process.env): { budget: RunBudget; price?: Price } {
   const b = { ...DEFAULT_BUDGET };
   const map: [keyof RunBudget, string][] = [["maxModelCalls", "LISTENER_MAX_MODEL_CALLS"], ["maxInputTokens", "LISTENER_MAX_INPUT_TOKENS"], ["maxOutputTokens", "LISTENER_MAX_OUTPUT_TOKENS"], ["maxPages", "LISTENER_MAX_PAGES"], ["maxPaidCalls", "LISTENER_MAX_PAID_CALLS"], ["maxEmbedTexts", "LISTENER_MAX_EMBED_TEXTS"], ["maxUsd", "LISTENER_MAX_USD"]];
-  for (const [k, e] of map) b[k] = num(env[e]) ?? b[k];
+  for (const [k, e] of map) {
+    const v = num(env[e]);
+    if (v === undefined && env[e]?.trim()) console.warn(`${e} is not a number >= 0: default kept`); // names only; a mistyped ceiling must not pass silently
+    b[k] = v ?? b[k];
+  }
   const pin = num(env.LISTENER_PRICE_IN_PER_MTOK), pout = num(env.LISTENER_PRICE_OUT_PER_MTOK);
   return { budget: b, price: pin !== undefined && pout !== undefined ? { inPerMTok: pin, outPerMTok: pout } : undefined };
 }

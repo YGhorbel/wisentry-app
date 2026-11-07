@@ -41,7 +41,7 @@ describe("domain allow-list", () => {
     expect(entryForUrl(d, "https://REDDIT.com/x")?.domain).toBe("reddit.com");
   });
 
-  it.each(["https://reddit.com.evil.io/x", "https://evilreddit.com/x", "https://reddit.com@evil.io/x", "https://user:pw@reddit.com/x", "https://reddit.com:8443/x", "ftp://reddit.com/x", "javascript:alert(1)", "not a url", "//reddit.com/x"])(
+  it.each(["https://reddit.com.evil.io/x", "https://evilreddit.com/x", "https://reddit.com@evil.io/x", "https://user:pw@reddit.com/x", "https://reddit.com:8443/x", "ftp://reddit.com/x", "javascript:alert(1)", "not a url", "//reddit.com/x", "https://reddit.com\\@evil.io/x", "https://reddit.com/a b", "https://reddit.com%5c@evil.io/x", "https://reddit.com/x\ty"])(
     "look-alike or unsafe url %s does not match", (u) => {
       expect(entryForUrl(parseDomains([e("reddit.com", "community")]), u)).toBeUndefined();
     });
@@ -56,6 +56,17 @@ describe("domain allow-list", () => {
     const all = loadDomains();
     expect(all.find((d) => d.domain === "trustpilot.com")?.terms).toBe("unchecked");
     expect(queryable(all, "review").map((d) => d.domain)).not.toContain("trustpilot.com");
+  });
+});
+
+describe("safeUrl", () => {
+  it("rebuilds https://host/path with no query, fragment or credentials, only for allow-listed hosts", async () => {
+    const { safeUrl } = await import("../src/listener/sources/domains");
+    const d = parseDomains([e("acme.com", "competitor")]);
+    expect(safeUrl(d, "http://www.acme.com/pricing?next=https://evil.io#top")).toBe("https://www.acme.com/pricing");
+    expect(safeUrl(d, "https://acme.com")).toBe("https://acme.com/");
+    expect(safeUrl(d, "https://evil.io/pricing")).toBeUndefined();
+    expect(safeUrl(d, "https://acme.com\\@evil.io/pricing")).toBeUndefined();
   });
 });
 
