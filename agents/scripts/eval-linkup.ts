@@ -75,10 +75,10 @@ const t0 = Date.now();
 
 type Row = Record<string, number>;
 const perType: Record<string, Row> = {};
-const add = (type: string, k: string, n = 0): void => { (perType[type] ??= {})[k] = ((perType[type] ??= {})[k] ?? 0) + n; };
+const add = (type: string, k: string, n = 1): void => { (perType[type] ??= {})[k] = ((perType[type] ??= {})[k] ?? 0) + n; };
 const totals = { calls: 0, inputTokens: 0, outputTokens: 0, evidence: 0, classified: 0, runStatus: {} as Record<string, number> };
 const enrichTotals = { companies: 0, kept: 0, dropped: {} as Record<string, number>, statuses: {} as Record<string, number>, modelCalls: 0, inputTokens: 0, outputTokens: 0 };
-const COUNT_KEYS = ["hits", "uniqueHits", "hitDated", "newPosts", "ageUnknown", "staleBeforeFetch", "staleAfterFetch", "pagesRead", "blocked", "notFound", "duplicates", "nearDuplicates", "offAllowlist", "queries", "fetchFailed", "queryFailed"];
+const COUNT_KEYS = ["hits", "uniqueHits", "hitDated", "newPosts", "ageUnknown", "staleBeforeFetch", "staleAfterFetch", "pagesRead", "blocked", "notFound", "duplicates", "nearDuplicates", "offAllowlist", "queries", "fetchFailed", "fetchFailed:transient", "fetchFailed:bad_request", "fetchFailed:blocked", "queryFailed"];
 
 for (const b of locals) {
   const projectId = `eval-linkup-${b.niche}-${stamp}`;
@@ -125,7 +125,7 @@ const rows = TYPES.map((t) => ({ type: t as string, row: (perType[t] ?? {}) as R
 for (const r of rows) {
   const g = (k: string): number => r.row[k] ?? 0;
   const fresh = Math.max(0, g("newPosts") - g("ageUnknown"));
-  console.log(`${r.type.padEnd(9)} hits ${g("hits")} unique ${g("uniqueHits")} dated ${g("hitDated")} (${pct(g("hitDated"), g("hits"))}) | fresh<14d ${fresh} staleBefore ${g("staleBeforeFetch")} staleAfter ${g("staleAfterFetch")} unknown ${g("ageUnknown")} | fetched ok ${g("pagesRead")} blocked ${g("blocked")} notFound ${g("notFound")} | dup ${g("duplicates")} near ${g("nearDuplicates")} offList ${g("offAllowlist")} | P1 ${g("P1")} (fit ${g("P1fit")}) P2 ${g("P2")} No ${g("No")}`);
+  console.log(`${r.type.padEnd(9)} hits ${g("hits")} unique ${g("uniqueHits")} dated ${g("hitDated")} (${pct(g("hitDated"), g("hits"))}) | fresh<14d ${fresh} staleBefore ${g("staleBeforeFetch")} staleAfter ${g("staleAfterFetch")} unknown ${g("ageUnknown")} | fetched ok ${g("pagesRead")} blocked ${g("blocked")} notFound ${g("notFound")} | fetchFailed ${g("fetchFailed")} (transient ${g("fetchFailed:transient")}, bad_request ${g("fetchFailed:bad_request")}) | dup ${g("duplicates")} near ${g("nearDuplicates")} offList ${g("offAllowlist")} | P1 ${g("P1")} (fit ${g("P1fit")}) P2 ${g("P2")} No ${g("No")}`);
 }
 const community: Row = rows.find((r) => r.type === "community")?.row ?? {};
 console.log(`\nComparison with 2026-11-03 (Reddit only: 3 of 19 fetched threads under 14 days old, none a lead): community sources now ${Math.max(0, (community.newPosts ?? 0) - (community.ageUnknown ?? 0))} fresh of ${community.pagesRead ?? 0} fetched, P1 ${community.P1 ?? 0} (with fit ${community.P1fit ?? 0}).`);

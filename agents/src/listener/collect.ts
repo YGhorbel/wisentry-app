@@ -70,7 +70,7 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
     if (stopOnFatal(st, e)) return "skip";
     if (e instanceof SourceError && e.kind === "blocked") bumpFor(st, a.id, "blocked");
     else if (e instanceof SourceError && e.kind === "not_found") bumpFor(st, a.id, "notFound");
-    else { logFailure("listener.fetch", e); bumpFor(st, a.id, "fetchFailed"); }
+    else { logFailure("listener.fetch", e); bumpFor(st, a.id, "fetchFailed"); if (e instanceof SourceError) bumpFor(st, a.id, `fetchFailed:${e.kind}`); }
     return "skip";
   }
   bumpFor(st, a.id, "pagesRead");

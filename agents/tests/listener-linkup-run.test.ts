@@ -137,6 +137,14 @@ describe("listener run with Linkup adapters", () => {
     expect(r.calls.every((c) => !String(c.body.q).includes("r/budgetfan"))).toBe(true);
   });
 
+  it("failed fetches are also counted by error kind, never by url", async () => {
+    const r = rig({ results: () => [hit("oldforum.org", 1)], page: () => 504, types: ["forum"] });
+    const out = await run(r);
+    expect(out.counts.fetchFailed).toBe(1);
+    expect(out.counts["fetchFailed:transient"]).toBe(1);
+    expect(out.counts["fetchFailed:transient@linkup:forum"]).toBe(1);
+  });
+
   it("a paid fetch failing with a bad request is a failed fetch, not a stop", async () => {
     const r = rig({ results: () => [hit("oldforum.org", 1)], page: () => 409, types: ["forum"] });
     const out = await run(r);
