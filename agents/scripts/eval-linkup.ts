@@ -84,7 +84,7 @@ const funnel = { classified: 0, cached: 0, evidence: 0, quoteNotInPost: 0, injec
 const threadLines: string[] = []; // local file only: url, stage, type (never printed)
 const anchorPairs: [string, string][] = []; // Reddit (base36 id, ISO date) from page-text ages, numbers only
 const stopReasons: string[] = [];
-const COUNT_KEYS = ["hits", "uniqueHits", "hitDated", "newPosts", "ageUnknown", "staleBeforeFetch", "staleAfterFetch", "pagesRead", "blocked", "notFound", "duplicates", "nearDuplicates", "offAllowlist", "queries", "fetchFailed", "fetchFailed:transient", "fetchFailed:bad_request", "fetchFailed:blocked", "queryFailed"];
+const COUNT_KEYS = ["hits", "uniqueHits", "hitDated", "newPosts", "ageUnknown", "staleBeforeFetch", "staleAfterFetch", "pagesRead", "blocked", "notFound", "duplicates", "nearDuplicates", "offAllowlist", "queries", "fetchFailed", "queryFailed"];
 
 for (const b of locals) {
   const projectId = `eval-linkup-${b.niche}-${stamp}`;
@@ -150,7 +150,7 @@ const rows = TYPES.map((t) => ({ type: t as string, row: (perType[t] ?? {}) as R
 for (const r of rows) {
   const g = (k: string): number => r.row[k] ?? 0;
   const fresh = Math.max(0, g("newPosts") - g("ageUnknown"));
-  console.log(`${r.type.padEnd(9)} hits ${g("hits")} unique ${g("uniqueHits")} dated ${g("hitDated")} (${pct(g("hitDated"), g("hits"))}) | fresh<14d ${fresh} staleBefore ${g("staleBeforeFetch")} staleAfter ${g("staleAfterFetch")} unknown ${g("ageUnknown")} | fetched ok ${g("pagesRead")} blocked ${g("blocked")} notFound ${g("notFound")} | fetchFailed ${g("fetchFailed")} (transient ${g("fetchFailed:transient")}, bad_request ${g("fetchFailed:bad_request")}) | dup ${g("duplicates")} near ${g("nearDuplicates")} offList ${g("offAllowlist")} | P1 ${g("P1")} (fit ${g("P1fit")}) P2 ${g("P2")} No ${g("No")}`);
+  console.log(`${r.type.padEnd(9)} hits ${g("hits")} unique ${g("uniqueHits")} dated ${g("hitDated")} (${pct(g("hitDated"), g("hits"))}) | fresh<14d ${fresh} staleBefore ${g("staleBeforeFetch")} staleAfter ${g("staleAfterFetch")} unknown ${g("ageUnknown")} | fetched ok ${g("pagesRead")} blocked ${g("blocked")} notFound ${g("notFound")} | fetchFailed ${g("fetchFailed")} | dup ${g("duplicates")} near ${g("nearDuplicates")} offList ${g("offAllowlist")} | P1 ${g("P1")} (fit ${g("P1fit")}) P2 ${g("P2")} No ${g("No")}`);
 }
 console.log("\nClassifier funnel per source type (labels, fit, evidence):");
 for (const r of rows) {
