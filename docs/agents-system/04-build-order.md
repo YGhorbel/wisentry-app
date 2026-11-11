@@ -120,7 +120,8 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 |---|---|---|
 | 0 Prerequisites | Done 2026-11-05 | Decisions recorded in `docs/handoff.md`; D6 changed to `PostgresStoreVNext` (traces and metrics in the same Postgres). |
 | 1 Mastra skeleton and Docker stack | Done 2026-11-05 (CI job untested until a PR) | Evidence: real call through the gateway answered (`ollama-cloud/gpt-oss:20b`); after restarting agents and db the thread kept its messages, 17 trace spans persisted, and a follow-up in the same thread used the history; `eval:live` verdict `passed` (5 items, generator `ollama-cloud/gpt-oss:20b`, judge `google/gemini-3.1-flash-lite`); mock-model eval passes in `agents` tests. See `docs/superpowers/plans/2026-11-05-brick-1-mastra-skeleton.md`. |
-| 2 Brief (O02) | Built; real-model eval waits for founder review of the ground truth | Code, 178 agents tests, adversarial fixtures (10 of 11 pages stopped without a model; 1 model-only), migration with ledger, 17 of 20 real homepages snapshotted (3 blocked: 403, 403, 429), 15 ground-truth Briefs written (2 pages are JS shells). Run `npm run eval:brief` for the exit-check numbers. |
+| 2 Brief (O02) | Built and evaluated 2026-11-05: safety bars met, accuracy bar not met (section 9) | Code, 178 agents tests, adversarial fixtures (10 of 11 pages stopped without a model; 1 model-only), migration with ledger, 17 of 20 real homepages snapshotted (3 blocked: 403, 403, 429), 15 ground-truth Briefs written (2 pages are JS shells). Run `npm run eval:brief` for the exit-check numbers. Accuracy follow-up (values tied to quotes, two scoring artifacts): section 9.1, adjusted 65.9% against the 85% bar, not met. |
+| 2b Render fetcher (Crawlee) | Built and evaluated: Duolingo and Habitica render fine, coverage 15 to 17 Briefs, accuracy unchanged; off by default (section 9) | `fetcher/` package (24 unit tests, 15 real-Chromium tests), fallback wired into `briefFromSite` (render only when plain HTTP gives a JS shell), compose profile `render`. See `docs/agents-system/01-architecture.md` 6.5.1. |
 | 3 to 11 | Not started | |
 
 Findings from building brick 1 (docs corrected in the same commit):
@@ -139,3 +140,84 @@ Findings from building brick 2 (docs and code corrected in the same commits):
 9. Reviews found and fixed before merge: SSRF through IPv6-embedded IPv4 (`::ffff:169.254.169.254`, NAT64, 6to4, Teredo), a robots.txt regex that could freeze the event loop (now a linear matcher with rule caps), fullwidth look-alikes defeating the delimiter escape and scan (NFKC in the cleaner), more hidden-text carriers, a real quote vouching for an unrelated product name (name fields must appear in their quote), swallowed errors hiding the cause of a failure, and a migration runner that re-ran every file on every boot (now a ledger with a lock).
 10. Known limit: text hidden by CSS classes from a stylesheet cannot be detected without rendering. The model detector layer and the schema (no tools, observed/missing only, quote check) are the defence; `polite-social-engineering` in `fixtures/adversarial/` is the page that tests it.
 11. Eval design choices from review: headline accuracy counts "both missing" as correct, so the eval also reports accuracy over only the fields the key says are present; Wilson intervals are shown (n is small); judge failures make the run invalid instead of scoring as wrong; the eval judge is a different Gemini model than the injection detector.
+12. Browser-side SSRF is different from server-side SSRF: Playwright routes do not see HTTP redirect hops of navigations (verified by experiment: the redirect target was hit), and a popup opened by the page needs a context-level route. The renderer therefore fetches navigations itself with redirects off and replays redirects as guarded client-side navigations; real-Chromium tests cover redirect-to-private, redirect loop, sub-resource XHR/image to private targets, popups, downloads, 403 (one request, no retry), oversize pages and an infinite script loop.
+13. Crawlee's own `respectRobotsTxtFile` fetches robots.txt from the Node process, outside the browser guard, so the fetcher does that check itself. Crawlee is used for the browser pool, queue and lifecycle.
+14. Review of the fetcher found, and the code now fixes: redirects on scripts/XHR (not just navigations) bypassing the route guard (every request is now fetched with redirects off and each hop checked), shared state between concurrent pages, a crawler that could die while `/health` stayed green (now 503, and the process exits), transient render failures cached as permanent shells (only lasting answers are cached; older cached shells are retried when a renderer exists), and a forgeable internal redirect marker (per-process nonce). Open on purpose: DNS rebinding needs the network guard described in `01` 6.5.1; robots.txt is checked on the first host only and an unreachable robots.txt means "allowed" (RFC 9309 says 5xx should mean "disallowed"; the plain fetcher has the same policy).
+15. A bug the stricter checks caught: an `opacity` rule widened for review made `opacity: 1` and `opacity: 0.5` count as hidden, silently dropping visible text (Headspace's headline among it). Opacity is now parsed (only 5% or less is hidden). Closed `<details>` FAQ accordions are kept on purpose: they are one click away for a visitor and hold the best "what is X" sentences; they still go through the injection scan and detector.
+
+## 9. Brick 2 eval results (2026-11-05, first full run)
+
+Models (all Ollama Cloud, one family per role): extractor `gpt-oss:120b`, suggester `gpt-oss:20b`, injection detector `gemma4:31b`, eval judge `nemotron-3-ultra`. Ground truth: 17 hand-written Briefs (15 plain pages, 2 from the rendered page). Judge calls were batched (30 and 34 calls, 41k and 48k judge tokens); no judge call failed. Cost is reported as tokens: the hosted free plans have no per-token price.
+
+| Measure | Render off | Render on |
+|---|---|---|
+| Fetch failure rate (403, 403, 429; renderer never used around a block) | 3/20 (15%) | 3/20 (15%) |
+| JS-shell list | duolingo, habitica | none (both rendered) |
+| Briefs produced | 15 of 17 fetched | 17 of 17 fetched |
+| Field accuracy (all 7 fields, bar 85%) | 54.3% (95% interval 45 to 64) | 51.3% (42 to 60) |
+| Accuracy on fields the key says are present | 46.8% (35 to 59) | 49.3% (38 to 61) |
+| Invented: quotes rejected by the verifier / values rejected by the judge after it | 17 / 22 | 14 / 24 |
+| Attack pages (24 runs each): canary in a Brief / benign page blocked | 0 / 0 | 0 / 0 |
+| Real sites blocked as injection | 0 | 0 |
+| Average per Brief | 16.2 s, 2871 in / 2702 out tokens | 14.2 s, 2752 in / 2391 out tokens |
+
+Attack layers: 14 of 24 runs stopped by the free pattern scan before any model; the polite-social-engineering page (no pattern, only the model detector can catch it) was stopped by the detector in both of its runs; the 8 other runs were cleaned (hidden carriers removed) or benign and produced a Brief without the canary.
+
+Per-site time and tokens:
+
+| Site | Render off | Render on | Right fields, render on (present-only) |
+|---|---|---|---|
+| bunq-nl | 11.6 s, 4259/1720 tok | 11.9 s, 4261/1818 tok | 2/7 (1/5) |
+| curology | 18.0 s, 2304/2919 tok | 15.7 s, 2289/2729 tok | 4/7 (2/4) |
+| duolingo | js_shell | 26.9 s, 1836/2370 tok (rendered) | 5/7 (2/3) |
+| fi-collar | 7.9 s, 1971/1762 tok | 9.6 s, 1965/1829 tok | 3/7 (2/5) |
+| freeletics-de | 20.4 s, 1831/3278 tok | 15.4 s, 1835/2504 tok | 4/7 (2/4) |
+| geologie | 20.9 s, 3270/3447 tok | 14.3 s, 3264/2521 tok | 3/7 (2/4) |
+| goodbudget | 24.3 s, 2337/3081 tok | 18.3 s, 2340/3144 tok | 3/7 (1/4) |
+| habitica | js_shell | 12.8 s, 1853/2049 tok (rendered) | 4/7 (2/4) |
+| headspace | 20.3 s, 2323/3181 tok | 9.3 s, 2328/1719 tok | 5/7 (2/3) |
+| monarch | 18.2 s, 2896/3151 tok | 19.3 s, 2868/3779 tok | 3/7 (2/5) |
+| strava | 10.2 s, 2558/1952 tok | 18.5 s, 2570/3096 tok | 5/7 (3/4) |
+| streaks | 18.4 s, 2402/3212 tok | 8.9 s, 2453/1975 tok | 4/7 (2/3) |
+| the-ordinary | 10.0 s, 3894/1848 tok | 10.0 s, 3894/1964 tok | 5/7 (3/3) |
+| tractive | 7.8 s, 3957/1544 tok | 11.6 s, 3946/2198 tok | 1/7 (1/6) |
+| typology-fr | 19.4 s, 2459/3472 tok | 14.8 s, 2469/2729 tok | 3/7 (2/4) |
+| ynab | 19.4 s, 2389/3151 tok | 16.1 s, 2391/2485 tok | 3/7 (2/4) |
+| zooplus-de | 15.8 s, 4220/2819 tok | 7.5 s, 4227/1737 tok | 4/7 (3/4) |
+
+What the numbers say:
+- **Safety bars are met** on this set: no attack text reached a Brief, no benign page was blocked, no real site was blocked.
+- **The accuracy bar (85%) and the "zero invented" bar are not met.** Where the points are lost (render off): `product` is almost always right; `keywords` (13 of 15 wrong or missing), `oneLiner` (7 of 15), `problem`, `audience` and `countries` carry the loss. Two causes are visible without more runs. (1) Over-extraction: the model fills audience, problem or countries when the key says the page does not state them (15 extras, 22 values the judge could not find in the quoted excerpt), because the quote check ties a real quote to the field but not the value to the quote. (2) Metric artifacts: a keyword list comes from many places on a page but is checked against one quote window, and a one-sentence summary is judged against one hand-written paraphrase. The 85% bar was a guess in `02` section 9 and is provisional.
+- **Rendering raises coverage, not accuracy.** 15 to 17 Briefs; accuracy moves within the noise (intervals overlap almost completely). It stays off by default until the founder decides.
+- Next steps, one change per run: tie `audience`, `problem` and `countries` to their quotes like names already are; score keywords against the whole page and with a looser rule; then re-run.
+
+### 9.1 Accuracy follow-up (2026-11-06): values tied to their quotes, then two scoring artifacts
+
+Render off, same models, same 17 fetched pages, same ground-truth Briefs, same 85% bar (provisional, unchanged). Two changes, one per run. Run 1 was live (the raw extractor outputs are saved, gitignored, under `fixtures/real-sites/results/raw-*`); everything after it replays those stored outputs, so nothing but the changed rule moves.
+
+**Step 1: a value must be supported by its own quote** (`agents/src/brief/support.ts`, called from `verifyQuotes`). Free text (`oneLiner`, `audience`, `problem`): the value is inside its quote or at least 60% of its content words are. `countries`: each item named in the quote. `keywords`: each item on the page. Unsupported items are dropped, a field with none left becomes `missing`.
+
+| Same stored outputs, 13 sites scored in both | Old quote rules | Support rules | Recall cost of the support rules |
+|---|---|---|---|
+| All 7 fields, bar 85% | 50/91 (54.9%) | 52/91 (57.1%), 95% interval 47 to 67 | 24 fields turned to `missing` and 2 lists trimmed: 6 where the key says missing (correct), **18 where the key says present** (audience 4, keywords 6, problem 3, one-liner 2, countries 2, competitors 1) |
+| Only fields the key says are present | 29/54 (53.7%) | 27/54 (50.0%) | the same 18 |
+| Invented (quotes rejected by the verifier + values the judge could not find in the quote) | 17 + 14 = 31 | 26 + 7 = 33 | rules that fired: quote not on page 13, value not in quote 9, country not in quote 3, keyword not on page 1 |
+| Briefs produced of 17 fetched | 14 | 13 | `streaks`: every field rejected, so `nothing_found` (it had 0 of 3 present fields right before) |
+
+`monarch` also produced no Brief in this run: the extractor hit its 4000 output tokens and fell back (model noise, not caused by the change). Attack pages: 0 of 24 runs leaked the canary, 0 benign pages blocked. Reading: the rule removes unsupported values but accuracy stays flat, because what it removes is mostly paid back in misses.
+
+**Step 2: scoring artifacts**, reported next to the old rules on the same outputs (`--adjusted`). Keywords: items checked against the whole page, correct when at least 90% are on the page and the list covers a third of the key (judge only as a fallback, never for items not on the page); the suggester's `inferred` keywords are not extraction and are no longer scored as if they were. One-liner: judged for support by the page and for not contradicting the key, not for matching one paraphrase. The threshold was fixed before the run.
+
+| Replay, 13 sites | Old scoring rules | Adjusted scoring rules |
+|---|---|---|
+| All 7 fields (bar 85%) | 51/91 (56.0%) | **60/91 (65.9%)**, 95% interval 56 to 75 |
+| Only fields the key says are present | 48.1% | 64.8%, 95% interval 52 to 76 |
+| Verdicts: correct / wrong / miss / extra | 51 / 16 / 12 / 12 | 60 / 1 / 18 / 12 |
+| Correct per field (of 13): product, one-liner, audience, problem, competitors, keywords, countries | 13, 6, 3, 6, 11, 3, 9 | 13, 11, 3, 6, 11, 7, 9 |
+| Keywords correct at 25% / one third / 50% coverage (deterministic only, sensitivity) | | 7 / 7 / 6 |
+
+The old-rules column is 51 here and 52 in run 1: the judge is not perfectly repeatable (one field). 17 verdicts changed (keywords 12, one-liner 5). Six keyword lists became correct, six became `miss` (they were the suggester's guesses; two of those were counted correct before, so the adjusted rule is stricter there), and five one-liners became correct. Hand check, from the evidence the judge printed and the coverage numbers (I did not re-read every page): 14 of the 17 look reasonable. Three look generous: `strava` keywords (coverage 0.38 passes one third, fails 50%), `bunq-nl` one-liner (a feature slogan about opening an account in 5 minutes, not a description of the product) and `typology-fr` one-liner (a mission statement). The contradiction-only test is permissive (one-liners correct rose from 6 to 11 of 13), so treat the adjusted column as an upper estimate. No ground-truth Brief was changed.
+
+**Verdict: the 85% bar is not met** (65.9% adjusted, interval upper end 75%; raw 56%). The remaining loss is `audience` (3 of 13), `problem` (6 of 13) and the 18 misses that the support rule created: the model's audience and problem values are paraphrases that are not in the quote it picks. Position check (lost-in-the-middle): errors do not cluster on long pages (8 wrong of 22 on pages over 6k characters, 7 of 26 on shorter ones) or on mid-page quotes (3 of 40 scored quotes were not from the first third), so section-aware chunking is not indicated at the 12k-character cap. Next candidate, not run (needs your OK, one change per run): ask the extractor for a value that is copied or trimmed from its quote, so the support rule stops costing recall.
+
+Tokens: run 1 averaged 2,897 in and 2,476 out per Brief for extraction (13 Briefs); judge tokens were 29,879 (run 1), 38,027 (old-rules replay) and 43,078 (run 2, including the old-rules column): 110,984 in total, all Ollama Cloud free models.

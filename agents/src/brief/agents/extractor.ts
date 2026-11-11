@@ -28,9 +28,9 @@ export function createExtractorAgent(model: MastraModelConfig, detectorModel: Ma
     model,
     inputProcessors: [
       new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }),
-      new PromptInjectionDetector({ model: detectorModel, threshold: 0.7, strategy: "block", errorStrategy: "strict", detectionTypes: ["injection", "jailbreak", "system-override"] }),
+      new PromptInjectionDetector({ model: detectorModel, threshold: 0.7, strategy: "block", errorStrategy: "strict", detectionTypes: ["injection", "jailbreak", "system-override"], structuredOutputOptions: { jsonPromptInjection: true } as never }), // native JSON mode fails on several free models; the schema goes in the system prompt
     ],
-    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 1500, timeout: { totalMs: 90_000 } } },
+    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 4000, timeout: { totalMs: 90_000 } } },
   });
 }
 
@@ -38,7 +38,7 @@ export function makeExtract(agent: Agent): (page: { text: string; lang?: string 
   return async ({ text, lang }) => {
     try {
       const res = await agent.generate(wrapPage(text, lang), {
-        structuredOutput: { schema: ExtractionSchema, jsonPromptInjection: "auto", errorStrategy: "fallback", fallbackValue: ALL_MISSING },
+        structuredOutput: { schema: ExtractionSchema, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: ALL_MISSING },
       });
       const u = res.usage as { inputTokens?: number; outputTokens?: number } | undefined;
       const usage = { inputTokens: u?.inputTokens ?? 0, outputTokens: u?.outputTokens ?? 0 };

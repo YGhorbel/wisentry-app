@@ -181,7 +181,7 @@ Decided by the founder: no local models. Test with hosted open-source and low-co
 | Job | Source | Mastra route | Notes |
 |---|---|---|---|
 | Generator models while building and testing | Ollama Cloud, OpenRouter, Google Gemini | Router strings `ollama-cloud/<model>` (`OLLAMA_API_KEY`), `openrouter/<provider>/<model>` (`OPENROUTER_API_KEY`), `google/<model>` (`GOOGLE_API_KEY`) | All three are in the model router. Verify model ids with the provider-registry script at install |
-| Judge models | A different provider from the generator | Same router | For example generator on Ollama Cloud or OpenRouter, judge on Gemini |
+| Judge models | A different **model family** from the generator (changed 2026-11-05: Gemini's free tier allows about 20 requests a day per model, too little for evals) | Same router | All on Ollama Cloud, one family per role: gpt-oss extracts, Gemma detects injection, Nemotron judges |
 | Embeddings | AWS (Amazon Bedrock embedding models) | The `embedder` option accepts an AI SDK embedding model, so the AWS side would be the AI SDK Bedrock provider (`@ai-sdk/amazon-bedrock`). The router's own embedding list has OpenAI and Google only, and VoyageAI separately | **Verify at install:** the Bedrock embedding model is available in our region and enabled for the account, and plugs into `Memory`/`PgVector`/`embedMany` |
 | Bedrock chat models (optional, also for production later) | Amazon Bedrock | Mastra's docs say Bedrock is available through the AI SDK: install `@ai-sdk/amazon-bedrock` and pass the model object as the agent's `model`. It has no router string like `anthropic/...` | Checked against mastra.ai/models/providers/amazon-bedrock on 2026-11-05 |
 | Token counting for `TokenLimiter` and caps | In-process estimate | Mastra `TokenLimiterProcessor` | Mastra's reference says counts are estimated with `tokenx`, so no tokenizer model is needed (checked 2026-11-05). Claude has no downloadable tokenizer anyway. Estimates are approximate and differ per model, so leave a safety margin. Exact numbers come from the usage the provider reports after each call (see rule 8). Do not add an AWS call for tokenizing |
@@ -219,6 +219,22 @@ Rules for working with these hosted test models:
 | Its MCP server, given to any agent | Not used. It is built to solve CAPTCHAs, and agents that read scraped text have no tools |
 
 If adopted: a small internal Python container behind one endpoint (`fetch(url, mode)` returning Markdown, status, fetch time and robots result), called by the source adapter (P13) so Next and Mastra stay TypeScript. `robots_txt_obey` on, AutoThrottle on, version pinned, browser mode only on request (the official image bundles browsers and is large). Pages are stored as spans and hashes where possible; check each site's terms and copyright before keeping full text.
+
+#### 6.5.1 Update: Crawlee is the render fetcher (decided 2026-11-05)
+
+The brick 2 snapshot run showed 2 of 17 fetched homepages (Duolingo, Habitica) are JavaScript shells, so the optional render layer is now wanted. The choice is [Crawlee](https://github.com/apify/crawlee) (Apache-2.0, TypeScript on Node, `PlaywrightCrawler`) instead of Scrapling (Python): same language as the rest of the stack, one fewer runtime.
+
+| Decision | Detail |
+|---|---|
+| Shape | A separate `fetcher/` service (`POST /render` behind a bearer token). Chromium never goes into the Mastra image, and hostile page scripts run in a box of their own. Next never calls it; only the Mastra server does |
+| When it is used | **Only as a fallback when plain HTTP returns a JS shell.** Never around a failed fetch: a 403, 429, robots.txt refusal or blocked address stays a failure |
+| What is off | Crawlee's anti-blocking kit: fingerprint spoofing, proxy rotation, session rotation, retry-on-blocked. Honest `WisentryBot` User-Agent |
+| robots.txt | Checked by our own code through the same URL guard, not by Crawlee's `respectRobotsTxtFile` (that fetch runs in the Node process and would bypass the guard) |
+| SSRF in a browser | Every request goes through a context-level route that applies the same rules as the plain fetcher (http/https, ports 80/443, public addresses only). Chromium follows HTTP redirects on navigations without asking Playwright, so navigations are fetched with redirects off, the `Location` is checked, and the redirect is replayed as a guarded client-side navigation. Images, media, fonts, sockets, popups, downloads and non-GET requests are blocked |
+| Real network guard (required before production) | App-level checks cannot stop DNS rebinding (the guard resolves a name, Chromium resolves it again). **Do not deploy the fetcher without a network-level guard**: egress rules denying RFC1918 and `169.254.169.254`, ideally an IP-pinning egress proxy for all browser traffic. Locally it has its own Docker network, which is enough only for development |
+| Browser hardening | Each page has its own context (no shared cookies or storage), service workers blocked, `SharedWorker` removed (Playwright cannot route it), WebRTC non-proxied UDP disabled, Crawlee logging off (it prints URLs). `--no-sandbox` is used because Chromium's sandbox needs a custom seccomp profile; the compose service compensates with no capabilities, a read-only filesystem, memory/CPU/process limits and its own network, and a production setup should enable the sandbox with a proper seccomp profile |
+| Better text | The rendered page's `innerText` is the text a visitor sees, so text hidden by a stylesheet class (invisible to the plain HTML cleaner) is dropped for rendered pages |
+| Hosting | A 1.5 GB image with a browser. Where and how it runs on AWS is part of D11 |
 
 ## 7. How components talk to each other
 
@@ -272,3 +288,18 @@ Two skill sets guide design and build work: the Mastra skills (how to use each M
 ## 11. What this document does not cover
 
 The choice of AWS services for production and the deployment pipeline (decided after the Docker-only phase), domain and email changes, the Slack and MCP surfaces, the full Tier 2 and Tier 3 designs. Tier 2 and 3 components are mapped to a Mastra primitive in `02-agent-design.md` section 6 but are not specified.
+
+### 6.4.1 Model assignment on Ollama Cloud (decided 2026-11-05, from one probe of each free model)
+
+| Model | Seen in the probe | Role |
+|---|---|---|
+| `gpt-oss:120b` | 0.6 s, clean JSON | Extractor (`mid` tier) |
+| `gpt-oss:20b` | 1-4 s, heavy hidden reasoning; hit a 1,500-token output cap on 6 of 14 pages | Suggester and other short tasks (`cheap` tier); not for extraction |
+| `gemma4:31b` | 0.6-0.9 s, almost no reasoning tokens, JSON wrapped in a code fence | Injection detector (`judge` tier in `models.ts`) |
+| `nemotron-3-ultra` | clean JSON, one call took 8.6 s | Eval judge, later the Verifier's support judge (`strong` tier) |
+| `nemotron-3-super` | 1.2-1.6 s, clean JSON | Backup judge |
+| `nemotron-3-nano:30b` | reasoning used the whole token budget in JSON mode | Avoid for structured output |
+| `beam` | 0.8 s, clean JSON, family unknown | Spare; not for the detector or judge until its family is known |
+
+Independence is checked in code by model family (`familyOf` in `agents/src/models.ts`): the detector must differ from every generator, and the eval judge must differ from the extractor, suggester and detector. The cost of one platform: an outage, quota or logging policy hits all three roles together.
+

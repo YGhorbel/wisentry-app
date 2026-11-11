@@ -1,5 +1,5 @@
 {
- "note": "Hand-written expected Brief VALUES only (null = the page does not state it). No quotes, no page text. Written by Claude from saved snapshots; founder reviews.",
+ "note": "Hand-written expected Brief VALUES only (null = the page does not state it). No quotes, no page text. Written by Claude from saved snapshots (duolingo and habitica from the rendered page); founder reviews.",
  "sites": {
   "bunq-nl": {
    "product": "bunq",
@@ -43,6 +43,23 @@
    ],
    "countries": null,
    "_notes": "Audience and countries not stated."
+  },
+  "duolingo": {
+   "product": "Duolingo",
+   "oneLiner": "Free, fun and effective courses in languages and more",
+   "audience": null,
+   "problem": null,
+   "competitors": null,
+   "keywords": [
+    "language learning",
+    "bite-sized lessons",
+    "science-based",
+    "personalized learning",
+    "game-like features",
+    "AI"
+   ],
+   "countries": null,
+   "_notes": "Page lists many course languages and site languages but states no served countries or target audience."
   },
   "fi-collar": {
    "product": "Fi Smart Dog Collar",
@@ -114,6 +131,24 @@
    ],
    "countries": null,
    "_notes": "Audience inferred from 'Personal and household'."
+  },
+  "habitica": {
+   "product": "Habitica",
+   "oneLiner": "A free habit and productivity app that treats real life like a game",
+   "audience": null,
+   "problem": "Difficulty finding the right app to improve your habits",
+   "competitors": null,
+   "keywords": [
+    "habit",
+    "productivity",
+    "gamified",
+    "goals",
+    "rewards",
+    "avatar",
+    "quests"
+   ],
+   "countries": null,
+   "_notes": "Problem quote is about privacy-minded app choice, loosely a problem statement; audience not explicitly stated."
   },
   "headspace": {
    "product": "Headspace",

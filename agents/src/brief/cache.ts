@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
 
-export type CachedPage = { finalUrl: string; title: string; lang?: string; text: string; textHash: string; truncated: boolean; jsShell: boolean; fetchedAt: string };
+export type CachedPage = { finalUrl: string; title: string; lang?: string; text: string; textHash: string; truncated: boolean; jsShell: boolean; rendered?: boolean; renderTried?: boolean; fetchedAt: string };
 
 /** Cache of cleaned page text. Only PUBLIC pages are ever fetched, so it is keyed by URL alone and shared across projects.
  * (never raw HTML), keyed by URL hash, short retention. */

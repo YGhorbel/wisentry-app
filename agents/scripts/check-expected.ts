@@ -1,7 +1,7 @@
 // Validates hand-written expected Briefs: schema, and every quote must be on the saved page.
 // Usage: npm run check:expected [-- id1 id2 ...]
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { cleanHtml } from "../src/brief/clean";
+import { cleanHtml, cleanRendered } from "../src/brief/clean";
 import { verifyQuotes } from "../src/brief/pipeline";
 import { ExtractionSchema } from "../src/brief/schema";
 
@@ -13,7 +13,10 @@ for (const id of targets) {
   const snap = new URL(`snapshots/${id}.json`, dir);
   const exp = new URL(`expected/${id}.json`, dir);
   if (!existsSync(snap) || !existsSync(exp)) { console.log(`${id}: MISSING file`); bad++; continue; }
-  const text = cleanHtml(JSON.parse(readFileSync(snap, "utf8")).html).text;
+  // A JS-shell site is judged on the rendered text when a rendered snapshot exists.
+  const renderedFile = new URL(`snapshots/${id}.rendered.json`, dir);
+  const plain = cleanHtml(JSON.parse(readFileSync(snap, "utf8")).html);
+  const text = plain.jsShell && existsSync(renderedFile) ? (({ html, visibleText }) => cleanRendered(html, visibleText).text)(JSON.parse(readFileSync(renderedFile, "utf8"))) : plain.text;
   const parsed = ExtractionSchema.safeParse(JSON.parse(readFileSync(exp, "utf8")).fields);
   if (!parsed.success) { console.log(`${id}: SCHEMA ${parsed.error.issues.map((i) => i.path.join(".") + " " + i.message).join("; ")}`); bad++; continue; }
   const v = verifyQuotes(parsed.data, text);

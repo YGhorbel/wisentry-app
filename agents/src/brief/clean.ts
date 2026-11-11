@@ -13,6 +13,15 @@ const INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿︀-️]|[\u{E0000}-\u{E007F}
 // NFKC first: fullwidth look-alikes (＜/page＞) become their plain forms before any scan or delimiter escape.
 const tidy = (s: string) => s.normalize("NFKC").replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
 
+function headOf(root: HTMLElement) {
+  const meta = (sel: string) => tidy(root.querySelector(sel)?.getAttribute("content") ?? "");
+  return {
+    title: tidy(root.querySelector("title")?.text ?? ""),
+    lang: root.querySelector("html")?.getAttribute("lang")?.trim() || undefined,
+    head: [meta('meta[name="description"]'), meta('meta[property="og:title"]'), meta('meta[property="og:description"]')].filter(Boolean),
+  };
+}
+
 /** opacity at or below 5% is invisible; anything higher (1, 0.5, 0.9) is visible text. */
 function nearlyTransparent(style: string): boolean {
   const m = style.match(/(?:^|[;\s])opacity\s*:\s*([0-9]*\.?[0-9]+)/i);
@@ -27,10 +36,7 @@ function isHidden(el: HTMLElement): boolean {
 /** Reduce a page to the text a visitor would read. Hidden and invisible text never reaches a model. */
 export function cleanHtml(html: string): CleanPage {
   const root = parse(html, { comment: false, blockTextElements: { script: false, style: false, noscript: false, pre: true } });
-  const meta = (sel: string) => tidy(root.querySelector(sel)?.getAttribute("content") ?? "");
-  const title = tidy(root.querySelector("title")?.text ?? "");
-  const lang = root.querySelector("html")?.getAttribute("lang")?.trim() || undefined;
-  const head = [meta('meta[name="description"]'), meta('meta[property="og:title"]'), meta('meta[property="og:description"]')].filter(Boolean);
+  const { title, lang, head } = headOf(root);
 
   const body = root.querySelector("body") ?? root;
   for (const tag of DROP_TAGS) for (const el of body.querySelectorAll(tag)) el.remove();
@@ -45,6 +51,20 @@ export function cleanHtml(html: string): CleanPage {
   const seen = new Set<string>();
   const unique = parts.filter((p) => (seen.has(p) ? false : (seen.add(p), true)));
   let text = unique.join("\n");
+  const truncated = text.length > MAX_TEXT_CHARS;
+  if (truncated) text = text.slice(0, MAX_TEXT_CHARS);
+  return { title, lang, text, truncated, jsShell: visible.length < MIN_VISIBLE_CHARS };
+}
+
+/**
+ * For pages rendered in a real browser: the body text is what the browser says a visitor can see (so text hidden by a
+ * stylesheet class is already gone); title, description and language still come from the HTML.
+ */
+export function cleanRendered(html: string, visibleText: string): CleanPage {
+  const { title, lang, head } = headOf(parse(html, { comment: false }));
+  const visible = tidy(visibleText);
+  const seen = new Set<string>();
+  let text = [title, ...head, visible].filter((p) => p && !seen.has(p) && (seen.add(p), true)).join("\n");
   const truncated = text.length > MAX_TEXT_CHARS;
   if (truncated) text = text.slice(0, MAX_TEXT_CHARS);
   return { title, lang, text, truncated, jsShell: visible.length < MIN_VISIBLE_CHARS };

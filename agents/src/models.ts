@@ -7,23 +7,51 @@ export type Tier = "cheap" | "mid" | "strong" | "judge";
 type Env = Record<string, string | undefined>;
 
 const DEFAULTS: Record<Tier, string> = {
-  cheap: "ollama-cloud/gpt-oss:20b",
-  mid: "ollama-cloud/gpt-oss:120b",
-  strong: "ollama-cloud/deepseek-v4-pro",
-  judge: "google/gemini-3.1-flash-lite",
+  cheap: "ollama-cloud/gpt-oss:20b", // suggester, short forgiving tasks (heavy hidden reasoning: do not use for extraction)
+  mid: "ollama-cloud/gpt-oss:120b", // extractor
+  strong: "ollama-cloud/nemotron-3-ultra", // verifier-grade work (slow, high quality)
+  judge: "ollama-cloud/gemma4:31b", // injection detector: runs on every page, so fast and token-light
 };
+/** The eval judge is a separate setting: it must differ in family from the extractor and the detector. */
+export const DEFAULT_EVAL_JUDGE = "ollama-cloud/nemotron-3-ultra";
 
 export function modelFor(tier: Tier, env: Env = process.env): string {
   return env[`MODEL_${tier.toUpperCase()}`]?.trim() || DEFAULTS[tier];
 }
 
+export const evalJudgeModel = (env: Env = process.env): string => env.MODEL_EVAL_JUDGE?.trim() || DEFAULT_EVAL_JUDGE;
+
 export const providerOf = (modelId: string): string => modelId.split("/")[0];
 
+/**
+ * Model family = who trained it, which is what independence is about. Two models on the same platform can still be independent
+ * (gpt-oss vs gemma vs nemotron); two models from one family should not check each other.
+ */
+export function familyOf(modelId: string): string {
+  const name = (modelId.split("/").pop() ?? modelId).toLowerCase();
+  const known: Array<[RegExp, string]> = [
+    [/^gpt-oss/, "openai-oss"], [/^gemma/, "google-gemma"], [/^gemini/, "google-gemini"], [/^nemotron/, "nvidia-nemotron"],
+    [/^deepseek/, "deepseek"], [/^kimi/, "moonshot-kimi"], [/^glm/, "zhipu-glm"], [/^mistral/, "mistral"], [/^minimax/, "minimax"],
+    [/^beam/, "beam-unknown"], [/^claude/, "anthropic"], [/^llama/, "meta-llama"], [/^qwen/, "alibaba-qwen"],
+  ];
+  for (const [re, fam] of known) if (re.test(name)) return fam;
+  return `${providerOf(modelId)}:${name.split(/[-:]/)[0]}`;
+}
+
+/** The injection detector must come from a different family than every model that generates text it protects. */
 export function assertJudgeIndependent(env: Env = process.env): void {
-  const judge = providerOf(modelFor("judge", env));
+  const judge = familyOf(modelFor("judge", env));
   for (const t of ["cheap", "mid", "strong"] as const) {
-    if (providerOf(modelFor(t, env)) === judge) {
-      throw new Error(`The judge must use a different provider than the generator (${t} shares "${judge}")`);
+    if (familyOf(modelFor(t, env)) === judge) {
+      throw new Error(`The judge must use a different model family than the generator (${t} shares "${judge}")`);
     }
+  }
+}
+
+/** The eval judge must differ from the extractor (mid, cheap) and from the detector, or they share blind spots. */
+export function assertEvalJudgeIndependent(env: Env = process.env): void {
+  const ej = familyOf(evalJudgeModel(env));
+  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["detector", modelFor("judge", env)]] as const) {
+    if (familyOf(id) === ej) throw new Error(`The eval judge must use a different model family than the ${name} ("${ej}")`);
   }
 }
