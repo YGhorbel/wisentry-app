@@ -47,3 +47,6 @@ next-env.d.ts
 # python venv (webapp-testing skill)
 .venv/
 !.env.example
+
+# dependencies of every package folder (agents/, fetcher/, infra/, ...)
+**/node_modules/

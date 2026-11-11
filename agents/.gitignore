@@ -3,3 +3,8 @@ node_modules
 .env
 .env.*
 !.env.example
+
+# Real-site fixtures: snapshots and quote-bearing expected Briefs stay local (third-party page text).
+fixtures/real-sites/snapshots/
+fixtures/real-sites/expected/
+fixtures/real-sites/results/

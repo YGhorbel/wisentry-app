@@ -8,6 +8,8 @@ import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mast
 import { hasValidToken, resolveTrustedUser } from "../auth";
 import { createHelloAgent } from "./agents/hello";
 import { answerShapeScorer } from "./scorers/answer-shape";
+import { createBriefFromSiteWorkflow, type BriefDeps } from "../brief/workflow";
+import type { Agent } from "@mastra/core/agent";
 
 export type MastraDeps = {
   storage: MastraCompositeStore;
@@ -15,12 +17,15 @@ export type MastraDeps = {
   internalToken: string;
   /** Dev only: lets a token holder without the user header (Studio) act as this user. Never set in compose or production. */
   studioUser?: string;
+  /** Brief pipeline dependencies; `agents` are registered so Studio can show them. */
+  brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief }: MastraDeps) {
   return new Mastra({
-    agents: { hello: createHelloAgent(model) },
+    agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}) },
+    workflows: brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {},
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),

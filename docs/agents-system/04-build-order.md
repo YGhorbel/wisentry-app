@@ -4,6 +4,8 @@ Status: design draft. Brick 0 recorded 2026-11-05; brick 1 see section 8. Writte
 
 ## 1. How each brick is built (the working method)
 
+Standing rules for every session (decisions, models, subagents, token and safety rules): [`session-rules.md`](session-rules.md).
+
 | Step | Skill / practice | Output |
 |---|---|---|
 | 1 | `superpowers:brainstorming` for anything with user-facing behaviour | A short written design for the brick |
@@ -118,7 +120,8 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 |---|---|---|
 | 0 Prerequisites | Done 2026-11-05 | Decisions recorded in `docs/handoff.md`; D6 changed to `PostgresStoreVNext` (traces and metrics in the same Postgres). |
 | 1 Mastra skeleton and Docker stack | Done 2026-11-05 (CI job untested until a PR) | Evidence: real call through the gateway answered (`ollama-cloud/gpt-oss:20b`); after restarting agents and db the thread kept its messages, 17 trace spans persisted, and a follow-up in the same thread used the history; `eval:live` verdict `passed` (5 items, generator `ollama-cloud/gpt-oss:20b`, judge `google/gemini-3.1-flash-lite`); mock-model eval passes in `agents` tests. See `docs/superpowers/plans/2026-11-05-brick-1-mastra-skeleton.md`. |
-| 2 to 11 | Not started | |
+| 2 Brief (O02) | Built; real-model eval waits for founder review of the ground truth | Code, 178 agents tests, adversarial fixtures (10 of 11 pages stopped without a model; 1 model-only), migration with ledger, 17 of 20 real homepages snapshotted (3 blocked: 403, 403, 429), 15 ground-truth Briefs written (2 pages are JS shells). Run `npm run eval:brief` for the exit-check numbers. |
+| 3 to 11 | Not started | |
 
 Findings from building brick 1 (docs corrected in the same commit):
 
@@ -129,3 +132,10 @@ Findings from building brick 1 (docs corrected in the same commit):
 5. A bare `docker build` of the web image fails by design without `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` (production guard). The default (production) image is unchanged by this brick.
 6. Mastra's built-in REST routes (`/api/memory`, `/api/observability`, `/api/logs`) are exposed by the agents server; they sit behind the internal token and must not be published beyond the private network.
 7. Open for brick 8 (privacy): `SensitiveDataFilter` redacts secret-like fields only; `MastraStorageExporter` still stores full message text in traces, readable through `/api/observability`. Decide span redaction or retention before real founder data. Also: `SimpleAuth` compares the token by key lookup (not constant time) and `AGENTS_URL` is not forced to https; acceptable on the private Docker network, revisit at the AWS step.
+
+Findings from building brick 2 (docs and code corrected in the same commits):
+
+8. Real homepages are big: 3 of 20 exceeded a 1 MB cap, so the fetch cap is 3 MB. Of 20 sites, 3 refused plain HTTP (2x 403, 1x 429; not worked around) and 2 of the 17 fetched are JS shells (Duolingo, Habitica). Those two counts feed the Scrapling decision: plain HTTP covers 15 of 20 (75%).
+9. Reviews found and fixed before merge: SSRF through IPv6-embedded IPv4 (`::ffff:169.254.169.254`, NAT64, 6to4, Teredo), a robots.txt regex that could freeze the event loop (now a linear matcher with rule caps), fullwidth look-alikes defeating the delimiter escape and scan (NFKC in the cleaner), more hidden-text carriers, a real quote vouching for an unrelated product name (name fields must appear in their quote), swallowed errors hiding the cause of a failure, and a migration runner that re-ran every file on every boot (now a ledger with a lock).
+10. Known limit: text hidden by CSS classes from a stylesheet cannot be detected without rendering. The model detector layer and the schema (no tools, observed/missing only, quote check) are the defence; `polite-social-engineering` in `fixtures/adversarial/` is the page that tests it.
+11. Eval design choices from review: headline accuracy counts "both missing" as correct, so the eval also reports accuracy over only the fields the key says are present; Wilson intervals are shown (n is small); judge failures make the run invalid instead of scoring as wrong; the eval judge is a different Gemini model than the injection detector.

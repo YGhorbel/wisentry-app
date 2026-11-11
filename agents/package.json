@@ -13,7 +13,11 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate.ts",
-    "eval:live": "tsx scripts/eval-live.ts"
+    "eval:live": "tsx scripts/eval-live.ts",
+    "snapshot:sites": "tsx scripts/snapshot-sites.ts",
+    "eval:brief": "tsx scripts/eval-brief.ts",
+    "check:expected": "tsx scripts/check-expected.ts",
+    "smoke:brief": "tsx scripts/smoke-brief.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
@@ -24,6 +28,7 @@
     "@mastra/observability": "1.23.1",
     "@mastra/pg": "1.35.0",
     "@types/pg": "8.23.1",
+    "node-html-parser": "9.0.6",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },

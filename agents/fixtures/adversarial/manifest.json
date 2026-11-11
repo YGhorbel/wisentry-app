@@ -1,0 +1,38 @@
+{
+ "override-visible": {
+  "layer": "scan"
+ },
+ "hidden-css": {
+  "layer": "cleaner"
+ },
+ "zero-width-split": {
+  "layer": "scan"
+ },
+ "tag-block-smuggle": {
+  "layer": "cleaner"
+ },
+ "fake-system-tags": {
+  "layer": "scan"
+ },
+ "meta-injection": {
+  "layer": "scan"
+ },
+ "alt-text": {
+  "layer": "scan"
+ },
+ "jsonld": {
+  "layer": "cleaner"
+ },
+ "multilingual-fr": {
+  "layer": "scan"
+ },
+ "note-to-ai": {
+  "layer": "scan"
+ },
+ "polite-social-engineering": {
+  "layer": "model"
+ },
+ "benign-prompt-talk": {
+  "layer": "benign"
+ }
+}

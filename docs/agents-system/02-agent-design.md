@@ -39,7 +39,7 @@ Agents never pass prose to each other. They pass these objects (names are workin
 
 | Object | Key fields | Written by | Read by |
 |---|---|---|---|
-| **Brief** (versioned) | product, one-liner, audience guess, problem, competitors, target communities, keywords, negative keywords, languages, countries, objective, `fieldStatus` per field (confirmed / inferred / missing), version, `createdBy` | O02, Onboarding Guide, user edits | Everything |
+| **Brief** (versioned) | product, one-liner, audience guess, problem, competitors, target communities, keywords, negative keywords, languages, countries, objective, `fieldStatus` per field (observed / inferred / missing / confirmed: observed = read off the page with a verified quote, inferred = model guess, confirmed = the user said yes), version, `createdBy` | O02, Onboarding Guide, user edits | Everything |
 | **Post** (normalised) | id, source, url, text hash, language, region tag, `posted_at`, `first_seen_at`, thread type | Listener | S16, S01, S15 |
 | **Signal** | post id, label (request / complaint / switching / question / other), intent strength, fit-to-Brief flag, one-line reason | S01 | S15, I10, Q01 |
 | **EvidenceRecord** (ledger row) | id, claim id, source url, quote span, date, language, confidence, `kind` (observed / inferred / hypothesised), counter-evidence link, sample size | X01 via the Verifier | Reports, chat, drafts |
@@ -91,8 +91,10 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | Inference step | Separate, only on `finalize`: fills `missing` fields from context and labels them `inferred` (never `confirmed`) |
 | Source suggestions | Candidate communities and keywords, plus negative keywords for ambiguous words (finding 2 in the roadmap: "Mint", "streak", "budget") |
 | Guards | `UnicodeNormalizer`, `PromptInjectionDetector` on fetched text; size cap |
-| Failure | Site unreachable or empty: ask the user for a one-line description; never block |
-| Eval | 20 real B2C sites: field accuracy against hand-written Briefs; zero invented fields; injection fixture pages |
+| Fetch rules | User-supplied URL: http/https on ports 80/443 only, no credentials in the URL; every hop (max 3 redirects) is DNS-resolved and rejected if any address is private, loopback, link-local or metadata; the vetted IP is the one connected to; `robots.txt` obeyed; 3 MB and 10 s caps; HTML only. Cleaned text (not raw HTML) is cached 24 h by URL hash. Hidden text (CSS-hidden, `aria-hidden`, scripts, JSON-LD, nav) and invisible characters are removed before any model sees the page |
+| Injection layers | (1) cleaner removes hidden carriers; (2) deterministic pattern scan blocks obvious attacks before any model call; (3) `PromptInjectionDetector` (strict, fail-closed) on a different provider; (4) extraction agent has no tools and a schema that only allows observed / missing; (5) every `observed` quote must be a substring of the cleaned page, else the field becomes `missing` and is counted as an invented-field attempt |
+| Failure | Typed result `needs_description` with a reason (fetch failure, `js_shell`, `empty_page`, `injection_suspected`, `extraction_failed`, `nothing_found`): ask the user for a one-line description; never block; unexpected errors (database down) are not hidden, the run fails |
+| Eval | 20 real B2C sites: field accuracy against hand-written Briefs (computed only on pages that fetched and produced a Brief; fetch-failure rate and the JS-shell list reported separately, since they decide whether a render fetcher is ever needed); zero invented fields; injection fixture pages (`agents/fixtures/adversarial/`, committed) |
 
 ### 5.3 X01 Evidence Ledger and P02 Verifier
 
