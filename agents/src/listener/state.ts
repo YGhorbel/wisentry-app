@@ -1,0 +1,66 @@
+import type { Brief } from "../brief/schema";
+import type { Embedder } from "../ledger/embed";
+import type { LedgerStore } from "../ledger/store";
+import type { Budget, Price, RunBudget } from "./budget";
+import type { Classify, FitContext } from "./classifier";
+import type { Clock } from "./freshness";
+import type { SearchQuery, SourceAdapter } from "./sources/types";
+import type { ListenerStore } from "./store";
+
+export type ListenerDeps = {
+  adapters: SourceAdapter[];
+  store: ListenerStore;
+  ledger: LedgerStore;
+  classify: Classify;
+  classifierModel: string;
+  embedder?: Embedder;
+  embedModel?: string;
+  briefs: { latest(projectId: string): Promise<Brief | null> };
+  clock: Clock;
+  budget: RunBudget;
+  price?: Price;
+  /** Longest look-back, in days (also the first run's window). */
+  maxAgeDays?: number;
+  /** Search result pages read per query and adapter. */
+  maxSearchPages?: number;
+  leaseMs?: number;
+  /** Most runs started for one project in a UTC day (a cheap brake; every new hour bucket is a new run). */
+  maxRunsPerDay?: number;
+};
+
+/** Everything one run needs between steps. Counts hold numbers only; post text never lives here. */
+export type RunState = {
+  runId: string;
+  projectId: string;
+  now: Date;
+  windowFrom: Date;
+  windowTo: Date;
+  queries: SearchQuery[];
+  negatives: string[];
+  fit: FitContext;
+  budget: Budget;
+  counts: Record<string, number>;
+  /** Which attempt holds the run (a lease takeover bumps it); only that attempt may write the result. */
+  attempt: number;
+  stop?: string;
+  /** Error class of an unexpected throw in a step. The run is recorded as failed and can be resumed. */
+  failed?: string;
+  leaseLost?: boolean;
+  resumed: boolean;
+};
+export const DEFAULT_LEASE_MS = 15 * 60_000;
+export const DEFAULT_MAX_RUNS_PER_DAY = 24;
+/** Failure counters: a run with any of these is not 'done', so its window does not advance past work that was lost. */
+export const FAILURE_KEYS = ["queryFailed", "fetchFailed", "hitFailed", "classifyError", "classifyFallback", "embedFailed"] as const;
+
+export const bump = (st: RunState, key: string, n = 1): void => { st.counts[key] = (st.counts[key] ?? 0) + n; };
+export const DEFAULT_MAX_AGE_DAYS = 14;
+export const DAY_MS = 86_400_000;
+
+/** Extends the lease. False means another attempt took over: the caller stops and writes nothing. */
+export async function holdLease(deps: ListenerDeps, st: RunState): Promise<boolean> {
+  if (st.leaseLost) return false;
+  const ok = await deps.store.renewLease(st.runId, st.projectId, st.attempt, deps.clock(), deps.leaseMs ?? DEFAULT_LEASE_MS);
+  if (!ok) { st.leaseLost = true; st.stop = "lease_lost"; }
+  return ok;
+}

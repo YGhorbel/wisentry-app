@@ -1,0 +1,19 @@
+{
+ "q": "language app",
+ "data": {
+  "results": [
+   {
+    "name": "Looking for a spaced repetition app for Spanish",
+    "url": "https://www.reddit.com/r/languagelearning/comments/1xmm011/spaced_repetition_app/",
+    "content": "I am looking for a spaced repetition app to learn Spanish vocabulary. Anyone tried something that works offline? 2 days ago",
+    "type": "page"
+   },
+   {
+    "name": "Tired of my language app, which one next",
+    "url": "https://www.reddit.com/r/languagelearning/comments/1xmm012/tired_of_streak_app/",
+    "content": "I am tired of my language app and its pushy reminders. Which language app do you use instead? 1 day ago",
+    "type": "page"
+   }
+  ]
+ }
+}
