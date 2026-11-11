@@ -46,3 +46,4 @@ next-env.d.ts
 
 # python venv (webapp-testing skill)
 .venv/
+!.env.example

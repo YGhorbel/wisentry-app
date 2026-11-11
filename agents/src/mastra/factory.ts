@@ -1,0 +1,56 @@
+import { Mastra } from "@mastra/core/mastra";
+import { SimpleAuth, registerApiRoute } from "@mastra/core/server";
+import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
+import type { MastraCompositeStore } from "@mastra/core/storage";
+import type { MastraModelConfig } from "@mastra/core/llm";
+import { PinoLogger } from "@mastra/loggers";
+import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mastra/observability";
+import { hasValidToken, resolveTrustedUser } from "../auth";
+import { createHelloAgent } from "./agents/hello";
+import { answerShapeScorer } from "./scorers/answer-shape";
+
+export type MastraDeps = {
+  storage: MastraCompositeStore;
+  model: MastraModelConfig;
+  internalToken: string;
+  /** Dev only: lets a token holder without the user header (Studio) act as this user. Never set in compose or production. */
+  studioUser?: string;
+};
+
+/** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
+export function buildMastra({ storage, model, internalToken, studioUser }: MastraDeps) {
+  return new Mastra({
+    agents: { hello: createHelloAgent(model) },
+    scorers: { "answer-shape": answerShapeScorer },
+    storage,
+    logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
+    observability: new Observability({
+      configs: {
+        default: {
+          serviceName: "wisentry-agents",
+          exporters: [new MastraStorageExporter()],
+          spanOutputProcessors: [new SensitiveDataFilter()],
+        },
+      },
+    }),
+    server: {
+      host: "0.0.0.0",
+      auth: new SimpleAuth({ tokens: { [internalToken]: { id: "gateway" } } }),
+      middleware: [
+        {
+          path: "/api/*",
+          handler: async (c, next) => {
+            const auth = c.req.header("authorization");
+            const user = resolveTrustedUser(auth, c.req.header("x-wisentry-user"), internalToken);
+            if (user) c.get("requestContext").set(MASTRA_RESOURCE_ID_KEY, user);
+            // A caller with the token must name a valid user; without the token, Mastra's own auth answers 401.
+            else if (hasValidToken(auth, internalToken) && studioUser) c.get("requestContext").set(MASTRA_RESOURCE_ID_KEY, studioUser);
+            else if (hasValidToken(auth, internalToken)) return c.json({ error: "Missing or invalid user" }, 403);
+            await next();
+          },
+        },
+      ],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) })],
+    },
+  });
+}

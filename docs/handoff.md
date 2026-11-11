@@ -6,6 +6,16 @@
 - Scope: founder said we are still on the landing page only. Do NOT start pricing/about/faq until told.
 - /features exists (built by a side session from the OLD brief, before the spec change). It is unlinked, out of scope, copy needs redoing from the new spec before use. It lives in src/app/features/ (own layout with the old shared Header/Footer), src/components/features/, tests/features.test.tsx.
 
+## Agent system decisions (brick 0, recorded 2026-11-05)
+Design: `docs/agents-system/` (branch `docs/agents-system-design`). Build status: `docs/agents-system/04-build-order.md`.
+- D1: Postgres for Mastra in dev = `pgvector/pgvector:pg17` container; Aurora later (AWS step).
+- D2: Mastra runs as a separate server in `agents/`; Next never calls a model.
+- D3: app auth still open; a fixed dev session is used while building (refused when `DEPLOY_ENV=production`).
+- D5: test models hosted: generator on Ollama Cloud, judge on Gemini (a different provider). No local models. Embeddings via AWS Bedrock (D12 model still open).
+- D6: traces and metrics in the same Postgres via `PostgresStoreVNext` (no DuckDB).
+- Gateway only runs when `DEPLOY_ENV=development` (allowlist).
+- Env var names: `.env.example` (root) and `agents/.env.example`. Values only in gitignored `.env` files.
+
 ## Deferred (saved for later)
 - StartupInput (URL field, 'Discover my audience', manual toggle) is parked in src/components/landing/StartupInput.tsx, unused, tested in tests/startup-input.test.tsx. Re-add when the live report flow exists.
 - Landing CTAs are now 'Get started' (-> #sources) and 'Book a demo' (NEXT_PUBLIC_BOOK_DEMO_URL, else https://meet.google.com/new). Need real booking URL and signup route.
