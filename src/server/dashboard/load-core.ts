@@ -1,0 +1,65 @@
+import type { Session } from "@/server/agents/session";
+import type { RateLimiter } from "@/server/agents/rate-limit";
+import type { ModelFilter, RangeDays } from "@/lib/dashboard/data";
+import type { AnswersView, CoreView, DashboardSource, MentionsView, SearchesView, SeoView, SettingsView, SourceMode, SourcesView, Sourced } from "@/lib/dashboard/source/types";
+import type { DashLogFields } from "./log";
+
+export interface SectionData { core: CoreView; mentions: MentionsView; answers: AnswersView; sources: SourcesView; searches: SearchesView; seo: SeoView; settings: SettingsView }
+export type Section = keyof SectionData;
+export type SectionParams = { range: RangeDays; model: ModelFilter; limit: number };
+export type SectionResult<S extends Section> = Sourced<SectionData[S]>;
+
+/** Calls one section on a source. Shared by the cached path and the tests. */
+export function callSection<S extends Section>(source: DashboardSource, section: S, projectId: string, p: SectionParams): Promise<SectionResult<S>> {
+  const q = { projectId, range: p.range, model: p.model };
+  const r: Promise<Sourced<unknown>> =
+    section === "core" ? source.core(projectId)
+    : section === "settings" ? source.settings(projectId)
+    : section === "mentions" ? source.mentions(q)
+    : section === "answers" ? source.answers({ ...q, limit: p.limit })
+    : section === "sources" ? source.sources(q)
+    : section === "searches" ? source.searches(q)
+    : source.seo(q);
+  return r as Promise<SectionResult<S>>;
+}
+
+/** Thrown inside a cache scope so a non-ok result is never stored (a short outage must not stick for minutes). */
+export class NotCached extends Error {
+  constructor(readonly result: Sourced<unknown>) { super("not cached"); }
+}
+
+export async function settle<T>(mode: SourceMode, fn: () => Promise<Sourced<T>>): Promise<Sourced<T>> {
+  try { return await fn(); } catch (e) {
+    if (e instanceof NotCached) return e.result as Sourced<T>;
+    return { status: "error", mode, code: "unavailable" };
+  }
+}
+
+export type LoadDeps = {
+  mode: SourceMode;
+  getSession(): Session;
+  limiter: RateLimiter;
+  fetchSection<S extends Section>(section: S, session: Session, p: SectionParams): Promise<SectionResult<S>>;
+  log(event: "dash_load", f: DashLogFields): void;
+  now(): number;
+};
+
+/** Session, then rate limit, then the (cached) fetch, then one log line. Runs outside any cache scope. */
+export async function loadWith<S extends Section>(deps: LoadDeps, section: S, p: SectionParams): Promise<SectionResult<S>> {
+  const t0 = deps.now();
+  let session: Session;
+  try { session = deps.getSession(); } catch {
+    deps.log("dash_load", { projectId: "none", section, status: "error", ms: deps.now() - t0, code: "no_session" });
+    return { status: "error", mode: deps.mode, code: "unavailable" };
+  }
+  if (!deps.limiter.hit(session.userId)) {
+    deps.log("dash_load", { projectId: session.projectId, section, status: "error", ms: deps.now() - t0, code: "rate_limited" });
+    return { status: "error", mode: deps.mode, code: "rate_limited" };
+  }
+  let result: SectionResult<S>;
+  try { result = await deps.fetchSection(section, session, p); } catch {
+    result = { status: "error", mode: deps.mode, code: "unavailable" };
+  }
+  deps.log("dash_load", { projectId: session.projectId, section, status: result.status, ms: deps.now() - t0, ...(result.status === "error" ? { code: result.code } : {}) });
+  return result;
+}
