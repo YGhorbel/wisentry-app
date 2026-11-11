@@ -186,7 +186,9 @@ Decided by the founder: no local models. Test with hosted open-source and low-co
 | Bedrock chat models (optional, also for production later) | Amazon Bedrock | Mastra's docs say Bedrock is available through the AI SDK: install `@ai-sdk/amazon-bedrock` and pass the model object as the agent's `model`. It has no router string like `anthropic/...` | Checked against mastra.ai/models/providers/amazon-bedrock on 2026-11-05 |
 | Token counting for `TokenLimiter` and caps | In-process estimate | Mastra `TokenLimiterProcessor` | Mastra's reference says counts are estimated with `tokenx`, so no tokenizer model is needed (checked 2026-11-05). Claude has no downloadable tokenizer anyway. Estimates are approximate and differ per model, so leave a safety margin. Exact numbers come from the usage the provider reports after each call (see rule 8). Do not add an AWS call for tokenizing |
 
-Embedding choices to settle by brick 4 (the ledger needs a vector column of a fixed size):
+**D12 decided 2026-11-07:** `cohere.embed-v4:0` through `@ai-sdk/amazon-bedrock` in `us-east-1`, 1024 dimensions (`vector(1024)`); model id in `EMBED_MODEL`. Tested on 12 near-miss themes in EN/FR/DE/ES (synthetic sentences, 48 texts): cross-language nearest match 36/36, same meaning ranked above the opposite meaning in 142/144 pairs, 96 texts per call, about 1 s for 48 texts. Titan Text V2 scored 139/144 (one text per call, 10 to 50 s, throttled), Cohere Multilingual v3 142/144, Nova 2 Multimodal 144/144 with the smallest gap and 86 s. Small synthetic set: re-run before production. Store documents as `search_document`, queries as `search_query`.
+
+Embedding choices that were open before brick 4 (the ledger needs a vector column of a fixed size):
 
 | Question | Guidance |
 |---|---|

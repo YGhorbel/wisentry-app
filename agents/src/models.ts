@@ -55,3 +55,19 @@ export function assertEvalJudgeIndependent(env: Env = process.env): void {
     if (familyOf(id) === ej) throw new Error(`The eval judge must use a different model family than the ${name} ("${ej}")`);
   }
 }
+
+/** D12 (decided 2026-11-07): Cohere Embed v4 on Bedrock at 1024 dimensions. The pgvector column is vector(1024). Changing either means re-embedding. */
+export const EMBED_DIM = 1024;
+export const embedModelId = (env: Env = process.env): string => env.EMBED_MODEL?.trim() || "cohere.embed-v4:0";
+
+/** The Verifier's support judge (P02). Backup judge from 6.4.1: fast and clean JSON; the slower Ultra stays the eval judge. */
+export const DEFAULT_VERIFIER_MODEL = "ollama-cloud/nemotron-3-super";
+export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIFIER?.trim() || DEFAULT_VERIFIER_MODEL;
+
+/** The judge of a claim must not share a family with the tiers that write claims (cheap and mid), or they share blind spots. */
+export function assertVerifierIndependent(env: Env = process.env): void {
+  const fam = familyOf(verifierModel(env));
+  for (const t of ["cheap", "mid"] as const) {
+    if (familyOf(modelFor(t, env)) === fam) throw new Error(`The verifier must use a different model family than the generator (${t} shares "${fam}")`);
+  }
+}

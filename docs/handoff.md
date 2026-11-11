@@ -11,7 +11,7 @@ Design: `docs/agents-system/` (branch `docs/agents-system-design`). Build status
 - D1: Postgres for Mastra in dev = `pgvector/pgvector:pg17` container; Aurora later (AWS step).
 - D2: Mastra runs as a separate server in `agents/`; Next never calls a model.
 - D3: app auth still open; a fixed dev session is used while building (refused when `DEPLOY_ENV=production`).
-- D5: test models hosted: generator on Ollama Cloud, judge on Gemini (a different provider). No local models. Embeddings via AWS Bedrock (D12 model still open).
+- D5: test models hosted: generator on Ollama Cloud, judge on Gemini (a different provider). No local models. Embeddings via AWS Bedrock: D12 decided 2026-11-07, `cohere.embed-v4:0` at 1024 dimensions.
 - D6: traces and metrics in the same Postgres via `PostgresStoreVNext` (no DuckDB).
 - Gateway only runs when `DEPLOY_ENV=development` (allowlist).
 - Env var names: `.env.example` (root) and `agents/.env.example`. Values only in gitignored `.env` files.
