@@ -347,6 +347,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [tabsReady, setTabsReady] = useState(false);
 
   useEffect(() => {
+    // Read browser-only storage after mount so server and first client render match.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setOpenTabs(readStoredTabs());
     setTabsReady(true);
   }, []);
