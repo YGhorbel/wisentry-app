@@ -70,10 +70,13 @@ export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIF
  */
 export const insightModel = (env: Env = process.env): string => env.MODEL_INSIGHT?.trim() || modelFor("mid", env);
 
+/** The company-enrichment extractor (brick 5c). It writes evidence the Verifier may cite, so it is held to the same independence rule as the insight agents. */
+export const enrichModel = (env: Env = process.env): string => insightModel(env);
+
 /** The judge of a claim must not share a family with the models that write claims (cheap, mid and the insight model), or they share blind spots. */
 export function assertVerifierIndependent(env: Env = process.env): void {
   const fam = familyOf(verifierModel(env));
-  for (const [name, id] of [["cheap", modelFor("cheap", env)], ["mid", modelFor("mid", env)], ["insight", insightModel(env)]] as const) {
+  for (const [name, id] of [["cheap", modelFor("cheap", env)], ["mid", modelFor("mid", env)], ["insight", insightModel(env)], ["enrich", enrichModel(env)]] as const) {
     if (familyOf(id) === fam) throw new Error(`The verifier must use a different model family than the generator (${name} shares "${fam}")`);
   }
 }

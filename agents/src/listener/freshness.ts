@@ -31,6 +31,18 @@ export function ageFromPageText(text: string, fetchedAt: Date): Date | undefined
   return d && Number.isFinite(d.getTime()) ? d : undefined;
 }
 
+/** The first absolute date (month name or ISO) in the text. Relative phrases are ignored: their reference time is unknown for a search snippet. */
+export function absoluteDate(text: string): Date | undefined {
+  const found: { at: number; date: Date }[] = [];
+  const m = ABS_MONTH.exec(text);
+  if (m) found.push({ at: m.index, date: new Date(Date.UTC(Number(m[3]), MONTHS.indexOf(m[1].toLowerCase()), Number(m[2]))) });
+  const iso = ABS_ISO.exec(text);
+  if (iso) found.push({ at: iso.index, date: new Date(Date.UTC(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]))) });
+  found.sort((a, b) => a.at - b.at);
+  const d = found[0]?.date;
+  return d && Number.isFinite(d.getTime()) ? d : undefined;
+}
+
 const ANCHORS = (a: ReadonlyArray<readonly [string, string]>) => a.map(([id, d]) => [parseInt(id, 36), Date.parse(`${d}T12:00:00Z`)] as const).sort((x, y) => x[0] - y[0]);
 
 /** Reddit ids grow with time, so a thread's date can be estimated from its id before fetching it. Outside the anchor range: unknown. */

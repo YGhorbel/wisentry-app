@@ -1,24 +1,45 @@
 import type pg from "pg";
+import { createLinkupClient, linkupKeyFromEnv } from "../linkup/client";
+import { pricesFromEnv } from "../linkup/prices";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { bedrockEmbedder } from "../ledger/embed";
 import { pgLedgerStore } from "../ledger/store";
 import { embedModelId, modelFor } from "../models";
 import { budgetFromEnv } from "./budget";
 import { createClassifierAgent, makeClassify } from "./classifier";
+import { loadDomains } from "./sources/domains";
+import { linkupAdapter } from "./sources/linkup";
 import { g1RunsDir, replayAdapter } from "./sources/replay";
 import type { SourceAdapter } from "./sources/types";
+import type { Clock } from "./freshness";
 import type { ListenerDeps } from "./state";
 import { pgListenerStore } from "./store-pg";
 
+const LINKUP_TYPES = ["forum", "community", "review", "news"] as const;
+
+/** Off unless LISTENER_SOURCES lists `linkup`. A missing key prints one line and leaves Linkup off. Never logs the key. */
+export function linkupAdapters(env: Record<string, string | undefined>, clock: Clock): SourceAdapter[] {
+  const wanted = (env.LISTENER_SOURCES ?? "").split(",").map((x) => x.trim().toLowerCase());
+  if (!wanted.includes("linkup")) return [];
+  const key = linkupKeyFromEnv(env);
+  if (!key) { console.warn("LINKUP_API_KEY is not set: Linkup source off"); return []; }
+  const client = createLinkupClient({ key, prices: pricesFromEnv(env) });
+  const domains = loadDomains();
+  return LINKUP_TYPES.map((type) => linkupAdapter({ client, domains, type, clock }));
+}
+
 /**
- * Production-shaped wiring, replay source only (brick 5). Other adapters arrive in 5c.
- * Returns undefined when no replay folder is configured, so nothing listener-related is registered by accident.
+ * Production-shaped wiring: the replay source (LISTENER_REPLAY_DIR) and, when asked for, the Linkup source types.
+ * Returns undefined when neither is configured, so nothing listener-related is registered by accident.
  */
 export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined> }): ListenerDeps | undefined {
   const env = opts.env ?? process.env;
+  const clock: Clock = () => new Date();
   const dir = g1RunsDir(env);
-  if (!env.LISTENER_REPLAY_DIR?.trim() || !dir) return undefined;
-  const adapters: SourceAdapter[] = [replayAdapter({ dir })];
+  const adapters: SourceAdapter[] = [];
+  if (env.LISTENER_REPLAY_DIR?.trim() && dir) adapters.push(replayAdapter({ dir }));
+  adapters.push(...linkupAdapters(env, clock));
+  if (adapters.length === 0) return undefined;
   const model = modelFor("cheap", env);
   const { budget, price } = budgetFromEnv(env);
   return {
@@ -30,8 +51,9 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     embedder: env.AWS_ACCESS_KEY_ID?.trim() ? bedrockEmbedder(env) : undefined,
     embedModel: embedModelId(env),
     briefs: createBriefService(pgBriefStore(opts.pool)),
-    clock: () => new Date(),
+    clock,
     budget,
     price,
+    plainQueries: adapters.some((a) => a.id.startsWith("linkup:")),
   };
 }

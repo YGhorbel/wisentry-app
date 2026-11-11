@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyBrief, type Brief } from "../src/brief/schema";
 import { SELF_PROMO_NEGATIVES, buildQueries } from "../src/listener/query";
+import { budgetBrief } from "./helpers/listener-fakes";
 
 const f = <T,>(value: T) => ({ status: "observed" as const, value, quote: "q" });
 function brief(over: Partial<Brief> = {}): Brief {
@@ -59,5 +60,15 @@ describe("buildQueries", () => {
   it("dedupes case-insensitively", () => {
     const { queries } = buildQueries(brief({ keywords: f(["Track Spending", "track spending"]), targetCommunities: { status: "missing" } }));
     expect(new Set(queries.map((q) => q.text.toLowerCase())).size).toBe(queries.length);
+  });
+
+  it("plain: true adds community-free queries next to the community-scoped ones, so sources that are not communities are searched", () => {
+    const b = budgetBrief("x", { keywords: { status: "observed", value: ["budget app"], quote: "q" }, targetCommunities: { status: "observed", value: ["r/budgetfan", "r/frugal"], quote: "q" } });
+    const base = buildQueries(b, { perSource: 5 }).queries;
+    const plain = buildQueries(b, { perSource: 5, plain: true }).queries;
+    expect(base.every((q) => q.community)).toBe(true);
+    expect(plain.filter((q) => !q.community)).toHaveLength(4); // one keyword gives four query texts
+    expect(plain.filter((q) => q.community)).toHaveLength(base.length);
+    expect(new Set(plain.map((q) => q.hash)).size).toBe(plain.length);
   });
 });

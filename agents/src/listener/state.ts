@@ -19,6 +19,12 @@ export type ListenerDeps = {
   clock: Clock;
   budget: RunBudget;
   price?: Price;
+  /** An outer ceiling (the live eval's total) checked and charged by every run's budget. */
+  parentBudget?: Budget;
+  /** Queries per source and community (5 to 10). */
+  queriesPerSource?: number;
+  /** Also build community-free queries (needed when non-community sources such as forums are configured). */
+  plainQueries?: boolean;
   /** Longest look-back, in days (also the first run's window). */
   maxAgeDays?: number;
   /** Search result pages read per query and adapter. */
@@ -47,6 +53,8 @@ export type RunState = {
   failed?: string;
   leaseLost?: boolean;
   resumed: boolean;
+  /** Canonical urls seen this run per adapter (for the unique-hit count). Not persisted. */
+  seen?: Set<string>;
 };
 export const DEFAULT_LEASE_MS = 15 * 60_000;
 export const DEFAULT_MAX_RUNS_PER_DAY = 24;
@@ -54,6 +62,8 @@ export const DEFAULT_MAX_RUNS_PER_DAY = 24;
 export const FAILURE_KEYS = ["queryFailed", "fetchFailed", "hitFailed", "classifyError", "classifyFallback", "embedFailed"] as const;
 
 export const bump = (st: RunState, key: string, n = 1): void => { st.counts[key] = (st.counts[key] ?? 0) + n; };
+/** Counts a rule twice: in total and per source adapter (`key@adapter id`), so per-source-type rates can be read from the run. */
+export const bumpFor = (st: RunState, adapterId: string, key: string, n = 1): void => { bump(st, key, n); bump(st, `${key}@${adapterId}`, n); };
 export const DEFAULT_MAX_AGE_DAYS = 14;
 export const DAY_MS = 86_400_000;
 

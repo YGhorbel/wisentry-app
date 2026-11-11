@@ -21,7 +21,8 @@
     "check:embedder": "tsx scripts/check-embedder.ts",
     "eval:verifier": "tsx scripts/eval-verifier.ts",
     "eval:listener": "tsx scripts/eval-listener.ts",
-    "eval:insights": "tsx scripts/eval-insights.ts"
+    "eval:insights": "tsx scripts/eval-insights.ts",
+    "eval:linkup": "tsx scripts/eval-linkup.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",

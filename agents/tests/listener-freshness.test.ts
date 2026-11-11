@@ -56,4 +56,17 @@ describe("postedAt and gate", () => {
     const p = postedAt({ url: "https://www.reddit.com/r/x/comments/49qaqr/t" });
     expect(gate(p.at, NOW)).toBe("stale");
   });
+
+  it("the committed anchors reach 2026-11-07: exact on a new anchor, estimated between, unknown past the last one", async () => {
+    const { REDDIT_ANCHORS } = await import("../src/listener/reddit-anchors");
+    const ids = REDDIT_ANCHORS.map(([id]) => parseInt(id, 36));
+    expect(ids).toEqual([...ids].sort((a, b) => a - b)); // ids must grow, or interpolation breaks
+    const dates = REDDIT_ANCHORS.map(([, d]) => Date.parse(d));
+    expect(dates).toEqual([...dates].sort((a, b) => a - b));
+    expect(estimateRedditDate("1xq8s70")?.toISOString().slice(0, 10)).toBe("2026-11-07");
+    const between = estimateRedditDate("1xnc000"); // between 2026-11-04 and 2026-11-05 anchors
+    expect(between && between.getTime() > Date.parse("2026-11-03") && between.getTime() < Date.parse("2026-11-06")).toBe(true);
+    expect(estimateRedditDate("1xzzzzz")).toBeUndefined();
+    expect(REDDIT_ANCHORS).toHaveLength(24);
+  });
 });
