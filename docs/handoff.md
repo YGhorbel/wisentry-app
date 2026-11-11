@@ -43,3 +43,7 @@ Design: `docs/agents-system/` (branch `docs/agents-system-design`). Build status
 - Waitlist follow-ups (low impact, from the PR 28 review): check the Turnstile `hostname` in the siteverify reply; the www redirect drops query strings (UTM); prune old `waitlist_attempts` rows; pin GitHub Actions by SHA; add a secret origin header between CloudFront and the load balancer (the CloudFront prefix list is shared by all customers); wait for the Turnstile token before enabling submit. Also: owner to review a week-old CloudTrail for failed AssumeRole attempts from Vercel's account.
 - Placeholders/decisions for founder: data sources and coverage, privacy/terms pages, community, free-preview limits.
 - Reviewer notes unverified: side-by-side visual compare of every section; first Tab press lands on the report tabpanel (check tabindex); mobile menu items.
+
+## Inspiration credits
+- **Elmo** (github.com/elmohq/elmo, MIT, Copyright (c) 2026 Blue Whale Software, LLC): idea source for the AI-visibility data model, metrics and judge design (V1/V2, `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`). No code is copied or run. `src/lib/dashboard/{visibility,share-of-voice}.ts` and `visibility-bar.tsx` already say "adapted from Elmo" in comments; their code is our own implementation of the same ratios. If a snippet is ever copied, that file gets Elmo's MIT notice.
+- **career-ops** (MIT): patterns P1 to P10 in `docs/agents-system/05-career-ops-reuse.md`; no code ported.
