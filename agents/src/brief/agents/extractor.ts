@@ -34,10 +34,11 @@ export function createExtractorAgent(model: MastraModelConfig, detectorModel: Ma
   });
 }
 
-export function makeExtract(agent: Agent): (page: { text: string; lang?: string }) => Promise<ExtractOutcome> {
-  return async ({ text, lang }) => {
+export function makeExtract(agent: Agent): (page: { text: string; lang?: string }, opts?: { signal?: AbortSignal }) => Promise<ExtractOutcome> {
+  return async ({ text, lang }, opts) => {
     try {
       const res = await agent.generate(wrapPage(text, lang), {
+        ...(opts?.signal ? { abortSignal: opts.signal } : {}),
         structuredOutput: { schema: ExtractionSchema, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: ALL_MISSING },
       });
       const u = res.usage as { inputTokens?: number; outputTokens?: number } | undefined;

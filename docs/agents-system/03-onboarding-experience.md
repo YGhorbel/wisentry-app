@@ -99,10 +99,23 @@ Voice and look follow `docs/design-brief.md`: plain, specific, no hype, no price
 | 4 | Read site (if a URL) | Workflow `briefFromSite` (cached by URL hash for 24 hours) | Streams progress as `data-site-progress` parts |
 | 5 | Apply patch | Code | Zod-validate, set `fieldStatus`, save a new Brief row |
 | 6 | Plan | Code | Next field, or `finalize` if intent is continue or all essentials plus the founder's pace say so |
-| 7 | `respond` | Agent step, cheap tier, streamed | Short reply plus `chips[]` (structured). Gets the Brief snapshot and the single field to ask about, never the whole history |
+| 7 | `respond` | Agent step, cheap tier, streamed | Plain streamed text only. Chips come from code (templates per field, tapping one sends a structured turn that costs no model call). Gets the Brief snapshot and the single field to ask about, never the whole history |
 | 8 | Persist | Code | Thread message saved with Mastra `Memory` (`lastMessages` about 6) |
 
-Alternative to evaluate in brick 3: one combined structured call per turn (understand and respond together) with partial-object streaming. It saves a round trip and a few tokens; it is harder to test and to stream. Choose by measuring latency and cost on the scripted conversations.
+**Decision (brick 3 spike, 2026-11-06).** Three wirings were run interleaved turn by turn on the cheap tier (`ollama-cloud/gpt-oss:20b`), 3 scripted conversations x 2 rounds x 5 turns, time to first reply text measured at the SSE body (30 turns each; site read stubbed; Mastra storage = local Postgres):
+
+| Variant | Median time to first text | IQR | Model calls / turn | Tokens in / out per turn (est.) |
+|---|---|---|---|---|
+| A. Workflow (`prepare` then `complete`), reply piped into the step writer | 4.16 s | 3.18 to 5.62 s | 1.67 | 806 / 285 |
+| B. Same two phases in plain code inside a route | 4.25 s | 3.31 to 5.21 s | 1.67 | 808 / 282 |
+| C. One combined structured call, partial `reply` streamed | 2.32 s | 1.89 to 2.76 s | 1.00 | 737 / 46 |
+| D. B with the model detectors on every message | 4.90 s | 4.26 to 5.75 s | 3.00 | 1346 / 284 |
+
+A and B are within the noise, so **A is built** (per-step traces, nested `briefFromSite`, no custom plumbing). C is clearly faster, but it cannot be adopted as measured: the reply is written before the intent is known, so the off-topic redirect and the question preface cannot be applied, and the planner has to assume the pending answer fills its field. It matched A and B on the Brief patches (12 of 18 in every variant, the same three prompts) and the reply shape, but it was not run through the full scripted checks. It stays on the table as a latency lever if the first-text time proves too slow for users. Usage counts for streamed calls are estimates (4 characters a token, hidden reasoning excluded) because Ollama Cloud streams report no usage.
+
+**Guard policy.** The free code layer (length cap, Unicode normaliser, regex PII redaction, instruction-pattern scan) always runs. The model-based `PromptInjectionDetector` and `PIIDetector` run only when it flags something or the message holds a URL. Measured: running both on every message (D) added about 0.65 s to the median time to first text and roughly doubled the calls (3.0 against 1.67 a turn) and the input tokens (+66%) for the same Brief results. A regex hit on an instruction pattern blocks the message without a model call.
+
+Processors cannot see only the founder's words if the context shares the user message, so the Brief snapshot travels in the per-call `system` message and the founder's message is the only user message; both detectors use `lastMessageOnly`.
 
 The agent has **no tools** in this design. Untrusted site text only ever reaches the extraction step, which also has no tools, so there is nothing for an injected instruction to call.
 
@@ -177,7 +190,7 @@ All numbers below are *(guess)* until measured in brick 3.
 | Evals | Scripted conversations with deterministic checks plus a binary tone judge (see `02-agent-design.md` section 9) |
 | Tracing | Trace per turn; tags only ids, never message text |
 
-To verify at install (do not assume): that an agent step inside a workflow can stream text through the workflow route to `useChat`; the exact `structuredOutput` plus streaming behaviour; the processor options listed above. If streaming through the workflow proves awkward, wrap `agent.stream` in a route that runs the planner first and the patch after.
+Verified in brick 3: an agent step inside a workflow streams its text to the browser when the step does `fullStream.pipeTo(writer)`; custom `data-*` parts go out with `writer.custom` (`transient: true` skips storage); the workflow stream is converted with `toAISdkStream(stream, { from: 'workflow', version: 'v7' })` inside our own Mastra route (not `workflowRoute`, because the route sets identity and caps first). Structured output is used for `understand` and `infer` only; the streamed `respond` is plain text.
 
 ### 8.2 UI (shadcn, already set up)
 

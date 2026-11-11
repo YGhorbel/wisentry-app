@@ -11,7 +11,7 @@ The long list calls everything an "agent", but its own notes say many Tier 1 ent
 | **Service** | A function can decide it | Plain TypeScript module, or a custom processor | Evidence Ledger (X01), Community Rules Cache (X02), cost quote (P07), freshness gate (S16), dedup (S15), source adapters (P13) |
 | **Workflow** | The steps are known, order matters, retries and approvals are needed | `createWorkflow` with typed steps | Listener (D04), site read, Brief finalisation, report assembly (R01) |
 | **Agent step** | One bounded model task with a typed output | `Agent` run as a workflow step with `structuredOutput`, no tools | Intent classifier (S01), claim extractor, section writer |
-| **Tool-using agent** | The model must choose among a few actions | `Agent` with narrow tools and `maxSteps` | Onboarding Guide (O01), Insight modes needing evidence search (I10) |
+| **Tool-using agent** | The model must choose among a few actions | `Agent` with narrow tools and `maxSteps` | Insight modes needing evidence search (I10). The Onboarding Guide was planned here and is built as a workflow with no-tool agent steps (see 5.1) |
 | **Supervisor** | Several specialists, order unknown, measured benefit | `Agent` with an `agents` map and delegation hooks | Not used in the first slice |
 
 Decision test, in order: (1) can code decide it? Service. (2) Are the steps known? Workflow. (3) Is it one model call with a typed answer? Agent step. (4) Does the model need to pick tools? Tool-using agent. (5) Only then consider a supervisor, and only with an eval showing it beats the workflow.
@@ -79,7 +79,7 @@ Only the first slice is specified in depth. See section 6 for everything else.
 
 ### 5.1 O01 Onboarding Guide
 
-Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, hand-off). Summary: tool-using agent on the cheap tier; code decides the next question, the model words it; one structured answer per turn (`reply`, `chips`, `briefPatch`, `readyToContinue`); Brief is the only state.
+Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, hand-off). As built in brick 3: workflow `onboardingTurn` (steps `prepare`, `complete`) with three **no-tool** cheap-tier agents: `understand` (structured: `intent`, `briefPatch`), `respond` (streamed plain text) and `infer` (structured, finalize only). Code decides the next question (planner), applies patches (founder statements become `confirmed`, each backed by the founder's words or dropped), builds the chips from templates, and enforces caps. Brief and the onboarding record are the only state. Source: `agents/src/onboarding/`.
 
 ### 5.2 O02 Brief Builder and Maintainer
 
@@ -158,7 +158,7 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | I10 | Insight Agent | Workflows per mode | Section 5.5 |
 | I13 | Market Comparer (Country Opportunity) | Workflow | Needs X03 and region tags; blocked on the statistics terms check |
 | I18 | Experiment Suggester | Agent step (mid) | Hypothesis, audience, channel, metric, decision rule |
-| O01 | Onboarding Guide | Tool-using agent | `03-onboarding-experience.md` |
+| O01 | Onboarding Guide | Workflow with no-tool agent steps | `03-onboarding-experience.md` |
 | O02 | Brief Builder and Maintainer | Workflow | Section 5.2 |
 | P01 | Orchestrator | Service | A tool launcher with a quote, not a fixed chain (review) |
 | P02 | Verifier and Claim Auditor | Service + workflow step + processor | Section 5.3 |

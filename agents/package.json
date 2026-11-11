@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
+    "@mastra/ai-sdk": "1.11.3",
     "@mastra/core": "1.82.0",
     "@mastra/evals": "1.10.11",
     "@mastra/loggers": "1.3.10",
@@ -28,13 +29,13 @@
     "@mastra/observability": "1.23.1",
     "@mastra/pg": "1.35.0",
     "@types/pg": "8.23.1",
+    "ai": "7.0.163",
     "node-html-parser": "9.0.6",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.20.5",
-    "ai": "7.0.163",
     "mastra": "1.38.0",
     "tsx": "4.23.15",
     "typescript": "5.9.3",

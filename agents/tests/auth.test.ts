@@ -29,3 +29,16 @@ describe("hasValidToken", () => {
     expect(hasValidToken(undefined, token)).toBe(false);
   });
 });
+
+import { resolveTrustedIdentity } from "../src/auth";
+describe("resolveTrustedIdentity", () => {
+  const token = "t".repeat(32);
+  it("needs the token, a valid user and a valid project", () => {
+    expect(resolveTrustedIdentity(`Bearer ${token}`, "dev-user", "dev-project", token)).toEqual({ userId: "dev-user", projectId: "dev-project" });
+    expect(resolveTrustedIdentity(undefined, "dev-user", "dev-project", token)).toBeNull();
+    expect(resolveTrustedIdentity("Bearer wrong", "dev-user", "dev-project", token)).toBeNull();
+    expect(resolveTrustedIdentity(`Bearer ${token}`, "dev-user", undefined, token)).toBeNull();
+    expect(resolveTrustedIdentity(`Bearer ${token}`, "dev-user", "../etc", token)).toBeNull();
+    expect(resolveTrustedIdentity(`Bearer ${token}`, "bad user!", "dev-project", token)).toBeNull();
+  });
+});

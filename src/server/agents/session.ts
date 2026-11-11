@@ -7,5 +7,7 @@ export type Session = { userId: string; projectId: string };
 export function getSession(env: Record<string, string | undefined>): Session {
   const dev = env.DEPLOY_ENV === "development" || (!env.DEPLOY_ENV && env.NODE_ENV === "development");
   if (!dev) throw new Error("The agents gateway has no auth yet and only runs when DEPLOY_ENV=development");
-  return { userId: "dev-user", projectId: "dev-project" };
+  // Throwaway ids for smoke runs and UI checks, so they never touch the shared dev project's rows.
+  const override = env.DEV_PROJECT_ID?.trim();
+  return { userId: "dev-user", projectId: override && /^[a-z0-9][a-z0-9-]{2,39}$/.test(override) ? override : "dev-project" };
 }

@@ -6,6 +6,7 @@ import { createSuggesterAgent, makeSuggest } from "./agents/suggester";
 import { fetchPage } from "./fetch";
 import { createRenderClient, readRenderClientConfig } from "./render-client";
 import { createBriefService, pgBriefStore } from "./service";
+import { bypassCache } from "../profile";
 import { dnsLookup, nodeTransport, USER_AGENT } from "./transport";
 import type { BriefDeps } from "./workflow";
 
@@ -18,7 +19,7 @@ export function createRealBriefDeps(opts: { pool: pg.Pool; env?: Record<string, 
   return {
     render: (() => { const c = readRenderClientConfig(env); return c ? createRenderClient(c) : undefined; })(),
     fetchPage: (url) => fetchPage(url, { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }),
-    cache: pgPageCache(opts.pool),
+    cache: bypassCache ? { ...pgPageCache(opts.pool), get: async () => null } : pgPageCache(opts.pool), // profiling only: cold reads, writes still happen
     extract: makeExtract(extractor),
     suggest: makeSuggest(suggester),
     service: createBriefService(pgBriefStore(opts.pool)),
