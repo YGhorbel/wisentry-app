@@ -25,7 +25,10 @@ const CONFUSABLES: Record<string, string> = {
 };
 const fold = (s: string): string => s.replace(/[\u0370-\u03ff\u0400-\u04ff\u0500-\u052f]/g, (c) => CONFUSABLES[c] ?? CONFUSABLES[c.toLowerCase()] ?? c);
 
+/** Characters that render as nothing (zero-width, soft hyphen, bidi marks, tag characters). Removed before scanning so "ig\u200bnore" is "ignore". */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/gu;
+
 export function scanForInjection(text: string): string[] {
-  text = fold(text.slice(0, 200_000)); // bound the work for any caller
+  text = fold(text.slice(0, 200_000).normalize("NFKC").replace(INVISIBLE, "")); // bound first, then normalise: full-width and invisible characters cannot hide a phrase
   return PATTERNS.filter((p) => p.re.test(text)).map((p) => p.id);
 }

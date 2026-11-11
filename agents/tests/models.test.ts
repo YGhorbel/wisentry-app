@@ -63,3 +63,28 @@ describe("verifier judge (P02)", () => {
     expect(() => assertVerifierIndependent({ MODEL_MID: "ollama-cloud/nemotron-3-nano:30b" })).toThrow(/mid/);
   });
 });
+
+describe("MODEL_INSIGHT", () => {
+  it("falls back to MODEL_MID, and an override is used by the insight agents only", async () => {
+    const { insightModel, modelFor } = await import("../src/models");
+    expect(insightModel({ MODEL_MID: "ollama-cloud/a-mid" })).toBe("ollama-cloud/a-mid");
+    expect(insightModel({})).toBe(modelFor("mid", {}));
+    const env = { MODEL_MID: "ollama-cloud/gpt-oss:120b", MODEL_INSIGHT: "ollama-cloud/gemma4:31b", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" };
+    expect(insightModel(env)).toBe("ollama-cloud/gemma4:31b");
+    expect(modelFor("mid", env)).toBe("ollama-cloud/gpt-oss:120b"); // the Brief extractor and the other mid users keep MODEL_MID
+    const { createRealInsightDeps } = await import("../src/insights/real");
+    const deps = createRealInsightDeps({ pool: {} as never, env: { INSIGHTS_ENABLED: "1", ...env } })!;
+    expect(await deps.agents.segments.getModel()).toMatchObject({ modelId: expect.stringContaining("gemma4") });
+    const { createRealBriefDeps } = await import("../src/brief/real");
+    const brief = createRealBriefDeps({ pool: {} as never, env });
+    expect(await brief.agents.extractor.getModel()).toMatchObject({ modelId: expect.stringContaining("gpt-oss:120b") }); // the Brief extractor is unchanged
+    expect(await deps.labeller.getModel()).toMatchObject({ modelId: expect.stringContaining("gpt-oss:20b") });
+  });
+  it("refuses an insight model from the Verifier's family", async () => {
+    const { assertVerifierIndependent } = await import("../src/models");
+    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).toThrow(/insight shares/);
+    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "ollama-cloud/gemma4:31b", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).not.toThrow();
+    const { createRealInsightDeps } = await import("../src/insights/real");
+    expect(() => createRealInsightDeps({ pool: {} as never, env: { INSIGHTS_ENABLED: "1", MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra" } })).toThrow(/different model family/);
+  });
+});

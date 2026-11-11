@@ -3,6 +3,8 @@ import { createPool } from "../db";
 import { readAgentsConfig } from "../config";
 import { createBriefFromSiteWorkflow } from "../brief/workflow";
 import { createRealBriefDeps } from "../brief/real";
+import { createRealInsightDeps } from "../insights/real";
+import { createInsightWorkflows } from "../insights/workflows";
 import { createRealListenerDeps } from "../listener/real";
 import { createListenerWorkflow } from "../listener/workflow";
 import { assertJudgeIndependent, modelFor } from "../models";
@@ -30,6 +32,7 @@ const onboardingDeps = createRealOnboardingDeps({
   readSite: siteReader(createBriefFromSiteWorkflow(brief) as never),
 });
 const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
+const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
 const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps);
 
@@ -42,6 +45,13 @@ export const mastra = buildMastra({
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
   listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps) } : undefined,
+  insights: insightDeps
+    ? {
+        workflows: createInsightWorkflows(insightDeps),
+        // Registered agents are callable through Mastra's own REST routes without the run's request context and budget: Studio (dev) only.
+        agents: studioUser ? { insightSegments: insightDeps.agents.segments, insightObjections: insightDeps.agents.objections, insightExplore: insightDeps.agents.explore, insightThemeLabeller: insightDeps.labeller, insightQuoteMiner: insightDeps.miner } : {},
+      }
+    : undefined,
   storage,
   model: modelFor("cheap"),
   internalToken: config.internalToken,

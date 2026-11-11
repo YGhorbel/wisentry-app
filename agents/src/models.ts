@@ -51,7 +51,7 @@ export function assertJudgeIndependent(env: Env = process.env): void {
 /** The eval judge must differ from the extractor (mid, cheap) and from the detector, or they share blind spots. */
 export function assertEvalJudgeIndependent(env: Env = process.env): void {
   const ej = familyOf(evalJudgeModel(env));
-  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["detector", modelFor("judge", env)]] as const) {
+  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["insight modes", insightModel(env)], ["detector", modelFor("judge", env)]] as const) {
     if (familyOf(id) === ej) throw new Error(`The eval judge must use a different model family than the ${name} ("${ej}")`);
   }
 }
@@ -64,10 +64,16 @@ export const embedModelId = (env: Env = process.env): string => env.EMBED_MODEL?
 export const DEFAULT_VERIFIER_MODEL = "ollama-cloud/nemotron-3-super";
 export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIFIER?.trim() || DEFAULT_VERIFIER_MODEL;
 
-/** The judge of a claim must not share a family with the tiers that write claims (cheap and mid), or they share blind spots. */
+/**
+ * The model of the insight mode agents (segments, objections, explore). Defaults to MODEL_MID; the Brief extractor keeps MODEL_MID.
+ * Tested value: ollama-cloud/gemma4:31b (eval run B, 04-build-order.md finding 70); gpt-oss:120b did not produce valid citations in explore.
+ */
+export const insightModel = (env: Env = process.env): string => env.MODEL_INSIGHT?.trim() || modelFor("mid", env);
+
+/** The judge of a claim must not share a family with the models that write claims (cheap, mid and the insight model), or they share blind spots. */
 export function assertVerifierIndependent(env: Env = process.env): void {
   const fam = familyOf(verifierModel(env));
-  for (const t of ["cheap", "mid"] as const) {
-    if (familyOf(modelFor(t, env)) === fam) throw new Error(`The verifier must use a different model family than the generator (${t} shares "${fam}")`);
+  for (const [name, id] of [["cheap", modelFor("cheap", env)], ["mid", modelFor("mid", env)], ["insight", insightModel(env)]] as const) {
+    if (familyOf(id) === fam) throw new Error(`The verifier must use a different model family than the generator (${name} shares "${fam}")`);
   }
 }

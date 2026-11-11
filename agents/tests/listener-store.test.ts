@@ -136,6 +136,24 @@ function contract(name: string, make: () => Promise<{ store: ListenerStore; a: s
       for (let i = 0; i < 3; i++) await store.noteClassifyFailure(a, p.id);
       expect((await store.unclassifiedPosts(a, 10)).map((x) => x.externalId)).toEqual(["cf2"]);
     });
+    it("signals filters by label and fit and is project-scoped", async () => {
+      const { store, a, b } = await make();
+      const mk = async (p: string, ext: string, label: "request" | "complaint" | "other", fit: boolean) => {
+        const x = post(p, ext);
+        await store.insertPosts([x]);
+        await store.saveSignal({ projectId: p, postId: x.id, label, intentStrength: "high", fit, reason: "r", model: "m", cacheKey: `c-${ext}` });
+        return x.id;
+      };
+      const r1 = await mk(a, "g1", "request", true), r2 = await mk(a, "g2", "complaint", true), r3 = await mk(a, "g3", "complaint", false), r4 = await mk(a, "g4", "other", true);
+      await mk(b, "g1", "complaint", true);
+      const ids = async (q: Parameters<ListenerStore["signals"]>[1]) => (await store.signals(a, q)).map((s) => s.postId).sort();
+      expect(await ids({ limit: 10 })).toEqual([r1, r2, r3, r4].sort());
+      expect(await ids({ limit: 10, labels: ["complaint"] })).toEqual([r2, r3].sort());
+      expect(await ids({ limit: 10, labels: ["complaint", "request"], fitOnly: true })).toEqual([r1, r2].sort());
+      expect(await ids({ limit: 10, withEvidence: true })).toEqual([]); // none of these carries evidence
+      expect(await ids({ limit: 2 })).toHaveLength(2);
+      expect((await store.signals(b, { limit: 10 })).every((s) => s.projectId === b)).toBe(true);
+    });
     it("a run of another project is invisible", async () => {
       const { store, a, b } = await make();
       const r = (await claim(store, a, "k9")) as { runId: string };

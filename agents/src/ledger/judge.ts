@@ -24,11 +24,13 @@ const FALLBACK = { reason: "fallback", verdict: "unsupported" as const, usedEvid
 export type JudgeUsage = { inputTokens: number; outputTokens: number };
 export type JudgeResult =
   | { kind: "verdict"; verdict: z.infer<typeof JudgeVerdict>; reason: string; model: string; usage: JudgeUsage }
-  | { kind: "unverified"; cause: "no_evidence" | "aborted" | "error" | "fallback" | "foreign_id" | "no_citation"; usage?: JudgeUsage };
+  | { kind: "unverified"; cause: "no_evidence" | "aborted" | "budget" | "error" | "fallback" | "foreign_id" | "no_citation"; usage?: JudgeUsage };
 export type Judge = (claim: ClaimInput, kept: EvidenceRecord[], opts?: { signal?: AbortSignal }) => Promise<JudgeResult>;
 
 /** A literal tag inside the data cannot open or end a block. NFKC first: the input processor normalises later, and full-width look-alikes would turn back into real tags. */
-const defang = (s: string): string => s.normalize("NFKC").replace(/<\/?\s*(evidence|claim)\b/gi, "[tag");
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}]/gu;
+const defang = (s: string): string =>
+  s.normalize("NFKC").replace(/\s+/g, " ").replace(INVISIBLE, "").replace(/<\/?\s*(evidence|claim)\b/gi, "[tag").replace(/[<>]/g, (c) => (c === "<" ? "‹" : "›"));
 
 export function buildJudgePrompt(claim: ClaimInput, kept: EvidenceRecord[]): string {
   const blocks = kept.map((e) => `<evidence id="${e.id}">\n${defang(e.quote)}\n</evidence>`).join("\n");
