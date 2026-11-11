@@ -1,0 +1,71 @@
+import { Mastra } from "@mastra/core/mastra";
+import { SimpleAuth, registerApiRoute } from "@mastra/core/server";
+import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
+import type { MastraCompositeStore } from "@mastra/core/storage";
+import type { MastraModelConfig } from "@mastra/core/llm";
+import { PinoLogger } from "@mastra/loggers";
+import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mastra/observability";
+import { hasValidToken, resolveTrustedUser } from "../auth";
+import { createHelloAgent } from "./agents/hello";
+import { answerShapeScorer } from "./scorers/answer-shape";
+import { createBriefFromSiteWorkflow, type BriefDeps } from "../brief/workflow";
+import type { Agent } from "@mastra/core/agent";
+import type { ApiRoute } from "@mastra/core/server";
+import type { OnboardingTurnWorkflow } from "../onboarding/workflow";
+import type { ListenerWorkflow } from "../listener/workflow";
+import type { InsightWorkflows } from "../insights/workflows";
+
+export type MastraDeps = {
+  storage: MastraCompositeStore;
+  model: MastraModelConfig;
+  internalToken: string;
+  /** Dev only: lets a token holder without the user header (Studio) act as this user. Never set in compose or production. */
+  studioUser?: string;
+  /** Brief pipeline dependencies; `agents` are registered so Studio can show them. */
+  brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
+  /** Onboarding Guide: its routes and the agents to show in Studio. */
+  onboarding?: { routes: ApiRoute[]; workflow: OnboardingTurnWorkflow; agents?: Record<string, Agent> };
+  /** Listener workflow (brick 5). Registered only when a source is configured; no schedule is created here. */
+  listener?: { workflow: ListenerWorkflow };
+  /** Insight modes (brick 6). Registered only when INSIGHTS_ENABLED=1; agents are shown in Studio only. */
+  insights?: { workflows: InsightWorkflows; agents?: Record<string, Agent> };
+};
+
+/** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights }: MastraDeps) {
+  return new Mastra({
+    agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
+    scorers: { "answer-shape": answerShapeScorer },
+    storage,
+    logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
+    observability: new Observability({
+      configs: {
+        default: {
+          serviceName: "wisentry-agents",
+          exporters: [new MastraStorageExporter()],
+          spanOutputProcessors: [new SensitiveDataFilter()],
+        },
+      },
+    }),
+    server: {
+      host: "0.0.0.0",
+      auth: new SimpleAuth({ tokens: { [internalToken]: { id: "gateway" } } }),
+      middleware: [
+        {
+          path: "/api/*",
+          handler: async (c, next) => {
+            const auth = c.req.header("authorization");
+            const user = resolveTrustedUser(auth, c.req.header("x-wisentry-user"), internalToken);
+            if (user) c.get("requestContext").set(MASTRA_RESOURCE_ID_KEY, user);
+            // A caller with the token must name a valid user; without the token, Mastra's own auth answers 401.
+            else if (hasValidToken(auth, internalToken) && studioUser) c.get("requestContext").set(MASTRA_RESOURCE_ID_KEY, studioUser);
+            else if (hasValidToken(auth, internalToken)) return c.json({ error: "Missing or invalid user" }, 403);
+            await next();
+          },
+        },
+      ],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? [])],
+    },
+  });
+}

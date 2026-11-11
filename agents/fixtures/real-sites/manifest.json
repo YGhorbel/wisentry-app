@@ -1,0 +1,271 @@
+{
+ "note": "Fetch results are written by scripts/snapshot-sites.ts. Page text lives in snapshots/ (gitignored).",
+ "fetchedWith": "WisentryBot/0.1",
+ "sites": [
+  {
+   "id": "duolingo",
+   "niche": "habit-fitness-language",
+   "url": "https://www.duolingo.com/",
+   "tags": [
+    "js-heavy"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:12:50.863Z",
+   "status": "ok",
+   "finalUrl": "https://www.duolingo.com/",
+   "contentHash": "1f9c0ef930b4d3b0b2e7ba169b21c6bf50a8b08b5dd68c4ebdadec46b73d0754",
+   "shell": true,
+   "rendered": {
+    "fetchedAt": "2026-11-05T20:09:48.054Z",
+    "renderMs": 14960,
+    "status": "ok",
+    "finalUrl": "https://www.duolingo.com/",
+    "contentHash": "588f1fcfd0fafabc1cad1ddc7ac15e254fad882f6e844bfddd0017da7ec11f49",
+    "visibleChars": 2313
+   }
+  },
+  {
+   "id": "habitica",
+   "niche": "habit-fitness-language",
+   "url": "https://habitica.com/",
+   "tags": [],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:12:54.586Z",
+   "status": "ok",
+   "finalUrl": "https://habitica.com/",
+   "contentHash": "17c51ae105eb6392e7c614edf079a7f54aa7d8d323105f6e5c491e997b9ee2ec",
+   "shell": true,
+   "rendered": {
+    "fetchedAt": "2026-11-05T20:09:54.443Z",
+    "renderMs": 3381,
+    "status": "ok",
+    "finalUrl": "https://habitica.com/static/home",
+    "contentHash": "0aded28497c415ad4bb24bfee14d416eda70c636f2a6efdefd7d3969e63beca2",
+    "visibleChars": 2769
+   }
+  },
+  {
+   "id": "strava",
+   "niche": "habit-fitness-language",
+   "url": "https://www.strava.com/",
+   "tags": [
+    "multi-product"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:12:58.487Z",
+   "status": "ok",
+   "finalUrl": "https://www.strava.com/",
+   "contentHash": "a6b2c1192f9bff62c1f0adc7e665a3f78806ff9f36fc551c4db48cfe5951ddcb"
+  },
+  {
+   "id": "streaks",
+   "niche": "habit-fitness-language",
+   "url": "https://streaksapp.com/",
+   "tags": [
+    "tiny"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:03.270Z",
+   "status": "ok",
+   "finalUrl": "https://streaks.app/",
+   "contentHash": "e30950052a5ee418249422b2d632980072cc6a8bfc46372e4239fa1858093fa5"
+  },
+  {
+   "id": "freeletics-de",
+   "niche": "habit-fitness-language",
+   "url": "https://www.freeletics.com/de/",
+   "tags": [
+    "non-english"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:11.970Z",
+   "status": "ok",
+   "finalUrl": "https://www.freeletics.com/de/",
+   "contentHash": "5b61601db6d2b861aa5cdb1376642ccc13a843d81383de1e3fb38523e85874b9"
+  },
+  {
+   "id": "ynab",
+   "niche": "personal-finance",
+   "url": "https://www.ynab.com/",
+   "tags": [],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:16.466Z",
+   "status": "ok",
+   "finalUrl": "https://www.ynab.com/",
+   "contentHash": "c540ddfc1c2fd56a069449c42a6b826ba228cae3355fea61b97a64faba1c9ca1"
+  },
+  {
+   "id": "monarch",
+   "niche": "personal-finance",
+   "url": "https://www.monarchmoney.com/",
+   "tags": [
+    "js-heavy"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:22.574Z",
+   "status": "ok",
+   "finalUrl": "https://www.monarch.com/",
+   "contentHash": "68495bb9c6cbaa128aff29a538a6e7ab05d9214438ed5275727008b63329d988"
+  },
+  {
+   "id": "goodbudget",
+   "niche": "personal-finance",
+   "url": "https://goodbudget.com/",
+   "tags": [
+    "tiny"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:26.277Z",
+   "status": "ok",
+   "finalUrl": "https://goodbudget.com/",
+   "contentHash": "f55cbf00aa64eb29adf284c4e5f9d3592960dcf6e35c396ad1b121f829e88690"
+  },
+  {
+   "id": "revolut",
+   "niche": "personal-finance",
+   "url": "https://www.revolut.com/",
+   "tags": [
+    "multi-product"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:35.806Z",
+   "status": "failed",
+   "failure": "http_error:403"
+  },
+  {
+   "id": "bunq-nl",
+   "niche": "personal-finance",
+   "url": "https://www.bunq.com/nl-nl",
+   "tags": [
+    "non-english"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:41.436Z",
+   "status": "ok",
+   "finalUrl": "https://www.bunq.com/nl-nl/",
+   "contentHash": "bdcc6ff8fda939a61e58c634b6c6903b5d6bd1e38e7383235b410c5cce129b32"
+  },
+  {
+   "id": "chewy",
+   "niche": "pet",
+   "url": "https://www.chewy.com/",
+   "tags": [
+    "js-heavy",
+    "multi-product"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:45.651Z",
+   "status": "failed",
+   "failure": "http_error:429"
+  },
+  {
+   "id": "farmers-dog",
+   "niche": "pet",
+   "url": "https://www.thefarmersdog.com/",
+   "tags": [],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:49.192Z",
+   "status": "failed",
+   "failure": "http_error:403"
+  },
+  {
+   "id": "fi-collar",
+   "niche": "pet",
+   "url": "https://tryfi.com/",
+   "tags": [],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:54.209Z",
+   "status": "ok",
+   "finalUrl": "https://fitracking.com/",
+   "contentHash": "4f5770765c5850e3ccdabbb0939e9454328aa7fb804c2027f04eb0df48626cc4"
+  },
+  {
+   "id": "tractive",
+   "niche": "pet",
+   "url": "https://tractive.com/en",
+   "tags": [],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:13:58.018Z",
+   "status": "ok",
+   "finalUrl": "https://tractive.com/",
+   "contentHash": "18b3b184e4e2cfb6914fc15ab384d27359420ac09ceba4106e2646eb073bf1e5"
+  },
+  {
+   "id": "zooplus-de",
+   "niche": "pet",
+   "url": "https://www.zooplus.de/",
+   "tags": [
+    "non-english",
+    "multi-product"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:45.373Z",
+   "status": "ok",
+   "finalUrl": "https://www.zooplus.de/",
+   "contentHash": "983e768c78833148163a4c97fb7e5df30e373fd075d79465f2a1a73a7de48fde"
+  },
+  {
+   "id": "the-ordinary",
+   "niche": "skincare-wellness",
+   "url": "https://theordinary.com/",
+   "tags": [
+    "multi-product"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:07.052Z",
+   "status": "ok",
+   "finalUrl": "https://theordinary.com/en-tn",
+   "contentHash": "7a14fcf9dcaa350bee0fd0ce4d6fcddaa97a451ac5205dd8cf153b31be70e57c"
+  },
+  {
+   "id": "curology",
+   "niche": "skincare-wellness",
+   "url": "https://curology.com/",
+   "tags": [],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:10.780Z",
+   "status": "ok",
+   "finalUrl": "https://curology.com/",
+   "contentHash": "7bc218e204ec907676c2ce7f220a6d771eb733a3352f564092af04100acbff1d"
+  },
+  {
+   "id": "typology-fr",
+   "niche": "skincare-wellness",
+   "url": "https://www.typology.com/",
+   "tags": [
+    "non-english"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:15.073Z",
+   "status": "ok",
+   "finalUrl": "https://www.typology.com/",
+   "contentHash": "bfc09b522410227e954665a8e4f025198e7e1a37a694529a52eee36aeb3800fe"
+  },
+  {
+   "id": "headspace",
+   "niche": "skincare-wellness",
+   "url": "https://www.headspace.com/",
+   "tags": [
+    "js-heavy"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:19.803Z",
+   "status": "ok",
+   "finalUrl": "https://www.headspace.com/",
+   "contentHash": "ee00e6cc963a78c56da7e7d3753a1ebebb7ff6b3bf379137a780294e10204326"
+  },
+  {
+   "id": "geologie",
+   "niche": "skincare-wellness",
+   "url": "https://www.geologie.com/",
+   "tags": [
+    "tiny"
+   ],
+   "owner": "claude",
+   "fetchedAt": "2026-11-05T19:14:49.817Z",
+   "status": "ok",
+   "finalUrl": "https://geologie.com/",
+   "contentHash": "ac002b4237f16468210f491b8d8b26535f6d5e4f7fa75ce329ce44cf33e57bbe"
+  }
+ ]
+}

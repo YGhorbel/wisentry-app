@@ -1,0 +1,14 @@
+node_modules
+.mastra
+.env
+.env.*
+!.env.example
+
+# Real-site fixtures: snapshots and quote-bearing expected Briefs stay local (third-party page text).
+fixtures/real-sites/snapshots/
+fixtures/real-sites/expected/
+fixtures/real-sites/results/
+fixtures/claims/results/
+fixtures/listener/results/
+fixtures/insights/results/
+fixtures/linkup/

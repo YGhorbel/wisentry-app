@@ -1,0 +1,107 @@
+# Pre-production stack: open-source images plus our two images (see docs/agents-system/01-architecture.md 6.3).
+# Run: docker compose up --build   (needs a gitignored .env; names in .env.example)
+name: wisentry
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: wisentry
+      POSTGRES_DB: wisentry
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wisentry -d wisentry"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:5439:5432"
+
+  agents-migrate:
+    build: { context: ./agents, target: migrate }
+    environment:
+      DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  agents:
+    build: { context: ./agents, target: run }
+    environment:
+      DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
+      MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN:?set MASTRA_INTERNAL_TOKEN in .env}
+      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
+      LINKUP_API_KEY: ${LINKUP_API_KEY:-} # live Listener source, off unless LISTENER_SOURCES=linkup
+      LISTENER_SOURCES: ${LISTENER_SOURCES:-}
+      LISTENER_MAX_USD: ${LISTENER_MAX_USD:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      FETCHER_URL: http://fetcher:4200
+      PROFILE_STAGES: ${PROFILE_STAGES:-} # development latency profiling only (agents/src/profile.ts)
+      PROFILE_BYPASS_CACHE: ${PROFILE_BYPASS_CACHE:-}
+      FETCHER_TOKEN: ${FETCHER_TOKEN:-}
+    networks: [default, render]
+    depends_on:
+      agents-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4111/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:4111:4111"
+
+  # Headless browser for JavaScript-built pages. Runs hostile page scripts, so it is boxed in:
+  # its own network (only `agents` shares it), no capabilities, read-only filesystem, limits.
+  # It refuses private/internal addresses itself; in production also deny RFC1918 and 169.254.169.254 at the network.
+  fetcher:
+    build: ./fetcher
+    profiles: ["render"]
+    environment:
+      FETCHER_TOKEN: ${FETCHER_TOKEN:-} # required (24+ chars) when the render profile is used; the service refuses to start without it
+      FETCHER_NO_SANDBOX: "1" # Chromium's own sandbox needs a custom seccomp profile; the container limits below replace it
+    networks: [render]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:size=512m", "/home/pwuser:size=256m"]
+    mem_limit: 2g
+    cpus: "2"
+    pids_limit: 512
+    init: true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4200/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      args:
+        DEPLOY_ENV: development
+        NEXT_PUBLIC_SITE_URL: http://localhost:3000
+        NEXT_PUBLIC_TURNSTILE_SITE_KEY: 1x00000000000000000000AA # Cloudflare's published always-pass test key
+    environment:
+      DEPLOY_ENV: development
+      DEV_PROJECT_ID: ${DEV_PROJECT_ID:-} # throwaway project id for UI checks; empty means the shared dev project
+      AGENTS_URL: http://agents:4111
+      MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
+    depends_on:
+      agents: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
+networks:
+  render:
+
+volumes:
+  pgdata:

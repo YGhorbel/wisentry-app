@@ -1,0 +1,211 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BriefPanel } from "@/components/onboarding/BriefPanel";
+import { ChipRow } from "@/components/onboarding/ChipRow";
+import { SiteProgress } from "@/components/onboarding/SiteProgress";
+import { ChatThread } from "@/components/onboarding/ChatThread";
+import { COPY } from "@/components/onboarding/copy";
+import { OnboardingShell } from "@/components/onboarding/OnboardingShell";
+import { parsePanel, type PanelState } from "@/components/onboarding/types";
+
+const XSS = "<img src=x onerror=alert(1)>";
+const panel = (over: Partial<PanelState> = {}): PanelState => ({
+  fields: [
+    { field: "product", status: "confirmed", value: "A habit tracker" },
+    { field: "audience", status: "inferred", value: "Busy parents", basis: "Their site mentions families" },
+    { field: "problem", status: "missing" },
+    { field: "objective", status: "observed", value: "audience discovery" },
+    { field: "competitors", status: "missing" },
+    { field: "countries", status: "missing" },
+  ],
+  filled: 3, total: 6, essentialsDone: true, version: 2, finalized: false, ...over,
+});
+
+const sse = (chunks: unknown[]) =>
+  new Response(new ReadableStream({ start(c) { const enc = new TextEncoder(); for (const ch of chunks) c.enqueue(enc.encode(`data: ${JSON.stringify(ch)}\n\n`)); c.enqueue(enc.encode("data: [DONE]\n\n")); c.close(); } }), {
+    headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" },
+  });
+const reply = (text: string, data: unknown[] = []) => sse([{ type: "start" }, { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: text }, { type: "text-end", id: "t" }, ...data, { type: "finish" }]);
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+describe("BriefPanel", () => {
+  it("shows a status notice when suggestions are unavailable, and none otherwise", () => {
+    const { rerender } = render(<BriefPanel panel={panel()} onEdit={async () => true} />);
+    expect(screen.queryByText(COPY.suggestionsUnavailable)).toBeNull();
+    rerender(<BriefPanel panel={panel({ notice: "suggestions_unavailable" })} onEdit={async () => true} />);
+    expect(screen.getByText(COPY.suggestionsUnavailable).getAttribute("role")).toBe("status");
+  });
+  it("parsePanel keeps only the known notice", () => {
+    const base = { fields: [], filled: 0, total: 6, essentialsDone: false, version: 1, finalized: false };
+    expect(parsePanel({ ...base, notice: "suggestions_unavailable" })?.notice).toBe("suggestions_unavailable");
+    expect(parsePanel({ ...base, notice: "<img src=x>" })?.notice).toBeUndefined();
+  });
+
+  it("shows the progress line and one text status label per field", () => {
+    render(<BriefPanel panel={panel()} onEdit={async () => true} />);
+    expect(screen.getAllByText("3 of 6 filled").length).toBeGreaterThan(0);
+    const row = document.querySelector('[data-field="audience"]') as HTMLElement;
+    expect(within(row).getByText("Our guess")).toBeTruthy();
+    expect(within(row).getByText(/Why: Their site mentions families/)).toBeTruthy();
+    expect(within(document.querySelector('[data-field="problem"]') as HTMLElement).getByText("Still open", { selector: "span" })).toBeTruthy();
+  });
+
+  it("edits a text line inline, saves with Enter and cancels with Escape", async () => {
+    const onEdit = vi.fn(async () => true);
+    render(<BriefPanel panel={panel()} onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit Audience: Busy parents" }));
+    const input = screen.getByLabelText("Edit Audience") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Students" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith("audience", "Students"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Product: A habit tracker" }));
+    fireEvent.keyDown(screen.getByLabelText("Edit Product"), { key: "Escape" });
+    expect(screen.queryByLabelText("Edit Product")).toBeNull();
+  });
+
+  it("sends list fields as arrays and keeps the editor open when saving fails", async () => {
+    const onEdit = vi.fn(async () => false);
+    render(<BriefPanel panel={panel()} onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole("button", { name: /Edit Competitors/ }));
+    const input = screen.getByLabelText("Edit Competitors");
+    fireEvent.change(input, { target: { value: "Acme, Beta" } });
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith("competitors", ["Acme", "Beta"]));
+    expect(screen.getByLabelText("Edit Competitors")).toBeTruthy();
+  });
+
+  it("renders Brief values and the basis as literal text, never as HTML", () => {
+    const p = panel();
+    p.fields[0] = { field: "product", status: "observed", value: XSS };
+    p.fields[1] = { field: "audience", status: "inferred", value: [XSS, "<script>alert(2)</script>"], basis: XSS };
+    const { container } = render(<BriefPanel panel={p} onEdit={async () => true} />);
+    expect(container.querySelector("img, script")).toBeNull();
+    expect(container.textContent).toContain(XSS);
+  });
+
+  it("announces a saved Brief", () => {
+    render(<BriefPanel panel={panel({ finalized: true, version: 3 })} onEdit={async () => true} />);
+    expect(screen.getByRole("status").textContent).toContain("Version 3");
+  });
+});
+
+describe("ChatThread", () => {
+  it("renders chat text as literal text and is a polite live region", () => {
+    const alertSpy = vi.fn();
+    vi.stubGlobal("alert", alertSpy);
+    const { container } = render(<ChatThread busy={false} messages={[{ id: "1", role: "user", text: XSS }, { id: "2", role: "assistant", text: `ok ${XSS}` }]} />);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain(XSS);
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("log").getAttribute("aria-live")).toBe("polite");
+  });
+});
+
+describe("chips and checklist stay plain text and carry only known payloads", () => {
+  it("renders hostile labels as text and drops chips whose payload is not one the Guide issues", async () => {
+    const { parseChips } = await import("@/components/onboarding/types");
+    const good = { id: "a", label: XSS, send: { action: "skip" } };
+    const kept = parseChips([good, { id: "b", label: "Yes", send: { message: "free text" } }, { id: "c", label: "Yes", send: { continue: true, edit: { field: "product", value: "x" } } }, { id: "d", label: "Yes", send: { edit: { field: "product", value: "x" } } }, { id: "e", label: "Pick", send: { edit: { field: "objective", value: "demand" } } }]);
+    expect(kept.map((c) => c.id)).toEqual(["a", "e"]);
+    const { container } = render(<><ChipRow chips={kept} disabled={false} onPick={() => {}} /><SiteProgress steps={[{ label: XSS, state: "done" }]} /></>);
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.textContent).toContain(XSS);
+  });
+  it("ignores a malformed history from /state instead of failing", async () => {
+    const { parseHistory } = await import("@/components/onboarding/types");
+    expect(parseHistory({ nope: 1 })).toEqual([]);
+    expect(parseHistory([null, 3, { role: "system", text: "x" }, { role: "user", text: "ok" }])).toEqual([{ role: "user", text: "ok" }]);
+  });
+});
+
+describe("OnboardingShell", () => {
+  const stateRes = (over: object = {}) => Response.json({ panel: panel(), messages: [], chips: [], ...over });
+
+  it("has one h1, an always-visible Continue button and no price text", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => stateRes()));
+    const { container } = render(<OnboardingShell />);
+    expect(container.querySelectorAll("h1").length).toBe(1);
+    expect(screen.getByRole("button", { name: COPY.continue })).toBeTruthy();
+    expect(JSON.stringify(COPY)).not.toMatch(/\$|€|£|per month/);
+    await waitFor(() => expect(screen.getAllByText("3 of 6 filled").length).toBeGreaterThan(0));
+  });
+
+  it("restores the thread and chips on return", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => stateRes({ messages: [{ role: "assistant", text: "Who is it for?" }], chips: [{ id: "c1", label: "Busy parents", send: { action: "skip" } }] })));
+    render(<OnboardingShell />);
+    expect(await screen.findByText("Who is it for?")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Busy parents" })).toBeTruthy();
+  });
+
+  it("posts only the message, streams the reply, shows the checklist, panel and chips, and echoes plain text", async () => {
+    const turn = vi.fn(async () => reply("Is this right? <b>x</b>", [
+      { type: "data-site-progress", data: { steps: [{ label: "Fetching the page", state: "done" }, { label: "Reading what it says", state: "pending" }] }, transient: true },
+      { type: "data-brief", data: panel({ filled: 4 }) },
+      { type: "data-chips", data: [{ id: "yes", label: "Yes, that's right", send: { action: "confirm_site" } }] },
+    ]));
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => { void init; return url.startsWith("/api/onboarding/state") ? stateRes() : turn(); });
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<OnboardingShell />);
+    fireEvent.change(screen.getByLabelText(COPY.composerLabel), { target: { value: "habito.app" } });
+    fireEvent.click(screen.getByRole("button", { name: COPY.send }));
+    expect(await screen.findByText(/Is this right\? <b>x<\/b>/)).toBeTruthy();
+    expect(container.querySelector("b")).toBeNull();
+    await screen.findByRole("button", { name: "Yes, that's right" });
+    await waitFor(() => expect(screen.getAllByText("4 of 6 filled").length).toBeGreaterThan(0));
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).includes("/turn"))!;
+    expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ message: "habito.app" });
+  });
+
+  it("sends a chip's own payload and Continue as {continue:true}", async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/state")) return stateRes({ chips: [{ id: "yes", label: "Yes, that's right", send: { action: "confirm_site" } }] });
+      bodies.push(JSON.parse(init!.body as string));
+      return reply("Saved.");
+    }));
+    render(<OnboardingShell />);
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, that's right" }));
+    await screen.findByText("Saved.");
+    await waitFor(() => expect((screen.getByRole("button", { name: COPY.continue }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: COPY.continue }));
+    await waitFor(() => expect(bodies).toEqual([{ action: "confirm_site" }, { continue: true }]));
+  });
+
+  it("shows a calm error with a retry when the Guide cannot answer (502, 409)", async () => {
+    for (const status of [502, 409]) {
+      cleanup();
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("/state") ? stateRes() : Response.json({ error: "x" }, { status }))));
+      render(<OnboardingShell />);
+      fireEvent.change(screen.getByLabelText(COPY.composerLabel), { target: { value: "hello" } });
+      fireEvent.click(screen.getByRole("button", { name: COPY.send }));
+      expect((await screen.findByRole("alert")).textContent).toContain(COPY.error);
+      expect(screen.getByRole("button", { name: COPY.retry })).toBeTruthy();
+    }
+  });
+
+  it("rolls back a failed inline edit with a message", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("/edit") ? new Response("no", { status: 503 }) : stateRes())));
+    render(<OnboardingShell />);
+    const edit = await screen.findAllByRole("button", { name: "Edit Audience: Busy parents" });
+    fireEvent.click(edit[0]);
+    const input = screen.getAllByLabelText("Edit Audience")[0];
+    fireEvent.change(input, { target: { value: "Students" } });
+    fireEvent.submit(input.closest("form")!);
+    expect(await screen.findByText(COPY.saveFailed)).toBeTruthy();
+    expect(screen.getAllByLabelText("Edit Audience").length).toBeGreaterThan(0);
+  });
+});
+
+describe("/onboarding page", () => {
+  it("is a 404 unless DEPLOY_ENV is development", async () => {
+    const { default: Page } = await import("@/app/onboarding/page");
+    vi.stubEnv("DEPLOY_ENV", "production");
+    expect(() => Page()).toThrow();
+    vi.stubEnv("DEPLOY_ENV", "development");
+    expect(() => Page()).not.toThrow();
+  });
+});

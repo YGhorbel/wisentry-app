@@ -1,0 +1,48 @@
+[
+ {
+  "niche": "finance",
+  "problem": "tracking shared household expenses",
+  "audience": "couples and roommates",
+  "keywords": [
+   "budget app"
+  ],
+  "communities": [
+   "r/budgetfan"
+  ]
+ },
+ {
+  "niche": "language",
+  "problem": "keeping up with vocabulary practice",
+  "audience": "adult language learners",
+  "keywords": [
+   "language app",
+   "spaced repetition app"
+  ],
+  "communities": [
+   "r/languagelearning"
+  ]
+ },
+ {
+  "niche": "pet",
+  "problem": "monitoring a pet while away",
+  "audience": "cat and dog owners",
+  "keywords": [
+   "cat feeder",
+   "collar tracker"
+  ],
+  "communities": [
+   "r/petcare"
+  ]
+ },
+ {
+  "niche": "skincare",
+  "problem": "sticking to a skincare routine",
+  "audience": "people starting retinol",
+  "keywords": [
+   "skincare app"
+  ],
+  "communities": [
+   "r/skincareaddiction"
+  ]
+ }
+]
