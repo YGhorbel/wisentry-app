@@ -29,10 +29,12 @@ export type MastraDeps = {
   listener?: { workflow: ListenerWorkflow };
   /** Insight modes (brick 6). Registered only when INSIGHTS_ENABLED=1; agents are shown in Studio only. */
   insights?: { workflows: InsightWorkflows; agents?: Record<string, Agent> };
+  /** AI visibility settings, entities and prompts (V2-b). Routes only; the run workflow arrives in V2-c. */
+  visibility?: { routes: ApiRoute[] };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
     workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
@@ -65,7 +67,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? [])],
     },
   });
 }

@@ -12,6 +12,7 @@ export function resolveSession(env: Record<string, string | undefined>): Session
 
 export const currentMode = (env: Record<string, string | undefined>): SourceMode => readDashboardConfig(env).source;
 
-export function sourceFor(env: Record<string, string | undefined>): DashboardSource {
-  return readDashboardConfig(env).source === "live" ? createLiveSource() : sampleSource;
+export function sourceFor(env: Record<string, string | undefined>, session: Session): DashboardSource {
+  const cfg = readDashboardConfig(env);
+  return cfg.source === "live" && cfg.agents ? createLiveSource({ cfg: cfg.agents, session }) : sampleSource;
 }

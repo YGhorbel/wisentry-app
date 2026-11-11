@@ -41,6 +41,8 @@ const CORE: Reason[] = [
   r("lease_lost", "stop", "Lease lost", "another worker took the project lease"),
   r("entity_not_tracked", "drop", "Entity not tracked", "an entity id outside the project's tracked list"),
   r("branded_suggestion", "drop", "Branded suggestion", "a suggested prompt names the brand"),
+  r("already_present", "drop", "Already present", "seeding found the entity or prompt already stored and left it alone"),
+  r("no_brand", "gap", "No brand name", "the Brief has no product name, so nothing can be seeded"),
 ];
 
 // Verifier rules and quote-miner drop rules keep their own ids; they are registered here so run stats count them the same way.

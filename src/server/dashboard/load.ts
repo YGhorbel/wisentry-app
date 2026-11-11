@@ -9,14 +9,14 @@ import { currentMode, resolveSession, sourceFor } from "./source";
 const limiter = createRateLimiter({ max: 120, windowMs: 60_000 });
 
 /**
- * The cached read. Only plain values come in (the session is read outside, never in here; the live source takes its identity from the project alone for now). The tag is the project, so a settings
+ * The cached read. Only plain values come in (the session is read outside, never in here; the user id is an argument too, because the live source sends it to the agents server). The tag is the project, so a settings
  * change can expire it with updateTag. A result that is not "ok" throws NotCached so it is never stored.
  */
-async function cachedFetch(section: Section, projectId: string, range: RangeDays, model: ModelFilter, limit: number) {
+async function cachedFetch(section: Section, projectId: string, userId: string, range: RangeDays, model: ModelFilter, limit: number) {
   "use cache";
   cacheTag(`dash:${projectId}`);
   cacheLife({ stale: 300, revalidate: 900, expire: 3600 });
-  const r = await callSection(sourceFor(process.env), section, projectId, { range, model, limit });
+  const r = await callSection(sourceFor(process.env, { userId, projectId }), section, projectId, { range, model, limit });
   if (r.status !== "ok") throw new NotCached(r);
   return r;
 }
@@ -29,7 +29,7 @@ export function loadSection<S extends Section>(section: S, p: Partial<SectionPar
       mode: currentMode(process.env),
       getSession: () => resolveSession(process.env),
       limiter,
-      fetchSection: (s, session, q) => settle(currentMode(process.env), () => cachedFetch(s, session.projectId, q.range, q.model, q.limit)) as never,
+      fetchSection: (s, session, q) => settle(currentMode(process.env), () => cachedFetch(s, session.projectId, session.userId, q.range, q.model, q.limit)) as never,
       log: logDash,
       now: Date.now,
     },
