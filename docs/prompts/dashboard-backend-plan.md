@@ -96,6 +96,26 @@ We **don't copy its code and don't run it as a service**. We build our own versi
 12. **Batches with exit checks** I can see, stopping after each one for my OK. Name the branch each batch works on.
 13. **Risks:** terms of answer engines, provider cost, judge dependency, branch merge conflicts with my UI work, and the AWS deploy later (the agents server isn't deployed yet).
 
+## Skills to load (only what the step needs)
+
+**Planning session (now):**
+- `superpowers:using-superpowers`, then `superpowers:writing-plans` for the plan file. `superpowers:brainstorming` only for real gaps: the docs already settle most decisions.
+- `mastra-skills:mastra-workflows`, `mastra-structured-output`, `mastra-schedules`, `mastra-models` and `mastra-storage`, to check Mastra behaviour against the installed docs (`@mastra/core` 1.82) before the plan relies on it.
+- `llm-evaluation` and `advanced-evaluation` to design the judge comparison (labelled set, agreement, Wilson intervals).
+- `system-design-skills:back-of-the-envelope` for run cost, `system-design-skills:task-scheduling` for schedules and per-project locks, `system-design-skills:caching` for the dashboard cache.
+- `postgres-best-practices` and `ecc:database-migrations` for the tables, rollups and migration.
+- `kpi-dashboard-design` only to sanity-check how visibility, share of voice, sentiment and position are defined.
+- `exa-search` for the Jev research: a small, bounded number of queries and fetches inline. **Do not use `deep-research` or any skill that spawns nested agents** (the single-pass rule in `05` section 2.3, P4).
+
+**Implementation batches (later sessions):**
+- `superpowers:test-driven-development` and `superpowers:verification-before-completion` on every batch; `superpowers:requesting-code-review` before each PR.
+- `mastra-skills:mastra-workflows`, `mastra-agents`, `mastra-evals`, `mastra-processors-guardrails` for the run engine, judge and guards.
+- `ecc:security-review` and `api-security-best-practices` for identity, the server-only key, rate limits and logging; `ecc:cost-aware-llm-pipeline` for budgets and quotes.
+- `ecc:postgres-patterns` for the rollup queries.
+- UI skills (`shadcn`, `frontend-design`, `react-best-practices`) are **not** needed: I own the UI.
+
+**Avoid:** `create-pr`, `github:*`, `ecc:pr`, `ecc:prp-pr`, `git-pr-workflows-*` and `superpowers:finishing-a-development-branch`. They assume the org repo or open PRs by themselves; follow "Repos and remotes" and `CLAUDE.md` for git instead.
+
 ## Rules
 
 - Follow `CLAUDE.md`: no invented stats; SAMPLE labels stay until data is live; files under 500 lines; `npm run lint && npm run build && npm test`; logs carry ids and counts only.
