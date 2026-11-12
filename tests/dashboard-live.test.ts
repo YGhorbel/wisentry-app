@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { createLiveSource } from "@/server/dashboard/live";
+
+const cfg = { baseUrl: "http://agents.local:4111", token: "tok_secret_value_1234567890", timeoutMs: 50 };
+const SESSION = { userId: "dev-user", projectId: "dev-project" };
+const NOW = () => new Date("2026-11-11T08:00:00Z");
+const res = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
+const cell = (o: object) => ({ answers: 0, mentioned: 0, positionSum: 0, positioned: 0, positive: 0, neutral: 0, mixed: 0, negative: 0, ...o });
+const rollups = {
+  today: "2026-11-11", engines: ["chatgpt"], lastRunAt: "2026-11-10T07:05:00.000Z",
+  entities: [{ id: "b", kind: "brand", name: "Lumen", domains: ["lumen.example"], enabled: true }, { id: "r", kind: "competitor", name: "Halo", domains: [], enabled: true }],
+  prompts: [{ id: "p1", text: "best serum", tags: [], enabled: true }],
+  cells: [cell({ day: "2026-11-10", engineId: "chatgpt", promptId: "p1", entityId: "b", answers: 2, mentioned: 1, positive: 1, positionSum: 1, positioned: 1 }), cell({ day: "2026-11-10", engineId: "chatgpt", promptId: "p1", entityId: "r", answers: 2, mentioned: 2, neutral: 2, positionSum: 3, positioned: 2 })],
+};
+const q = { projectId: "dev-project", range: 30 as const, model: "all" as const };
+const live = (fn: (url: string) => Response) => {
+  const urls: string[] = [];
+  const src = createLiveSource({ cfg, session: SESSION, now: NOW, fetchFn: (async (u: string) => { urls.push(u); return fn(u); }) as unknown as typeof fetch });
+  return { src, urls };
+};
+
+describe("live mentions", () => {
+  it("computes the snapshot from the agents server's counts and marks it live, not sample", async () => {
+    const { src, urls } = live(() => res(200, rollups));
+    const r = await src.mentions(q);
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r).toMatchObject({ mode: "live", isSample: false, asOf: "2026-11-10T07:05:00.000Z" });
+    expect(r.data.snapshot.companies[0]).toMatchObject({ name: "Lumen", isBrand: true });
+    expect(r.data.snapshot.companies[0].totals.visibility).toBeCloseTo(0.5, 6);
+    expect(r.data.share.total).toBe(3);
+    expect(urls[0]).toBe("http://agents.local:4111/visibility/rollups?fromDay=2026-10-06"); // 30 days + 6 for the trailing window
+  });
+  it("is empty with no runs in range, or no brand, and an error when the server fails", async () => {
+    expect(await live(() => res(200, { ...rollups, cells: [] })).src.mentions(q)).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
+    expect(await live(() => res(200, { ...rollups, entities: [] })).src.mentions(q)).toEqual({ status: "empty", mode: "live", reason: "no_brand" });
+    expect(await live(() => res(404, {})).src.mentions(q)).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
+    expect(await live(() => res(500, {})).src.mentions(q)).toEqual({ status: "error", mode: "live", code: "unavailable" });
+    expect(await live(() => res(200, { nope: 1 })).src.mentions(q)).toEqual({ status: "error", mode: "live", code: "bad_data" });
+  });
+  it("applies the model filter to the counts", async () => {
+    const r = await live(() => res(200, rollups)).src.mentions({ ...q, model: "claude" });
+    expect(r).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
+  });
+});
+
+describe("live answers", () => {
+  const answers = {
+    answers: [
+      { id: "a1", promptId: "p1", promptText: "best serum", engineId: "chatgpt", askedAt: "2026-11-10T07:00:00.000Z", text: "Lumen is great.", citations: [{ title: "Byrdie", domain: "byrdie.com" }], brandVerdict: "positive" },
+      { id: "a2", promptId: "p1", promptText: "best serum", engineId: "claude", askedAt: "2026-11-10T07:01:00.000Z", text: "Nothing.", citations: [], brandVerdict: "no_info" },
+      { id: "a3", promptId: "p1", promptText: "best serum", engineId: "claude", askedAt: "2026-11-10T07:02:00.000Z", text: "Unjudged.", citations: [], brandVerdict: null },
+      { id: "a4", promptId: "p1", promptText: "best serum", engineId: "mystery-engine", askedAt: "2026-11-10T07:03:00.000Z", text: "Unknown engine.", citations: [], brandVerdict: "negative" },
+    ],
+  };
+  it("keeps answers that name the brand, with their sentiment, and passes the model filter and limit", async () => {
+    const { src, urls } = live(() => res(200, answers));
+    const r = await src.answers({ ...q, model: "chatgpt", limit: 25 });
+    expect(r.status).toBe("ok");
+    if (r.status !== "ok") return;
+    expect(r.isSample).toBe(false);
+    expect(r.data.answers).toEqual([{ id: "a1", promptId: "p1", prompt: "best serum", model: "chatgpt", sentiment: "positive", when: "2026-11-10T07:00:00.000Z", text: "Lumen is great.", citations: [{ title: "Byrdie", domain: "byrdie.com" }] }]);
+    expect(urls[0]).toBe("http://agents.local:4111/visibility/answers?fromDay=2026-10-12&limit=25&engine=chatgpt");
+  });
+  it("is empty when the server has no answers, and an error when it fails", async () => {
+    expect(await live(() => res(200, { answers: [] })).src.answers({ ...q, limit: 10 })).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
+    expect(await live(() => res(500, {})).src.answers({ ...q, limit: 10 })).toEqual({ status: "error", mode: "live", code: "unavailable" });
+  });
+  it("is ok with an empty list when answers exist but none names the brand", async () => {
+    const r = await live(() => res(200, { answers: [answers.answers[1]] })).src.answers({ ...q, limit: 10 });
+    expect(r.status).toBe("ok");
+    if (r.status === "ok") expect(r.data.answers).toEqual([]);
+  });
+});

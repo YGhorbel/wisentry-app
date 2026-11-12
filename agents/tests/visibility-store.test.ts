@@ -169,6 +169,26 @@ function contract(name: string, make: () => Promise<{ store: VisStore; a: string
       expect(await store.monthSpendUsd(a, "2026-09")).toBe(0);
     });
 
+    it("reads the mention rows of some answers, and the last finished run time", async () => {
+      const { store, a, b } = await make();
+      const brand = await store.saveEntity(entity(a, { kind: "brand", name: "Lumen", entityKey: "lumen" }));
+      const p = await store.savePrompt(prompt(a));
+      const run = (await store.claimRun({ projectId: a, runKey: "k", triggeredBy: "manual", now: NOW })) as { runId: string };
+      expect(await store.lastRunAt(a)).toBeUndefined();
+      const x = answer(a, run.runId, p.id);
+      await store.insertAnswer(x);
+      await store.writeMentions([mention(a, x.id, brand.id, "positive", { position: 1, quote: "Lumen is good", quoteStart: 0, quoteEnd: 13, confidence: 0.9 })]);
+      const rows = await store.readMentions(a, [x.id]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ verdict: "positive", mentioned: true, position: 1, quote: "Lumen is good", quoteStart: 0, quoteEnd: 13, judgeVersion: "j1" });
+      expect(rows[0].confidence).toBeCloseTo(0.9, 5);
+      expect(await store.readMentions(a, [])).toEqual([]);
+      expect(await store.readMentions(b, [x.id])).toEqual([]);
+      const done = new Date("2026-11-11T07:30:00Z");
+      await store.finishRun(a, run.runId, { status: "done", costUsd: 0, counts: {}, now: done });
+      expect((await store.lastRunAt(a))?.toISOString()).toBe(done.toISOString());
+    });
+
     it("never shows one project's rows to another", async () => {
       const { store, a, b } = await make();
       await store.savePrompt(prompt(a));

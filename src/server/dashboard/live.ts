@@ -5,7 +5,8 @@ import type { Session } from "@/server/agents/session";
 import { BRAND, MODELS, type ModelId, type PromptRow } from "@/lib/dashboard/data";
 import { sampleSource } from "@/lib/dashboard/source/sample";
 import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/dashboard/source/types";
-import { SettingsReply } from "./visibility-schema";
+import { buildMentions } from "@/lib/dashboard/source/compute";
+import { AnswersReply, RollupsReply, SettingsReply } from "./visibility-schema";
 
 export type AgentsGet<T> =
   | { kind: "ok"; data: T }
@@ -84,7 +85,10 @@ const asLive = async <T>(p: Promise<Sourced<T>>): Promise<Sourced<T>> => {
   return r.status === "ok" ? { ...r, mode: "live" } : r;
 };
 
-type LiveDeps = { cfg: AgentsClientConfig; session: Session; fetchFn?: typeof fetch };
+type LiveDeps = { cfg: AgentsClientConfig; session: Session; fetchFn?: typeof fetch; now?: () => Date };
+
+const DAY_MS = 86_400_000;
+const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 const zeroByModel = Object.fromEntries(MODELS.map((m) => [m.id, 0])) as Record<ModelId, number>;
 
@@ -118,8 +122,34 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       return s.status === "ok" ? { ...s, data: { brand: s.data.brand, models: s.data.models, competitors: s.data.competitors } } : s;
     },
     settings: async () => (deps ? liveSettings(deps) : empty("no_brand")),
-    mentions: async () => empty("no_runs"),
-    answers: async () => empty("no_runs"),
+    mentions: async (q) => {
+      if (!deps) return empty("no_runs");
+      // Six extra days so the first point of the range has its full trailing window.
+      const fromDay = dayOf((deps.now ?? (() => new Date()))().getTime() - (q.range + 6) * DAY_MS);
+      const r = await agentsGetJson(deps.cfg, deps.session, `/visibility/rollups?fromDay=${fromDay}`, RollupsReply, deps.fetchFn);
+      if (r.kind === "error") return { status: "error", mode: "live", code: r.code };
+      if (r.kind === "not_found") return empty("no_runs");
+      const built = buildMentions(r.data, q.range, q.model);
+      if (built.status === "empty") return empty(built.reason);
+      return { status: "ok", mode: "live", isSample: false, asOf: built.data.snapshot.lastUpdatedAt, data: built.data };
+    },
+    answers: async (q) => {
+      if (!deps) return empty("no_runs");
+      const fromDay = dayOf((deps.now ?? (() => new Date()))().getTime() - q.range * DAY_MS);
+      const params = new URLSearchParams({ fromDay, limit: String(Math.min(200, Math.max(1, q.limit))) });
+      if (q.model !== "all") params.set("engine", q.model);
+      const r = await agentsGetJson(deps.cfg, deps.session, `/visibility/answers?${params}`, AnswersReply, deps.fetchFn);
+      if (r.kind === "error") return { status: "error", mode: "live", code: r.code };
+      if (r.kind === "not_found" || r.data.answers.length === 0) return empty("no_runs");
+      // Only answers that name the brand carry a sentiment; the Answers views show those.
+      const known = new Set<string>(MODELS.map((m) => m.id));
+      const answers = r.data.answers.flatMap((a) =>
+        known.has(a.engineId) && (a.brandVerdict === "positive" || a.brandVerdict === "neutral" || a.brandVerdict === "negative" || a.brandVerdict === "mixed")
+          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations }]
+          : [],
+      );
+      return { status: "ok", mode: "live", isSample: false, asOf: answers[0]?.when ?? (deps.now ?? (() => new Date()))().toISOString(), data: { answers } };
+    },
     sources: (q) => asLive(sampleSource.sources(q)),
     searches: (q) => asLive(sampleSource.searches(q)),
     seo: (q) => asLive(sampleSource.seo(q)),

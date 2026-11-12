@@ -26,6 +26,8 @@ const EntityPatch = z.object({ name: Name.optional(), domains: z.array(Host).max
 const Tag = z.string().trim().min(1).max(40);
 const PromptCreate = z.object({ text: z.string().trim().min(5).max(400), tags: z.array(Tag).max(10).optional(), enabled: z.boolean().optional(), language: z.string().trim().min(2).max(35).optional(), country: z.string().trim().min(2).max(60).optional() }).strict();
 const PromptPatch = z.object({ tags: z.array(Tag).max(10).optional(), enabled: z.boolean().optional() }).strict();
+const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), "not a date");
+const Limit = z.coerce.number().int().min(1).max(200);
 const SeedBody = z.object({}).strict();
 const ID_PARAM = /^(ent|prm)_[a-z0-9]{20}$/;
 
@@ -92,7 +94,53 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
         return unavailable(c, step, e);
       }
     };
+  const dayOf = (d: Date) => d.toISOString().slice(0, 10);
+  const query = (c: C) => Object.fromEntries(new URL(c.req.raw.url).searchParams);
+
   return [
+    registerApiRoute("/visibility/rollups", {
+      method: "GET",
+      handler: async (c) => {
+        const id = identity(c as never);
+        if (!id) return c.json({ error: "Forbidden" }, 403);
+        const q = z.object({ fromDay: Day.optional() }).strict().safeParse(query(c as never));
+        if (!q.success) return c.json({ error: "Invalid request" }, 400);
+        const today = dayOf(now());
+        const fromDay = q.data.fromDay ?? dayOf(new Date(now().getTime() - 90 * 86_400_000));
+        try {
+          const [settings, entities, prompts, cells, last] = await Promise.all([deps.store.getSettings(id.projectId), deps.store.listEntities(id.projectId), deps.store.listPrompts(id.projectId), deps.store.readRollups(id.projectId, fromDay), deps.store.lastRunAt(id.projectId)]);
+          return c.json({
+            today, engines: settings.engines, lastRunAt: last ? last.toISOString() : null,
+            entities: entities.map((e) => ({ id: e.id, kind: e.kind, name: e.name, domains: e.domains, enabled: e.enabled })),
+            prompts: prompts.map((p) => ({ id: p.id, text: p.text, tags: p.tags, enabled: p.enabled })),
+            cells,
+          });
+        } catch (e) { return unavailable(c as never, "visibility.rollups", e); }
+      },
+    }),
+    registerApiRoute("/visibility/answers", {
+      method: "GET",
+      handler: async (c) => {
+        const id = identity(c as never);
+        if (!id) return c.json({ error: "Forbidden" }, 403);
+        const q = z.object({ fromDay: Day.optional(), engine: z.string().max(40).optional(), limit: Limit.optional() }).strict().safeParse(query(c as never));
+        if (!q.success) return c.json({ error: "Invalid request" }, 400);
+        const fromDay = q.data.fromDay ?? dayOf(new Date(now().getTime() - 90 * 86_400_000));
+        try {
+          const rows = (await deps.store.readAnswers(id.projectId, { fromDay, ...(q.data.engine ? { engineId: q.data.engine } : {}), limit: q.data.limit ?? 50 })).filter((a) => a.status === "ok");
+          const brand = (await deps.store.listEntities(id.projectId)).find((e) => e.kind === "brand");
+          const mentions = brand && rows.length ? await deps.store.readMentions(id.projectId, rows.map((a) => a.id)) : [];
+          const prompts = new Map((await deps.store.listPrompts(id.projectId)).map((p) => [p.id, p.text]));
+          return c.json({
+            answers: rows.map((a) => ({
+              id: a.id, promptId: a.promptId, promptText: prompts.get(a.promptId) ?? "", engineId: a.engineId, askedAt: a.askedAt.toISOString(), text: a.text.slice(0, 2000),
+              citations: a.citations.slice(0, 20).map((x) => ({ title: x.title ?? x.domain, domain: x.domain })),
+              brandVerdict: a.judgeStatus === "judged" ? (mentions.find((m) => m.answerId === a.id && m.entityId === brand?.id && m.judgeVersion === a.judgeVersion)?.verdict ?? null) : null,
+            })),
+          });
+        } catch (e) { return unavailable(c as never, "visibility.answers", e); }
+      },
+    }),
     registerApiRoute("/visibility/settings", {
       method: "GET",
       handler: async (c) => {
