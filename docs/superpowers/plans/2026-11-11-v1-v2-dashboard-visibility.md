@@ -478,7 +478,7 @@ Model ids per target come from env (`VIS_MODEL_OPENAI`, `VIS_MODEL_ANTHROPIC`, `
 
 **V2-d exit:** stub-mode runs fill Mentions and Answers.
 
-### Batch V2-e: judge evaluation (`feat/v2e-judge-eval`, your PC) — amended 2026-11-11
+### Batch V2-e: judge evaluation (`feat/v2e-judge-eval`, your PC) — amended 2026-11-11; done 2026-11-11 (results in `04` section 16: the LLM judge stays the default)
 
 **Change from the first plan:** the TypeSafe Jev adapter is replaced by **Laya**, an open model you run on your PC (Apache-2.0, Python, github.com/NandhaKishorM/laya). There is no key, no Master Customer Agreement step, no dollar cap and no stop-for-OK before the run: it is free and local. Laya replaces Jev as the *candidate*. It does not replace our LLM judge by itself.
 

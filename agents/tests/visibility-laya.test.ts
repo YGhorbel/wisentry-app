@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { buildLayaRequest, layaConfigFromEnv, makeLayaJudge, modelFor as layaModelFor, parseLayaReply, VERDICT_LABELS, type LayaConfig } from "../src/visibility/judge/laya";
 import { judgeAnswers } from "../src/visibility/judge/run";
@@ -157,5 +158,23 @@ describe("judge", () => {
     expect(JSON.parse(String((fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body)).model).toBe("multilingual");
     const rows = await store.readMentions(p, (await store.readAnswers(p, { fromDay: "2026-11-01", limit: 5 })).map((a) => a.id));
     expect(rows.find((r) => r.entityId === brand.id)).toMatchObject({ verdict: "positive", quote: "Lumen est très doux." });
+  });
+});
+
+describe("a real laya-serve reply (recorded 2026-11-11 from typed-decisions, revision 85cc74dd, CPU)", () => {
+  const real = JSON.parse(readFileSync(new URL("../fixtures/visibility/laya-real-response.json", import.meta.url), "utf8"));
+  const one: JudgeInput = { answerText: "Lumen is gentle and well liked. Halo is stronger but pricier.", entities: [{ key: "e1", name: "Lumen", passages: [{ id: "p1", text: "Lumen is gentle and well liked." }] }] };
+  it("matches the shape the adapter reads, including usage.truncated", () => {
+    const r = parseLayaReply(real, buildLayaRequest(one, { evidence: false }), one, 0.5);
+    expect(r.kind).toBe("ok");
+    if (r.kind !== "ok") return;
+    expect(r.results[0]).toMatchObject({ key: "e1", verdict: "positive", passageId: null });
+    expect(r.results[0].confidence).toBe(0.4647); // answer_confidence, not the 0.2504 "confidence"
+    expect(r.results[0].mentionProb).toBeCloseTo(0.6639, 4);
+    expect(r.usage).toEqual({ inputTokens: 118, outputTokens: 0 });
+  });
+  it("is unavailable when the real server reports a truncated state", () => {
+    const cut = { ...real, usage: { ...real.usage, truncated: true } };
+    expect(parseLayaReply(cut, buildLayaRequest(one, { evidence: false }), one, 0.5)).toEqual({ kind: "unavailable", cause: "truncated" });
   });
 });
