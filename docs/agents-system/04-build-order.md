@@ -409,3 +409,68 @@ Classified 107, evidence rows 2. That first run lost its P1/P2/No counts to an e
 78. **Gone pages (P2).** `fetchMarkdown` now throws `SourceError("not_found")` for a short removed or deleted page (`[deleted]`, "this thread was removed", "page not found"; quotes and accents folded first), before any paid retry. A long page that mentions a removal and a locked thread with content are kept. Review-site fetch failures (finding 73) and the news adapter stay open: both need paid Linkup calls and the review-site answer.
 79. **URL tracking parameters (C2) closed.** `canonicalUrl` and `normalizeUrl` already strip them; nothing to port.
 80. **Single-pass rule (P4)** is written in `02` section 8; its code (the `{gate, detail, resume}` suspend payload) comes with brick 8.
+
+## 16. Mention judge evaluation (2026-11-11, batch V2-e)
+
+Set: 78 synthetic answers about fictional brands, 167 answer × entity rows (base 54 answers, hard-negation block 24, non-English 4), labels drafted by the assistant and **not yet reviewed by the founder** (`yourLabels` is empty). The text is template-written, so scores are optimistic compared with real answers. One run each, nothing tuned. Wilson 95% intervals in brackets. Through the real pipeline (clean, pre-pass, judge, quote and position by code).
+
+81. **Laya (local `laya-serve`, CPU).** Checkpoints `typed-decisions` (English) and `multilingual` (the four non-English answers), both at revision `85cc74ddae6109077ebe2853a9b3077fb6606a78` (from `/health`; `laya` package version not recorded). Latency per answer p50 3,244 ms, p95 4,437 ms over 76 calls; no unavailable answers; memory **not measured**.
+
+| Laya | Mention F1 at 0.5 | Mention F1 at 0.3 | Verdict accuracy | Sentiment accuracy |
+|---|---|---|---|---|
+| All 167 rows | 0.935 [0.899–0.959] | 0.986 [0.963–0.994] | 0.539 [0.463–0.613] | 0.512 [0.425–0.599] |
+| Base | 0.979 [0.948–0.992] | | 0.571 | 0.505 |
+| Hard negation | 0.812 [0.704–0.886] (recall 0.683) | 1.000 | 0.458 [0.326–0.597] | 0.536 |
+
+Hard cases at 0.5: "unlike X" verdict 0.083, mention recall 0.417; "instead of X" verdict 0.417; "not recommended" verdict 0.833; sarcasm verdict 0.500, sentiment 0.143. Calibration ECE 0.158 on `answer_confidence`. Passage agreement 1.000, equal to the first-passage rule (1.000), so the `__evidence` question adds nothing on this set. Position exact 0.919.
+
+82. **Our LLM judge, scored with `google/gemini-3.5-flash-lite`.** Ollama Cloud returned HTTP 402 (no credit), so the Verifier default `ollama-cloud/nemotron-3-super` could not be scored. Gemini was used with `--allow-engine-vendor` (the vendor rule is skipped for this evaluation only: the set is not Gemini's output). One answer came back unjudged on a free-tier rate limit (coverage 0.99). Latency p50 3,175 ms, p95 7,886 ms.
+
+| LLM judge (Gemini 3.5 flash-lite) | Mention F1 | Verdict accuracy | Sentiment accuracy |
+|---|---|---|---|
+| All 167 rows | 0.996 [0.979–0.999] | 0.921 [0.870–0.953] | 0.910 [0.850–0.948] |
+| Base | 0.995 | 0.932 | 0.925 |
+| Hard negation | 1.000 [0.955–1] | 0.896 [0.778–0.955] | 0.878 |
+
+Hard cases: "unlike X" 1.000; "instead of X" 0.750; "not recommended" 1.000; sarcasm verdict 0.833, sentiment 0.714. Passage agreement 1.000, position exact 0.993.
+
+83. **Decision.** Laya does not beat the LLM judge: its verdict accuracy interval (0.463–0.613) is far below the LLM judge's (0.870–0.953), and its mention F1 at 0.5 (0.899–0.959) is below too; at the 0.3 threshold its F1 interval (0.963–0.994) overlaps. **The LLM judge stays the default.** Laya is rejected as a replacement on this set: weak verdict and sentiment accuracy, and the documented negation weakness showed up ("unlike X" 0.08). It is cheap and local, so a use as a mention-only pre-filter at threshold 0.3 stays an option, not a plan. Jev was not scored (no credits).
+
+84. **What this does not settle.**
+   - The production judge model is still open. The Gemini result shows an LLM judge of this kind can do the job; it cannot be the production default under the vendor rule, and the Verifier default was not scored (402). Re-run on the paid models chosen in step Q.
+   - Labels are the assistant's drafts and the text is templated. The real test is the 20 labelled answers after V2-f.
+   - The evidence (passage) question was never tested where it matters: every answer is short, so the first passage always contains the hint.
+   - Memory use of `laya-serve` was not measured; AWS sizing stays out of scope because Laya did not win.
+   - The recorded Laya reply used in tests is a real response (`fixtures/visibility/laya-real-response.json`); it confirmed that the HTTP reply reports `usage.truncated`.
+
+85. **Laya, asked better (2026-11-11, follow-up to 81).** After reading Laya's guides (shared state per request, one state per record on `/v1/systemone/batch`, fewer options per question, wording that reuses the text's vocabulary) two eval-only variants were run on the same 78 answers, same server and revision, nothing tuned, one run each. `VIS_LAYA_VARIANT=company7` sends one state `{company, excerpt}` per company and one 7-way question; `two_stage` sends the same states with a 4-way relation question and a 4-way stance question, multiplied into one distribution.
+
+| Verdict accuracy (all 167 rows) | At 0.5 | At mention threshold 0.3 |
+|---|---|---|
+| shared state (item 81) | 0.539 [0.463–0.613] | 0.575 |
+| company7 | 0.593 [0.517–0.664] | 0.653 [0.578–0.721] |
+| two_stage | 0.401 [0.330–0.477] | 0.653 [0.578–0.721] |
+| LLM judge (item 82) | 0.921 [0.870–0.953] | n/a |
+
+   - Per-company states helped the base set (verdict 0.571 to 0.714 for company7) but hurt the hard-negation block (0.458 to 0.292; "unlike X" and "instead of X" both 0.08). Mention F1 at 0.5 fell (0.935 to 0.884 company7, 0.593 two_stage); at 0.3 it is 0.963 and 0.915 against 0.986 for the shared request.
+   - two_stage is better calibrated (ECE 0.057 against 0.158) but is the least accurate at 0.5.
+   - A direct probe explains it: for "Unlike Halo, which is known to sting, Lumen is gentle." the model gave nearly the same flat probabilities for Lumen and for Halo (stance "positive" about 0.5 for both). It barely uses the `company` field, so the state split cannot fix negation.
+   - The gap to the LLM judge stays large (best Laya verdict 0.653 against 0.921, intervals do not overlap). **The decision in item 83 stands: the LLM judge is the default.**
+   - Not tried: vega `fit` and `laya-train` fine-tuning. Both need either real labelled answers or thousands of teacher-labelled rows; revisit after the first real run (V2-f) if Laya is still wanted for speed or vendor independence.
+
+86. **Mention judge on Amazon Bedrock (2026-11-11).** Five candidates scored through `bedrock/<model id>` on the same 78 answers (167 rows), one run each, nothing tuned, prompt unchanged. All five are authorized for the account and none is an answer-engine vendor. Wilson 95% intervals on verdict accuracy.
+
+| Model | Verdict acc. (all) | Hard block | Mention F1 | Coverage | p50 / p95 | Cost of the run* |
+|---|---|---|---|---|---|---|
+| `mistral.mistral-large-3-675b-instruct` | **0.910** [0.857–0.945] | 0.938 | 0.996 | 1.00 | 1.1 s / 2.5 s | $0.032 |
+| `deepseek.v3.2` | **0.910** [0.857–0.945] | 0.917 | 0.996 | 1.00 | 3.2 s / 9.8 s | $0.040 |
+| `amazon.nova-pro-v1:0` | 0.856 [0.795–0.901] | 0.938 | 0.993 | 1.00 | 4.3 s / 7.4 s | about $0.06** |
+| `nvidia.nemotron-super-3-120b` | 0.836 [0.772–0.885] | 0.891 | 0.993 | 0.988 (1 unusable) | 1.2 s / 1.8 s | $0.011 |
+| `amazon.nova-lite-v1:0` | 0.832 [0.768–0.881] | 0.896 | 0.993 | 1.00 | 0.8 s / 1.1 s | $0.004 |
+
+   \*Estimated from the tokens the model reported and the AWS Pricing API standard-tier prices of 2026-11-11 (76 judge calls, about 42,000 input and 7,700 output tokens per run, so the earlier 120,000 / 20,000 estimate was three times too high). \*\*Nova Pro reported only 9,852 input and 1,860 output tokens, about a quarter of the others for the same prompts, so its printed cost ($0.014) is unreliable; the figure here assumes the same token counts as the other models.
+
+   - Every interval overlaps another: the differences between neighbours are not significant on this set. The top two (Mistral, DeepSeek) sit clearly above Nova Lite and Nemotron only at the edges.
+   - Weakest cases for all five: "instead of X" (0.75 to 0.83) and sarcasm (0.75 to 0.92). "Unlike X" and "not recommended" reach 1.00 everywhere, including the case Laya failed (item 85).
+   - Under the rule from the plan (cheapest model within about 3 points of the best on both the whole set and the hard block, coverage at least 0.99), the candidates are Mistral Large 3 and DeepSeek v3.2; Mistral is cheaper and about three times faster. **Recommended visibility judge: `bedrock/mistral.mistral-large-3-675b-instruct`.** It matches the Gemini result (0.921, item 82) with a model the vendor rule allows.
+   - Not settled: one run each, templated set, assistant-drafted labels; confirm on the 20 real answers after V2-f before relying on it. The Verifier and generator tiers are not part of this test. **Default changed 2026-11-11:** `MODEL_VIS_JUDGE` now defaults to `bedrock/mistral.mistral-large-3-675b-instruct` (`DEFAULT_VIS_JUDGE_MODEL` in `judge/real.ts`) instead of the Verifier model, so a visibility run needs the founder's AWS session. Set `MODEL_VIS_JUDGE` to use another model.

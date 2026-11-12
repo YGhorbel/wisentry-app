@@ -11,8 +11,12 @@ import type { Verdict } from "../types";
  * it never writes the quote. Another implementation (Jev, V2-e) must accept the same input and return the same output.
  */
 export type JudgeEntity = { key: string; name: string; passages: { id: string; text: string }[] };
-export type JudgeInput = { answerText: string; entities: JudgeEntity[] };
-export type JudgeVerdictRow = { key: string; verdict: Verdict; passageId: string | null; confidence?: number };
+export type JudgeInput = { answerText: string; entities: JudgeEntity[]; /** Language of the prompt that produced the answer, when known (a classifier with per-language checkpoints picks one from it). */ lang?: string };
+export type JudgeVerdictRow = {
+  key: string; verdict: Verdict; passageId: string | null; confidence?: number;
+  /** Set by classifiers that return probabilities (Laya): per-verdict probabilities, the summed probability of the four mention verdicts, and per-passage probabilities. */
+  probs?: Record<string, number>; mentionProb?: number; passageProbs?: Record<string, number>;
+};
 export type JudgeOutcome =
   | { kind: "ok"; results: JudgeVerdictRow[]; usage: { inputTokens: number; outputTokens: number }; model: string }
   | { kind: "unavailable"; cause: string };

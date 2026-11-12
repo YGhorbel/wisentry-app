@@ -22,7 +22,8 @@
     "eval:verifier": "tsx scripts/eval-verifier.ts",
     "eval:listener": "tsx scripts/eval-listener.ts",
     "eval:insights": "tsx scripts/eval-insights.ts",
-    "eval:linkup": "tsx scripts/eval-linkup.ts"
+    "eval:linkup": "tsx scripts/eval-linkup.ts",
+    "eval:vis-judge": "tsx scripts/eval-vis-judge.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",

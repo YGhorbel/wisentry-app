@@ -49,6 +49,8 @@ Bricks 1 to 5c are on `main` of the fork. The dashboard UI (`feat/dashboard-ui`)
 
 ## Jev research (exa, 2026-11-11; 6 queries and fetches)
 
+> **Outcome (2026-11-11):** no Jev credits, so Jev is not scored. **Laya**, an open model run locally, replaces it as the candidate in V2-e. This research stays as the reason the judge is a replaceable interface and the record of why Jev was considered.
+
 | Question | Finding | Source (date) |
 |---|---|---|
 | What, who | "System One" decision model from **TypeSafe AI, Inc.** (San Francisco; founder Diogo Almeida), public since **15 Sep 2026**, "early access". It returns typed answers with probabilities (Choice up to 255 options, Score up to 10 levels, Noul yes/no; Box for images in 1.14). It **writes no text**, so it cannot return a quote. Our code must build the candidate passages. | typesafe.ai/blog/introducing-system-one-models-and-jev (15 Sep 2026); docs.typesafe.ai/models (read 11 Nov 2026) |
@@ -63,8 +65,8 @@ Bricks 1 to 5c are on `main` of the fork. The dashboard UI (`feat/dashboard-ui`)
 **Recommendation:**
 1. Build the judge behind `MentionJudge`, with identical inputs and outputs for both implementations: candidate passages from code, then a 7-way verdict and a passage id per entity.
 2. Ship our LLM judge as the default.
-3. Score Jev on the same labelled set in batch V2-e. That costs under $0.01 and needs your OK, a TypeSafe or OpenRouter key, and your read of the Master Customer Agreement.
-4. Switch the default only if Jev beats ours on mention F1 and on verdict accuracy, with Wilson intervals that don't overlap ours. A two-month-old single-vendor model never becomes the only judge. The LLM judge stays as the fallback.
+3. Score the candidates on the same labelled set in batch V2-e: Laya (open model on your PC, free) in place of Jev, since there are no Jev credits.
+4. Switch the default only if Laya beats ours on mention F1 and on verdict accuracy, with Wilson intervals that don't overlap ours. A two-month-old single-vendor model never becomes the only judge. The LLM judge stays as the fallback.
 
 ## Global constraints
 
@@ -99,7 +101,7 @@ Bricks 1 to 5c are on `main` of the fork. The dashboard UI (`feat/dashboard-ui`)
    - **C2: close it.** The Listener's `canonicalUrl` (`listener/post.ts:67`) already drops the whole query string, and `normalizeUrl` (`brief/pipeline.ts:113`) strips `utm_*`, `fbclid`, `gclid` and `mc_eid`. V3 citations will reuse `normalizeUrl`.
    - **What waits for the review-site answer:** the probe of the 79 HTTP 400 review fetches, and the news adapter that was never reached because the earlier adapters spent the $0.50 ceiling (finding 73). Both need paid Linkup calls.
 2. **P1 now, before V2** (V2 uses its ids). P4 is doc-only now, with the code in brick 8.
-3. **The judge:** our LLM judge is the default; Jev is scored in V2-e (above).
+3. **The judge:** our LLM judge is the default; Laya (open, local) is scored against it in V2-e. Jev is not scored (no credits).
 4. **Engines for the first real run:** OpenAI, Anthropic, Gemini and Perplexity through their official APIs with web search. **Google AI Overviews and any ChatGPT-UI scraping stay `blocked`** (Bright Data and similar need a terms check, like flag 2a). Known limit: API answers are not identical to the consumer apps.
 5. **Cadence:** the stub target runs daily. Paid targets run **weekly** (Monday 07:00 UTC) until pricing is set; daily is about 4× the cost (envelope below).
 6. **When data can't load:** the section page renders one plain sentence inside the existing frame, with no new styles: "Data is unavailable right now." You restyle it later.
@@ -120,7 +122,7 @@ Bricks 1 to 5c are on `main` of the fork. The dashboard UI (`feat/dashboard-ui`)
 | V2-b | `feat/v2b-seed-settings` | Seeding from the Brief, prompt suggester, routes, Server Actions | 4 golden Briefs seed brand, competitors and prompts; a re-seed keeps your edits |
 | V2-c | `feat/v2c-run-engine` | Target manifest, stub and API targets, workflow, schedule, budget | Stub run fills answers for 4 Briefs with network blocked; double fire is a duplicate |
 | V2-d | `feat/v2d-judge-metrics` | Pre-pass, LLM judge, rollups, formulas, live views | Mentions and Answers render live from stub runs in dev |
-| V2-e | `feat/v2e-judge-eval` | Labelled set, `eval:vis-judge`, Jev adapter (eval only) | Report with Wilson intervals; judge choice recorded |
+| V2-e | `feat/v2e-judge-eval` | Labelled set (78 answers, with a hard-negation block), `eval:vis-judge`, Laya adapter (eval only, local, free) | Report with Wilson intervals by block; judge choice recorded in `04` section 16 |
 | V2-f | `feat/v2f-live-run` | One capped real run (docs only) | Cost and counts recorded in `04` |
 
 ### Batch 0: F0 leftovers (`feat/v0-f0-leftovers`, your PC)
@@ -476,48 +478,100 @@ Model ids per target come from env (`VIS_MODEL_OPENAI`, `VIS_MODEL_ANTHROPIC`, `
 
 **V2-d exit:** stub-mode runs fill Mentions and Answers.
 
-### Batch V2-e: judge evaluation (`feat/v2e-judge-eval`, your PC)
+### Batch V2-e: judge evaluation (`feat/v2e-judge-eval`, your PC) — amended 2026-11-11; done 2026-11-11 (results in `04` section 16: the LLM judge stays the default)
+
+**Change from the first plan:** the TypeSafe Jev adapter is replaced by **Laya**, an open model you run on your PC (Apache-2.0, Python, github.com/NandhaKishorM/laya). There is no key, no Master Customer Agreement step, no dollar cap and no stop-for-OK before the run: it is free and local. Laya replaces Jev as the *candidate*. It does not replace our LLM judge by itself.
+
+**What Laya is, from its own README (read 2026-11-11, nothing run yet; every Laya number below is a claim until we score it):**
+- A classifier, like Jev. It writes no text, so our code still builds the candidate passages and the quote.
+- `laya-serve` answers `POST /v1/systemone` (and `/v1/systemone/batch`) on the same wire protocol as Jev. Our adapter is the Jev-style adapter with a different base URL.
+- Checkpoints: `convaiinnovations/laya-typed-decisions` (the main candidate; the only fine-tuned one, 0.766 on its own benchmark), `laya-multilingual`, and the base `laya` (near chance zero-shot, 0.36 against a 0.46 majority baseline, so we do not score it). Optional later: the vega reader (`laya.Agent(vegaml=True)`).
+- One server can hold several checkpoints. A request's `model` field picks one (`typed-decisions`, `multilingual`, `english`).
+
+**Differences from Jev that shape the adapter:**
+- `confidence` is computed differently (1 minus normalised entropy), so no Jev threshold carries over. We gate on `answer_confidence` (the probability of the reported answer), or on `route` when the vega reader is used. Never on `confidence`.
+- One request is one state, and every question in it is answered on that whole state.
+- Option budget is about 20 options per question (`head_max_len` of 192 or 256 tokens shared by all options) before labels get trimmed.
+- The state room is small: about 463 tokens on the English base, about 978 on `typed-decisions` and `multilingual` (1,024 context). A longer state is truncated.
+
+**Limits that matter for our judge (README "Honest limits"):**
+- Sentiment is weak (DAIR Emotion 0.595, SST-5 0.372). Our verdict is mostly sentiment.
+- Documented negation failures (issue 377): negated requests were still classified as the positive class. They hit our "unlike X", "instead of X" and "not recommended" cases.
+- The yes/no (`noul`) type can follow its option labels instead of the text. We do not use `noul`. Labels in `choice` questions are semantic (never `true`, `false`, `yes`, `no`).
+- The English checkpoint collapses outside English: the four non-English answers use `laya-multilingual`.
 
 **Labelled set:** `agents/fixtures/visibility/judge-set.jsonl`
-- 60 synthetic answers about fictional brands (no real customers), about 240 answer × entity rows.
-- **Mix (number of answers):**
+- 78 synthetic answers about fictional brands (no real customers), 167 answer × entity rows.
+- Each row carries `verdict` plus `passageHint`. The assistant drafts the labels; you can review them in a `YOUR_LABEL` column (as in brick 5), and the report is re-scored on your labels if you fill it.
+- The hard block is added on purpose. **It is reported separately** from the base set, and so are the non-English rows.
 
-  | Case | Answers |
-  |---|---|
-  | Plain listing | 20 |
-  | Warned against or negative | 8 |
-  | Mixed | 6 |
-  | Competitor-only | 8 |
-  | Everyday-word brand names | 6 |
-  | "Unlike X" or "instead of X" | 4 |
-  | Misspelling, variant or possessive | 4 |
-  | French, Spanish, German or Portuguese | 4 |
+  | Block | Case | Answers |
+  |---|---|---|
+  | Base | Plain listing | 18 |
+  | Base | Warned against or negative | 8 |
+  | Base | Mixed | 6 |
+  | Base | Competitor-only | 8 |
+  | Base | Everyday-word brand names | 6 |
+  | Base | Misspelling, variant or possessive | 4 |
+  | Base | French, Spanish, German, Portuguese | 4 |
+  | Hard | "Unlike X" | 6 |
+  | Hard | "Instead of X" | 6 |
+  | Hard | "Not recommended" / "avoid X" | 6 |
+  | Hard | Sarcasm | 6 |
 
-- **Labels:** each row carries `verdict` plus `passageHint`. The assistant drafts the labels; you review them in a `YOUR_LABEL` column, as in brick 5.
 - After V2-f, add 20 real answers that you label.
+- Wilson intervals on about 200 rows are wide (roughly ±6 to 10 points), and narrower blocks are wider still. A switch needs a large gap. The expected outcome is that the LLM judge stays the default.
 
-**Script** `agents/scripts/eval-vis-judge.ts`, run with `npm run eval:vis-judge -- --judge llm|jev [--run]`. Without `--run` it prints the token estimate and the dollar quote, then exits.
+**Three judges, same set, same inputs:**
+1. **Our LLM judge** on the free Verifier model (`MODEL_VIS_JUDGE`, default `ollama-cloud/nemotron-3-super`). Free tier, needs `OLLAMA_API_KEY`; no paid model.
+2. **`laya-typed-decisions`**, plus **`laya-multilingual`** for the four non-English answers. Both held by one `laya-serve`.
+3. **Vega**, optional: only if you run its `fit` step yourself and give me a base URL or checkpoint. It is not on the required path.
 
-**Metrics:**
-- mention precision, recall and F1 with `wilson` 95% intervals
+**Laya adapter** `agents/src/visibility/judge/laya.ts`, eval only, behind `VIS_LAYA=1`:
+- Env: `VIS_LAYA_URL` (default `http://127.0.0.1:8000`) and, only if you start the server with `LAYA_API_KEY`, `VIS_LAYA_API_KEY`. The URL must be a loopback address unless you say otherwise.
+- Same `MentionJudge` input and output as our LLM judge: the cleaned answer and, per named entity, the candidate passages from code. Quote and position stay in code.
+- Per entity, two questions in one request: `e{n}__verdict` (Choice over the 7 verdicts, semantic labels with a short description each: `positive`, `neutral`, `negative`, `mixed`, `other_meaning`, `other_company`, `no_info`) and `e{n}__evidence` (Choice over passage ids `p1…`, each described by its first 12 words, at most 6 passages so the option budget holds). Each question's instructions name the entity.
+- State = the entity passages (not the whole answer), in answer order and capped to the checkpoint's state room. If the state does not fit, the answer is left **unjudged** (`judge_unavailable`) and counted as `truncated` in the report. The truncation signal in the HTTP reply is checked in the first real run; until then a length estimate is used.
+- Mention = summed probability of the four sentiment verdicts. It is reported at **0.5** and at **0.3** (Elmo's value). Verdict = argmax. Gating and calibration use `answer_confidence`.
+- The `__evidence` question is also scored against a plain rule (the entity's first passage). If Laya's choice is not better than that rule, the adapter drops the question and uses the rule.
+- The request's `model` field picks `typed-decisions`, or `multilingual` for a non-English answer.
+- Eval only: it writes nothing to the database. `vis_mentions.judge_kind` (migration 0009) allows only `llm` and `jev`. If Laya ever becomes the default, a migration 0010 adds `laya` (and the `judgeKind` type in `judge/run.ts` changes with it). Not part of V2-e.
+
+**Script** `agents/scripts/eval-vis-judge.ts`, run with `npm run eval:vis-judge -- --judge llm|laya [--run]`. Without `--run` it prints the row counts, the model and the endpoint it would use, then exits.
+
+**Metrics** (pooled, and by block: base, hard, non-English):
+- mention precision, recall and F1, with `wilson` 95% intervals
 - 7-way verdict accuracy, and sentiment accuracy on mentioned rows, with Cohen's kappa
 - passage agreement (the chosen passage contains `passageHint`)
 - position exact rate
-- cost per answer
-- latency p50 and p95
+- for Laya: `answer_confidence` reliability (bins and ECE) and the share of truncated answers
+- latency p50 and p95 per answer (client wall time on CPU)
+- memory: I read `docker stats --no-stream` (or `ps` RSS) for the `laya-serve` process before and after the run
 
 **Provisional bars** (free models; re-set in Q): mention precision ≥ 0.90, recall ≥ 0.90, sentiment accuracy ≥ 0.75, quote validity 1.00 (code-enforced).
 
-**Jev adapter** `judge/jev.ts`, eval only, behind `VIS_JEV=1`:
-- Calls `POST https://api.typesafe.ai/v1/systemone` with model `jev-1.14.0`, or OpenRouter's Decisions API with `typesafe/jev-1.13`.
-- Asks two questions per entity, `__verdict` (a Choice over the 7 verdicts) and `__evidence` (a Choice over passage ids).
-- Mention = summed probability of the 4 sentiment verdicts > 0.5. The eval also reports the 0.3 threshold Elmo uses.
+**Decision rule (unchanged):** the LLM judge stays the default unless Laya beats it on **mention F1 and on verdict accuracy**, with non-overlapping Wilson 95% intervals. The hard-negation block is reported on its own. *For you to decide:* should a Laya win on the pooled set but a loss on the hard block also keep the LLM judge as the default? I would say yes.
 
 **Steps:**
-- [ ] **Step 1: unit tests.** `the eval scorer computes F1 and Wilson on a toy set`, and `the Jev adapter maps a recorded response`, using a committed fixture made from the docs example, with no network.
-- [ ] **Step 2:** run the LLM judge on the free model on your PC (no spend).
-- [ ] **Step 3: stop for your OK, then run Jev.** You create the TypeSafe or OpenRouter key and read the Master Customer Agreement. Estimated cost: 60 answers × about 3k tokens × $0.042 per million is about $0.008; cap `VIS_EVAL_MAX_USD=0.05`.
-- [ ] **Step 4:** write the results into `04` (new section 15) and the decision into `06-ai-visibility.md`. Commit `eval(visibility): mention judge comparison (V2-e)`. Stop.
+- [ ] **Step 1: unit tests, no network.**
+  - `the eval scorer computes F1, accuracy, kappa and Wilson on a toy set`
+  - `the Laya adapter maps a recorded response (choice, probabilities, answer_confidence) to verdicts and a passage id`
+  - `labels are semantic: no question uses true, false, yes or no as an option`
+  - `the verdict question has 7 options and the evidence question at most 6, each description at most 12 words`
+  - `gating reads answer_confidence and ignores confidence`
+  - `a non-English answer asks the multilingual checkpoint, an English one typed-decisions`
+  - `a state that does not fit the room leaves the answer unjudged`
+  - `the adapter refuses to run without VIS_LAYA=1 and refuses a non-loopback URL`
+  - The recorded response is built from the README's wire format. It is marked as unverified until Step 4 replaces it with a real one.
+- [ ] **Step 2:** write the labelled set (78 answers). Run our LLM judge on it with the free Verifier model.
+- [ ] **Step 3: you start `laya-serve`** on your PC (your steps, with both checkpoints, `LAYA_REVISION` pinned to a commit hash) and give me the base URL. I run `npm run eval:vis-judge -- --judge laya --run`. Free and local.
+- [ ] **Step 4:** save one real Laya response as the fixture and re-run Step 1's tests against it. Write the results into `04` (**new section 16**, because section 15 holds the F0 leftovers), including:
+  - the model revision hashes used, and the `laya` package version
+  - CPU latency p50 and p95
+  - memory use
+  - the full scores by block
+  
+  Write the decision into `06-ai-visibility.md`. Commit `eval(visibility): mention judge comparison (V2-e)`. Stop.
 
 ### Batch V2-f: one capped real run (`feat/v2f-live-run`, your PC; needs your cost OK first)
 
@@ -554,7 +608,7 @@ Model ids per target come from env (`VIS_MODEL_OPENAI`, `VIS_MODEL_ANTHROPIC`, `
 - Brief accuracy replay (brick 2)
 - Streaks check (brick 3)
 - brick 6 groundedness
-- the V2-e judge eval on paid models: re-set the bars, and decide whether Jev or the LLM judge is the default
+- the V2-e judge eval on paid models: re-set the bars, and decide whether Laya (or a later candidate) or the LLM judge is the default
 - the prompt suggester quality, judged by you on the 4 golden Briefs
 
 ## Risks
@@ -564,7 +618,9 @@ Model ids per target come from env (`VIS_MODEL_OPENAI`, `VIS_MODEL_ANTHROPIC`, `
 | Answer-engine terms (storing and showing outputs, automated querying) | Every target starts `needs_review` (flag 2d). Customer runs refuse it until you clear each one. Scraping targets stay `blocked`. |
 | Provider cost | Quote before every paid call; caps per run ($0.50) and per month ($10.00); weekly cadence; no automatic paid retries; stub in CI and dev. |
 | Judge dependency | `MentionJudge` interface; two implementations scored on the same set; the LLM judge stays as the fallback; `judge_version` allows re-judging. |
-| Jev terms and retention | Master Customer Agreement not read; the ZDR scope is contradictory; US processing. Eval only, on synthetic data, until you decide. |
+| Laya's own limits | Near chance zero-shot on the base checkpoints, weak sentiment, documented negation failures (issue 377), English checkpoint collapses outside English. Only `typed-decisions` is fine-tuned. Mitigation: it is a scored candidate, not the default; the hard-negation block is reported on its own; every Laya figure is a claim until we score it. |
+| A Python service next to a Node backend | Laya is Python and PyTorch; the backend is Node. Eval only for now (a local `laya-serve`, loopback URL). If Laya ever wins: a second container, pinned model revision and digests (`LAYA_REVISION`, `LAYA_SHA256_DIGESTS`), no network at run time (`HF_HUB_OFFLINE=1`), an API key (`LAYA_API_KEY`), and weights from the `convaiinnovations` Hugging Face account (a supply-chain decision for you). |
+| AWS container sizing for Laya (only if Laya wins) | Its quickstart asks for 8 GB RAM and 10 GB disk on CPU; all three checkpoints are about 2.4 GB of weights. One request shares one state, and the state room is small, so long answers need passages, not the whole text. Size from the measured p50, p95 and memory in `04` section 16, not from the README. Out of scope until then. |
 | Merge conflicts with your UI work | Only V1-c touches your files (imports and calls only). It runs on a day you pick, after merging `feat/dashboard-ui` into the stack. Every other batch adds new files only. |
 | Stacked PRs get no CI | Local gates are the evidence. CI runs when the stack reaches `main`. |
 | Per-tenant data in the Next cache | The cache key is the `projectId` argument only. The session is read outside cache scopes, and error results are never cached. |
@@ -587,4 +643,4 @@ Model ids per target come from env (`VIS_MODEL_OPENAI`, `VIS_MODEL_ANTHROPIC`, `
 2. `docker compose up` (db, agents-migrate, agents, web), then migrations 0001 to 0009 on a fresh volume.
 3. With `DASHBOARD_SOURCE=sample`: every section looks as it does before V1-c (screenshots at 375 and 1440).
 4. With `DASHBOARD_SOURCE=live` and `DEPLOY_ENV=development`: seed `dev-project`, run the stub, and Mentions and Answers show live numbers with `isSample: false`. Stop the agents container: the page shows the plain "unavailable" sentence within 5 s.
-5. V2-e report and V2-f cost recorded in `04`.
+5. V2-e report (`04` section 16) and V2-f cost recorded in `04`.
