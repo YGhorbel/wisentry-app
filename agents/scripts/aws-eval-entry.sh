@@ -1,0 +1,42 @@
+#!/bin/sh
+# Entry point of the eval image on AWS (one-off ECS task, infra/lib/eval-stack.ts). Runs one eval, then copies the result
+# files it wrote to s3://$EVAL_BUCKET/runs/<stamp>-<name>/. Stdout (counts and rates only) goes to CloudWatch Logs.
+# Usage (as the task command): <brief|streaks|insights|onboarding|verifier|live|vis-judge> [extra args for the script]
+set -eu
+name="${1:-brief}"
+[ $# -gt 0 ] && shift
+case "$name" in
+  brief)      set -- npm run eval:brief -- "$@" ;;
+  streaks)    set -- npm run eval:brief -- --only streaks "$@" ;;
+  insights)   set -- npx tsx scripts/eval-insights.ts "$@" ;;
+  onboarding) set -- npx tsx scripts/eval-onboarding.ts "$@" ;;
+  verifier)   set -- npm run eval:verifier -- "$@" ;;
+  live)       set -- npm run eval:live -- "$@" ;;
+  vis-judge)  set -- npm run eval:vis-judge -- --judge llm "$@" ;;
+  *) echo "unknown eval: $name (brief, streaks, insights, onboarding, verifier, live, vis-judge)" >&2; exit 2 ;;
+esac
+
+stamp="$(date -u +%Y%m%dT%H%M%SZ)-$name"
+marker="/tmp/eval-start"
+touch "$marker"
+echo "eval $name starting ($stamp)"
+
+status=0
+"$@" || status=$?
+
+# Upload only files written by this run (newer than the marker). A failed run still uploads what it wrote.
+if [ -n "${EVAL_BUCKET:-}" ]; then
+  files="$(find /app -path /app/node_modules -prune -o -type f -newer "$marker" -print)"
+  if [ -n "$files" ]; then
+    echo "$files" | while IFS= read -r f; do
+      aws s3 cp --only-show-errors "$f" "s3://$EVAL_BUCKET/runs/$stamp/${f#/app/}"
+    done
+    echo "results: s3://$EVAL_BUCKET/runs/$stamp/"
+  else
+    echo "results: none written"
+  fi
+else
+  echo "EVAL_BUCKET is not set: results stay in the container" >&2
+fi
+echo "eval $name finished with exit code $status"
+exit "$status"

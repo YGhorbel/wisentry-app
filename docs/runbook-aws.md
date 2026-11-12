@@ -135,3 +135,29 @@ When the agents service is added:
 - Engine keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `PERPLEXITY_API_KEY`) go into Secrets Manager and reach the container with `ecs.Secret.fromSecretsManager`.
 - Egress: Bedrock through an interface VPC endpoint (`com.amazonaws.us-east-1.bedrock-runtime`). The four engine APIs and public pages need a NAT gateway (about $32 a month): decide at the deploy step.
 - Verify after the first deploy: CloudTrail → Event history, event name `InvokeModel`, user name = the task role's session.
+
+## Evals on AWS (stack `WisentryEval`)
+
+Full AWS is the default (2026-11-11): the accuracy replays and paid runs execute as one-off Fargate tasks, not on the PC. The stack (`infra/lib/eval-stack.ts`) is standalone: its own VPC with public subnets and no NAT, a security group with no inbound rule, the private image repository `wisentry-agents-eval`, the log group `/wisentry/eval` (30 days), a private results bucket (files deleted after 30 days), the secret `wisentry/eval-engines` (the four engine keys, "set-me" until you fill them) and the task family `wisentry-eval` (1 vCPU, 2 GB). The task role may call only the Bedrock models listed above and write to the bucket. CI never deploys it, and an infra test proves the web and base stacks are identical with or without it.
+
+**Cost.** About $0.50 a month while it exists (the secret $0.40, the image about $0.10). A 20-minute run is about $0.02 of Fargate and public IP, plus its Bedrock tokens.
+
+1. **PC, once:** deploy only this stack.
+   ```bash
+   cd infra && npx cdk deploy WisentryEval --exclusively
+   ```
+   Check: `aws cloudformation describe-stacks --stack-name WisentryEval --query "Stacks[0].StackStatus"` prints `CREATE_COMPLETE`.
+2. **PC, after each change to `agents/`:** build and push the eval image. The site snapshots in your local `agents/fixtures/real-sites/snapshots/` go into the image; `.env` never does.
+   ```bash
+   scripts/aws-eval.sh push
+   ```
+3. **PC:** start an eval (this spends Bedrock tokens), then follow it.
+   ```bash
+   scripts/aws-eval.sh run brief --adjusted
+   ```
+   ```bash
+   scripts/aws-eval.sh logs <task id>
+   ```
+   Names: `brief`, `streaks`, `insights`, `onboarding`, `verifier`, `live`, `vis-judge`. Extra arguments go to the script. Result files land in `s3://<BucketName>/runs/<stamp>-<name>/`; the log line `results:` gives the path.
+4. **Before a paid visibility run only:** AWS console → Secrets Manager → `wisentry/eval-engines` → Retrieve secret value → Edit, and replace each `set-me`.
+5. **To remove it:** `cd infra && npx cdk destroy WisentryEval`. The bucket and the secret are kept (delete them by hand).

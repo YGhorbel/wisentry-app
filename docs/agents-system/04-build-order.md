@@ -176,6 +176,8 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 
 AWS credentials for the agents container (2026-11-11): compose mounts `~/.aws` read-only with `AWS_PROFILE` (default `wisentry-bedrock`, a Bedrock-only role) and `AWS_REGION`, and reads `agents/.env` as an env file (closes finding 67(g)). ECS is docs only (`docs/runbook-aws.md`, "Agents service: Bedrock access"): there is no agents service in `infra/` yet.
 
+Full AWS (2026-11-11): models are Bedrock only (`assertBedrockOnly` stops boot on any other provider), and evals run as one-off Fargate tasks in the standalone `WisentryEval` stack (`infra/lib/eval-stack.ts`, `scripts/aws-eval.sh`, runbook "Evals on AWS").
+
 Findings from building brick 1 (docs corrected in the same commit):
 
 1. `PostgresStoreVNext` requires an explicit `observability` connection. In dev it reuses the same database in its own schema (`mastra_obs`) and logs a warning at construction. Its docs call it low-volume only.
