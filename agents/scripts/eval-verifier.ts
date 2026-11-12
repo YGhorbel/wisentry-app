@@ -6,8 +6,9 @@ import { writeFileSync } from "node:fs";
 import { runFixtures } from "../fixtures/claims/load";
 import { createJudgeAgent, makeJudge } from "../src/ledger/judge";
 import { memoryLedgerStore } from "../src/ledger/store";
-import { assertVerifierIndependent, familyOf, modelFor, verifierModel } from "../src/models";
+import { assertBedrockOnly, assertVerifierIndependent, familyOf, modelFor, verifierModel } from "../src/models";
 
+assertBedrockOnly();
 assertVerifierIndependent();
 const MODEL = verifierModel();
 const OUT = process.env.EVAL_OUT ?? new URL("../fixtures/claims/results/eval-verifier-result.json", import.meta.url).pathname;

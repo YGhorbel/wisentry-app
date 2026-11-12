@@ -31,7 +31,7 @@ export function createSuggesterAgent(model: MastraModelConfig, tuning: Suggester
       maxSteps: 1,
       modelSettings: { temperature: 0.2, maxOutputTokens: tuning.maxOutputTokens, timeout: { totalMs: 60_000 } },
       // Which key a provider reads varies; unknown keys are ignored.
-      ...(tuning.reasoningEffort ? { providerOptions: { openai: { reasoningEffort: tuning.reasoningEffort }, "ollama-cloud": { reasoningEffort: tuning.reasoningEffort }, openaiCompatible: { reasoningEffort: tuning.reasoningEffort } } } : {}),
+      ...(tuning.reasoningEffort ? { providerOptions: { openai: { reasoningEffort: tuning.reasoningEffort }, openaiCompatible: { reasoningEffort: tuning.reasoningEffort } } } : {}),
     },
   });
 }

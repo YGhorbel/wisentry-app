@@ -25,10 +25,11 @@ import { runMode } from "../src/insights/run";
 import { memoryInsightStore } from "../src/insights/store";
 import { createInsightTools } from "../src/insights/tools";
 import { createInsightWorkflows, type InsightResult } from "../src/insights/workflows";
-import { assertEvalJudgeIndependent, assertVerifierIndependent, evalJudgeModel, insightModel, modelFor, verifierModel } from "../src/models";
+import { assertBedrockOnly, assertEvalJudgeIndependent, assertVerifierIndependent, evalJudgeModel, insightModel, modelFor, verifierModel } from "../src/models";
 import { mockModel } from "../tests/helpers/mock-model";
 
 if (process.env.DEPLOY_ENV === "production") throw new Error("eval:insights must not run against production");
+assertBedrockOnly();
 assertVerifierIndependent();
 assertEvalJudgeIndependent();
 const stamp = Date.now().toString(36);

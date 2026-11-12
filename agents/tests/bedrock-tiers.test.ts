@@ -74,11 +74,11 @@ describe("independence rules hold for the defaults", () => {
 });
 
 describe("preflight for Bedrock models", () => {
-  it("asks for AWS credentials, and for the Ollama key only when an Ollama model is used", () => {
+  it("asks for AWS credentials and refuses any model that is not on Bedrock", () => {
     expect(() => requireModelKeys(["bedrock/amazon.nova-lite-v1:0"], {})).toThrow(/AWS credentials/);
     expect(() => requireModelKeys(["bedrock/amazon.nova-lite-v1:0"], { AWS_PROFILE: "dev" })).not.toThrow();
     expect(() => requireModelKeys(["bedrock/amazon.nova-lite-v1:0"], { AWS_ACCESS_KEY_ID: "a", AWS_SECRET_ACCESS_KEY: "b" })).not.toThrow();
-    expect(() => requireModelKeys(["bedrock/amazon.nova-lite-v1:0", "ollama-cloud/gpt-oss:20b"], { AWS_PROFILE: "dev" })).toThrow(/OLLAMA_API_KEY/);
+    expect(() => requireModelKeys(["bedrock/amazon.nova-lite-v1:0", "ollama-cloud/gpt-oss:20b"], { AWS_PROFILE: "dev" })).toThrow(/Amazon Bedrock only/);
   });
 });
 

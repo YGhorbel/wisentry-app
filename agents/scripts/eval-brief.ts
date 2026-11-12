@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Agent } from "@mastra/core/agent";
 import { z } from "zod";
-import { assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
+import { assertBedrockOnly, assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
 import { resolveModel } from "../src/bedrock-model";
 import { createExtractorAgent, makeExtract } from "../src/brief/agents/extractor";
 import { createSuggesterAgent, makeSuggest } from "../src/brief/agents/suggester";
@@ -19,6 +19,7 @@ import { scoreAdjusted, type AdjustedJudge, type Flip } from "../src/brief/score
 import { createBriefService, memoryBriefStore } from "../src/brief/service";
 import { createBriefFromSiteWorkflow, type BriefDeps, type BriefFromSiteResult } from "../src/brief/workflow";
 
+assertBedrockOnly();
 assertJudgeIndependent();
 assertEvalJudgeIndependent();
 // Rendering is OFF unless asked for: `npm run eval:brief -- --render` replays the saved rendered snapshots of JS-shell sites.

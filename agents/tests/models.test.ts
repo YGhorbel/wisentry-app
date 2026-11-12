@@ -82,21 +82,32 @@ describe("verifier judge (P02)", () => {
   });
 });
 
+describe("assertBedrockOnly (full AWS)", () => {
+  it("passes the defaults and Bedrock overrides, and stops on any other provider with the setting's name", async () => {
+    const { assertBedrockOnly } = await import("../src/models");
+    expect(() => assertBedrockOnly({})).not.toThrow();
+    expect(() => assertBedrockOnly({ MODEL_MID: "bedrock/amazon.nova-pro-v1:0", MODEL_VIS_JUDGE: "bedrock/deepseek.v3.2" })).not.toThrow();
+    expect(() => assertBedrockOnly({ MODEL_CHEAP: "ollama-cloud/gpt-oss:20b" })).toThrow(/^MODEL_CHEAP must be a bedrock\//);
+    expect(() => assertBedrockOnly({ MODEL_EVAL_JUDGE: "google/gemini-3.5-flash-lite" })).toThrow(/MODEL_EVAL_JUDGE/);
+    expect(() => assertBedrockOnly({ MODEL_VIS_JUDGE: "openrouter/x" })).toThrow(/MODEL_VIS_JUDGE/);
+  });
+});
+
 describe("MODEL_INSIGHT", () => {
   it("falls back to MODEL_MID, and an override is used by the insight agents only", async () => {
     const { insightModel, modelFor } = await import("../src/models");
-    expect(insightModel({ MODEL_MID: "ollama-cloud/a-mid" })).toBe("ollama-cloud/a-mid");
+    expect(insightModel({ MODEL_MID: "bedrock/a-mid" })).toBe("bedrock/a-mid");
     expect(insightModel({})).toBe(modelFor("mid", {}));
-    const env = { ...OLLAMA, MODEL_INSIGHT: "ollama-cloud/gemma4:31b" };
-    expect(insightModel(env)).toBe("ollama-cloud/gemma4:31b");
-    expect(modelFor("mid", env)).toBe("ollama-cloud/gpt-oss:120b"); // the Brief extractor and the other mid users keep MODEL_MID
+    const env = { MODEL_CHEAP: "bedrock/amazon.nova-lite-v1:0", MODEL_MID: "bedrock/mistral.mistral-large-3-675b-instruct", MODEL_INSIGHT: "bedrock/amazon.nova-pro-v1:0", MODEL_VERIFIER: "bedrock/deepseek.v3.2" };
+    expect(insightModel(env)).toBe("bedrock/amazon.nova-pro-v1:0");
+    expect(modelFor("mid", env)).toBe("bedrock/mistral.mistral-large-3-675b-instruct"); // the Brief extractor and the other mid users keep MODEL_MID
     const { createRealInsightDeps } = await import("../src/insights/real");
     const deps = createRealInsightDeps({ pool: {} as never, env: { INSIGHTS_ENABLED: "1", ...env } })!;
-    expect(await deps.agents.segments.getModel()).toMatchObject({ modelId: expect.stringContaining("gemma4") });
+    expect(await deps.agents.segments.getModel()).toMatchObject({ modelId: expect.stringContaining("nova-pro") });
     const { createRealBriefDeps } = await import("../src/brief/real");
     const brief = createRealBriefDeps({ pool: {} as never, env });
-    expect(await brief.agents.extractor.getModel()).toMatchObject({ modelId: expect.stringContaining("gpt-oss:120b") }); // the Brief extractor is unchanged
-    expect(await deps.labeller.getModel()).toMatchObject({ modelId: expect.stringContaining("gpt-oss:20b") });
+    expect(await brief.agents.extractor.getModel()).toMatchObject({ modelId: expect.stringContaining("mistral-large-3") }); // the Brief extractor is unchanged
+    expect(await deps.labeller.getModel()).toMatchObject({ modelId: expect.stringContaining("nova-lite") });
   });
   it("refuses an insight model from the Verifier's family", async () => {
     const { assertVerifierIndependent } = await import("../src/models");

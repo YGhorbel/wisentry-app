@@ -29,7 +29,8 @@ services:
 
   agents:
     build: { context: ./agents, target: run }
-    # agents/.env (gitignored) supplies MODEL_*, VIS_*, INSIGHT_* and the engine keys; the entries under `environment` win over it.
+    # agents/.env (gitignored) supplies MODEL_*, VIS_*, INSIGHT_* and the four engine keys; the entries under `environment` win over it,
+    # even when empty, so never list an engine key there.
     env_file:
       - path: ./agents/.env
         required: false
@@ -42,11 +43,9 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN:?set MASTRA_INTERNAL_TOKEN in .env}
-      OLLAMA_API_KEY: ${OLLAMA_API_KEY:-}
       LINKUP_API_KEY: ${LINKUP_API_KEY:-} # live Listener source, off unless LISTENER_SOURCES=linkup
       LISTENER_SOURCES: ${LISTENER_SOURCES:-}
       LISTENER_MAX_USD: ${LISTENER_MAX_USD:-}
-      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
       FETCHER_URL: http://fetcher:4200
       PROFILE_STAGES: ${PROFILE_STAGES:-} # development latency profiling only (agents/src/profile.ts)
       PROFILE_BYPASS_CACHE: ${PROFILE_BYPASS_CACHE:-}

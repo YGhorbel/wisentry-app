@@ -10,9 +10,9 @@ type Settings = { region?: string; credentialProvider?: unknown };
 const fakeFactory = (calls: Settings[]) => (s: Settings) => { calls.push(s); return { languageModel: (id: string) => ({ modelId: id, provider: "amazon-bedrock", specificationVersion: "v4" }) }; };
 
 describe("resolveModel", () => {
-  it("leaves ordinary model ids as they are", () => {
-    expect(resolveModel("ollama-cloud/nemotron-3-super")).toBe("ollama-cloud/nemotron-3-super");
-    expect(resolveModel("google/gemini-3.5-flash-lite")).toBe("google/gemini-3.5-flash-lite");
+  it("refuses every model string that is not bedrock/ (full AWS)", () => {
+    expect(() => resolveModel("ollama-cloud/nemotron-3-super")).toThrow(/Amazon Bedrock only/);
+    expect(() => resolveModel("google/gemini-3.5-flash-lite")).toThrow(/Amazon Bedrock only/);
   });
   it("turns bedrock/<id> into a Bedrock language model, with the region from AWS_REGION or us-east-1", () => {
     const calls: Settings[] = [];

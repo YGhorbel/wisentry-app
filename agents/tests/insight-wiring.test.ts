@@ -25,7 +25,7 @@ describe("insight wiring", () => {
   });
   it("buildMastra registers the three workflows only when given insights, and agents only when passed", () => {
     const deps = createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1" } })!;
-    const base = { storage: new InMemoryStore() as never, model: "ollama-cloud/gpt-oss:20b", internalToken: "t" };
+    const base = { storage: new InMemoryStore() as never, model: "bedrock/amazon.nova-lite-v1:0", internalToken: "t" };
     expect(Object.keys(buildMastra(base).listWorkflows())).not.toContain("insightExplore");
     const on = buildMastra({ ...base, insights: { workflows: createInsightWorkflows(deps), agents: {} } });
     expect(Object.keys(on.listWorkflows()).sort()).toEqual(expect.arrayContaining(["insightExplore", "insightObjections", "insightSegments"]));

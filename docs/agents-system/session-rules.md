@@ -11,7 +11,7 @@ Standing rules for every build session. When a rule here and a design doc disagr
 - Open-source Mastra only: no Mastra Platform/Cloud, no Enterprise-licence features, no alpha or beta features (Knowledge, harness workers). `mastra dev` Studio is for development only.
 - Mastra is a separate server in `agents/`. Next never calls a model.
 - Before production everything runs from open-source Docker images (`pgvector/pgvector:pg17`, Mailpit, our Node 22 images). AWS services are chosen later. No local models.
-- Test models are hosted: Ollama Cloud free models (Gemini's free tier is too small: about 20 requests a day per model), OpenRouter if needed. The judge and the injection detector use a different **model family** than the generator; roles and probe results are in `01-architecture.md` 6.4.1. Embeddings come from AWS Bedrock through `@ai-sdk/amazon-bedrock`.
+- **Full AWS (2026-11-11, replaces the Ollama Cloud rule):** every model call, tier, judge, Verifier and embedder, goes through Amazon Bedrock (`bedrock/<model id>`); any other provider stops the server at boot (`assertBedrockOnly`). Evals and paid runs execute on AWS, not on the founder's PC. The judge and the injection detector use a different **model family** than the generator; roles are in `agents/src/models.ts`. The four answer engines of the visibility runs stay on their direct APIs.
 - Our own cost service is authoritative for spend; Mastra's `TokenCostControl` is an extra brake.
 - Rule R5: never scrape Reddit, X or any platform that restricts it, even for tests. Validate with replay fixtures first. Scrapling is optional and only if an eval shows JS-heavy sites failing.
 - shadcn is set up (base-nova): do not re-run `shadcn init`; follow `docs/stack.md`.

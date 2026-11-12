@@ -8,7 +8,7 @@ vi.mock("@ai-sdk/amazon-bedrock", () => ({
 import { hasAwsCredentials, bedrockEmbedder } from "../src/ledger/embed";
 import { assertSemantic, preflight, requireModelKeys } from "../src/insights/preflight";
 
-const OLLAMA = ["ollama-cloud/gpt-oss:20b"];
+const BEDROCK = ["bedrock/amazon.nova-lite-v1:0"];
 beforeEach(() => { created.length = 0; });
 
 describe("bedrock credentials", () => {
@@ -35,28 +35,27 @@ describe("bedrock credentials", () => {
 });
 
 describe("eval preflight", () => {
-  it("fails with one clear line when OLLAMA_API_KEY is missing", async () => {
-    expect(() => requireModelKeys(OLLAMA, {})).toThrow(/^OLLAMA_API_KEY is missing/);
-    await expect(preflight({}, OLLAMA)).rejects.toThrow(/OLLAMA_API_KEY is missing/);
-    expect(() => requireModelKeys(["google/gemini"], {})).not.toThrow();
+  it("refuses a model that is not on Bedrock with one clear line", async () => {
+    expect(() => requireModelKeys(["ollama-cloud/gpt-oss:20b"], { AWS_PROFILE: "p" })).toThrow(/^Models run on Amazon Bedrock only/);
+    await expect(preflight({ AWS_PROFILE: "p" }, ["google/gemini"])).rejects.toThrow(/Amazon Bedrock only/);
   });
-  it("no AWS credentials: filter-only, said plainly", async () => {
-    expect(await preflight({ OLLAMA_API_KEY: "k" }, OLLAMA)).toMatchObject({ mode: "filter-only", note: expect.stringContaining("filter-only") });
+  it("no AWS credentials: a Bedrock model cannot run, said plainly", async () => {
+    await expect(preflight({}, BEDROCK)).rejects.toThrow(/AWS credentials are missing/);
   });
   it("credentials that the chain cannot resolve: filter-only, said plainly, no embed call", async () => {
     const make = vi.fn();
-    const r = await preflight({ OLLAMA_API_KEY: "k", AWS_PROFILE: "gone" }, OLLAMA, make, async () => false);
+    const r = await preflight({ AWS_PROFILE: "gone" }, BEDROCK, make, async () => false);
     expect(r.mode).toBe("filter-only");
     expect(r.note).toMatch(/cannot resolve/);
     expect(make).not.toHaveBeenCalled();
   });
   it("an embedder that fails its probe stops the eval: run is NOT semantic", async () => {
     const make = () => (async () => { throw new Error("denied"); }) as never;
-    await expect(preflight({ OLLAMA_API_KEY: "k", AWS_PROFILE: "p" }, OLLAMA, make, async () => true)).rejects.toThrow(/^embedder failed, run is NOT semantic/);
+    await expect(preflight({ AWS_PROFILE: "p" }, BEDROCK, make, async () => true)).rejects.toThrow(/^embedder failed, run is NOT semantic/);
   });
   it("a working probe yields the embedder and bedrock mode", async () => {
     const make = () => (async () => [[0.1, 0.2]]) as never;
-    expect(await preflight({ OLLAMA_API_KEY: "k", AWS_PROFILE: "p" }, OLLAMA, make, async () => true)).toMatchObject({ mode: "bedrock" });
+    expect(await preflight({ AWS_PROFILE: "p" }, BEDROCK, make, async () => true)).toMatchObject({ mode: "bedrock" });
   });
   it("assertSemantic stops a run where every themed run lost its embeddings", () => {
     expect(() => assertSemantic([{ counts: { embedFailed: 1 } }, { counts: { embedFailed: 2 } }])).toThrow(/NOT semantic/);
