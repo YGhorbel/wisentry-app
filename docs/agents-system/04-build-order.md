@@ -457,3 +457,20 @@ Hard cases: "unlike X" 1.000; "instead of X" 0.750; "not recommended" 1.000; sar
    - A direct probe explains it: for "Unlike Halo, which is known to sting, Lumen is gentle." the model gave nearly the same flat probabilities for Lumen and for Halo (stance "positive" about 0.5 for both). It barely uses the `company` field, so the state split cannot fix negation.
    - The gap to the LLM judge stays large (best Laya verdict 0.653 against 0.921, intervals do not overlap). **The decision in item 83 stands: the LLM judge is the default.**
    - Not tried: vega `fit` and `laya-train` fine-tuning. Both need either real labelled answers or thousands of teacher-labelled rows; revisit after the first real run (V2-f) if Laya is still wanted for speed or vendor independence.
+
+86. **Mention judge on Amazon Bedrock (2026-11-11).** Five candidates scored through `bedrock/<model id>` on the same 78 answers (167 rows), one run each, nothing tuned, prompt unchanged. All five are authorized for the account and none is an answer-engine vendor. Wilson 95% intervals on verdict accuracy.
+
+| Model | Verdict acc. (all) | Hard block | Mention F1 | Coverage | p50 / p95 | Cost of the run* |
+|---|---|---|---|---|---|---|
+| `mistral.mistral-large-3-675b-instruct` | **0.910** [0.857–0.945] | 0.938 | 0.996 | 1.00 | 1.1 s / 2.5 s | $0.032 |
+| `deepseek.v3.2` | **0.910** [0.857–0.945] | 0.917 | 0.996 | 1.00 | 3.2 s / 9.8 s | $0.040 |
+| `amazon.nova-pro-v1:0` | 0.856 [0.795–0.901] | 0.938 | 0.993 | 1.00 | 4.3 s / 7.4 s | about $0.06** |
+| `nvidia.nemotron-super-3-120b` | 0.836 [0.772–0.885] | 0.891 | 0.993 | 0.988 (1 unusable) | 1.2 s / 1.8 s | $0.011 |
+| `amazon.nova-lite-v1:0` | 0.832 [0.768–0.881] | 0.896 | 0.993 | 1.00 | 0.8 s / 1.1 s | $0.004 |
+
+   \*Estimated from the tokens the model reported and the AWS Pricing API standard-tier prices of 2026-11-11 (76 judge calls, about 42,000 input and 7,700 output tokens per run, so the earlier 120,000 / 20,000 estimate was three times too high). \*\*Nova Pro reported only 9,852 input and 1,860 output tokens, about a quarter of the others for the same prompts, so its printed cost ($0.014) is unreliable; the figure here assumes the same token counts as the other models.
+
+   - Every interval overlaps another: the differences between neighbours are not significant on this set. The top two (Mistral, DeepSeek) sit clearly above Nova Lite and Nemotron only at the edges.
+   - Weakest cases for all five: "instead of X" (0.75 to 0.83) and sarcasm (0.75 to 0.92). "Unlike X" and "not recommended" reach 1.00 everywhere, including the case Laya failed (item 85).
+   - Under the rule from the plan (cheapest model within about 3 points of the best on both the whole set and the hard block, coverage at least 0.99), the candidates are Mistral Large 3 and DeepSeek v3.2; Mistral is cheaper and about three times faster. **Recommended visibility judge: `bedrock/mistral.mistral-large-3-675b-instruct`.** It matches the Gemini result (0.921, item 82) with a model the vendor rule allows.
+   - Not settled: one run each, templated set, assistant-drafted labels; confirm on the 20 real answers after V2-f before relying on it. The Verifier and generator tiers are not part of this test. No default has been changed in code (`MODEL_VIS_JUDGE` still falls back to the Verifier model).
