@@ -38,6 +38,16 @@ describe("extractor agent", () => {
     const out = await makeExtract(createExtractorAgent(mockModel("not json at all").model, mockModel(clean).model))(page);
     expect(["fallback", "error"]).toContain(out.kind);
   });
+  it("an answer that fails the whole schema is rescued field by field, with the repairs listed (04 item 92)", async () => {
+    const sloppy = "```json\n" + JSON.stringify({ ...JSON.parse(extraction), competitors: { status: "missing", value: [], confidence: 0, quote: "" }, countries: { status: "observed", value: ["x".repeat(200)], quote: "Acme Pets", confidence: 1 } }) + "\n```";
+    const out = await makeExtract(createExtractorAgent(mockModel(sloppy).model, mockModel(clean).model))(page);
+    expect(out.kind).toBe("ok");
+    if (out.kind === "ok") {
+      expect(out.extraction.product).toMatchObject({ status: "observed", value: "Acme Pets" });
+      expect(out.extraction.countries).toEqual({ status: "missing" });
+      expect(out.repairs).toEqual([{ field: "competitors", reason: "empty_placeholder" }, { field: "countries", reason: "field_invalid" }]);
+    }
+  });
   it("keeps the unparsed text on a fallback only when keepRaw is set (evals), capped", async () => {
     const bad = JSON.stringify({ product: "Acme Pets" }); // valid JSON, wrong shape
     const prod = await makeExtract(createExtractorAgent(mockModel(bad).model, mockModel(clean).model))(page);

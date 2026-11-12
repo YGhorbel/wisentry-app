@@ -3,6 +3,7 @@ import type { MastraModelConfig } from "@mastra/core/llm";
 import { PromptInjectionDetector, UnicodeNormalizer } from "@mastra/core/processors";
 import { resolveModel } from "../../bedrock-model";
 import { ExtractionSchema, missing, type Extraction } from "../schema";
+import { salvageExtraction } from "../salvage";
 import type { ExtractOutcome } from "../workflow";
 import { logFailure } from "../log";
 
@@ -55,7 +56,12 @@ export function makeExtract(agent: Agent, cfg: { keepRaw?: boolean } = {}): (pag
         // The detector aborts both when it flags a page and when its own model call fails (strict): only the first is an injection.
         return /detection failed/i.test(res.tripwire.reason ?? "") ? { kind: "error", cause: "detector_unavailable", usage } : { kind: "tripwire", usage };
       }
-      const fallback = (): ExtractOutcome => ({ kind: "fallback", usage, ...(cfg.keepRaw ? { rawText: String(res.text ?? "").slice(0, RAW_TEXT_CAP) } : {}) });
+      // The whole answer failed the schema: rescue it field by field (salvage.ts) before giving up on the page.
+      const fallback = (): ExtractOutcome => {
+        const rescued = salvageExtraction(String(res.text ?? ""));
+        if (rescued) return { kind: "ok", extraction: rescued.extraction, usage, repairs: rescued.repairs };
+        return { kind: "fallback", usage, ...(cfg.keepRaw ? { rawText: String(res.text ?? "").slice(0, RAW_TEXT_CAP) } : {}) };
+      };
       if (res.usedFallbackValue) return fallback();
       const parsed = ExtractionSchema.safeParse(res.object);
       if (!parsed.success) return fallback();

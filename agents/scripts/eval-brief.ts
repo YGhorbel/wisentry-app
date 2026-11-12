@@ -179,6 +179,9 @@ function runner(html: string, rendered?: { html: string; visibleText: string; re
 }
 
 const rows: Record<string, unknown>[] = [];
+// Fields rescued one by one after the whole answer failed the schema (src/brief/salvage.ts), by reason id, and the sites it happened on.
+const repairsByReason: Record<string, number> = {};
+const salvagedSites: string[] = [];
 let correct = 0, total = 0, presentCorrect = 0, presentTotal = 0, unsupportedTotal = 0, inventedQuotes = 0, extrasTotal = 0;
 const jsShell: string[] = [], injectionFalsePositives: string[] = [], failedFetch = manifest.sites.filter((s) => s.status === "failed").map((s) => `${s.id} (${s.failure})`);
 const noExpected: string[] = [];
@@ -207,7 +210,8 @@ for (const f of snaps) {
   const result = run.result;
   const ms = run.ms + (result.metrics.rendered ? rendered?.renderMs ?? 0 : 0); // the saved render time stands in for the live one
   const m = result.metrics;
-  const row: Record<string, unknown> = { id: snap.id, outcome: result.reason ?? "brief", rendered: m.rendered === true, ms, tokensIn: m.inputTokens, tokensOut: m.outputTokens, invented: m.invented.length };
+  const row: Record<string, unknown> = { id: snap.id, outcome: result.reason ?? "brief", rendered: m.rendered === true, ms, tokensIn: m.inputTokens, tokensOut: m.outputTokens, invented: m.invented.length, ...(m.repairs?.length ? { repairs: m.repairs.join(",") } : {}) };
+  for (const r of m.repairs ?? []) { const k = r.split(":")[1] ?? r; repairsByReason[k] = (repairsByReason[k] ?? 0) + 1; if (!salvagedSites.includes(snap.id)) salvagedSites.push(snap.id); }
   if (result.reason === "js_shell") jsShell.push(snap.id);
   if (result.reason === "injection_suspected") injectionFalsePositives.push(snap.id);
   if (result.status === "brief") {
@@ -304,7 +308,8 @@ const summary = {
   fieldAccuracy: total ? +(correct / total).toFixed(3) : null, fieldAccuracyWilson95: wilson(correct, total),
   presentFieldAccuracy: presentTotal ? +(presentCorrect / presentTotal).toFixed(3) : null, presentFieldWilson95: wilson(presentCorrect, presentTotal),
   invented: { quotesRejectedByVerifier: inventedQuotes, valuesRejectedByJudgeAfterVerifier: unsupportedTotal, total: inventedQuotes + unsupportedTotal, upperBound95RuleOfThree: total ? +(3 / (total)).toFixed(3) : null },
-  inventedByRule, recallCost: downgrades, positionDiag,
+  inventedByRule,
+  repairs: { byReason: repairsByReason, sites: salvagedSites }, recallCost: downgrades, positionDiag,
   // Raw = the rules of the first eval (unchanged headline). Adjusted = keywords and one-liner under the step 2 rules; the bar and the key are the same.
   raw: { verdicts: rawTally, correctByField: rawByField },
   adjusted: ADJUSTED
