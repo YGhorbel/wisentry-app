@@ -106,6 +106,11 @@ export function memoryVisStore(): VisStore {
           .slice(0, q.limit),
       );
     },
+    async readMentions(p, ids) { return structuredClone([...mentions.values()].filter((m) => m.projectId === p && ids.includes(m.answerId))); },
+    async lastRunAt(p) {
+      const times = runs.filter((r) => r.projectId === p && r.finishedAt).map((r) => r.finishedAt!.getTime());
+      return times.length ? new Date(Math.max(...times)) : undefined;
+    },
     async monthSpendUsd(p, month) { return answers.filter((a) => a.projectId === p && a.day.startsWith(month)).reduce((s, a) => s + a.costUsd, 0); },
   };
 }

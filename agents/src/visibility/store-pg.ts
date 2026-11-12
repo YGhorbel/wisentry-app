@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { STALE_RUN_MS } from "./store-memory";
 import type { VisStore } from "./store";
-import { DEFAULT_SETTINGS, VisError, newVisRunId, type AnswerRow, type DailyCell, type Entity, type Prompt, type RunStatus, type Settings, type VisRun } from "./types";
+import { DEFAULT_SETTINGS, VisError, newVisRunId, type AnswerRow, type DailyCell, type Entity, type MentionRow, type Prompt, type RunStatus, type Settings, type VisRun } from "./types";
 
 const toSettings = (x: any): Settings => ({ projectId: x.project_id, engines: x.engines, cadence: x.cadence, timezone: x.timezone, maxUsdRun: Number(x.max_usd_run), maxUsdMonth: Number(x.max_usd_month), paused: x.paused, seededBriefVersion: x.seeded_brief_version });
 const toEntity = (x: any): Entity => ({ id: x.id, projectId: x.project_id, kind: x.kind, name: x.name, domains: x.domains, aliases: x.aliases, entityKey: x.entity_key, source: x.source, enabled: x.enabled });
@@ -164,6 +164,19 @@ export function pgVisStore(pool: pg.Pool): VisStore {
         [p, q.fromDay, q.engineId ?? null, q.limit],
       );
       return r.rows.map(toAnswer);
+    },
+    async readMentions(p, ids) {
+      if (ids.length === 0) return [];
+      const r = await pool.query("SELECT * FROM app.vis_mentions WHERE project_id = $1 AND answer_id = ANY($2)", [p, ids]);
+      return r.rows.map((x: any): MentionRow => ({
+        projectId: x.project_id, answerId: x.answer_id, entityId: x.entity_id, judgeVersion: x.judge_version, verdict: x.verdict, mentioned: x.mentioned,
+        ...(x.position !== null ? { position: x.position } : {}), ...(x.quote_start !== null ? { quoteStart: x.quote_start, quoteEnd: x.quote_end } : {}), ...(x.quote !== null ? { quote: x.quote } : {}),
+        judgeKind: x.judge_kind, judgeModel: x.judge_model, ...(x.confidence !== null ? { confidence: x.confidence } : {}),
+      }));
+    },
+    async lastRunAt(p) {
+      const r = await pool.query("SELECT max(finished_at) AS t FROM app.vis_runs WHERE project_id = $1", [p]);
+      return r.rows[0]?.t ?? undefined;
     },
     async monthSpendUsd(p, month) {
       const r = await pool.query("SELECT coalesce(sum(cost_usd), 0) AS s FROM app.vis_answers WHERE project_id = $1 AND to_char(day,'YYYY-MM') = $2", [p, month]);

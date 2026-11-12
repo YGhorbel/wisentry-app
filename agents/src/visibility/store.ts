@@ -25,6 +25,10 @@ export interface VisStore {
   rebuildDaily(projectId: string, day: string): Promise<void>;
   readRollups(projectId: string, fromDay: string): Promise<DailyCell[]>;
   readAnswers(projectId: string, q: { fromDay: string; engineId?: string; limit: number }): Promise<AnswerRow[]>;
+  /** Mention rows of some answers (any judge version recorded on the answer is not filtered here; callers pass the answers they want). */
+  readMentions(projectId: string, answerIds: string[]): Promise<MentionRow[]>;
+  /** When the latest finished run of the project ended. */
+  lastRunAt(projectId: string): Promise<Date | undefined>;
   /** Dollars spent on answers asked in a month ("YYYY-MM"). */
   monthSpendUsd(projectId: string, month: string): Promise<number>;
 }

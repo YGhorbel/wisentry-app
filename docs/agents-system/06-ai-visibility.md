@@ -1,0 +1,44 @@
+# AI visibility: metrics and the mention judge
+
+Written 2026-11-11 (batch V2-d). Idea source: Elmo (MIT, github.com/elmohq/elmo): its definitions are a reference, not the spec. No code is copied.
+Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
+
+## 1. What is stored
+
+- **Answer** (`vis_answers`): what one engine said to one prompt on one day. Append-only.
+- **Mention row** (`vis_mentions`): for one judged answer and one tracked entity (the brand or a competitor): a verdict, whether it is a mention, its position and a quote. One row per tracked entity per judged answer, so every entity shares the same denominator.
+- **Daily cell** (`vis_daily`): counts per day, engine, prompt and entity, rebuilt from judged answers.
+
+## 2. The judge
+
+1. **Clean** the answer (markdown links, `[1]` citation markers, HTML tags and emphasis marks removed; capped at 20,000 characters). Offsets map back to the original text.
+2. **Pre-pass in code:** a whole-word, case-insensitive match of each entity's name, aliases and domains. An entity with no hit gets `no_info` without a model call. An answer that names nobody is judged `no_info` for everyone with no model call.
+3. **One model call per answer** for the named entities. The model sees the cleaned answer and, per entity, the candidate passages (the sentence with the hit plus up to two following sentences, at most 12). It returns, per entity, a verdict and the id of the passage that best shows it.
+4. **Verdicts:** `positive`, `neutral`, `negative`, `mixed` (these four are mentions), and `other_meaning` (the name is an everyday word or means something else), `other_company` (a different company with a similar name), `no_info` (not actually discussed). The brand-name-as-everyday-word case is the main reason the judge exists.
+5. **Quote** = the original answer text of the chosen passage (`answer.slice(start, end)`, at most 2,000 characters). It is made by code, never written by the model. A passage id we did not send makes the whole answer `unjudged` (`judge_foreign_passage`).
+6. **Position** is computed in code: the rank, by first-mention offset, among the tracked entities the judge marked as mentioned (1 = named first).
+7. **No substitute verdict.** If the judge fails or answers unusably, the answer stays `unjudged` (`judge_unavailable`) and counts in no metric.
+8. The judge is replaceable: `MentionJudge` has the same input and output for our LLM judge and for Jev. Rows carry `judge_version`, so history can be re-judged and two judges compared.
+9. The judge model must not come from an answer engine's vendor (OpenAI, Anthropic, Google, Perplexity). `MODEL_VIS_JUDGE` defaults to the Verifier model.
+
+## 3. Definitions
+
+**Scope.** Answers with `status = ok` and `judge_status = judged`, inside the range, filtered by engine when a model filter is set. "All models" pools answers; it does not average engines.
+**Mention.** An answer mentions entity *e* when *e*'s verdict is positive, neutral, negative or mixed.
+
+| Metric | Formula | When there is nothing |
+|---|---|---|
+| **Visibility(e)** | answers mentioning *e* ÷ answers in scope | null when no answers |
+| **Share of voice(e)** | answers mentioning *e* ÷ the sum, over all tracked entities, of answers mentioning them | null when the sum is 0 |
+| **Sentiment(e)** | (positive + 0.5 × (neutral + mixed)) ÷ (positive + neutral + mixed + negative), over *e*'s mentions; 0 to 1 | null when *e* has no mentions; "small sample" under 5 mentions |
+| **Position(e)** | mean of *e*'s position over answers mentioning *e*; lower is better | null when *e* has no positioned mention |
+
+**Daily series.** The point for day *d* is the metric over the trailing 7 days ending on *d*. A window with no answers is null, never 0.
+**Charts.** The dashboard types hold numbers, so the live views start the series on the first day that has data and carry the last known value across later gaps (a missed weekly run). They never invent days before the first data. Totals for an entity with no data show 0 for sentiment and position (the types have no empty value); the empty state is the UI owner's to design.
+**Change** = last point minus first point of the range.
+**Prompt visibility** = the same formula restricted to one prompt. **Branded and non-branded** prompts are tagged by `system_tags` and can be split.
+**Runs** (the dashboard's "total runs") = judged answers in scope.
+
+## 4. Not in V2
+
+Citations, content gaps, fan-out and opportunities (V3): the data is already stored per answer (`citations`, `sources`, `search_queries`). The dashboard's citation count is 0 until V3.

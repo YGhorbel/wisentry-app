@@ -3,6 +3,7 @@ import { emptyBrief } from "../src/brief/schema";
 import { createVisibilityRoutes } from "../src/visibility/routes";
 import { memoryVisStore } from "../src/visibility/store-memory";
 import type { VisStore } from "../src/visibility/store";
+import { newEntityId, newPromptId, type AnswerRow } from "../src/visibility/types";
 
 const token = "t".repeat(32);
 type Route = { path: string; method: string; handler: (c: unknown) => Promise<Response> };
@@ -109,5 +110,70 @@ describe("visibility routes", () => {
 
   it("rejects an oversized body", async () => {
     expect((await call("POST", "/visibility/prompts", { text: "a".repeat(20_000) })).status).toBe(400);
+  });
+});
+
+describe("visibility read routes", () => {
+  async function judgedWorld() {
+    const brand = await store.saveEntity({ id: newEntityId(), projectId: "dev-project", kind: "brand", name: "Lumen", domains: ["lumen.example"], aliases: [], entityKey: "lumen", source: "brief", enabled: true });
+    const rival = await store.saveEntity({ id: newEntityId(), projectId: "dev-project", kind: "competitor", name: "Halo", domains: [], aliases: [], entityKey: "halo", source: "brief", enabled: true });
+    const prompt = await store.savePrompt({ id: newPromptId(), projectId: "dev-project", text: "best serum for me", textHash: "h1", tags: ["serum"], systemTags: [], source: "brief", enabled: true });
+    const run = (await store.claimRun({ projectId: "dev-project", runKey: "k", triggeredBy: "manual", now: new Date("2026-11-10T07:00:00Z") })) as { runId: string };
+    await store.finishRun("dev-project", run.runId, { status: "done", costUsd: 0, counts: {}, now: new Date("2026-11-10T07:05:00Z") });
+    const mk = (id: string, engineId: string, text: string): AnswerRow => ({ id, projectId: "dev-project", runId: run.runId, promptId: prompt.id, engineId, surface: "api", modelVersion: "m", jobKey: id, askedAt: new Date("2026-11-10T07:00:00Z"), day: "2026-11-10", status: "ok", text, textHash: "h", citations: [{ url: "https://byrdie.com/a", title: "Byrdie", domain: "byrdie.com", index: 0 }], sources: [], searchQueries: [], inputTokens: 1, outputTokens: 1, costUsd: 0, judgeStatus: "pending" });
+    const a1 = mk("ans_aaaaaaaaaaaaaaaaaaaa", "chatgpt", "Lumen is great. " + "x".repeat(3000));
+    const a2 = mk("ans_bbbbbbbbbbbbbbbbbbbb", "claude", "Nothing specific.");
+    await store.insertAnswer(a1); await store.insertAnswer(a2);
+    await store.writeMentions([
+      { projectId: "dev-project", answerId: a1.id, entityId: brand.id, judgeVersion: "j1", verdict: "positive", mentioned: true, position: 1, judgeKind: "llm", judgeModel: "m" },
+      { projectId: "dev-project", answerId: a1.id, entityId: rival.id, judgeVersion: "j1", verdict: "no_info", mentioned: false, judgeKind: "llm", judgeModel: "m" },
+      { projectId: "dev-project", answerId: a2.id, entityId: brand.id, judgeVersion: "j1", verdict: "no_info", mentioned: false, judgeKind: "llm", judgeModel: "m" },
+      { projectId: "dev-project", answerId: a2.id, entityId: rival.id, judgeVersion: "j1", verdict: "no_info", mentioned: false, judgeKind: "llm", judgeModel: "m" },
+    ]);
+    await store.markJudged("dev-project", a1.id, "judged", "j1"); await store.markJudged("dev-project", a2.id, "judged", "j1");
+    await store.rebuildDaily("dev-project", "2026-11-10");
+    return { brand, rival, prompt, a1, a2 };
+  }
+  const get = async (path: string, url: string, headers: Record<string, string> = good) => {
+    const h = new Headers(headers);
+    const res = await find("GET", path).handler({ req: { header: (n: string) => h.get(n) ?? undefined, raw: new Request(url, { headers: h }), param: () => undefined }, json: (b: unknown, status = 200) => Response.json(b, { status }) });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+
+  it("returns the daily counts with entities, prompts, engines and the last run time", async () => {
+    const w = await judgedWorld();
+    const r = await get("/visibility/rollups", "http://agents/visibility/rollups?fromDay=2026-11-01");
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ today: "2026-11-11", lastRunAt: "2026-11-10T07:05:00.000Z" });
+    expect(r.body.entities.map((e: { name: string }) => e.name).sort()).toEqual(["Halo", "Lumen"]);
+    expect(r.body.prompts).toEqual([{ id: w.prompt.id, text: "best serum for me", tags: ["serum"], enabled: true }]);
+    expect(r.body.cells).toHaveLength(4);
+    expect(r.body.cells.find((c: { entityId: string; engineId: string }) => c.entityId === w.brand.id && c.engineId === "chatgpt")).toMatchObject({ answers: 1, mentioned: 1, positive: 1, positionSum: 1, positioned: 1 });
+  });
+
+  it("validates the query and the caller", async () => {
+    expect((await get("/visibility/rollups", "http://agents/visibility/rollups?fromDay=yesterday")).status).toBe(400);
+    expect((await get("/visibility/rollups", "http://agents/visibility/rollups?evil=1")).status).toBe(400);
+    expect((await get("/visibility/rollups", "http://agents/visibility/rollups", {})).status).toBe(403);
+    expect((await get("/visibility/answers", "http://agents/visibility/answers?limit=9999")).status).toBe(400);
+  });
+
+  it("lists answers with the brand's verdict, cut text and citations, filtered by engine", async () => {
+    const w = await judgedWorld();
+    const r = await get("/visibility/answers", "http://agents/visibility/answers?fromDay=2026-11-01&limit=10");
+    expect(r.body.answers).toHaveLength(2);
+    const a1 = r.body.answers.find((a: { id: string }) => a.id === w.a1.id);
+    expect(a1).toMatchObject({ promptText: "best serum for me", engineId: "chatgpt", brandVerdict: "positive", citations: [{ title: "Byrdie", domain: "byrdie.com" }] });
+    expect(a1.text.length).toBe(2000);
+    expect(r.body.answers.find((a: { id: string }) => a.id === w.a2.id).brandVerdict).toBe("no_info");
+    const only = await get("/visibility/answers", "http://agents/visibility/answers?fromDay=2026-11-01&engine=claude");
+    expect(only.body.answers.map((a: { engineId: string }) => a.engineId)).toEqual(["claude"]);
+  });
+
+  it("never shows another project's answers", async () => {
+    await judgedWorld();
+    const r = await get("/visibility/answers", "http://agents/visibility/answers?fromDay=2026-11-01", other);
+    expect(r.body.answers).toEqual([]);
+    expect((await get("/visibility/rollups", "http://agents/visibility/rollups", other)).body.cells).toEqual([]);
   });
 });

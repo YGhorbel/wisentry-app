@@ -16,6 +16,7 @@ import { pgLeases } from "../lease";
 import { createVisibilityRunRoute } from "../visibility/run-route";
 import { buildTargets, runnableTargets, type RunType } from "../visibility/targets";
 import { createVisibilityWorkflow } from "../visibility/workflow";
+import { createRealVisJudge } from "../visibility/judge/real";
 import { createPromptSuggesterAgent, makeSuggestPrompts } from "../visibility/prompt-suggester";
 import { createVisibilityRoutes } from "../visibility/routes";
 import { pgVisStore } from "../visibility/store-pg";
@@ -46,12 +47,13 @@ const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps);
 // Runs ask answer engines. Development uses the free stub; VIS_RUN_TYPE=internal_test (with keys, models and VIS_ALLOW_NEEDS_REVIEW=1) is the only way to a paid call.
 const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "internal_test" : "dev";
 const visTargets = buildTargets(process.env);
+const visStore = pgVisStore(pool);
 const visRunDeps = {
-  store: pgVisStore(pool), leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
+  store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
   resolveTargets: (engineIds: string[], runType: RunType) => runnableTargets(visTargets, engineIds, process.env, runType),
 };
 const visibilityRoutes = createVisibilityRoutes({
-  store: pgVisStore(pool),
+  store: visStore,
   briefs: createBriefService(pgBriefStore(pool)),
   suggestPrompts: makeSuggestPrompts(createPromptSuggesterAgent(modelFor("cheap"))), // the model is called only when a founder seeds
   internalToken: config.internalToken,
