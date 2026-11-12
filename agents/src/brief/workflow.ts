@@ -14,7 +14,7 @@ export type Usage = { inputTokens: number; outputTokens: number };
 export type ExtractOutcome =
   | { kind: "ok"; extraction: Extraction; usage?: Usage }
   | { kind: "tripwire"; usage?: Usage }
-  | { kind: "fallback"; usage?: Usage }
+  | { kind: "fallback"; usage?: Usage; rawText?: string } // rawText only when the eval asks for it (makeExtract keepRaw)
   | { kind: "error"; cause?: string; usage?: Usage };
 export type SuggestOutcome = { kind: "ok"; suggestions: Suggestions; usage?: Usage } | { kind: "error"; cause?: string; usage?: Usage };
 

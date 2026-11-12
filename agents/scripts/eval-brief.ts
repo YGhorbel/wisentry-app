@@ -8,6 +8,7 @@ import { z } from "zod";
 import { assertBedrockOnly, assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
 import { resolveModel } from "../src/bedrock-model";
 import { createExtractorAgent, makeExtract } from "../src/brief/agents/extractor";
+import { diagnoseUnparsed } from "../src/brief/diagnose";
 import { createSuggesterAgent, makeSuggest } from "../src/brief/agents/suggester";
 import { memoryPageCache } from "../src/brief/cache";
 import { cleanHtml, cleanRendered } from "../src/brief/clean";
@@ -24,8 +25,8 @@ assertJudgeIndependent();
 assertEvalJudgeIndependent();
 // Rendering is OFF unless asked for: `npm run eval:brief -- --render` replays the saved rendered snapshots of JS-shell sites.
 const RENDER = process.argv.includes("--render");
-// `--only <id>` runs a single site (and skips the attack pages): a quick smoke test.
-const ONLY = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
+// `--only <id>[,<id>...]` runs only those sites (and skips the attack pages): a quick smoke test or a re-run of failed sites.
+const ONLY = process.argv.includes("--only") ? new Set((process.argv[process.argv.indexOf("--only") + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean)) : null;
 // `--replay <dir>` re-scores the raw extractions a live run saved (no extractor call, judge tokens only); attack pages are skipped.
 // `--legacy-verify` applies only the older quote rules, so the same stored outputs give a same-sample baseline.
 const REPLAY = process.argv.includes("--replay") ? resolve(process.argv[process.argv.indexOf("--replay") + 1] ?? "") : null;
@@ -42,7 +43,7 @@ const manifest = JSON.parse(readFileSync(new URL("manifest.json", root), "utf8")
 
 // Fail loudly: an empty fixtures folder must never look like a passing eval.
 const snapDir = new URL("snapshots/", root);
-const snaps = existsSync(snapDir) ? readdirSync(snapDir).filter((f) => f.endsWith(".json") && !f.endsWith(".rendered.json") && (!ONLY || f === `${ONLY}.json`)) : [];
+const snaps = existsSync(snapDir) ? readdirSync(snapDir).filter((f) => f.endsWith(".json") && !f.endsWith(".rendered.json") && (!ONLY || ONLY.has(f.slice(0, -".json".length)))) : [];
 if (snaps.length === 0) {
   console.error("EVAL ABORTED: fixtures/real-sites/snapshots/ is empty or missing. Run `npm run snapshot:sites` first.");
   process.exit(1);
@@ -53,7 +54,8 @@ const models = { extractor: modelFor("mid"), detector: modelFor("judge"), sugges
 const judgeModel = evalJudgeModel();
 const extractor = createExtractorAgent(models.extractor, models.detector);
 const suggester = createSuggesterAgent(models.suggester);
-const extract = makeExtract(extractor);
+// keepRaw: on an unusable answer the raw file keeps the model text (capped), and the log gets its shape (diagnoseUnparsed), never its values.
+const extract = makeExtract(extractor, { keepRaw: true });
 const suggest = makeSuggest(suggester);
 
 // --- judge (different provider than the extractor), batched: one call answers many items ---
@@ -110,6 +112,7 @@ const extractFor = (siteId?: string) => async (page: { text: string; lang?: stri
   }
   const out = await extract(page);
   lastRaw = out;
+  if (out.kind === "fallback" && out.rawText !== undefined) console.log(JSON.stringify({ id: siteId ?? "adversarial", fallbackDiag: diagnoseUnparsed(out.rawText) }));
   if (siteId) writeFileSync(join(RAW_DIR, `${siteId}.json`), JSON.stringify(out));
   return out;
 };

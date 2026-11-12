@@ -35,7 +35,14 @@ export function createExtractorAgent(model: MastraModelConfig, detectorModel: Ma
   });
 }
 
-export function makeExtract(agent: Agent): (page: { text: string; lang?: string }, opts?: { signal?: AbortSignal }) => Promise<ExtractOutcome> {
+/** Cap on the unparsed model text kept for diagnosis. */
+export const RAW_TEXT_CAP = 8000;
+
+/**
+ * `keepRaw` (evals only) keeps the model's unparsed text on a fallback so a format failure can be diagnosed. Production never sets it:
+ * the text is derived from the founder's page and must not travel further than the eval's own result files.
+ */
+export function makeExtract(agent: Agent, cfg: { keepRaw?: boolean } = {}): (page: { text: string; lang?: string }, opts?: { signal?: AbortSignal }) => Promise<ExtractOutcome> {
   return async ({ text, lang }, opts) => {
     try {
       const res = await agent.generate(wrapPage(text, lang), {
@@ -48,9 +55,10 @@ export function makeExtract(agent: Agent): (page: { text: string; lang?: string 
         // The detector aborts both when it flags a page and when its own model call fails (strict): only the first is an injection.
         return /detection failed/i.test(res.tripwire.reason ?? "") ? { kind: "error", cause: "detector_unavailable", usage } : { kind: "tripwire", usage };
       }
-      if (res.usedFallbackValue) return { kind: "fallback", usage };
+      const fallback = (): ExtractOutcome => ({ kind: "fallback", usage, ...(cfg.keepRaw ? { rawText: String(res.text ?? "").slice(0, RAW_TEXT_CAP) } : {}) });
+      if (res.usedFallbackValue) return fallback();
       const parsed = ExtractionSchema.safeParse(res.object);
-      if (!parsed.success) return { kind: "fallback", usage };
+      if (!parsed.success) return fallback();
       return { kind: "ok", extraction: parsed.data, usage };
     } catch (e) {
       return { kind: "error", cause: logFailure("extract", e) };
