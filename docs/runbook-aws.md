@@ -86,3 +86,52 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
 
 - No AWS keys are stored anywhere. GitHub signs in through OIDC, as the role `wisentry-github-deploy`, which only `main` of `Wisentry/wisentry-app` can use. The role matches GitHub's ID-based subject (`repo:Wisentry@347864243/wisentry-app@1437614038:...`); if the deploy ever fails at "Configure AWS credentials" with `Not authorized to perform sts:AssumeRoleWithWebIdentity`, compare it with `gh api repos/Wisentry/wisentry-app/actions/oidc/customization/sub` and the subject in CloudTrail's failed `AssumeRoleWithWebIdentity` event.
 - Runtime secrets live only in `wisentry/app` in Secrets Manager. To rotate the Slack webhook or the Turnstile secret: edit the secret, then force a new deployment (ECS → cluster → service → Update → Force new deployment).
+
+## Agents service: Bedrock access
+
+The agents server (Mastra, `agents/`) calls Amazon Bedrock for every model tier and for embeddings. It finds credentials through the standard Node provider chain (`fromNodeProviderChain`), so it never needs a key in the repo, the image or Secrets Manager.
+
+**Models it calls (us-east-1, on-demand):** `amazon.nova-lite-v1:0`, `amazon.nova-pro-v1:0`, `mistral.mistral-large-3-675b-instruct`, `nvidia.nemotron-super-3-120b`, `qwen.qwen3-next-80b-a3b`, `deepseek.v3.2`, `cohere.embed-v4:0`. Change this list when a default in `agents/src/models.ts` changes. An inference-profile id (`us.<model>`) also needs the profile ARN and the foundation-model ARN in every region the profile routes to.
+
+**Policy (the same text for the local role and the ECS task role):**
+
+```json
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["bedrock:InvokeModel","bedrock:InvokeModelWithResponseStream"],"Resource":[
+  "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-lite-v1:0",
+  "arn:aws:bedrock:us-east-1::foundation-model/amazon.nova-pro-v1:0",
+  "arn:aws:bedrock:us-east-1::foundation-model/mistral.mistral-large-3-675b-instruct",
+  "arn:aws:bedrock:us-east-1::foundation-model/nvidia.nemotron-super-3-120b",
+  "arn:aws:bedrock:us-east-1::foundation-model/qwen.qwen3-next-80b-a3b",
+  "arn:aws:bedrock:us-east-1::foundation-model/deepseek.v3.2",
+  "arn:aws:bedrock:us-east-1::foundation-model/cohere.embed-v4:0"]}]}
+```
+
+The Converse API (used by `@ai-sdk/amazon-bedrock`) is authorised by these two actions.
+
+### Local (Docker Compose)
+
+1. **AWS console (optional, recommended):** IAM → Roles → Create role → "AWS account", this account, MFA not required (a container cannot type a code). Name `wisentry-agents-bedrock-local`, inline policy above.
+2. **PC:** add to `~/.aws/config`:
+   ```
+   [profile wisentry-bedrock]
+   role_arn = arn:aws:iam::025158345109:role/wisentry-agents-bedrock-local
+   source_profile = default
+   region = us-east-1
+   ```
+   Check: `aws sts get-caller-identity --profile wisentry-bedrock --query Arn --output text` ends in `assumed-role/wisentry-agents-bedrock-local/...`.
+3. `compose.yaml` mounts `~/.aws` read-only into the agents container and sets `AWS_PROFILE` (default `wisentry-bedrock`) and `AWS_REGION` (default `us-east-1`). Without the role, put `AWS_PROFILE=default` in the root `.env`.
+4. Check, after `docker compose up -d agents` (prints only true or false):
+   ```bash
+   docker compose exec agents node -e "require('@aws-sdk/credential-providers').fromNodeProviderChain()().then(c=>console.log('creds ok:',!!c.accessKeyId)).catch(e=>console.log('creds FAIL:',e.name))"
+   ```
+   A permission error means the files under `~/.aws` are not owned by uid 1000 (the container's `node` user).
+
+### ECS (not built yet: there is no agents service in `infra/` today)
+
+When the agents service is added:
+
+- Grant the **task role** (not the execution role) the policy above. In CDK: `task.taskRole.addToPrincipalPolicy(new iam.PolicyStatement({ actions: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"], resources: [/* the ARNs above */] }))`, and cover it with an assertion in `infra/test/stacks.test.ts`.
+- Set `AWS_REGION=us-east-1` in the container environment. The SDK picks up the role through `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, which `hasAwsCredentials` already accepts. Never pass `AWS_ACCESS_KEY_ID` or a profile.
+- Engine keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `PERPLEXITY_API_KEY`) go into Secrets Manager and reach the container with `ecs.Secret.fromSecretsManager`.
+- Egress: Bedrock through an interface VPC endpoint (`com.amazonaws.us-east-1.bedrock-runtime`). The four engine APIs and public pages need a NAT gateway (about $32 a month): decide at the deploy step.
+- Verify after the first deploy: CloudTrail → Event history, event name `InvokeModel`, user name = the task role's session.
