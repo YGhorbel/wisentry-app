@@ -12,6 +12,10 @@ import { assertJudgeIndependent, modelFor } from "../models";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
+import { pgLeases } from "../lease";
+import { createVisibilityRunRoute } from "../visibility/run-route";
+import { buildTargets, runnableTargets, type RunType } from "../visibility/targets";
+import { createVisibilityWorkflow } from "../visibility/workflow";
 import { createPromptSuggesterAgent, makeSuggestPrompts } from "../visibility/prompt-suggester";
 import { createVisibilityRoutes } from "../visibility/routes";
 import { pgVisStore } from "../visibility/store-pg";
@@ -39,12 +43,20 @@ const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTE
 const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
 const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps);
+// Runs ask answer engines. Development uses the free stub; VIS_RUN_TYPE=internal_test (with keys, models and VIS_ALLOW_NEEDS_REVIEW=1) is the only way to a paid call.
+const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "internal_test" : "dev";
+const visTargets = buildTargets(process.env);
+const visRunDeps = {
+  store: pgVisStore(pool), leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
+  resolveTargets: (engineIds: string[], runType: RunType) => runnableTargets(visTargets, engineIds, process.env, runType),
+};
 const visibilityRoutes = createVisibilityRoutes({
   store: pgVisStore(pool),
   briefs: createBriefService(pgBriefStore(pool)),
   suggestPrompts: makeSuggestPrompts(createPromptSuggesterAgent(modelFor("cheap"))), // the model is called only when a founder seeds
   internalToken: config.internalToken,
 });
+if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibilityRunRoute({ run: visRunDeps, internalToken: config.internalToken }));
 
 export const mastra = buildMastra({
   brief: { deps: brief, agents: { briefExtractor: brief.agents.extractor, briefSuggester: brief.agents.suggester } },
@@ -54,7 +66,7 @@ export const mastra = buildMastra({
     // Registered agents are callable through Mastra's own REST routes, which skip the Guide's guards and caps: Studio (dev) only.
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
-  visibility: { routes: visibilityRoutes },
+  visibility: { routes: visibilityRoutes, workflow: createVisibilityWorkflow(visRunDeps) },
   listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps) } : undefined,
   insights: insightDeps
     ? {
