@@ -10,6 +10,7 @@ export const BEDROCK_PRICES: Record<string, Price> = {
   "mistral.mistral-large-3-675b-instruct": { inPerM: 0.5, outPerM: 1.5 },
   "nvidia.nemotron-super-3-120b": { inPerM: 0.15, outPerM: 0.65 },
   "deepseek.v3.2": { inPerM: 0.62, outPerM: 1.85 },
+  "qwen.qwen3-next-80b-a3b": { inPerM: 0.14, outPerM: 1.2 }, // the eval judge (DEFAULT_EVAL_JUDGE)
 };
 
 const num = (v: string | undefined): number | undefined => {

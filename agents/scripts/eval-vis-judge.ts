@@ -1,6 +1,6 @@
 // V2-e: scores a mention judge on the labelled set (fixtures/visibility/judge-set.jsonl) through the real pipeline.
 //   npm run eval:vis-judge -- --judge llm|laya [--run] [--limit N] [--allow-engine-vendor] [--laya-revision typed-decisions=<sha>,multilingual=<sha>] [--laya-version X]
-// Without --run it only prints what it would do. llm: the free Verifier model (needs OLLAMA_API_KEY in the environment).
+// Without --run it only prints what it would do. llm: the visibility judge on Bedrock (MODEL_VIS_JUDGE; needs AWS credentials)
 // laya: a local laya-serve (VIS_LAYA=1, VIS_LAYA_URL, default http://127.0.0.1:8000); free, nothing leaves your PC.
 // Prints counts and rates only. The report goes to fixtures/visibility/results/ (gitignored).
 import { execFile } from "node:child_process";
@@ -31,7 +31,7 @@ const entityRows = used.reduce((s, r) => s + Object.keys(r.labels).length, 0);
 let judge: MentionJudge, label: string, endpoint: string;
 if (which === "llm") {
   // The vendor rule protects real runs from a judge grading its own vendor's answers. This set is template-written text, not an engine's output,
-  // so --allow-engine-vendor lets an evaluation use e.g. a Gemini judge. The flag is printed in the report and never applies to production code.
+  // so --allow-engine-vendor lets an evaluation use e.g. a Claude judge on Bedrock. The flag is printed in the report and never applies to production code.
   if (flag("allow-engine-vendor")) console.log("WARNING: --allow-engine-vendor: judge vendor check skipped (evaluation only)");
   else assertVisJudgeIndependent();
   const model = visJudgeModel();
@@ -42,7 +42,6 @@ if (which === "llm") {
   }
   if (flag("run")) { try {
     requireModelKeys([model]);
-    if (model.startsWith("google/") && !(process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim())) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is missing: a google/ judge model would fail on every call");
   } catch (e) { console.error(e instanceof Error ? e.message : "missing key"); process.exit(1); } }
   judge = makeLlmJudge(createVisJudgeAgent(resolveModel(model)), model);
 } else {

@@ -1,12 +1,13 @@
-// The one small real-model run: generator (Ollama Cloud) answers, a judge on a different provider (Gemini) scores.
-// Usage: npm run eval:live  (needs OLLAMA_API_KEY and GOOGLE_GENERATIVE_AI_API_KEY in the environment)
+// The one small real-model run: the cheap tier answers, the detector tier (another model family) scores. Both on Amazon Bedrock.
+// Usage: npm run eval:live  (needs AWS credentials: AWS_PROFILE and AWS_REGION, or a task role)
 import { createScorer, runEvals } from "@mastra/core/evals";
 import { InMemoryStore } from "@mastra/core/storage";
 import { z } from "zod";
-import { assertJudgeIndependent, modelFor } from "../src/models";
+import { assertBedrockOnly, assertJudgeIndependent, modelFor } from "../src/models";
 import { resolveModel } from "../src/bedrock-model";
 import { buildMastra } from "../src/mastra/factory";
 
+assertBedrockOnly();
 assertJudgeIndependent();
 const generator = modelFor("cheap");
 const judge = modelFor("judge");

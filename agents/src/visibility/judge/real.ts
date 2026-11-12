@@ -11,7 +11,7 @@ export const JUDGE_PROMPT_VERSION = "v1";
  * Default mention judge: Mistral Large 3 on Amazon Bedrock. Chosen from the five-model comparison on the labelled set
  * (docs/agents-system/04-build-order.md item 86): verdict accuracy 0.910, full coverage, about three cents for 76 judge calls.
  * It is not an answer-engine vendor, so it passes the independence check. Needs AWS credentials (your CLI session, AWS_REGION).
- * Set MODEL_VIS_JUDGE to use another model, for example another `bedrock/...` id or an Ollama Cloud id.
+ * Set MODEL_VIS_JUDGE to another `bedrock/...` id to use another model (Bedrock only, see assertBedrockOnly in models.ts).
  */
 export const DEFAULT_VIS_JUDGE_MODEL = "bedrock/mistral.mistral-large-3-675b-instruct";
 

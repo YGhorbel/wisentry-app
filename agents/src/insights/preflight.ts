@@ -11,9 +11,8 @@ export function requireModelKeys(models: string[], env: Record<string, string | 
   if (models.some((m) => providerOf(m) === "bedrock") && !hasAwsCredentials(env)) {
     throw new Error("AWS credentials are missing: a bedrock/ model needs your AWS session (sign in with your CLI, then set AWS_PROFILE and AWS_REGION)");
   }
-  if (models.some((m) => providerOf(m) === "ollama-cloud") && !env.OLLAMA_API_KEY?.trim()) {
-    throw new Error("OLLAMA_API_KEY is missing: the eval uses Ollama Cloud models and would fail on every call");
-  }
+  const other = models.find((m) => providerOf(m) !== "bedrock");
+  if (other) throw new Error(`Models run on Amazon Bedrock only: "${other}" is not a bedrock/<model id>`);
 }
 
 export async function preflight(

@@ -1,6 +1,6 @@
 // Brick 3 eval: scripted conversations, real hosted models, in-memory stores, snapshotted sites (no live fetches).
 // Deterministic checks first (no repeated question, no invented or injected field, PII never stored, caps, tone shape),
-// then ONE batched binary tone judge from another model family. Spends tokens: free Ollama Cloud models only.
+// then ONE batched binary tone judge from another model family. Spends tokens: Amazon Bedrock models only (full AWS).
 // Usage: set -a; . ../.env; set +a; npx tsx scripts/eval-onboarding.ts [--only <scenario-id>] [--policy always]
 import { readFileSync, writeFileSync } from "node:fs";
 import { Agent } from "@mastra/core/agent";
@@ -11,7 +11,7 @@ import { memoryPageCache } from "../src/brief/cache";
 import { createBriefService, memoryBriefStore } from "../src/brief/service";
 import { createBriefFromSiteWorkflow, type BriefDeps } from "../src/brief/workflow";
 import { supportText } from "../src/brief/support";
-import { assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
+import { assertBedrockOnly, assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
 import { resolveModel } from "../src/bedrock-model";
 import { createOnboardingAgents, siteReader } from "../src/onboarding/real";
 import { makeInfer, makeRespond, makeUnderstand } from "../src/onboarding/agents";
@@ -20,6 +20,7 @@ import { memoryTranscript } from "../src/onboarding/transcript";
 import { PATCH_FIELDS, planField, type TurnInput } from "../src/onboarding/schema";
 import { runTurn, type Ctx, type TurnDeps, type TurnResult } from "../src/onboarding/turn";
 
+assertBedrockOnly();
 assertJudgeIndependent();
 assertEvalJudgeIndependent();
 const ONLY = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;

@@ -11,7 +11,7 @@ type Env = Record<string, string | undefined>;
  * models authorized in us-east-1, one family per role so the independence rules below hold: generators are Amazon (cheap, strong) and Mistral (mid, insight);
  * the injection detector is NVIDIA; the Verifier is DeepSeek; the eval judge is Qwen. Only the visibility judge has been measured on Bedrock
  * (docs/agents-system/04-build-order.md item 86); every other tier is untested there until the accuracy replays are re-run (step Q).
- * Any tier can still be set to another Bedrock id or to an `ollama-cloud/...` id with MODEL_<TIER>.
+ * Any tier can be set to another Bedrock id with MODEL_<TIER>. Full AWS is the default (2026-11-11): a non-Bedrock id fails at boot (assertBedrockOnly).
  */
 const DEFAULTS: Record<Tier, string> = {
   cheap: "bedrock/amazon.nova-lite-v1:0", // suggester, classifier, short forgiving tasks
@@ -19,6 +19,17 @@ const DEFAULTS: Record<Tier, string> = {
   strong: "bedrock/amazon.nova-pro-v1:0", // verifier-grade work
   judge: "bedrock/nvidia.nemotron-super-3-120b", // injection detector: runs on every page, so fast and token-light
 };
+/** Every setting that names a model, with its environment variable. MODEL_VIS_JUDGE defaults to a Bedrock id in visibility/judge/real.ts. */
+const MODEL_SETTINGS = ["MODEL_CHEAP", "MODEL_MID", "MODEL_STRONG", "MODEL_JUDGE", "MODEL_INSIGHT", "MODEL_VERIFIER", "MODEL_EVAL_JUDGE", "MODEL_VIS_JUDGE"] as const;
+
+/** Full AWS (decided 2026-11-11): every model call goes through Amazon Bedrock. A setting that names another provider stops the process at boot, before any call. */
+export function assertBedrockOnly(env: Env = process.env): void {
+  for (const name of MODEL_SETTINGS) {
+    const v = env[name]?.trim();
+    if (v && !v.startsWith("bedrock/")) throw new Error(`${name} must be a bedrock/<model id>: models run on Amazon Bedrock only (got "${v}")`);
+  }
+}
+
 /** The eval judge is a separate setting: it must differ in family from the extractor and the detector. */
 export const DEFAULT_EVAL_JUDGE = "bedrock/qwen.qwen3-next-80b-a3b";
 
@@ -88,7 +99,7 @@ export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIF
 
 /**
  * The model of the insight mode agents (segments, objections, explore). Defaults to MODEL_MID; the Brief extractor keeps MODEL_MID.
- * Tested value: ollama-cloud/gemma4:31b (eval run B, 04-build-order.md finding 70); gpt-oss:120b did not produce valid citations in explore.
+ * Earlier Ollama result (04-build-order.md finding 70): gemma4:31b shipped grounded claims, gpt-oss:120b did not produce valid citations in explore.
  */
 export const insightModel = (env: Env = process.env): string => env.MODEL_INSIGHT?.trim() || modelFor("mid", env);
 
