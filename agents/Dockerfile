@@ -18,3 +18,14 @@ COPY --from=build --chown=node:node /app/.mastra/output ./
 USER node
 EXPOSE 4111
 CMD ["node", "index.mjs"]
+
+# Eval image for one-off ECS tasks (infra/lib/eval-stack.ts): the whole package with its scripts and fixtures, including the
+# gitignored site snapshots of the build context, so it is pushed only to the private eval repository. No .env (see .dockerignore).
+# docker build --target eval; the entry script runs one eval and copies its new result files to the eval bucket.
+FROM node:22-alpine AS eval
+RUN apk add --no-cache aws-cli
+WORKDIR /app
+COPY --from=build --chown=node:node /app ./
+USER node
+ENTRYPOINT ["sh", "scripts/aws-eval-entry.sh"]
+CMD ["brief"]

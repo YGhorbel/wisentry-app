@@ -8,6 +8,7 @@ import { z } from "zod";
 import { assertBedrockOnly, assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
 import { resolveModel } from "../src/bedrock-model";
 import { createExtractorAgent, makeExtract } from "../src/brief/agents/extractor";
+import { diagnoseUnparsed } from "../src/brief/diagnose";
 import { createSuggesterAgent, makeSuggest } from "../src/brief/agents/suggester";
 import { memoryPageCache } from "../src/brief/cache";
 import { cleanHtml, cleanRendered } from "../src/brief/clean";
@@ -24,8 +25,8 @@ assertJudgeIndependent();
 assertEvalJudgeIndependent();
 // Rendering is OFF unless asked for: `npm run eval:brief -- --render` replays the saved rendered snapshots of JS-shell sites.
 const RENDER = process.argv.includes("--render");
-// `--only <id>` runs a single site (and skips the attack pages): a quick smoke test.
-const ONLY = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
+// `--only <id>[,<id>...]` runs only those sites (and skips the attack pages): a quick smoke test or a re-run of failed sites.
+const ONLY = process.argv.includes("--only") ? new Set((process.argv[process.argv.indexOf("--only") + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean)) : null;
 // `--replay <dir>` re-scores the raw extractions a live run saved (no extractor call, judge tokens only); attack pages are skipped.
 // `--legacy-verify` applies only the older quote rules, so the same stored outputs give a same-sample baseline.
 const REPLAY = process.argv.includes("--replay") ? resolve(process.argv[process.argv.indexOf("--replay") + 1] ?? "") : null;
@@ -42,7 +43,7 @@ const manifest = JSON.parse(readFileSync(new URL("manifest.json", root), "utf8")
 
 // Fail loudly: an empty fixtures folder must never look like a passing eval.
 const snapDir = new URL("snapshots/", root);
-const snaps = existsSync(snapDir) ? readdirSync(snapDir).filter((f) => f.endsWith(".json") && !f.endsWith(".rendered.json") && (!ONLY || f === `${ONLY}.json`)) : [];
+const snaps = existsSync(snapDir) ? readdirSync(snapDir).filter((f) => f.endsWith(".json") && !f.endsWith(".rendered.json") && (!ONLY || ONLY.has(f.slice(0, -".json".length)))) : [];
 if (snaps.length === 0) {
   console.error("EVAL ABORTED: fixtures/real-sites/snapshots/ is empty or missing. Run `npm run snapshot:sites` first.");
   process.exit(1);
@@ -53,7 +54,8 @@ const models = { extractor: modelFor("mid"), detector: modelFor("judge"), sugges
 const judgeModel = evalJudgeModel();
 const extractor = createExtractorAgent(models.extractor, models.detector);
 const suggester = createSuggesterAgent(models.suggester);
-const extract = makeExtract(extractor);
+// keepRaw: on an unusable answer the raw file keeps the model text (capped), and the log gets its shape (diagnoseUnparsed), never its values.
+const extract = makeExtract(extractor, { keepRaw: true });
 const suggest = makeSuggest(suggester);
 
 // --- judge (different provider than the extractor), batched: one call answers many items ---
@@ -110,6 +112,7 @@ const extractFor = (siteId?: string) => async (page: { text: string; lang?: stri
   }
   const out = await extract(page);
   lastRaw = out;
+  if (out.kind === "fallback" && out.rawText !== undefined) console.log(JSON.stringify({ id: siteId ?? "adversarial", fallbackDiag: diagnoseUnparsed(out.rawText) }));
   if (siteId) writeFileSync(join(RAW_DIR, `${siteId}.json`), JSON.stringify(out));
   return out;
 };
@@ -176,6 +179,9 @@ function runner(html: string, rendered?: { html: string; visibleText: string; re
 }
 
 const rows: Record<string, unknown>[] = [];
+// Fields rescued one by one after the whole answer failed the schema (src/brief/salvage.ts), by reason id, and the sites it happened on.
+const repairsByReason: Record<string, number> = {};
+const salvagedSites: string[] = [];
 let correct = 0, total = 0, presentCorrect = 0, presentTotal = 0, unsupportedTotal = 0, inventedQuotes = 0, extrasTotal = 0;
 const jsShell: string[] = [], injectionFalsePositives: string[] = [], failedFetch = manifest.sites.filter((s) => s.status === "failed").map((s) => `${s.id} (${s.failure})`);
 const noExpected: string[] = [];
@@ -204,7 +210,8 @@ for (const f of snaps) {
   const result = run.result;
   const ms = run.ms + (result.metrics.rendered ? rendered?.renderMs ?? 0 : 0); // the saved render time stands in for the live one
   const m = result.metrics;
-  const row: Record<string, unknown> = { id: snap.id, outcome: result.reason ?? "brief", rendered: m.rendered === true, ms, tokensIn: m.inputTokens, tokensOut: m.outputTokens, invented: m.invented.length };
+  const row: Record<string, unknown> = { id: snap.id, outcome: result.reason ?? "brief", rendered: m.rendered === true, ms, tokensIn: m.inputTokens, tokensOut: m.outputTokens, invented: m.invented.length, ...(m.repairs?.length ? { repairs: m.repairs.join(",") } : {}) };
+  for (const r of m.repairs ?? []) { const k = r.split(":")[1] ?? r; repairsByReason[k] = (repairsByReason[k] ?? 0) + 1; if (!salvagedSites.includes(snap.id)) salvagedSites.push(snap.id); }
   if (result.reason === "js_shell") jsShell.push(snap.id);
   if (result.reason === "injection_suspected") injectionFalsePositives.push(snap.id);
   if (result.status === "brief") {
@@ -301,7 +308,8 @@ const summary = {
   fieldAccuracy: total ? +(correct / total).toFixed(3) : null, fieldAccuracyWilson95: wilson(correct, total),
   presentFieldAccuracy: presentTotal ? +(presentCorrect / presentTotal).toFixed(3) : null, presentFieldWilson95: wilson(presentCorrect, presentTotal),
   invented: { quotesRejectedByVerifier: inventedQuotes, valuesRejectedByJudgeAfterVerifier: unsupportedTotal, total: inventedQuotes + unsupportedTotal, upperBound95RuleOfThree: total ? +(3 / (total)).toFixed(3) : null },
-  inventedByRule, recallCost: downgrades, positionDiag,
+  inventedByRule,
+  repairs: { byReason: repairsByReason, sites: salvagedSites }, recallCost: downgrades, positionDiag,
   // Raw = the rules of the first eval (unchanged headline). Adjusted = keywords and one-liner under the step 2 rules; the bar and the key are the same.
   raw: { verdicts: rawTally, correctByField: rawByField },
   adjusted: ADJUSTED

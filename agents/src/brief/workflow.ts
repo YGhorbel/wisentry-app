@@ -9,12 +9,13 @@ import { hashText, hashUrl, type PageCache } from "./cache";
 import type { FetchResult } from "./fetch";
 import type { BriefService } from "./service";
 import { logFailure } from "./log";
+import type { Repair } from "./salvage";
 
 export type Usage = { inputTokens: number; outputTokens: number };
 export type ExtractOutcome =
-  | { kind: "ok"; extraction: Extraction; usage?: Usage }
+  | { kind: "ok"; extraction: Extraction; usage?: Usage; repairs?: Repair[] } // repairs: fields rescued one by one (salvage.ts)
   | { kind: "tripwire"; usage?: Usage }
-  | { kind: "fallback"; usage?: Usage }
+  | { kind: "fallback"; usage?: Usage; rawText?: string } // rawText only when the eval asks for it (makeExtract keepRaw)
   | { kind: "error"; cause?: string; usage?: Usage };
 export type SuggestOutcome = { kind: "ok"; suggestions: Suggestions; usage?: Usage } | { kind: "error"; cause?: string; usage?: Usage };
 
@@ -71,6 +72,7 @@ const Metrics = z.object({
   invented: z.array(z.string()),
   /** "field:rule" for every rejection, so a report can say which check fired. */
   inventedRules: z.array(z.string()).optional(),
+  repairs: z.array(z.string()).optional(), // "<field>:<reason>" from salvageExtraction, ids only
   inputTokens: z.number(),
   outputTokens: z.number(),
   fetchFailure: z.string().optional(),
@@ -191,7 +193,7 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
     if (out.kind === "tripwire") return { ...fail(s, "injection_suspected"), metrics: spent };
     if (out.kind !== "ok") return { ...fail(s, "extraction_failed"), metrics: { ...spent, failureCause: out.kind === "error" ? out.cause ?? "error" : out.kind } };
     const verified = verifyQuotes(out.extraction, s.text!, { support: deps.verifySupport !== false });
-    const m = { ...spent, invented: verified.invented, inventedRules: verified.reasons.map((r) => `${r.field}:${r.rule}`) };
+    const m = { ...spent, invented: verified.invented, inventedRules: verified.reasons.map((r) => `${r.field}:${r.rule}`), ...(out.repairs?.length ? { repairs: out.repairs.map((r) => `${r.field}:${r.reason}`) } : {}) };
     const allMissing = Object.values(verified.extraction).every((f) => f.status === "missing");
     if (allMissing) return { ...fail(s, "nothing_found"), metrics: m };
     return { ...s, extraction: verified.extraction, metrics: m };
