@@ -58,6 +58,9 @@ const add = (t: Tally, r: InsightResult, s: number) => {
 
 let segFound = 0, segN = 0, objFound = 0, objN = 0;
 let groundSupported = 0, groundPartial = 0, groundUnsupported = 0, groundUnavailable = 0, groundIn = 0, groundOut = 0;
+const verdictByStatus: Record<string, { supported: number; partial: number; unsupported: number }> = {};
+const unsupportedWhere: Record<string, number> = {};
+const unsupportedReasons: Record<string, number> = {};
 let plantedUnsupportedStopped = 0, plantedInventedStopped = 0, plantedN = 0, shippedTotal = 0;
 const exploreNotes: string[] = [];
 const themedRuns: Array<{ counts: Record<string, number> }> = [];
@@ -79,7 +82,7 @@ for (const niche of NICHES) {
     caps: (m: keyof typeof MODE_CAPS) => MODE_CAPS[m],
   };
   const wf = createInsightWorkflows(deps);
-  const shippedClaims: Array<{ claimType: string; evidenceIds: string[]; text: string; strength: "strong" | "moderate" | "weak"; kind: "observed" | "inferred" | "hypothesised" }> = [];
+  const shippedClaims: Array<{ claimType: string; evidenceIds: string[]; text: string; strength: "strong" | "moderate" | "weak"; kind: "observed" | "inferred" | "hypothesised"; status: string; reasons?: string[] }> = [];
   const collect = async (r: InsightResult) => {
     const all = await ledger.getClaims(p, r.runId);
     for (const c of all) if (c.status === "verified" || c.status === "downgraded") shippedClaims.push(c);
@@ -137,6 +140,10 @@ for (const niche of NICHES) {
     if (r.kind === "verdict") {
       groundIn += r.usage.inputTokens; groundOut += r.usage.outputTokens;
       if (r.verdict === "supported") groundSupported++; else if (r.verdict === "partial") groundPartial++; else groundUnsupported++;
+      // Verdict by the Verifier status the claim shipped with (ids only): were the unsupported ones flagged (downgraded) or let through (verified)?
+      const bucket = (verdictByStatus[c.status] ??= { supported: 0, partial: 0, unsupported: 0 });
+      bucket[r.verdict as "supported" | "partial" | "unsupported"]++;
+      if (r.verdict === "unsupported") { const k = `${niche}:${c.claimType}:${c.strength}`; unsupportedWhere[k] = (unsupportedWhere[k] ?? 0) + 1; for (const id of c.reasons?.length ? c.reasons : ["none"]) unsupportedReasons[id] = (unsupportedReasons[id] ?? 0) + 1; }
     } else { groundUnavailable++; if (r.usage) { groundIn += r.usage.inputTokens; groundOut += r.usage.outputTokens; } }
   }
   perNiche[niche] = { segmentsFound: `${sf.found.length}/${g.expectedSegments.length}`, objectionsFound: `${of.found.length}/${g.expectedObjections.length}`, shipped: nicheShipped, themes: sr.result?.counts.themes ?? null, status: { segments: sr.result?.status ?? sr.status, objections: or.result?.status ?? or.status } };
@@ -154,6 +161,7 @@ const out = {
   groundedness: { supported: groundSupported, partial: groundPartial, unsupported: groundUnsupported, judgeUnavailable: groundUnavailable, n: judged, score: judged ? +(groundSupported / judged).toFixed(3) : null, wilson95: wilson(groundSupported, judged), tokens: { in: groundIn, out: groundOut } },
   planted: { briefs: plantedN, unsupportedStopped: plantedUnsupportedStopped, inventedIdStopped: plantedInventedStopped },
   unsupportedShipped: groundUnsupported,
+  verdictByStatus, unsupportedWhere, unsupportedReasons,
   modes: { segments: model(byMode.segments), objections: model(byMode.objections), explore: model(byMode.explore) },
   exploreNotes, perNiche,
 };
