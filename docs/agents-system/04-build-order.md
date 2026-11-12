@@ -442,3 +442,18 @@ Hard cases: "unlike X" 1.000; "instead of X" 0.750; "not recommended" 1.000; sar
    - The evidence (passage) question was never tested where it matters: every answer is short, so the first passage always contains the hint.
    - Memory use of `laya-serve` was not measured; AWS sizing stays out of scope because Laya did not win.
    - The recorded Laya reply used in tests is a real response (`fixtures/visibility/laya-real-response.json`); it confirmed that the HTTP reply reports `usage.truncated`.
+
+85. **Laya, asked better (2026-11-11, follow-up to 81).** After reading Laya's guides (shared state per request, one state per record on `/v1/systemone/batch`, fewer options per question, wording that reuses the text's vocabulary) two eval-only variants were run on the same 78 answers, same server and revision, nothing tuned, one run each. `VIS_LAYA_VARIANT=company7` sends one state `{company, excerpt}` per company and one 7-way question; `two_stage` sends the same states with a 4-way relation question and a 4-way stance question, multiplied into one distribution.
+
+| Verdict accuracy (all 167 rows) | At 0.5 | At mention threshold 0.3 |
+|---|---|---|
+| shared state (item 81) | 0.539 [0.463–0.613] | 0.575 |
+| company7 | 0.593 [0.517–0.664] | 0.653 [0.578–0.721] |
+| two_stage | 0.401 [0.330–0.477] | 0.653 [0.578–0.721] |
+| LLM judge (item 82) | 0.921 [0.870–0.953] | n/a |
+
+   - Per-company states helped the base set (verdict 0.571 to 0.714 for company7) but hurt the hard-negation block (0.458 to 0.292; "unlike X" and "instead of X" both 0.08). Mention F1 at 0.5 fell (0.935 to 0.884 company7, 0.593 two_stage); at 0.3 it is 0.963 and 0.915 against 0.986 for the shared request.
+   - two_stage is better calibrated (ECE 0.057 against 0.158) but is the least accurate at 0.5.
+   - A direct probe explains it: for "Unlike Halo, which is known to sting, Lumen is gentle." the model gave nearly the same flat probabilities for Lumen and for Halo (stance "positive" about 0.5 for both). It barely uses the `company` field, so the state split cannot fix negation.
+   - The gap to the LLM judge stays large (best Laya verdict 0.653 against 0.921, intervals do not overlap). **The decision in item 83 stands: the LLM judge is the default.**
+   - Not tried: vega `fit` and `laya-train` fine-tuning. Both need either real labelled answers or thousands of teacher-labelled rows; revisit after the first real run (V2-f) if Laya is still wanted for speed or vendor independence.

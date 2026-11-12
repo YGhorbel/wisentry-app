@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Verdict } from "../types";
+import { buildLayaBatchRequest, parseLayaBatchReply, type LayaVariant } from "./laya-batch";
 import type { JudgeInput, JudgeOutcome, JudgeVerdictRow, MentionJudge } from "./llm";
 
 /**
@@ -28,7 +29,7 @@ const MAX_WORDS = 12;
 /** About 700 tokens at 3.2 characters a token: inside the 978-token room of the fine-tuned and multilingual checkpoints once the question head is counted. */
 const STATE_MAX_CHARS = 2240;
 
-export type LayaConfig = { baseUrl: string; apiKey?: string; evidence: boolean; mentionThreshold?: number; timeoutMs?: number; fetchFn?: typeof fetch };
+export type LayaConfig = { baseUrl: string; apiKey?: string; evidence: boolean; mentionThreshold?: number; timeoutMs?: number; fetchFn?: typeof fetch; /** shared (default): one state for all companies. company7 / two_stage: one state per company on the batch endpoint. */ variant?: LayaVariant };
 
 export function layaConfigFromEnv(env: Record<string, string | undefined>): LayaConfig {
   if (env.VIS_LAYA !== "1") throw new Error("The Laya judge is for evaluation only: set VIS_LAYA=1");
@@ -38,8 +39,10 @@ export function layaConfigFromEnv(env: Record<string, string | undefined>): Laya
   const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
   if (!loopback && env.VIS_LAYA_ALLOW_REMOTE !== "1") throw new Error("VIS_LAYA_URL must be a loopback address (set VIS_LAYA_ALLOW_REMOTE=1 to allow another host)");
   const t = Number(env.VIS_LAYA_THRESHOLD);
+  const variant = env.VIS_LAYA_VARIANT?.trim() || "shared";
+  if (variant !== "shared" && variant !== "company7" && variant !== "two_stage") throw new Error("VIS_LAYA_VARIANT must be shared, company7 or two_stage");
   return {
-    baseUrl: u.origin, evidence: env.VIS_LAYA_EVIDENCE !== "0",
+    baseUrl: u.origin, evidence: env.VIS_LAYA_EVIDENCE !== "0", variant,
     ...(env.VIS_LAYA_API_KEY?.trim() ? { apiKey: env.VIS_LAYA_API_KEY.trim() } : {}),
     ...(env.VIS_LAYA_THRESHOLD?.trim() && t > 0 && t < 1 ? { mentionThreshold: t } : {}),
   };
@@ -118,7 +121,8 @@ export function makeLayaJudge(cfg: LayaConfig): MentionJudge {
   const fetchFn = cfg.fetchFn ?? fetch;
   return async (input, opts) => {
     if (opts.signal?.aborted) return { kind: "unavailable", cause: "aborted" };
-    const req = buildLayaRequest(input, cfg);
+    const batch = cfg.variant && cfg.variant !== "shared" ? cfg.variant : undefined;
+    const req = batch ? buildLayaBatchRequest(input, { variant: batch }, modelFor(input.lang)) : buildLayaRequest(input, cfg);
     if (!req.fits) return { kind: "unavailable", cause: "truncated" };
     const ctrl = new AbortController();
     let timedOut = false;
@@ -128,7 +132,7 @@ export function makeLayaJudge(cfg: LayaConfig): MentionJudge {
     try {
       let res: Response;
       try {
-        res = await fetchFn(`${cfg.baseUrl}/v1/systemone`, {
+        res = await fetchFn(`${cfg.baseUrl}${batch ? "/v1/systemone/batch" : "/v1/systemone"}`, {
           method: "POST",
           headers: { "content-type": "application/json", ...(cfg.apiKey ? { authorization: `Bearer ${cfg.apiKey}` } : {}) },
           body: JSON.stringify(req.body), signal: ctrl.signal, redirect: "error",
@@ -136,7 +140,7 @@ export function makeLayaJudge(cfg: LayaConfig): MentionJudge {
       } catch { return { kind: "unavailable", cause: timedOut ? "timeout" : "unreachable" }; }
       if (!res.ok) return { kind: "unavailable", cause: `http_${res.status}` };
       const json: unknown = await res.json().catch(() => undefined);
-      return parseLayaReply(json, req, input, cfg.mentionThreshold ?? 0.5);
+      return batch ? parseLayaBatchReply(json, req as ReturnType<typeof buildLayaBatchRequest>, batch, cfg.mentionThreshold ?? 0.5) : parseLayaReply(json, req as ReturnType<typeof buildLayaRequest>, input, cfg.mentionThreshold ?? 0.5);
     } finally {
       clearTimeout(timer);
       opts.signal?.removeEventListener("abort", onAbort);
