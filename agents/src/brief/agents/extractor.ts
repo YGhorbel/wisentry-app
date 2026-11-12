@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { PromptInjectionDetector, UnicodeNormalizer } from "@mastra/core/processors";
+import { resolveModel } from "../../bedrock-model";
 import { ExtractionSchema, missing, type Extraction } from "../schema";
 import type { ExtractOutcome } from "../workflow";
 import { logFailure } from "../log";
@@ -25,10 +26,10 @@ export function createExtractorAgent(model: MastraModelConfig, detectorModel: Ma
     name: "Brief extractor",
     description: "Reads one web page and returns the Brief fields it states, each with a verbatim quote.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     inputProcessors: [
       new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }),
-      new PromptInjectionDetector({ model: detectorModel, threshold: 0.7, strategy: "block", errorStrategy: "strict", detectionTypes: ["injection", "jailbreak", "system-override"], structuredOutputOptions: { jsonPromptInjection: true } as never }), // native JSON mode fails on several free models; the schema goes in the system prompt
+      new PromptInjectionDetector({ model: resolveModel(detectorModel), threshold: 0.7, strategy: "block", errorStrategy: "strict", detectionTypes: ["injection", "jailbreak", "system-override"], structuredOutputOptions: { jsonPromptInjection: true } as never }), // native JSON mode fails on several free models; the schema goes in the system prompt
     ],
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 4000, timeout: { totalMs: 90_000 } } },
   });

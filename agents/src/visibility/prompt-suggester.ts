@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { z } from "zod";
+import { resolveModel } from "../bedrock-model";
 import { logFailure } from "../brief/log";
 import type { SuggestPrompts } from "./seed";
 
@@ -18,7 +19,7 @@ export function createPromptSuggesterAgent(model: MastraModelConfig) {
     name: "Visibility prompt suggester",
     description: "Suggests the questions people ask AI assistants about this kind of product. Guesses only; the founder edits them.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0.4, maxOutputTokens: 800, timeout: { totalMs: 60_000 } } },
   });
 }

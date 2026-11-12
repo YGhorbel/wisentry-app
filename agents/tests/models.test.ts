@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { assertEvalJudgeIndependent, assertJudgeIndependent, assertVerifierIndependent, verifierModel, EMBED_DIM, embedModelId, evalJudgeModel, familyOf, modelFor, providerOf } from "../src/models";
 
+/** The Ollama Cloud set the stack used before Bedrock. Tests that need a known set of families pin it, so they do not depend on the current defaults. */
+const OLLAMA = {
+  MODEL_CHEAP: "ollama-cloud/gpt-oss:20b",
+  MODEL_MID: "ollama-cloud/gpt-oss:120b",
+  MODEL_STRONG: "ollama-cloud/nemotron-3-ultra",
+  MODEL_JUDGE: "ollama-cloud/gemma4:31b",
+  MODEL_VERIFIER: "ollama-cloud/nemotron-3-super",
+  MODEL_EVAL_JUDGE: "ollama-cloud/nemotron-3-ultra",
+};
+
 describe("model tiers", () => {
   it("maps every tier to a router string", () => {
     for (const t of ["cheap", "mid", "strong", "judge"] as const) expect(modelFor(t, {})).toMatch(/^[a-z-]+\/.+/);
@@ -13,11 +23,14 @@ describe("model tiers", () => {
     expect(() => assertJudgeIndependent({})).not.toThrow();
     expect(() => assertEvalJudgeIndependent({})).not.toThrow();
   });
-  it("uses the Ollama Cloud free models, one family per role", () => {
-    expect(familyOf(modelFor("mid", {}))).toBe("openai-oss");
-    expect(familyOf(modelFor("judge", {}))).toBe("google-gemma");
-    expect(familyOf(evalJudgeModel({}))).toBe("nvidia-nemotron");
-    expect(providerOf(modelFor("mid", {}))).toBe("ollama-cloud");
+  it("the Ollama Cloud set, when pinned, is still one family per role", () => {
+    expect(familyOf(modelFor("mid", OLLAMA))).toBe("openai-oss");
+    expect(familyOf(modelFor("judge", OLLAMA))).toBe("google-gemma");
+    expect(familyOf(evalJudgeModel(OLLAMA))).toBe("nvidia-nemotron");
+    expect(providerOf(modelFor("mid", OLLAMA))).toBe("ollama-cloud");
+  });
+  it("the defaults are Bedrock models (see bedrock-tiers.test.ts for the exact ids)", () => {
+    for (const t of ["cheap", "mid", "strong", "judge"] as const) expect(providerOf(modelFor(t, {}))).toBe("bedrock");
   });
 });
 
@@ -33,14 +46,19 @@ describe("familyOf", () => {
 
 describe("independence rules", () => {
   it("throws when the detector shares a family with a generator", () => {
-    expect(() => assertJudgeIndependent({ MODEL_JUDGE: "ollama-cloud/gpt-oss:120b" })).toThrow(/different model family/);
+    expect(() => assertJudgeIndependent({ ...OLLAMA, MODEL_JUDGE: "ollama-cloud/gpt-oss:120b" })).toThrow(/different model family/);
   });
   it("throws when the eval judge shares a family with the extractor or the detector", () => {
-    expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "ollama-cloud/gpt-oss:20b" })).toThrow(/extractor|suggester/);
-    expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "ollama-cloud/gemma4:31b" })).toThrow(/detector/);
+    expect(() => assertEvalJudgeIndependent({ ...OLLAMA, MODEL_EVAL_JUDGE: "ollama-cloud/gpt-oss:20b" })).toThrow(/extractor|suggester/);
+    expect(() => assertEvalJudgeIndependent({ ...OLLAMA, MODEL_EVAL_JUDGE: "ollama-cloud/gemma4:31b" })).toThrow(/detector/);
   });
   it("a different platform does not excuse the same family", () => {
-    expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "openrouter/openai/gpt-oss-120b" })).toThrow();
+    expect(() => assertEvalJudgeIndependent({ ...OLLAMA, MODEL_EVAL_JUDGE: "openrouter/openai/gpt-oss-120b" })).toThrow();
+  });
+  it("the pinned Ollama set is valid", () => {
+    expect(() => assertJudgeIndependent(OLLAMA)).not.toThrow();
+    expect(() => assertEvalJudgeIndependent({ ...OLLAMA, MODEL_EVAL_JUDGE: "ollama-cloud/kimi-k3" })).not.toThrow();
+    expect(() => assertVerifierIndependent(OLLAMA)).not.toThrow();
   });
 });
 
@@ -53,14 +71,14 @@ describe("embedding model (D12)", () => {
 });
 
 describe("verifier judge (P02)", () => {
-  it("defaults to Nemotron Super, a different family from the claim generators", () => {
-    expect(verifierModel({})).toBe("ollama-cloud/nemotron-3-super");
+  it("defaults to DeepSeek on Bedrock, a different family from the claim generators", () => {
+    expect(verifierModel({})).toBe("bedrock/deepseek.v3.2");
     expect(familyOf(verifierModel({}))).not.toBe(familyOf(modelFor("mid", {})));
     expect(() => assertVerifierIndependent({})).not.toThrow();
   });
   it("throws when the verifier shares a family with the cheap or mid generator", () => {
-    expect(() => assertVerifierIndependent({ MODEL_VERIFIER: "ollama-cloud/gpt-oss:20b" })).toThrow(/different model family/);
-    expect(() => assertVerifierIndependent({ MODEL_MID: "ollama-cloud/nemotron-3-nano:30b" })).toThrow(/mid/);
+    expect(() => assertVerifierIndependent({ ...OLLAMA, MODEL_VERIFIER: "ollama-cloud/gpt-oss:20b" })).toThrow(/different model family/);
+    expect(() => assertVerifierIndependent({ ...OLLAMA, MODEL_MID: "ollama-cloud/nemotron-3-nano:30b" })).toThrow(/mid/);
   });
 });
 
@@ -69,7 +87,7 @@ describe("MODEL_INSIGHT", () => {
     const { insightModel, modelFor } = await import("../src/models");
     expect(insightModel({ MODEL_MID: "ollama-cloud/a-mid" })).toBe("ollama-cloud/a-mid");
     expect(insightModel({})).toBe(modelFor("mid", {}));
-    const env = { MODEL_MID: "ollama-cloud/gpt-oss:120b", MODEL_INSIGHT: "ollama-cloud/gemma4:31b", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" };
+    const env = { ...OLLAMA, MODEL_INSIGHT: "ollama-cloud/gemma4:31b" };
     expect(insightModel(env)).toBe("ollama-cloud/gemma4:31b");
     expect(modelFor("mid", env)).toBe("ollama-cloud/gpt-oss:120b"); // the Brief extractor and the other mid users keep MODEL_MID
     const { createRealInsightDeps } = await import("../src/insights/real");
@@ -82,9 +100,9 @@ describe("MODEL_INSIGHT", () => {
   });
   it("refuses an insight model from the Verifier's family", async () => {
     const { assertVerifierIndependent } = await import("../src/models");
-    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).toThrow(/insight shares/);
-    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "ollama-cloud/gemma4:31b", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).not.toThrow();
+    expect(() => assertVerifierIndependent({ ...OLLAMA, MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).toThrow(/insight shares/);
+    expect(() => assertVerifierIndependent({ ...OLLAMA, MODEL_INSIGHT: "ollama-cloud/gemma4:31b", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).not.toThrow();
     const { createRealInsightDeps } = await import("../src/insights/real");
-    expect(() => createRealInsightDeps({ pool: {} as never, env: { INSIGHTS_ENABLED: "1", MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra" } })).toThrow(/different model family/);
+    expect(() => createRealInsightDeps({ pool: {} as never, env: { ...OLLAMA, INSIGHTS_ENABLED: "1", MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra" } })).toThrow(/different model family/);
   });
 });

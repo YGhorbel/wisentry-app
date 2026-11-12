@@ -4,6 +4,7 @@ import { createScorer, runEvals } from "@mastra/core/evals";
 import { InMemoryStore } from "@mastra/core/storage";
 import { z } from "zod";
 import { assertJudgeIndependent, modelFor } from "../src/models";
+import { resolveModel } from "../src/bedrock-model";
 import { buildMastra } from "../src/mastra/factory";
 
 assertJudgeIndependent();
@@ -14,7 +15,7 @@ const friendly = createScorer({
   id: "friendly-greeting",
   description: "Is the reply a short, friendly greeting? (binary)",
   type: "agent",
-  judge: { model: judge, instructions: "You are a strict grader. Answer with the schema only." },
+  judge: { model: resolveModel(judge), instructions: "You are a strict grader. Answer with the schema only." },
 })
   .analyze({
     description: "Judge the reply",

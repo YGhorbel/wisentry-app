@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
+import { resolveModel } from "../bedrock-model";
 import { logFailure } from "../brief/log";
 import { z } from "zod";
 import { MODEL_FIELDS, type RawFact } from "./facts";
@@ -35,7 +36,7 @@ export function createEnrichAgent(model: MastraModelConfig) {
     name: "Company enricher",
     description: "Reads one company web page and returns company-level facts, each with a quote from the page.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true })],
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 600, timeout: { totalMs: 20_000 } } },
   });

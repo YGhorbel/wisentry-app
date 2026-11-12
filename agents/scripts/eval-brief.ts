@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Agent } from "@mastra/core/agent";
 import { z } from "zod";
 import { assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
+import { resolveModel } from "../src/bedrock-model";
 import { createExtractorAgent, makeExtract } from "../src/brief/agents/extractor";
 import { createSuggesterAgent, makeSuggest } from "../src/brief/agents/suggester";
 import { memoryPageCache } from "../src/brief/cache";
@@ -58,7 +59,7 @@ const suggest = makeSuggest(suggester);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const JUDGE_MIN_GAP_MS = 1500; // gentle pacing; raise if the provider reports rate limits
 let lastJudgeCall = 0;
-const judgeAgent = new Agent({ id: "brief-judge", name: "Brief judge", instructions: "You are a strict, concise grader. Answer with the schema only.", model: judgeModel, defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 3000 } } });
+const judgeAgent = new Agent({ id: "brief-judge", name: "Brief judge", instructions: "You are a strict, concise grader. Answer with the schema only.", model: resolveModel(judgeModel), defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 3000 } } });
 let judgeTokens = 0, judgeCalls = 0, judgeFailures = 0;
 async function askBatch(prompt: string, n: number): Promise<boolean[]> {
   const schema = z.object({ verdicts: z.array(z.boolean()).length(n) });

@@ -6,14 +6,21 @@
 export type Tier = "cheap" | "mid" | "strong" | "judge";
 type Env = Record<string, string | undefined>;
 
+/**
+ * Defaults are Amazon Bedrock models (`bedrock/<model id>`, resolved in bedrock-model.ts; credentials are the founder's AWS session). Chosen 2026-11-11 from the
+ * models authorized in us-east-1, one family per role so the independence rules below hold: generators are Amazon (cheap, strong) and Mistral (mid, insight);
+ * the injection detector is NVIDIA; the Verifier is DeepSeek; the eval judge is Qwen. Only the visibility judge has been measured on Bedrock
+ * (docs/agents-system/04-build-order.md item 86); every other tier is untested there until the accuracy replays are re-run (step Q).
+ * Any tier can still be set to another Bedrock id or to an `ollama-cloud/...` id with MODEL_<TIER>.
+ */
 const DEFAULTS: Record<Tier, string> = {
-  cheap: "ollama-cloud/gpt-oss:20b", // suggester, short forgiving tasks (heavy hidden reasoning: do not use for extraction)
-  mid: "ollama-cloud/gpt-oss:120b", // extractor
-  strong: "ollama-cloud/nemotron-3-ultra", // verifier-grade work (slow, high quality)
-  judge: "ollama-cloud/gemma4:31b", // injection detector: runs on every page, so fast and token-light
+  cheap: "bedrock/amazon.nova-lite-v1:0", // suggester, classifier, short forgiving tasks
+  mid: "bedrock/mistral.mistral-large-3-675b-instruct", // extractor, insight modes
+  strong: "bedrock/amazon.nova-pro-v1:0", // verifier-grade work
+  judge: "bedrock/nvidia.nemotron-super-3-120b", // injection detector: runs on every page, so fast and token-light
 };
 /** The eval judge is a separate setting: it must differ in family from the extractor and the detector. */
-export const DEFAULT_EVAL_JUDGE = "ollama-cloud/nemotron-3-ultra";
+export const DEFAULT_EVAL_JUDGE = "bedrock/qwen.qwen3-next-80b-a3b";
 
 export function modelFor(tier: Tier, env: Env = process.env): string {
   return env[`MODEL_${tier.toUpperCase()}`]?.trim() || DEFAULTS[tier];
@@ -27,7 +34,22 @@ export const providerOf = (modelId: string): string => modelId.split("/")[0];
  * Model family = who trained it, which is what independence is about. Two models on the same platform can still be independent
  * (gpt-oss vs gemma vs nemotron); two models from one family should not check each other.
  */
+const BEDROCK_VENDOR_FAMILY: Record<string, string> = {
+  amazon: "amazon-nova", nvidia: "nvidia-nemotron", mistral: "mistral", deepseek: "deepseek", qwen: "alibaba-qwen", meta: "meta-llama",
+  moonshotai: "moonshot-kimi", moonshot: "moonshot-kimi", zai: "zhipu-glm", minimax: "minimax", anthropic: "anthropic", xai: "xai", cohere: "cohere", ai21: "ai21",
+};
+
 export function familyOf(modelId: string): string {
+  if (modelId.startsWith("bedrock/")) {
+    // bedrock/<vendor>.<model>, optionally with an inference-profile region first (bedrock/us.amazon.nova-pro-v1:0). The vendor decides the family.
+    const rest = modelId.slice("bedrock/".length).replace(/^(us|eu|apac|global)\./, "");
+    const dot = rest.indexOf(".");
+    const vendor = (dot < 0 ? rest : rest.slice(0, dot)).toLowerCase();
+    const model = dot < 0 ? "" : rest.slice(dot + 1).toLowerCase();
+    if (vendor === "openai") return model.startsWith("gpt-oss") ? "openai-oss" : "openai";
+    if (vendor === "google") return model.startsWith("gemma") ? "google-gemma" : "google-gemini";
+    return BEDROCK_VENDOR_FAMILY[vendor] ?? `bedrock:${vendor}`;
+  }
   const name = (modelId.split("/").pop() ?? modelId).toLowerCase();
   const known: Array<[RegExp, string]> = [
     [/^gpt-oss/, "openai-oss"], [/^gemma/, "google-gemma"], [/^gemini/, "google-gemini"], [/^nemotron/, "nvidia-nemotron"],
@@ -61,7 +83,7 @@ export const EMBED_DIM = 1024;
 export const embedModelId = (env: Env = process.env): string => env.EMBED_MODEL?.trim() || "cohere.embed-v4:0";
 
 /** The Verifier's support judge (P02). Backup judge from 6.4.1: fast and clean JSON; the slower Ultra stays the eval judge. */
-export const DEFAULT_VERIFIER_MODEL = "ollama-cloud/nemotron-3-super";
+export const DEFAULT_VERIFIER_MODEL = "bedrock/deepseek.v3.2"; // scored as a judge on Bedrock: verdict accuracy 0.91, full coverage (04 item 86); a family no generator uses
 export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIFIER?.trim() || DEFAULT_VERIFIER_MODEL;
 
 /**

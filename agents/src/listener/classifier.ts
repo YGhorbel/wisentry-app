@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
+import { resolveModel } from "../bedrock-model";
 import { scanForInjection } from "../brief/injection";
 import { logFailure } from "../brief/log";
 import { ClassifierOutputSchema, sha256, type ClassifierOutput } from "./post";
@@ -60,7 +61,7 @@ export function createClassifierAgent(model: MastraModelConfig) {
     name: "Listener classifier",
     description: "Classifies one public post: label, intent strength, fit to the Brief, and the supporting quote.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true })],
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 600, timeout: { totalMs: 20_000 } } },
   });

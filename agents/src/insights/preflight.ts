@@ -8,6 +8,9 @@ import { providerOf } from "../models";
 export type Preflight = { embedder?: Embedder; mode: "bedrock" | "filter-only"; note: string };
 
 export function requireModelKeys(models: string[], env: Record<string, string | undefined> = process.env): void {
+  if (models.some((m) => providerOf(m) === "bedrock") && !hasAwsCredentials(env)) {
+    throw new Error("AWS credentials are missing: a bedrock/ model needs your AWS session (sign in with your CLI, then set AWS_PROFILE and AWS_REGION)");
+  }
   if (models.some((m) => providerOf(m) === "ollama-cloud") && !env.OLLAMA_API_KEY?.trim()) {
     throw new Error("OLLAMA_API_KEY is missing: the eval uses Ollama Cloud models and would fail on every call");
   }
