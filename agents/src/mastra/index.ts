@@ -7,10 +7,14 @@ import { createRealInsightDeps } from "../insights/real";
 import { createInsightWorkflows } from "../insights/workflows";
 import { createRealListenerDeps } from "../listener/real";
 import { createListenerWorkflow } from "../listener/workflow";
+import { createBriefService, pgBriefStore } from "../brief/service";
 import { assertJudgeIndependent, modelFor } from "../models";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
+import { createPromptSuggesterAgent, makeSuggestPrompts } from "../visibility/prompt-suggester";
+import { createVisibilityRoutes } from "../visibility/routes";
+import { pgVisStore } from "../visibility/store-pg";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
@@ -35,6 +39,12 @@ const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTE
 const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
 const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps);
+const visibilityRoutes = createVisibilityRoutes({
+  store: pgVisStore(pool),
+  briefs: createBriefService(pgBriefStore(pool)),
+  suggestPrompts: makeSuggestPrompts(createPromptSuggesterAgent(modelFor("cheap"))), // the model is called only when a founder seeds
+  internalToken: config.internalToken,
+});
 
 export const mastra = buildMastra({
   brief: { deps: brief, agents: { briefExtractor: brief.agents.extractor, briefSuggester: brief.agents.suggester } },
@@ -44,6 +54,7 @@ export const mastra = buildMastra({
     // Registered agents are callable through Mastra's own REST routes, which skip the Guide's guards and caps: Studio (dev) only.
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
+  visibility: { routes: visibilityRoutes },
   listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps) } : undefined,
   insights: insightDeps
     ? {
