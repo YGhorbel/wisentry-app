@@ -1,5 +1,5 @@
 import { isBedrockModel, resolveModel } from "../../bedrock-model";
-import { familyOf, providerOf, verifierModel } from "../../models";
+import { familyOf, providerOf } from "../../models";
 import type { VisStore } from "../store";
 import { createVisJudgeAgent, makeLlmJudge, type MentionJudge } from "./llm";
 import { judgeAnswers, type JudgeRunDeps } from "./run";
@@ -7,8 +7,16 @@ import { judgeAnswers, type JudgeRunDeps } from "./run";
 type Env = Record<string, string | undefined>;
 export const JUDGE_PROMPT_VERSION = "v1";
 
-/** The mention judge model. Defaults to the Verifier's model, which already has to differ from the models that write text. */
-export const visJudgeModel = (env: Env = process.env): string => env.MODEL_VIS_JUDGE?.trim() || verifierModel(env);
+/**
+ * Default mention judge: Mistral Large 3 on Amazon Bedrock. Chosen from the five-model comparison on the labelled set
+ * (docs/agents-system/04-build-order.md item 86): verdict accuracy 0.910, full coverage, about three cents for 76 judge calls.
+ * It is not an answer-engine vendor, so it passes the independence check. Needs AWS credentials (your CLI session, AWS_REGION).
+ * Set MODEL_VIS_JUDGE to use another model, for example another `bedrock/...` id or an Ollama Cloud id.
+ */
+export const DEFAULT_VIS_JUDGE_MODEL = "bedrock/mistral.mistral-large-3-675b-instruct";
+
+/** The mention judge model. */
+export const visJudgeModel = (env: Env = process.env): string => env.MODEL_VIS_JUDGE?.trim() || DEFAULT_VIS_JUDGE_MODEL;
 
 /** Who trained the model, as far as the four answer engines go. Gemma is Google's, gpt-oss is OpenAI's. */
 function engineVendor(modelId: string): string | undefined {

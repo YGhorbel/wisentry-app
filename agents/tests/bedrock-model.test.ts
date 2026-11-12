@@ -88,3 +88,21 @@ describe("evaluateSet usage", () => {
     expect(run.outputTokens).toBe(run.judgeCalls * 30);
   });
 });
+
+import { DEFAULT_VIS_JUDGE_MODEL } from "../src/visibility/judge/real";
+
+describe("default visibility judge model", () => {
+  it("is Mistral Large 3 on Bedrock, chosen from the V2-e comparison (04 item 86)", () => {
+    expect(DEFAULT_VIS_JUDGE_MODEL).toBe("bedrock/mistral.mistral-large-3-675b-instruct");
+    expect(visJudgeModel({})).toBe(DEFAULT_VIS_JUDGE_MODEL);
+  });
+  it("no longer follows the Verifier model, and MODEL_VIS_JUDGE still overrides it", () => {
+    expect(visJudgeModel({ MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" })).toBe(DEFAULT_VIS_JUDGE_MODEL);
+    expect(visJudgeModel({ MODEL_VIS_JUDGE: "bedrock/amazon.nova-lite-v1:0" })).toBe("bedrock/amazon.nova-lite-v1:0");
+    expect(visJudgeModel({ MODEL_VIS_JUDGE: "   " })).toBe(DEFAULT_VIS_JUDGE_MODEL);
+  });
+  it("passes the judge-vendor check and has a price in the eval table", () => {
+    expect(() => assertVisJudgeIndependent({})).not.toThrow();
+    expect(priceFor(DEFAULT_VIS_JUDGE_MODEL, {})).toEqual({ inPerM: 0.5, outPerM: 1.5 });
+  });
+});

@@ -19,7 +19,7 @@ Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
 6. **Position** is computed in code: the rank, by first-mention offset, among the tracked entities the judge marked as mentioned (1 = named first).
 7. **No substitute verdict.** If the judge fails or answers unusably, the answer stays `unjudged` (`judge_unavailable`) and counts in no metric.
 8. The judge is replaceable: `MentionJudge` has the same input and output for our LLM judge and for a candidate classifier (Laya, section 5). Rows carry `judge_version`, so history can be re-judged and two judges compared.
-9. The judge model must not come from an answer engine's vendor (OpenAI, Anthropic, Google, Perplexity). `MODEL_VIS_JUDGE` defaults to the Verifier model.
+9. The judge model must not come from an answer engine's vendor (OpenAI, Anthropic, Google, Perplexity). `MODEL_VIS_JUDGE` defaults to `bedrock/mistral.mistral-large-3-675b-instruct` (chosen in `04` item 86: verdict accuracy 0.910, full coverage, about three cents for the 76-call evaluation); it needs AWS credentials (your CLI session and `AWS_REGION`).
 
 ## 3. Definitions
 
