@@ -15,6 +15,7 @@ export type JudgeRunResult = { judged: number; unjudged: number; counts: Record<
  */
 export async function judgeAnswers(deps: JudgeRunDeps, projectId: string, runId: string): Promise<JudgeRunResult> {
   const entities = (await deps.store.listEntities(projectId)).filter((e) => e.enabled);
+  const langs = new Map((await deps.store.listPrompts(projectId)).map((p) => [p.id, p.language]));
   const out: JudgeRunResult = { judged: 0, unjudged: 0, counts: {} };
   const bump = (k: string, n = 1) => { out.counts[k] = (out.counts[k] ?? 0) + n; };
   const unjudged = async (id: string, reason: string) => { await deps.store.markJudged(projectId, id, "unjudged"); out.unjudged++; bump(reason); };
@@ -31,7 +32,7 @@ export async function judgeAnswers(deps: JudgeRunDeps, projectId: string, runId:
     if (cands.length > 0) {
       const keyed = cands.map((c, i) => ({ c, key: `e${i + 1}`, name: entities.find((e) => e.id === c.entityId)?.name ?? "" }));
       const res = await deps.judge(
-        { answerText: clean, entities: keyed.map((k) => ({ key: k.key, name: k.name, passages: k.c.passages.map((p) => ({ id: p.id, text: clean.slice(p.start, p.end) })) })) },
+        { answerText: clean, ...(langs.get(a.promptId) ? { lang: langs.get(a.promptId) } : {}), entities: keyed.map((k) => ({ key: k.key, name: k.name, passages: k.c.passages.map((p) => ({ id: p.id, text: clean.slice(p.start, p.end) })) })) },
         { ...(deps.signal ? { signal: deps.signal } : {}) },
       );
       if (res.kind !== "ok") { await unjudged(a.id, "judge_unavailable"); continue; }

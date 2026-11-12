@@ -18,7 +18,7 @@ Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
 5. **Quote** = the original answer text of the chosen passage (`answer.slice(start, end)`, at most 2,000 characters). It is made by code, never written by the model. A passage id we did not send makes the whole answer `unjudged` (`judge_foreign_passage`).
 6. **Position** is computed in code: the rank, by first-mention offset, among the tracked entities the judge marked as mentioned (1 = named first).
 7. **No substitute verdict.** If the judge fails or answers unusably, the answer stays `unjudged` (`judge_unavailable`) and counts in no metric.
-8. The judge is replaceable: `MentionJudge` has the same input and output for our LLM judge and for Jev. Rows carry `judge_version`, so history can be re-judged and two judges compared.
+8. The judge is replaceable: `MentionJudge` has the same input and output for our LLM judge and for a candidate classifier (Laya, section 5). Rows carry `judge_version`, so history can be re-judged and two judges compared.
 9. The judge model must not come from an answer engine's vendor (OpenAI, Anthropic, Google, Perplexity). `MODEL_VIS_JUDGE` defaults to the Verifier model.
 
 ## 3. Definitions
@@ -42,3 +42,14 @@ Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
 ## 4. Not in V2
 
 Citations, content gaps, fan-out and opportunities (V3): the data is already stored per answer (`citations`, `sources`, `search_queries`). The dashboard's citation count is 0 until V3.
+
+## 5. Candidate judge: Laya (batch V2-e, not built yet)
+
+Idea: score an open, local classifier against our LLM judge on the same labelled set. Source: the Laya README (read 2026-11-11; Apache-2.0, github.com/NandhaKishorM/laya). **Every number below is Laya's own claim until we score it.** Jev (TypeSafe) was the first candidate; there are no credits for it, so it is not scored.
+
+- **What it is:** a classifier that writes no text. `laya-serve` answers `POST /v1/systemone` on Jev's wire protocol. Our code still builds the candidate passages and the quote.
+- **Checkpoints:** `laya-typed-decisions` (fine-tuned; the main candidate), `laya-multilingual` (for non-English answers), base `laya` (near chance zero-shot, not scored). Optional later: the vega reader.
+- **How we ask:** per named entity, a Choice over the 7 verdicts (semantic labels) and a Choice over passage ids. A mention is the summed probability of the four sentiment verdicts, reported at 0.5 and at 0.3. Gating uses `answer_confidence` (or `route` for vega), never `confidence`, which is computed differently from Jev's.
+- **Known limits:** weak sentiment (DAIR Emotion 0.595, SST-5 0.372), negation failures (issue 377), `noul` can follow its labels (we do not use it), English checkpoint collapses outside English, about 20 options per question, small state room (about 978 tokens on the fine-tuned and multilingual checkpoints).
+- **Decision rule:** our LLM judge stays the default unless Laya beats it on mention F1 and verdict accuracy with non-overlapping Wilson 95% intervals. The hard-negation block (unlike X, instead of X, not recommended, sarcasm) is reported separately.
+- **Results:** `04-build-order.md` section 16, after the run.
