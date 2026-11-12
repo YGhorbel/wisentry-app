@@ -236,6 +236,8 @@ Notes: every arrow is a typed object or a database row. The Guide never talks to
 | Writes drafts (E01) | Same as scraped-text agents | Verifier gate, rules and disclosure check | None; the user sends |
 | Judges (Verifier, scorers) | Normaliser | Schema validation | None |
 
+**Single-pass rule (P4, from career-ops).** A worker (a workflow step or an agent) runs once and returns. It never starts another workflow or agent and never calls a research skill. Only the Run Orchestrator starts workflows. A step that must wait for a person suspends with `{gate, detail, resume}`.
+
 Fail mode: guardrail model errors default to fail-open in Mastra; set **strict (fail-closed)** for the injection detector on any agent that reads scraped text. Handle the tripwire in every caller with a safe user-facing message.
 
 ## 9. Evals and quality gates

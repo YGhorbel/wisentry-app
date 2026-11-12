@@ -67,7 +67,8 @@ export function createQuoteMiner(model: MastraModelConfig, knownIds: LedgerStore
   });
 }
 
-export type MineDropRule = "quote_not_stored" | "foreign_id" | "injection_suspected";
+export const MINE_DROP_RULES = ["quote_not_stored", "foreign_id", "injection_suspected"] as const;
+export type MineDropRule = (typeof MINE_DROP_RULES)[number];
 export type MineFallback = "budget" | "error" | "guard" | "fallback" | "empty";
 export type MineResult = {
   quotes: Array<{ evidenceId: string; quote: string }>;
