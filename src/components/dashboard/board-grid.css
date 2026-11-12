@@ -1,0 +1,66 @@
+.board-grid .react-grid-item {
+  transition: box-shadow 120ms ease;
+}
+
+.board-grid .react-grid-item > div {
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+/* Immediate visual feedback while dragging/resizing — no transform scale */
+.board-grid .react-grid-item.resizing [data-slot="widget-fit"],
+.board-grid .react-grid-item.react-draggable-dragging [data-slot="widget-fit"] {
+  transition: none;
+}
+
+.board-grid .react-grid-item.resizing .widget-body,
+.board-grid .react-grid-item.react-draggable-dragging .widget-body {
+  pointer-events: none;
+}
+
+.board-grid .react-grid-item.react-grid-placeholder {
+  background: color-mix(in oklab, var(--color-azure, #0a6cff) 18%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--color-azure, #0a6cff) 55%, transparent);
+  border-radius: 0.75rem;
+  opacity: 1;
+}
+
+.board-grid .react-grid-item > .react-resizable-handle::after {
+  border-color: color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
+.board-grid .react-grid-item.resizing,
+.board-grid .react-grid-item.react-draggable-dragging {
+  z-index: 20;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+}
+
+/* Widget-local reflow via container queries (@container/widget) */
+.widget-body [data-slot="chart"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.widget-body table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.widget-body [data-slot="card"] {
+  min-width: 0;
+}
+
+/* Density: hide secondary chrome in tiny cells */
+[data-slot="widget-fit"][data-density="xs"] .widget-hide-xs {
+  display: none;
+}
+
+[data-slot="widget-fit"][data-narrow] .widget-hide-narrow {
+  display: none;
+}
+
+[data-slot="widget-fit"][data-short] .widget-hide-short {
+  display: none;
+}

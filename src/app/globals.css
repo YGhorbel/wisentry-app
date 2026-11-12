@@ -73,6 +73,19 @@
   --input: var(--color-line);
   --ring: var(--color-azure);
   --radius: 12px;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.141 0.005 285.823);
+  --sidebar-primary: oklch(0.21 0.006 285.885);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.967 0.001 286.375);
+  --sidebar-accent-foreground: oklch(0.21 0.006 285.885);
+  --sidebar-border: oklch(0.92 0.004 286.32);
+  --sidebar-ring: oklch(0.705 0.015 286.067);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -195,11 +208,11 @@ button { font: inherit; cursor: pointer; }
 .viz-foot { margin-top: 24px; font-size: 14px; color: var(--color-ice); }
 .dark .ph { color: var(--color-ice); border-color: var(--color-ice); }
 
-/* two questions */
+/* two questions — scoped so Tailwind `block` utilities are not overridden */
 .blocks { display: grid; gap: 16px; }
-.block { border-radius: var(--radius-lg); padding: 32px 24px; display: flex; flex-direction: column; gap: 16px; }
-.block h3 { font-size: 32px; }
-.block p { font-size: 18px; }
+.blocks .block { border-radius: var(--radius-lg); padding: 32px 24px; display: flex; flex-direction: column; gap: 16px; }
+.blocks .block h3 { font-size: 32px; }
+.blocks .block p { font-size: 18px; }
 .tile { width: 56px; height: 56px; border-radius: var(--radius-md); display: grid; place-items: center; flex: none; }
 .tile .od-icon { --od-icon-size: 28px; }
 .chips { --od-gap: 8px; margin-top: auto; padding-top: 8px; }
@@ -288,7 +301,7 @@ button { font: inherit; cursor: pointer; }
   .hero { padding-block: 64px 96px; }
   .card { padding: 32px; }
   .blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-  .block { padding: 48px; min-height: 340px; }
+  .blocks .block { padding: 48px; min-height: 340px; }
   .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
   .compare { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .plan { padding: 48px; }
@@ -379,6 +392,23 @@ button { font: inherit; cursor: pointer; }
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {

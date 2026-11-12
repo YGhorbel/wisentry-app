@@ -1,0 +1,125 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { BRAND, COMPETITORS, MODELS, PROMPTS } from "@/lib/dashboard/data";
+import { sectionHref } from "@/lib/dashboard/sections";
+import { PageHeader, Panel } from "./chrome";
+
+export function BrandSettings() {
+  const [name, setName] = useState(BRAND.name);
+  const [website, setWebsite] = useState(BRAND.website);
+  const [description, setDescription] = useState(BRAND.description);
+  return (
+    <>
+      <PageHeader title="Brand" subtitle="How this brand is named in the dashboard." />
+      <Note />
+      <Panel>
+        <form className="grid max-w-xl gap-4" onSubmit={(e) => e.preventDefault()}>
+          <Field label="Name" value={name} onChange={setName} />
+          <Field label="Website" value={website} onChange={setWebsite} />
+          <label className="grid gap-1 text-sm">
+            Description
+            <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={4} className="rounded-lg border border-border px-2 py-1.5" />
+          </label>
+          <p className="text-xs text-muted-foreground">Organization · {BRAND.org}</p>
+        </form>
+      </Panel>
+    </>
+  );
+}
+
+export function CompetitorsSettings() {
+  return (
+    <>
+      <PageHeader title="Competitors" subtitle="Companies counted against you in share of voice and the landscape." />
+      <Note />
+      <Panel>
+        <ul className="divide-y divide-line">
+          {COMPETITORS.map((company) => (
+            <li key={company.domain} className="flex items-center justify-between py-3 text-sm">
+              <span className="font-medium">{company.name}</span>
+              <span className="text-muted-foreground">{company.domain}</span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </>
+  );
+}
+
+export function PromptsSettings() {
+  const [enabled, setEnabled] = useState(() => Object.fromEntries(PROMPTS.map((prompt) => [prompt.id, prompt.enabled])));
+  return (
+    <>
+      <PageHeader title="Prompts" subtitle="Questions the sample run evaluates." />
+      <Note />
+      <Panel>
+        <ul className="divide-y divide-line">
+          {PROMPTS.map((prompt) => (
+            <li key={prompt.id} className="flex items-center gap-3 py-3">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled[prompt.id]}
+                onClick={() => setEnabled((current) => ({ ...current, [prompt.id]: !current[prompt.id] }))}
+                className={`relative h-5 w-9 rounded-full ${enabled[prompt.id] ? "bg-azure" : "bg-line"}`}
+              >
+                <span className={`absolute top-0.5 size-4 rounded-full bg-white ${enabled[prompt.id] ? "left-4" : "left-0.5"}`} />
+              </button>
+              <span className="min-w-0 flex-1 text-sm">{prompt.text}</span>
+              <Link
+                href={sectionHref("mentions", "visibility", prompt.id)}
+                className="text-xs text-muted-foreground hover:text-foreground hover:underline"
+              >
+                Open
+              </Link>
+              <span className="text-xs capitalize text-muted-foreground">{prompt.tags[0]}</span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </>
+  );
+}
+
+export function LlmsSettings() {
+  const [on, setOn] = useState(() => Object.fromEntries(MODELS.map((model) => [model.id, true])));
+  return (
+    <>
+      <PageHeader title="LLMs" subtitle="Models included in the sample." />
+      <Note />
+      <Panel>
+        <ul className="divide-y divide-line">
+          {MODELS.map((model) => (
+            <li key={model.id} className="flex items-center justify-between py-3 text-sm">
+              <span className="font-medium">{model.label}</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={on[model.id]}
+                onClick={() => setOn((current) => ({ ...current, [model.id]: !current[model.id] }))}
+                className={`relative h-5 w-9 rounded-full ${on[model.id] ? "bg-azure" : "bg-line"}`}
+              >
+                <span className={`absolute top-0.5 size-4 rounded-full bg-white ${on[model.id] ? "left-4" : "left-0.5"}`} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </>
+  );
+}
+
+function Note() {
+  return <p className="text-sm text-muted-foreground">Sample data. Edits stay in this tab and are not saved.</p>;
+}
+
+function Field({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="grid gap-1 text-sm">
+      {label}
+      <input value={value} onChange={(e) => onChange(e.target.value)} className="h-9 rounded-lg border border-border px-2" />
+    </label>
+  );
+}

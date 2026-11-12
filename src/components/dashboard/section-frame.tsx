@@ -1,0 +1,118 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { type ReactNode, useCallback, useMemo } from "react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { PROMPTS } from "@/lib/dashboard/data";
+import {
+  parseSectionTab,
+  SECTIONS,
+  sectionHref,
+  type SectionId,
+} from "@/lib/dashboard/sections";
+import { FilterBar, PageHeader } from "./chrome";
+
+export type SectionContext = {
+  tab: string;
+  promptId: string | null;
+  promptText: string | null;
+};
+
+export function SectionFrame({
+  section,
+  children,
+  showFilterBar = true,
+}: {
+  section: SectionId;
+  children: (ctx: SectionContext) => ReactNode;
+  showFilterBar?: boolean;
+}) {
+  const def = SECTIONS[section];
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const promptId = params.get("prompt");
+  const promptText = useMemo(
+    () => (promptId ? (PROMPTS.find((p) => p.id === promptId)?.text ?? null) : null),
+    [promptId],
+  );
+
+  const visibleTabs = def.tabs.filter((t) => !t.promptOnly || promptId);
+  const requested = parseSectionTab(section, params.get("tab"));
+  const tab = visibleTabs.some((t) => t.value === requested) ? requested : def.defaultTab;
+
+  const replaceParams = useCallback(
+    (mutate: (sp: URLSearchParams) => void) => {
+      const sp = new URLSearchParams(params.toString());
+      mutate(sp);
+      const qs = sp.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [params, pathname, router],
+  );
+
+  const setTab = (next: string) => {
+    replaceParams((sp) => {
+      if (next === def.defaultTab) sp.delete("tab");
+      else sp.set("tab", next);
+    });
+  };
+
+  const clearPrompt = () => {
+    replaceParams((sp) => {
+      sp.delete("prompt");
+      const current = sp.get("tab");
+      const tabDef = def.tabs.find((t) => t.value === current);
+      if (tabDef?.promptOnly) sp.delete("tab");
+    });
+  };
+
+  return (
+    <>
+      <PageHeader title={def.title} subtitle={def.subtitle} info={def.info}>
+        {showFilterBar ? <FilterBar /> : null}
+      </PageHeader>
+
+      {promptId ? (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+          <span className="text-muted-foreground">Scoped to prompt</span>
+          <span className="min-w-0 flex-1 truncate font-medium" title={promptText ?? promptId}>
+            {promptText ?? promptId}
+          </span>
+          <button
+            type="button"
+            onClick={clearPrompt}
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-background hover:text-foreground"
+          >
+            Clear
+          </button>
+          <Link
+            href="/dashboard/settings/prompts"
+            className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-background hover:text-foreground"
+          >
+            All prompts
+          </Link>
+        </div>
+      ) : null}
+
+      {visibleTabs.length > 1 ? (
+        <Tabs value={tab} onValueChange={setTab} className="mb-4 gap-4">
+          <TabsList className="max-w-full">
+            {visibleTabs.map((t) => (
+              <TabsTrigger key={t.value} value={t.value} className="max-[380px]:text-xs">
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      ) : null}
+
+      <div className="space-y-4">{children({ tab, promptId, promptText })}</div>
+    </>
+  );
+}
+
+export function promptSectionLink(section: SectionId, promptId: string, tab?: string) {
+  return sectionHref(section, tab, promptId);
+}
