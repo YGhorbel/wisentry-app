@@ -8,7 +8,7 @@ const Entity = z.object({ name: z.string().min(1).max(120), aliases: z.array(z.s
 
 const Row = z.object({
   id: z.string().min(1).max(40),
-  block: z.enum(["base", "hard"]),
+  block: z.enum(["base", "hard", "real"]),
   case: z.string().min(1).max(40),
   lang: z.string().min(2).max(10),
   brand: Entity,
@@ -33,5 +33,22 @@ export function parseSet(jsonl: string): SetRow[] {
   });
 }
 export const loadSet = (path: string): SetRow[] => parseSet(readFileSync(path, "utf8"));
+/**
+ * Rows exported from a real run (scripts/vis-live-run.ts) carry no assistant labels: the founder writes them in `yourLabels`, which must cover every
+ * tracked entity. They become block "real" rows with those labels, so the judge is scored only against the founder's own reading.
+ */
+export function parseRealSet(jsonl: string): SetRow[] {
+  return jsonl.split("\n").map((l) => l.trim()).filter(Boolean).map((l, i) => {
+    const raw = JSON.parse(l) as Record<string, unknown>;
+    const yours = raw.yourLabels as Record<string, unknown> | undefined;
+    if (!yours || Object.keys(yours).length === 0) throw new Error(`real set line ${i + 1}: yourLabels is empty (label every entity, then score)`);
+    const { yourLabels: _y, labels: _l, ...rest } = raw;
+    const r = Row.safeParse({ ...rest, block: "real", case: "real", labels: yours });
+    if (!r.success) throw new Error(`real set line ${i + 1}: ${r.error.issues.map((x) => x.message).join("; ")}`);
+    return r.data;
+  });
+}
+export const loadRealSet = (path: string): SetRow[] => parseRealSet(readFileSync(path, "utf8"));
+
 /** The founder's labels win where given. */
 export const effectiveLabels = (r: SetRow): Record<string, SetLabel> => ({ ...r.labels, ...(r.yourLabels ?? {}) });

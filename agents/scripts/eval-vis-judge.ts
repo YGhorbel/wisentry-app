@@ -1,5 +1,5 @@
 // V2-e: scores a mention judge on the labelled set (fixtures/visibility/judge-set.jsonl) through the real pipeline.
-//   npm run eval:vis-judge -- --judge llm|laya [--run] [--limit N] [--allow-engine-vendor] [--laya-revision typed-decisions=<sha>,multilingual=<sha>] [--laya-version X]
+//   npm run eval:vis-judge -- --judge llm|laya [--run] [--limit N] [--set <labelled real set>] [--allow-engine-vendor] [--laya-revision typed-decisions=<sha>,multilingual=<sha>] [--laya-version X]
 // Without --run it only prints what it would do. llm: the visibility judge on Bedrock (MODEL_VIS_JUDGE; needs AWS credentials)
 // laya: a local laya-serve (VIS_LAYA=1, VIS_LAYA_URL, default http://127.0.0.1:8000); free, nothing leaves your PC.
 // Prints counts and rates only. The report goes to fixtures/visibility/results/ (gitignored).
@@ -12,7 +12,7 @@ import { awsCredentialsUsable } from "../src/ledger/embed";
 import { costOf, priceFor } from "../src/visibility/eval/prices";
 import { evaluateSet, percentile } from "../src/visibility/eval/run";
 import { summarize, type EvalRow, type Prop, type Summary } from "../src/visibility/eval/score";
-import { loadSet } from "../src/visibility/eval/set";
+import { loadRealSet, loadSet } from "../src/visibility/eval/set";
 import { createVisJudgeAgent, makeLlmJudge, type MentionJudge } from "../src/visibility/judge/llm";
 import { layaConfigFromEnv, makeLayaJudge } from "../src/visibility/judge/laya";
 import { assertVisJudgeIndependent, visJudgeModel } from "../src/visibility/judge/real";
@@ -23,7 +23,9 @@ const which = arg("judge");
 if (which !== "llm" && which !== "laya") { console.error("usage: eval-vis-judge --judge llm|laya [--run] [--limit N]"); process.exit(1); }
 if (process.env.DEPLOY_ENV === "production") throw new Error("eval:vis-judge must not run against production");
 
-const set = loadSet(new URL("../fixtures/visibility/judge-set.jsonl", import.meta.url).pathname);
+// --set <file>: a real set exported by vis-live-run and labelled by the founder (block "real"); default is the synthetic set.
+const setPath = arg("set");
+const set = setPath ? loadRealSet(setPath) : loadSet(new URL("../fixtures/visibility/judge-set.jsonl", import.meta.url).pathname);
 const limit = arg("limit") ? Number(arg("limit")) : undefined;
 const used = set.slice(0, limit ?? set.length);
 const entityRows = used.reduce((s, r) => s + Object.keys(r.labels).length, 0);

@@ -13,7 +13,8 @@ case "$name" in
   verifier)   set -- npm run eval:verifier -- "$@" ;;
   live)       set -- npm run eval:live -- "$@" ;;
   vis-judge)  set -- npm run eval:vis-judge -- --judge llm "$@" ;;
-  *) echo "unknown eval: $name (brief, streaks, insights, onboarding, verifier, live, vis-judge)" >&2; exit 2 ;;
+  vis-run)    set -- npx tsx scripts/vis-live-run.ts "$@" ;;
+  *) echo "unknown eval: $name (brief, streaks, insights, onboarding, verifier, live, vis-judge, vis-run)" >&2; exit 2 ;;
 esac
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$name"

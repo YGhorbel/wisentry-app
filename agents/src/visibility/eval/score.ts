@@ -11,7 +11,7 @@ export type Pred = {
   chosen?: string; first?: string;
   position?: number; answerConfidence?: number;
 };
-export type EvalRow = { id: string; block: "base" | "hard"; kase: string; lang: string; entity: string; label: Label; pred: Pred | undefined; expectedPosition?: number };
+export type EvalRow = { id: string; block: "base" | "hard" | "real"; kase: string; lang: string; entity: string; label: Label; pred: Pred | undefined; expectedPosition?: number };
 
 export type Prop = { k: number; n: number; value: number | null; ci: [number, number] | null };
 const prop = (k: number, n: number): Prop => ({ k, n, value: n === 0 ? null : k / n, ci: wilson(k, n) });

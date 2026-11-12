@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Evals on AWS (full AWS, 2026-11-11). Run from the repo root on your PC, signed in with the AWS CLI (us-east-1).
 #   scripts/aws-eval.sh push                 build the eval image (agents/, target eval) and push it to the private repo
-#   scripts/aws-eval.sh run <eval> [args]    start one Fargate task: brief | streaks | insights | onboarding | verifier | live | vis-judge
+#   scripts/aws-eval.sh run <eval> [args]    start one Fargate task: brief | streaks | insights | onboarding | verifier | live | vis-judge | vis-run
 #   scripts/aws-eval.sh logs <task id>       follow that task's log (counts and rates only)
 # Needs the WisentryEval stack (npx cdk deploy WisentryEval --exclusively, from infra/). Every `run` spends Bedrock tokens.
 set -euo pipefail
