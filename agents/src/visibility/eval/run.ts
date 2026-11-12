@@ -10,7 +10,7 @@ import { effectiveLabels, type SetRow } from "./set";
  * Runs a mention judge over the labelled set through the real pipeline (clean, pre-pass, judge, quote and position by code),
  * one answer at a time, and returns one EvalRow per answer × tracked entity. Nothing leaves memory: no database, no text in the result.
  */
-export type EvalRun = { rows: EvalRow[]; latenciesMs: number[]; causes: Record<string, number>; judgeCalls: number };
+export type EvalRun = { rows: EvalRow[]; latenciesMs: number[]; causes: Record<string, number>; judgeCalls: number; inputTokens: number; outputTokens: number };
 
 const pct = (xs: number[], q: number): number | null => {
   if (xs.length === 0) return null;
@@ -20,7 +20,7 @@ const pct = (xs: number[], q: number): number | null => {
 export const percentile = pct;
 
 export async function evaluateSet(set: SetRow[], judge: MentionJudge, opts: { limit?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<EvalRun> {
-  const out: EvalRun = { rows: [], latenciesMs: [], causes: {}, judgeCalls: 0 };
+  const out: EvalRun = { rows: [], latenciesMs: [], causes: {}, judgeCalls: 0, inputTokens: 0, outputTokens: 0 };
   const rows = set.slice(0, opts.limit ?? set.length);
   for (const [n, row] of rows.entries()) {
     const store = memoryVisStore();
@@ -41,6 +41,10 @@ export async function evaluateSet(set: SetRow[], judge: MentionJudge, opts: { li
       out.latenciesMs.push(performance.now() - t0);
       out.judgeCalls++;
       if (outcome.kind === "unavailable") out.causes[outcome.cause] = (out.causes[outcome.cause] ?? 0) + 1;
+      else {
+        out.inputTokens += outcome.usage.inputTokens;
+        out.outputTokens += outcome.usage.outputTokens;
+      }
       seen = { input, outcome };
       return outcome;
     };

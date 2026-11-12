@@ -6,7 +6,10 @@
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { promisify } from "node:util";
+import { isBedrockModel, resolveModel } from "../src/bedrock-model";
 import { requireModelKeys } from "../src/insights/preflight";
+import { awsCredentialsUsable } from "../src/ledger/embed";
+import { costOf, priceFor } from "../src/visibility/eval/prices";
 import { evaluateSet, percentile } from "../src/visibility/eval/run";
 import { summarize, type EvalRow, type Prop, type Summary } from "../src/visibility/eval/score";
 import { loadSet } from "../src/visibility/eval/set";
@@ -33,11 +36,15 @@ if (which === "llm") {
   else assertVisJudgeIndependent();
   const model = visJudgeModel();
   label = model; endpoint = "model provider";
+  if (flag("run") && isBedrockModel(model) && !(await awsCredentialsUsable())) {
+    console.error("AWS credentials were not found or cannot be resolved: sign in with your CLI (for example `aws sso login`) and set AWS_PROFILE and AWS_REGION");
+    process.exit(1);
+  }
   if (flag("run")) { try {
     requireModelKeys([model]);
     if (model.startsWith("google/") && !(process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim())) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is missing: a google/ judge model would fail on every call");
   } catch (e) { console.error(e instanceof Error ? e.message : "missing key"); process.exit(1); } }
-  judge = makeLlmJudge(createVisJudgeAgent(model), model);
+  judge = makeLlmJudge(createVisJudgeAgent(resolveModel(model)), model);
 } else {
   const cfg = layaConfigFromEnv(process.env);
   label = "laya (typed-decisions; multilingual for non-English)"; endpoint = cfg.baseUrl;
@@ -72,6 +79,10 @@ const report: Record<string, unknown> = {
 console.log(`\n${line("pooled", report.pooled as Summary)}\n${line("base", report.base as Summary)}\n${line("hard", report.hard as Summary)}\n${line("non-English", report.nonEnglish as Summary)}`);
 for (const [c, s] of Object.entries(report.byHardCase as Record<string, Summary>)) console.log(line(`  ${c}`, s));
 if (which === "laya") console.log(`\nat mention threshold 0.3:\n${line("pooled", report.pooledAt03 as Summary)}\n${line("hard", report.hardAt03 as Summary)}`);
+const price = which === "llm" ? priceFor(visJudgeModel()) : undefined;
+const usd = price ? costOf(run, price) : undefined;
+console.log(`tokens: ${run.inputTokens} in, ${run.outputTokens} out over ${run.judgeCalls} calls; ` + (usd === undefined ? "cost: unknown price (set VIS_PRICE_IN_PER_M and VIS_PRICE_OUT_PER_M)" : `estimated cost $${usd.toFixed(4)}, $${(usd / Math.max(1, run.judgeCalls)).toFixed(5)} per call`));
+report.usage = { inputTokens: run.inputTokens, outputTokens: run.outputTokens, estimatedUsd: usd ?? null, price: price ?? null };
 const p = (report.pooled as Summary);
 console.log(`\npassage agreement ${pr(p.passage)} vs first-passage rule ${pr(p.passageBaseline)}; position exact ${pr(p.position)}; calibration ECE ${p.calibration.ece === null ? "n/a" : p.calibration.ece.toFixed(3)} (n=${p.calibration.n})`);
 console.log(`latency p50 ${(report.latencyMs as { p50: number | null }).p50?.toFixed(0) ?? "n/a"} ms, p95 ${(report.latencyMs as { p95: number | null }).p95?.toFixed(0) ?? "n/a"} ms over ${run.judgeCalls} calls; unavailable causes: ${JSON.stringify(run.causes)}; memory ${memBefore ?? "not measured"} -> ${memAfter ?? "not measured"}`);

@@ -1,3 +1,4 @@
+import { isBedrockModel, resolveModel } from "../../bedrock-model";
 import { familyOf, providerOf, verifierModel } from "../../models";
 import type { VisStore } from "../store";
 import { createVisJudgeAgent, makeLlmJudge, type MentionJudge } from "./llm";
@@ -11,6 +12,11 @@ export const visJudgeModel = (env: Env = process.env): string => env.MODEL_VIS_J
 
 /** Who trained the model, as far as the four answer engines go. Gemma is Google's, gpt-oss is OpenAI's. */
 function engineVendor(modelId: string): string | undefined {
+  if (isBedrockModel(modelId)) {
+    // bedrock/<vendor>.<model>, optionally with an inference-profile region first: bedrock/us.anthropic.claude-sonnet-5
+    const v = modelId.slice("bedrock/".length).replace(/^(us|eu|apac|global)\./, "").split(".")[0].toLowerCase();
+    return ["openai", "anthropic", "google", "perplexity"].includes(v) ? v : undefined;
+  }
   const provider = providerOf(modelId).toLowerCase();
   const name = (modelId.split("/").pop() ?? modelId).toLowerCase();
   if (["openai", "anthropic", "google", "perplexity"].includes(provider)) return provider;
@@ -36,6 +42,6 @@ export function makeVisJudgeRun(deps: Omit<JudgeRunDeps, "signal">): (projectId:
 export function createRealVisJudge(store: VisStore, env: Env = process.env): { judgeRun: (projectId: string, runId: string) => Promise<void>; judge: MentionJudge; model: string } {
   assertVisJudgeIndependent(env);
   const model = visJudgeModel(env);
-  const judge = makeLlmJudge(createVisJudgeAgent(model), model);
+  const judge = makeLlmJudge(createVisJudgeAgent(resolveModel(model, env)), model);
   return { judge, model, judgeRun: makeVisJudgeRun({ store, judge, judgeVersion: `llm:${model}:${JUDGE_PROMPT_VERSION}`, judgeModel: model, judgeKind: "llm" }) };
 }
