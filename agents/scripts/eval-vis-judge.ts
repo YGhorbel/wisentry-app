@@ -1,5 +1,5 @@
 // V2-e: scores a mention judge on the labelled set (fixtures/visibility/judge-set.jsonl) through the real pipeline.
-//   npm run eval:vis-judge -- --judge llm|laya [--run] [--limit N] [--laya-revision typed-decisions=<sha>,multilingual=<sha>] [--laya-version X]
+//   npm run eval:vis-judge -- --judge llm|laya [--run] [--limit N] [--allow-engine-vendor] [--laya-revision typed-decisions=<sha>,multilingual=<sha>] [--laya-version X]
 // Without --run it only prints what it would do. llm: the free Verifier model (needs OLLAMA_API_KEY in the environment).
 // laya: a local laya-serve (VIS_LAYA=1, VIS_LAYA_URL, default http://127.0.0.1:8000); free, nothing leaves your PC.
 // Prints counts and rates only. The report goes to fixtures/visibility/results/ (gitignored).
@@ -27,10 +27,16 @@ const entityRows = used.reduce((s, r) => s + Object.keys(r.labels).length, 0);
 
 let judge: MentionJudge, label: string, endpoint: string;
 if (which === "llm") {
-  assertVisJudgeIndependent();
+  // The vendor rule protects real runs from a judge grading its own vendor's answers. This set is template-written text, not an engine's output,
+  // so --allow-engine-vendor lets an evaluation use e.g. a Gemini judge. The flag is printed in the report and never applies to production code.
+  if (flag("allow-engine-vendor")) console.log("WARNING: --allow-engine-vendor: judge vendor check skipped (evaluation only)");
+  else assertVisJudgeIndependent();
   const model = visJudgeModel();
   label = model; endpoint = "model provider";
-  if (flag("run")) { try { requireModelKeys([model]); } catch (e) { console.error(e instanceof Error ? e.message : "missing key"); process.exit(1); } }
+  if (flag("run")) { try {
+    requireModelKeys([model]);
+    if (model.startsWith("google/") && !(process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim())) throw new Error("GOOGLE_GENERATIVE_AI_API_KEY is missing: a google/ judge model would fail on every call");
+  } catch (e) { console.error(e instanceof Error ? e.message : "missing key"); process.exit(1); } }
   judge = makeLlmJudge(createVisJudgeAgent(model), model);
 } else {
   const cfg = layaConfigFromEnv(process.env);
@@ -55,7 +61,7 @@ const pr = (p: Prop) => (p.value === null ? "n/a" : `${p.value.toFixed(3)} [${p.
 const line = (name: string, s: Summary) => `${name.padEnd(14)} n=${String(s.total).padStart(3)} cover ${s.coverage.toFixed(2)}  mention P ${pr(s.mention.precision)}  R ${pr(s.mention.recall)}  F1 ${pr(s.mention.f1)}  verdict ${pr(s.verdict)}  sentiment ${pr(s.sentiment)}  kappa ${s.kappa.toFixed(2)}`;
 const cut = (f: (r: EvalRow) => boolean, t?: number) => summarize(run.rows.filter(f), t === undefined ? {} : { threshold: t });
 const report: Record<string, unknown> = {
-  judge: which, label, endpoint, startedAt: started.toISOString(), answers: used.length, entityRows,
+  judge: which, label, endpoint, vendorCheckSkipped: flag("allow-engine-vendor"), startedAt: started.toISOString(), answers: used.length, entityRows,
   laya: which === "laya" ? { revisions: arg("laya-revision") ?? null, version: arg("laya-version") ?? null, evidence: process.env.VIS_LAYA_EVIDENCE !== "0" } : undefined,
   latencyMs: { p50: percentile(run.latenciesMs, 0.5), p95: percentile(run.latenciesMs, 0.95), calls: run.judgeCalls },
   memory: { before: memBefore, after: memAfter }, causes: run.causes,
