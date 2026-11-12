@@ -14,6 +14,7 @@ import type { ApiRoute } from "@mastra/core/server";
 import type { OnboardingTurnWorkflow } from "../onboarding/workflow";
 import type { ListenerWorkflow } from "../listener/workflow";
 import type { InsightWorkflows } from "../insights/workflows";
+import type { VisibilityWorkflow } from "../visibility/workflow";
 
 export type MastraDeps = {
   storage: MastraCompositeStore;
@@ -30,14 +31,14 @@ export type MastraDeps = {
   /** Insight modes (brick 6). Registered only when INSIGHTS_ENABLED=1; agents are shown in Studio only. */
   insights?: { workflows: InsightWorkflows; agents?: Record<string, Agent> };
   /** AI visibility settings, entities and prompts (V2-b). Routes only; the run workflow arrives in V2-c. */
-  visibility?: { routes: ApiRoute[] };
+  visibility?: { routes: ApiRoute[]; workflow?: VisibilityWorkflow };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
 export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
