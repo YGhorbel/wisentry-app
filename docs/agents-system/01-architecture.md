@@ -293,6 +293,8 @@ The choice of AWS services for production and the deployment pipeline (decided a
 
 ### 6.4.1 Model assignment on Ollama Cloud (decided 2026-11-05, from one probe of each free model)
 
+> Superseded 2026-11-11: the defaults in `src/models.ts` are now Amazon Bedrock models (`bedrock/<id>`, one family per role), because Ollama Cloud has no credit. Only the visibility judge has been measured there (04-build-order.md item 86); the table below is the Ollama Cloud assignment, still selectable with `MODEL_<TIER>`.
+
 | Model | Seen in the probe | Role |
 |---|---|---|
 | `gpt-oss:120b` | 0.6 s, clean JSON | Extractor (`mid` tier) |

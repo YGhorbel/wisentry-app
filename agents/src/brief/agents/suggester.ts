@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { z } from "zod";
+import { resolveModel } from "../../bedrock-model";
 import type { SuggestOutcome } from "../workflow";
 import { logFailure } from "../log";
 
@@ -25,7 +26,7 @@ export function createSuggesterAgent(model: MastraModelConfig, tuning: Suggester
     name: "Source suggester",
     description: "Suggests communities, keywords and negative keywords for a Brief. Guesses only.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     defaultOptions: {
       maxSteps: 1,
       modelSettings: { temperature: 0.2, maxOutputTokens: tuning.maxOutputTokens, timeout: { totalMs: 60_000 } },

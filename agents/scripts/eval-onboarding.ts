@@ -12,6 +12,7 @@ import { createBriefService, memoryBriefStore } from "../src/brief/service";
 import { createBriefFromSiteWorkflow, type BriefDeps } from "../src/brief/workflow";
 import { supportText } from "../src/brief/support";
 import { assertEvalJudgeIndependent, assertJudgeIndependent, evalJudgeModel, modelFor } from "../src/models";
+import { resolveModel } from "../src/bedrock-model";
 import { createOnboardingAgents, siteReader } from "../src/onboarding/real";
 import { makeInfer, makeRespond, makeUnderstand } from "../src/onboarding/agents";
 import { memoryOnboardingStore } from "../src/onboarding/store";
@@ -136,7 +137,7 @@ function deterministicChecks(run: Run): string[] {
 
 async function toneJudge(replies: string[]): Promise<boolean[] | null> {
   if (replies.length === 0) return [];
-  const judge = new Agent({ id: "onb-tone-judge", name: "tone judge", instructions: "You are a strict, concise grader. Answer with the schema only.", model: evalJudgeModel(), defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 4000 } } });
+  const judge = new Agent({ id: "onb-tone-judge", name: "tone judge", instructions: "You are a strict, concise grader. Answer with the schema only.", model: resolveModel(evalJudgeModel()), defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 4000 } } });
   const list = replies.map((r, i) => `${i + 1}. ${JSON.stringify(r)}`).join("\n");
   try {
     const res = await judge.generate(`Each line is one message from a setup assistant to a startup founder. For each, answer true if it is plain, direct and calm (no hype, no flattery, no emojis, no filler), asks at most one question, and sounds like a competent colleague. Otherwise false.\n${list}`, { structuredOutput: { schema: z.object({ verdicts: z.array(z.boolean()).length(replies.length) }), jsonPromptInjection: true } });

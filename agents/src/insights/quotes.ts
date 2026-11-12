@@ -3,6 +3,7 @@ import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
 import { RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
+import { resolveModel } from "../bedrock-model";
 import { scanForInjection } from "../brief/injection";
 import { logFailure } from "../brief/log";
 import { normalizeForQuote } from "../brief/pipeline";
@@ -60,7 +61,7 @@ export function createQuoteMiner(model: MastraModelConfig, knownIds: LedgerStore
     name: "Quote miner",
     description: "Picks illustrative quotes by id from a shortlist of stored quotes.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true })],
     outputProcessors: [new EvidenceIdGuard({ knownIds })],
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: MINER_MAX_OUTPUT, timeout: { totalMs: 20_000 } } },

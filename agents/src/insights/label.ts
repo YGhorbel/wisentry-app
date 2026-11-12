@@ -3,6 +3,7 @@ import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
 import { RequestContext } from "@mastra/core/request-context";
 import { z } from "zod";
+import { resolveModel } from "../bedrock-model";
 import { scanForInjection } from "../brief/injection";
 import { logFailure } from "../brief/log";
 import { EvidenceIdGuard, LEDGER_PROJECT_KEY } from "../ledger/guard";
@@ -35,7 +36,7 @@ export function createThemeLabeller(model: MastraModelConfig, knownIds: LedgerSt
     name: "Theme labeller",
     description: "Names the shared topic of a small group of quotes.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true })],
     outputProcessors: [new EvidenceIdGuard({ knownIds })],
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: LABEL_MAX_OUTPUT, timeout: { totalMs: 20_000 } } },

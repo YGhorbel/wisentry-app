@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
+import { resolveModel } from "../bedrock-model";
 import { EvidenceIdGuard } from "../ledger/guard";
 import type { LedgerStore } from "../ledger/store";
 import { MODEL_OUTPUT_CAP, RunBudgetGuard } from "./budget-guard";
@@ -39,7 +40,7 @@ export function createInsightAgents(model: MastraModelConfig, deps: { knownIds: 
       name: `Insight ${mode}`,
       description: `Turns ${mode === "explore" ? "searched" : "prepared"} evidence quotes into claims that cite ledger ids.`,
       instructions: MODE_TEXT[mode],
-      model,
+      model: resolveModel(model),
       ...(mode === "explore" ? { tools: deps.tools } : {}),
       inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }), new RunBudgetGuard(MODEL_OUTPUT_CAP)],
       outputProcessors: [new EvidenceIdGuard({ knownIds: deps.knownIds, requireCitation: true })],

@@ -14,8 +14,9 @@ export const isBedrockModel = (id: string): boolean => id.startsWith(BEDROCK_PRE
 type Env = Record<string, string | undefined>;
 type Factory = typeof createAmazonBedrock;
 
-export function resolveModel(id: string, env: Env = process.env, factory: Factory = createAmazonBedrock): MastraModelConfig {
-  if (!isBedrockModel(id)) return id;
+export function resolveModel(id: MastraModelConfig, env: Env = process.env, factory: Factory = createAmazonBedrock): MastraModelConfig {
+  // Anything that is not a "bedrock/..." string (another router id, or a model object a test or caller already built) is returned as it is.
+  if (typeof id !== "string" || !isBedrockModel(id)) return id;
   const modelId = id.slice(BEDROCK_PREFIX.length).trim();
   if (!modelId) throw new Error('A Bedrock model needs a model id after "bedrock/"');
   const bedrock = factory({ region: env.AWS_REGION?.trim() || "us-east-1", ...(env.AWS_BEARER_TOKEN_BEDROCK?.trim() ? {} : { credentialProvider: fromNodeProviderChain() }) });

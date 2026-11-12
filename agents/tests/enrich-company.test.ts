@@ -266,7 +266,10 @@ describe("enrichCompetitors", () => {
 describe("enrichment model independence", () => {
   it("uses the insight model and the Verifier must not share its family", () => {
     expect(enrichModel({ MODEL_INSIGHT: "ollama-cloud/gemma4:31b" })).toBe(insightModel({ MODEL_INSIGHT: "ollama-cloud/gemma4:31b" }));
-    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "ollama-cloud/gemma4:31b" })).not.toThrow();
-    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra" })).toThrow(/different model family/);
+    const OLLAMA_SET = { MODEL_CHEAP: "ollama-cloud/gpt-oss:20b", MODEL_MID: "ollama-cloud/gpt-oss:120b", MODEL_VERIFIER: "ollama-cloud/nemotron-3-super" };
+    expect(() => assertVerifierIndependent({ ...OLLAMA_SET, MODEL_INSIGHT: "ollama-cloud/gemma4:31b" })).not.toThrow();
+    expect(() => assertVerifierIndependent({ ...OLLAMA_SET, MODEL_INSIGHT: "ollama-cloud/nemotron-3-ultra" })).toThrow(/different model family/);
+    // The same rule on the Bedrock defaults: an enrichment/insight model from the Verifier's family (DeepSeek) is refused.
+    expect(() => assertVerifierIndependent({ MODEL_INSIGHT: "bedrock/deepseek.v3.2" })).toThrow(/different model family/);
   });
 });

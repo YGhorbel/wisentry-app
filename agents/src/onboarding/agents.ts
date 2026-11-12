@@ -1,6 +1,7 @@
 import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { PIIDetector, PromptInjectionDetector, UnicodeNormalizer } from "@mastra/core/processors";
+import { resolveModel } from "../bedrock-model";
 import { InferSchema, UnderstandSchema, type Inferred, type Understood } from "./schema";
 import { INFER_INSTRUCTIONS, RESPOND_INSTRUCTIONS, UNDERSTAND_INSTRUCTIONS } from "./prompts";
 import { logFailure } from "../brief/log";
@@ -19,21 +20,21 @@ export function createUnderstandAgent(model: MastraModelConfig, opts: { guarded?
     name: g ? "Onboarding understand (guarded)" : "Onboarding understand",
     description: "Classifies one founder message and extracts what it states into a Brief patch.",
     instructions: UNDERSTAND_INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     ...(g ? { inputProcessors: [
       new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }),
-      new PromptInjectionDetector({ model: g.detectorModel, threshold: 0.7, strategy: "block", errorStrategy: "strict", lastMessageOnly: true, detectionTypes: ["injection", "jailbreak", "system-override"], structuredOutputOptions: { jsonPromptInjection: true } as never }),
-      new PIIDetector({ model: g.detectorModel, threshold: 0.6, strategy: "redact", redactionMethod: "placeholder", errorStrategy: "strict", lastMessageOnly: true, detectionTypes: ["email", "phone", "credit-card", "ssn", "address"], structuredOutputOptions: { jsonPromptInjection: true } as never }),
+      new PromptInjectionDetector({ model: resolveModel(g.detectorModel), threshold: 0.7, strategy: "block", errorStrategy: "strict", lastMessageOnly: true, detectionTypes: ["injection", "jailbreak", "system-override"], structuredOutputOptions: { jsonPromptInjection: true } as never }),
+      new PIIDetector({ model: resolveModel(g.detectorModel), threshold: 0.6, strategy: "redact", redactionMethod: "placeholder", errorStrategy: "strict", lastMessageOnly: true, detectionTypes: ["email", "phone", "credit-card", "ssn", "address"], structuredOutputOptions: { jsonPromptInjection: true } as never }),
     ] } : {}),
     defaultOptions: settings(900),
   });
 }
 
 export const createRespondAgent = (model: MastraModelConfig) =>
-  new Agent({ id: "onboarding-respond", name: "Onboarding respond", description: "Words the Guide's next message. Plain text, no tools.", instructions: RESPOND_INSTRUCTIONS, model, defaultOptions: settings(500) });
+  new Agent({ id: "onboarding-respond", name: "Onboarding respond", description: "Words the Guide's next message. Plain text, no tools.", instructions: RESPOND_INSTRUCTIONS, model: resolveModel(model), defaultOptions: settings(500) });
 
 export const createInferAgent = (model: MastraModelConfig) =>
-  new Agent({ id: "onboarding-infer", name: "Onboarding infer", description: "Fills missing Brief fields as labelled guesses, at finalize only.", instructions: INFER_INSTRUCTIONS, model, defaultOptions: settings(1200) });
+  new Agent({ id: "onboarding-infer", name: "Onboarding infer", description: "Fills missing Brief fields as labelled guesses, at finalize only.", instructions: INFER_INSTRUCTIONS, model: resolveModel(model), defaultOptions: settings(1200) });
 
 export type Usage = { inputTokens: number; outputTokens: number };
 const num = (x: unknown) => (typeof x === "number" ? x : typeof (x as { total?: unknown } | undefined)?.total === "number" ? (x as { total: number }).total : 0);

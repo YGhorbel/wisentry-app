@@ -2,6 +2,7 @@ import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
 import { z } from "zod";
+import { resolveModel } from "../bedrock-model";
 import { logFailure } from "../brief/log";
 import { JudgeVerdict, type ClaimInput, type EvidenceRecord } from "./schema";
 
@@ -43,7 +44,7 @@ export function createJudgeAgent(model: MastraModelConfig) {
     name: "Ledger support judge",
     description: "Judges whether quoted evidence supports one claim: supported, partial or unsupported.",
     instructions: INSTRUCTIONS,
-    model,
+    model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true })],
     defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: 1200, timeout: { totalMs: 20_000 } } },
   });
