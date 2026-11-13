@@ -49,6 +49,21 @@ function cleanUrlKeepQuery(raw: string): string | undefined {
 }
 const queries = (qs: unknown[]): string[] => [...new Set(qs.map((q) => str(q).replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean))].slice(0, 30);
 
+/**
+ * Why an engine call failed, for the operator: the host, the HTTP status and the provider's short error code (an enum such as NOT_FOUND
+ * or RESOURCE_EXHAUSTED). Never the message, the key, the request or any answer text.
+ */
+async function logHttpFailure(url: string, res: Response): Promise<void> {
+  let code: string | undefined;
+  try {
+    const body = rec(await res.clone().json());
+    const err = rec(body.error);
+    const raw = err.status ?? err.type ?? err.code;
+    if (typeof raw === "string" && /^[A-Za-z_]{1,64}$/.test(raw)) code = raw;
+  } catch { /* not JSON: the status alone is logged */ }
+  console.warn(JSON.stringify({ event: "vis_engine_http", host: new URL(url).host, status: res.status, ...(code ? { code } : {}) }));
+}
+
 async function postJson(fetchFn: typeof fetch, url: string, headers: Record<string, string>, body: unknown, opts: AskOpts): Promise<Record<string, unknown>> {
   const ctrl = new AbortController();
   let timedOut = false;
@@ -60,6 +75,7 @@ async function postJson(fetchFn: typeof fetch, url: string, headers: Record<stri
     try {
       res = await fetchFn(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: ctrl.signal, redirect: "error", cache: "no-store" } as RequestInit);
     } catch { throw new TargetError(timedOut ? "engine_timeout" : "engine_error"); }
+    if (!res.ok) await logHttpFailure(url, res);
     if (res.status === 401 || res.status === 403) throw new TargetError("auth");
     if (res.status === 429) throw new TargetError("rate_limited");
     if (!res.ok) throw new TargetError("engine_error");

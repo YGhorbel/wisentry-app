@@ -3,7 +3,7 @@ import { buildTargets, runnableTargets, TargetError, type AnswerTarget } from ".
 import { stubTarget } from "../src/visibility/target-stub";
 
 const KEYS = { OPENAI_API_KEY: "sk-openai-SECRET", ANTHROPIC_API_KEY: "sk-anthropic-SECRET", GOOGLE_GENERATIVE_AI_API_KEY: "g-SECRET", PERPLEXITY_API_KEY: "pplx-SECRET", VIS_MODEL_OPENAI: "m-openai", VIS_MODEL_ANTHROPIC: "m-anthropic", VIS_MODEL_GEMINI: "m-gemini", VIS_MODEL_PERPLEXITY: "m-pplx" };
-const res = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body }) as Response;
+const res = (status: number, body: unknown): Response => { const r = { ok: status >= 200 && status < 300, status, json: async () => body, clone: () => r } as unknown as Response; return r; };
 const ctx = { brand: "Lumen", competitors: ["Halo"] };
 const P = { text: "best vitamin c serum for sensitive skin" };
 const find = (env: Record<string, string>, id: string, fetchFn: typeof fetch) => buildTargets(env, fetchFn).find((t) => t.id === id)!;
@@ -162,6 +162,17 @@ describe("API errors", () => {
       expect(String(e)).not.toContain("SECRET");
       expect(String(e)).not.toContain("secret detail");
     }
+  });
+  it("logs the host, the status and the provider's error code, never the message or the key", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await ask(404, { error: { code: 404, status: "NOT_FOUND", message: "secret detail sk-openai-SECRET" } }).catch(() => {});
+      await ask(500, "not json sk-openai-SECRET").catch(() => {});
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(JSON.parse(lines[0])).toEqual({ event: "vis_engine_http", host: "api.openai.com", status: 404, code: "NOT_FOUND" });
+      expect(JSON.parse(lines[1])).toEqual({ event: "vis_engine_http", host: "api.openai.com", status: 500 });
+      expect(lines.join("")).not.toContain("SECRET");
+    } finally { warn.mockRestore(); }
   });
   it("maps a network failure and an abort", async () => {
     const down = find(KEYS, "openai", (async () => { throw new TypeError("fetch failed: sk-openai-SECRET"); }) as never);
