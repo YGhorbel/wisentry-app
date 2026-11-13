@@ -27,7 +27,7 @@ export const Strength = z.enum(["strong", "moderate", "weak"]);
 export type Strength = z.infer<typeof Strength>;
 export const ClaimType = z.enum(["demand", "objection", "segment", "competitor", "fact"]);
 export type ClaimType = z.infer<typeof ClaimType>;
-export const SourceType = z.enum(["page", "post", "linkup", "fixture"]);
+export const SourceType = z.enum(["page", "post", "linkup", "fixture", "answer"]);
 export const ClaimStatus = z.enum(["verified", "downgraded", "rejected", "unverified"]);
 export type ClaimStatus = z.infer<typeof ClaimStatus>;
 

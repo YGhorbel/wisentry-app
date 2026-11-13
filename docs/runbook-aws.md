@@ -158,7 +158,7 @@ Full AWS is the default (2026-11-11): the accuracy replays and paid runs execute
    ```bash
    scripts/aws-eval.sh logs <task id>
    ```
-   Names: `brief`, `streaks`, `insights`, `onboarding`, `verifier`, `live`, `vis-judge`. Extra arguments go to the script. Result files land in `s3://<BucketName>/runs/<stamp>-<name>/`; the log line `results:` gives the path.
+   Names: `brief`, `streaks`, `insights`, `opportunities`, `onboarding`, `verifier`, `live`, `vis-judge`. Extra arguments go to the script. Result files land in `s3://<BucketName>/runs/<stamp>-<name>/`; the log line `results:` gives the path.
 4. **Before a paid visibility run only:** AWS console → Secrets Manager → `wisentry/eval-engines` → Retrieve secret value → Edit, and replace each `set-me`.
 5. **To remove it:** `cd infra && npx cdk destroy WisentryEval`. The bucket and the secret are kept (delete them by hand).
 
