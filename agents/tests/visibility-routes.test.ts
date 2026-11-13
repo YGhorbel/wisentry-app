@@ -192,8 +192,29 @@ describe("visibility read routes", () => {
     expect(none.body).toMatchObject({ total: 0, domains: [] });
   });
 
+  it("returns gaps and what changed, counted from the stored answers and verdicts", async () => {
+    const w = await judgedWorld();
+    // a2 (claude) names nobody; a1 names the brand. Add a competitor-only judged answer that cites a third-party domain.
+    await store.saveEntity({ ...w.rival, domains: ["halo.example"] }); // the shared world's rival has no domain; give it one so its own site can be recognised
+    const run = (await store.claimRun({ projectId: "dev-project", runKey: "k2", triggeredBy: "manual", now: new Date("2026-11-10T08:00:00Z") })) as { runId: string };
+    const a3: AnswerRow = { ...w.a1, id: "ans_cccccccccccccccccccc", runId: run.runId, jobKey: "ans_cccccccccccccccccccc", text: "Halo wins.", citations: [{ url: "https://byrdie.com/a", title: "Byrdie", domain: "byrdie.com", index: 0 }, { url: "https://halo.example/x", domain: "halo.example", index: 1 }], judgeStatus: "pending", judgeVersion: undefined };
+    await store.insertAnswer(a3);
+    await store.writeMentions([
+      { projectId: "dev-project", answerId: a3.id, entityId: w.brand.id, judgeVersion: "j1", verdict: "no_info", mentioned: false, judgeKind: "llm", judgeModel: "m" },
+      { projectId: "dev-project", answerId: a3.id, entityId: w.rival.id, judgeVersion: "j1", verdict: "positive", mentioned: true, position: 1, judgeKind: "llm", judgeModel: "m" },
+    ]);
+    await store.markJudged("dev-project", a3.id, "judged", "j1");
+    const g = await get("/visibility/gaps", "http://agents/visibility/gaps?range=7");
+    expect(g.status).toBe(200);
+    expect(g.body.contentGaps).toEqual([{ id: w.prompt.id, value: "best serum for me", competitorCitationCount: 1, brandCitationCount: 0, uniqueCompetitors: 1, brandAbsent: true }]);
+    expect(g.body.sourceGaps).toMatchObject([{ domain: "byrdie.com", gapAnswers: 1, brandAnswers: 1, competitors: ["Halo"], category: "other" }]);
+    expect(g.body.whatsChanged.newDomains.map((d: { domain: string }) => d.domain).sort()).toEqual(["byrdie.com", "halo.example"]);
+    expect(JSON.stringify(g.body)).not.toContain("Halo wins"); // no answer text
+    expect((await get("/visibility/gaps", "http://agents/visibility/gaps", other)).body.sourceGaps).toEqual([]);
+  });
+
   it("validates the range and the caller on the citation and search routes", async () => {
-    for (const path of ["/visibility/citations", "/visibility/searches"]) {
+    for (const path of ["/visibility/citations", "/visibility/searches", "/visibility/gaps"]) {
       expect((await get(path, `http://agents${path}?range=8`)).status).toBe(400);
       expect((await get(path, `http://agents${path}?evil=1`)).status).toBe(400);
       expect((await get(path, `http://agents${path}`, {})).status).toBe(403);

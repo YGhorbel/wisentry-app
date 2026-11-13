@@ -41,7 +41,7 @@ Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
 
 ## 4. Not in V2
 
-Content gaps and opportunities (V3-c, V3-d, not built). Citations and fan-out are counted since V3-a and V3-b (sections 6 and 7); the dashboard's citation count stays 0 until V3-e connects them.
+Opportunities (V3-d, not built). Citations, fan-out, gaps and changes are counted since V3-a to V3-c (sections 6 to 8); the dashboard's citation count stays 0 until V3-e connects them.
 
 ## 5. Candidate judge: Laya (batch V2-e, not built yet)
 
@@ -77,7 +77,15 @@ The response carries titles, URLs and domains only, never answer text. Rows are 
 - `prompts[]` (fan-out runs, distinct queries, mean queries per run, top variations), `topQueries[]` (runs, distinct prompts, which prompts), `terms[]` (words in the queries, English stop words removed).
 - **Word changes** compare the words of the prompt with the words of the queries run for it, per fan-out run: *added* = in a query, not in the prompt; *preserved* = in both; *dropped* = in the prompt, in none of that answer's queries. `sharePct` = the share of fan-out runs where it happened. Stop words are flagged (`isStop`), English only; other languages are counted like any other word.
 
-## 8. Not yet (V3-c to V3-e)
+## 8. Gaps and what changed (V3-c)
 
-Citation gaps (domains that cite competitors but not the brand), opportunities (each one citing stored citations as ledger evidence so the Verifier can check it), and the dashboard views that read sections 6 and 7 through the data contract.
+`src/visibility/gaps.ts`, route `GET /visibility/gaps?range=7|30|90`. Counting only, no model. Same window rules as section 6.
+
+- **`contentGaps[]` (per prompt):** `competitorCitationCount` = citations whose domain is a tracked competitor's own site (or a subdomain); `brandCitationCount` = the same for the brand's domains; `uniqueCompetitors`; `brandAbsent` = the brand's site was cited zero times for that prompt. Only prompts with at least one competitor citation are listed, most first. A competitor with no domain on file can never match, so add domains to the tracked entities for this to be complete.
+- **`sourceGaps[]` (per third-party domain):** judged answers only. A *gap answer* names at least one tracked competitor and not the brand (from the judge's verdicts, using the judge version recorded on the answer). For each domain cited in gap answers: `gapAnswers`, `brandAnswers` (how often the same domain was cited in an answer that did name the brand), the prompts and competitors involved, and its top 3 URLs. The brand's and competitors' own domains are left out. This is the list opportunities (V3-d) will start from: a domain with many gap answers and no brand answers is the clearest place the brand is missing.
+- **`whatsChanged`:** `newUrls`, `droppedUrls`, `newDomains`, `droppedDomains` against the previous window, most cited first, 10 each.
+
+## 9. Not yet (V3-d, V3-e)
+
+Opportunities (each one citing stored citations as ledger evidence so the Verifier can check it), and the dashboard views that read sections 6 to 8 through the data contract.
 

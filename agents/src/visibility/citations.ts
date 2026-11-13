@@ -19,7 +19,7 @@ const onList = (domain: string, list: Set<string>): boolean => {
   for (const d of list) if (domain === d || domain.endsWith(`.${d}`)) return true;
   return false;
 };
-const matchesEntity = (domain: string, e: Entity): boolean => e.domains.some((d) => domain === d || domain.endsWith(`.${d}`));
+export const matchesEntity = (domain: string, e: Entity): boolean => e.domains.some((d) => domain === d || domain.endsWith(`.${d}`));
 
 /** The category of one cited domain. The brand and competitor lists come from the project's tracked entities. */
 export function categoryOf(domain: string, entities: Entity[]): CitationCategory {

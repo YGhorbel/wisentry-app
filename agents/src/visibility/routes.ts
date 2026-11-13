@@ -6,6 +6,7 @@ import type { Brief } from "../brief/schema";
 import { citationRollup, windows } from "./citations";
 import { ENGINES, findEngine, isSelectableEngine } from "./engines";
 import { fanoutRollup } from "./fanout";
+import { citationChanges, contentGaps, sourceGaps } from "./gaps";
 import { hostFrom, namesIn, promptHash, seedFromBrief, slug, type SuggestPrompts } from "./seed";
 import type { VisStore } from "./store";
 import { VisError, newEntityId, newPromptId, type Entity, type Prompt } from "./types";
@@ -158,6 +159,24 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
           const [answers, entities, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).prevFrom, limit: MAX_ROLLUP_ANSWERS }), deps.store.listEntities(id.projectId), deps.store.lastRunAt(id.projectId)]);
           return c.json({ today, lastRunAt: last ? last.toISOString() : null, ...citationRollup(answers, entities, { today, rangeDays }) });
         } catch (e) { return unavailable(c as never, "visibility.citations", e); }
+      },
+    }),
+    registerApiRoute("/visibility/gaps", {
+      method: "GET",
+      handler: async (c) => {
+        const id = identity(c as never);
+        if (!id) return c.json({ error: "Forbidden" }, 403);
+        const q = z.object({ range: Range.optional() }).strict().safeParse(query(c as never));
+        if (!q.success) return c.json({ error: "Invalid request" }, 400);
+        const rangeDays = q.data.range ?? 30;
+        const today = dayOf(now());
+        try {
+          const [answers, entities, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).prevFrom, limit: MAX_ROLLUP_ANSWERS }), deps.store.listEntities(id.projectId), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
+          const mentions = answers.length ? await deps.store.readMentions(id.projectId, answers.filter((a) => a.judgeStatus === "judged").map((a) => a.id)) : [];
+          const opts = { today, rangeDays };
+          return c.json({ today, lastRunAt: last ? last.toISOString() : null, window: { ...windows(today, rangeDays), to: today, days: rangeDays },
+            contentGaps: contentGaps(answers, entities, prompts, opts), sourceGaps: sourceGaps(answers, mentions, entities, prompts, opts), whatsChanged: citationChanges(answers, entities, opts) });
+        } catch (e) { return unavailable(c as never, "visibility.gaps", e); }
       },
     }),
     registerApiRoute("/visibility/searches", {
