@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createOpportunityAgent } from "../src/visibility/opportunities/agent";
 import { buildGapPack, numbersIn } from "../src/visibility/opportunities/pack";
 import { runOpportunities } from "../src/visibility/opportunities/run";
@@ -155,7 +155,14 @@ describe("runOpportunities", () => {
     const noCitation = await setup(() => "not json at all");
     expect((await noCitation.run()).counts.guardBlocked).toBe(1); // no evidence id: the guard stops it before parsing
     const bad = await setup((pr) => JSON.stringify({ opportunities: "none", evidenceIds: [idsIn(pr)[0]] })); // real id, wrong shape
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fb = await bad.run();
+    const shape = warn.mock.calls.map((c) => String(c[0])).find((l) => l.includes("opportunities.fallback"));
+    warn.mockRestore();
+    const diag = JSON.parse(shape!);
+    expect(diag).toMatchObject({ step: "opportunities.fallback", json: "ok" });
+    expect(diag.schemaIssues).toEqual(expect.arrayContaining([expect.objectContaining({ path: "opportunities", code: "invalid_type" }), expect.objectContaining({ code: "unrecognized_keys" })])); // paths and codes only
+    expect(shape).not.toContain("evidenceIds");
     expect(fb.counts.answerFallback).toBe(1);
     expect(fb.gaps).toEqual([{ reason: "answer_fallback" }]);
     expect(bad.judge.calls).toBe(0);

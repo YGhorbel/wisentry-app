@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { ExtractionSchema } from "./schema";
 
 /** Why an extractor answer could not be used, in shape terms only (no field values). Used by the eval on `kind: "fallback"`. */
@@ -9,7 +10,7 @@ export type FormatDiagnosis = {
   schemaIssues: Array<{ path: string; code: string; expected?: string }>; // at most 20
 };
 
-export function diagnoseUnparsed(text: string): FormatDiagnosis {
+export function diagnoseUnparsed(text: string, schema: z.ZodType = ExtractionSchema): FormatDiagnosis {
   const t = text.trim();
   const fenced = /^```/.test(t) || /```\s*$/.test(t);
   const first = t.indexOf("{"), last = t.lastIndexOf("}");
@@ -20,7 +21,7 @@ export function diagnoseUnparsed(text: string): FormatDiagnosis {
   try { value = JSON.parse(t); json = "ok"; } catch {
     try { value = JSON.parse(t.slice(first, last + 1)); json = "ok_after_trim"; } catch { return { ...base, json: "invalid" }; }
   }
-  const r = ExtractionSchema.safeParse(value);
+  const r = schema.safeParse(value);
   const schemaIssues = r.success ? [] : r.error.issues.slice(0, 20).map((i) => ({
     path: i.path.join("."), code: i.code, ...("expected" in i && typeof i.expected === "string" ? { expected: i.expected } : {}),
   }));

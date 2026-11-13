@@ -1,5 +1,6 @@
 import type { Agent } from "@mastra/core/agent";
 import { RequestContext } from "@mastra/core/request-context";
+import { diagnoseUnparsed } from "../../brief/diagnose";
 import { logFailure } from "../../brief/log";
 import { RUN_METER_KEY, budgetedJudge, newMeter, settleSteps } from "../../insights/budget-guard";
 import { confidenceOf, type Gap } from "../../insights/schema";
@@ -73,7 +74,10 @@ export async function runOpportunities(deps: OpportunityDeps, input: Opportunity
     return { opportunities: [], gaps: [{ reason: "guard_blocked" }], counts, pack };
   }
   const parsed = OpportunityAnswerSchema.safeParse(res.object);
-  if (res.usedFallbackValue || !parsed.success) { counts.answerFallback = 1; return { opportunities: [], gaps: [{ reason: "answer_fallback" }], counts, pack }; }
+  if (res.usedFallbackValue || !parsed.success) {
+    // Shape only (field paths and error codes, never a value), so a format failure can be told from a refusal.
+    console.warn(JSON.stringify({ level: "warn", step: "opportunities.fallback", ...diagnoseUnparsed(String(res.text ?? ""), OpportunityAnswerSchema) }));
+    counts.answerFallback = 1; return { opportunities: [], gaps: [{ reason: "answer_fallback" }], counts, pack }; }
 
   counts.drafted = parsed.data.opportunities.length;
   const byDomain = new Map(pack.domains.map((d) => [d.domain, d]));
