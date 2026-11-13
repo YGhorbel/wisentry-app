@@ -11,15 +11,19 @@ export const OPPORTUNITY_CATEGORIES = ["Creation", "Existing content", "Outreach
 export type OpportunityCategory = (typeof OPPORTUNITY_CATEGORIES)[number];
 export const MAX_DRAFT_OPPORTUNITIES = 8;
 
-/** One suggestion: a domain from the gap list, what kind of work it is, a short imperative title, and the claim (the observed fact) behind it. */
+/**
+ * One suggestion: a domain from the gap list, what kind of work it is, a short imperative title, and the claim (the observed fact) behind it.
+ * Unknown keys are dropped, not rejected: a writer that adds a harmless extra field (the first real evals) must not lose the whole answer.
+ * Every field we use is still checked, and the claim is rebuilt from the known fields only.
+ */
 export const OpportunityDraftSchema = z.object({
   domain: z.string().max(100),
   category: z.enum(OPPORTUNITY_CATEGORIES),
   title: z.string().min(1).max(140),
-  claim: DraftClaimSchema,
-}).strict();
+  claim: z.object(DraftClaimSchema.shape),
+});
 export type OpportunityDraft = z.infer<typeof OpportunityDraftSchema>;
-export const OpportunityAnswerSchema = z.object({ opportunities: z.array(OpportunityDraftSchema).max(MAX_DRAFT_OPPORTUNITIES) }).strict();
+export const OpportunityAnswerSchema = z.object({ opportunities: z.array(OpportunityDraftSchema).max(MAX_DRAFT_OPPORTUNITIES) });
 export type OpportunityAnswer = z.infer<typeof OpportunityAnswerSchema>;
 
 /**

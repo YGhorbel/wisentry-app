@@ -1,6 +1,7 @@
 import { logFailure } from "../../brief/log";
 import { defang, quoteBlock } from "../../insights/prompt";
 import { newSourceId } from "../../ledger/schema";
+import { findEngine } from "../engines";
 import { sha256, type LedgerStore } from "../../ledger/store";
 import type { CitationCategory } from "../citations";
 import { windows } from "../citations";
@@ -8,11 +9,12 @@ import { sourceGaps } from "../gaps";
 import type { VisStore } from "../store";
 
 /**
- * V3-d evidence pack. For the top source gaps, the stored answers behind them become ledger sources (type "answer": the answer text, then the
- * list of sources the engine cited), and two kinds of evidence are cut from each: the sentence where the judge saw a competitor named, and the
- * line that cites the gap domain. The writer sees only these quotes and counts; the Verifier checks its claims against the same rows.
+ * V3-d evidence pack. For the top source gaps, each stored answer behind them becomes a ledger source of type "answer": a short excerpt (the engine,
+ * the day, the question, the sentence where the judge saw a competitor named, and the source line the answer cited from the gap domain). The evidence
+ * is ONE quote that holds both the sentence and the cited source, so a reader (or the Verifier's judge) can see they belong to the same answer.
+ * The writer sees only these quotes and counts; the Verifier checks its claims against the same rows.
  */
-export type PackEvidence = { id: string; kind: "mention" | "citation"; quote: string };
+export type PackEvidence = { id: string; kind: "excerpt"; quote: string };
 export type PackDomain = {
   domain: string; category: CitationCategory; gapAnswers: number; brandAnswers: number; competitors: string[]; prompts: string[]; evidence: PackEvidence[];
 };
@@ -52,8 +54,11 @@ export async function buildGapPack(deps: PackDeps, projectId: string, opts: Pack
       const named = mentions.filter((m) => m.answerId === answerId && m.mentioned && m.judgeVersion === a?.judgeVersion && competitor.has(m.entityId) && m.quote);
       if (!a || named.length === 0) { counts.answersSkipped++; continue; }
       const language = promptOf.get(a.promptId)?.language ?? "en";
-      const lines = a.citations.map((c) => `- ${oneLine(c.title ?? c.domain)} (${c.url})`);
-      const text = `${a.text}\n\n[Sources cited by the engine]\n${lines.join("\n")}`;
+      const cited = a.citations.find((c) => c.domain.toLowerCase().replace(/^www\./, "") === g.domain);
+      if (!cited) { counts.answersSkipped++; continue; }
+      const sentence = oneLine(named[0].quote!).slice(0, 600);
+      const quote = `"${sentence}"\nThe answer cited this source: - ${oneLine(cited.title ?? cited.domain)} (${cited.url})`;
+      const text = `Excerpt of an AI answer from ${findEngine(a.engineId)?.label ?? a.engineId} on ${a.day}, asked: "${oneLine(promptOf.get(a.promptId)?.text ?? "").slice(0, 300)}"\n${quote}`;
       const when = a.askedAt.toISOString();
       try {
         const source = await deps.ledger.addSource({
@@ -61,15 +66,10 @@ export async function buildGapPack(deps: PackDeps, projectId: string, opts: Pack
           language, text, textHash: sha256(text), threadKey: `answer:${a.id}`,
         });
         counts.sources++;
-        const add = async (kind: PackEvidence["kind"], quote: string): Promise<void> => {
-          try {
-            const e = await deps.ledger.addEvidence({ projectId, sourceId: source.id, quote, kind: "observed", confidence: 0.9, language, publishedAt: when });
-            evidence.push({ id: e.id, kind, quote: e.quote }); counts.evidence++;
-          } catch (err) { counts.quoteMissing++; logFailure("opportunities.evidence", err); }
-        };
-        await add("mention", named[0].quote!);
-        const citeLine = a.citations.findIndex((c) => c.domain.toLowerCase().replace(/^www\./, "") === g.domain);
-        if (citeLine >= 0) await add("citation", lines[citeLine]);
+        try {
+          const e = await deps.ledger.addEvidence({ projectId, sourceId: source.id, quote, kind: "observed", confidence: 0.9, language, publishedAt: when });
+          evidence.push({ id: e.id, kind: "excerpt", quote: e.quote }); counts.evidence++;
+        } catch (err) { counts.quoteMissing++; logFailure("opportunities.evidence", err); }
       } catch (err) { counts.answersSkipped++; logFailure("opportunities.source", err); }
     }
     if (evidence.length === 0) continue;

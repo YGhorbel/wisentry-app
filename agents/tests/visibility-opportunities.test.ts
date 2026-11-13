@@ -63,13 +63,13 @@ describe("buildGapPack", () => {
     expect(pack.domains.map((d) => [d.domain, d.gapAnswers, d.brandAnswers])).toEqual([["byrdie.com", 2, 1], ["reddit.com", 1, 0]]);
     const byrdie = pack.domains[0];
     expect(byrdie.competitors).toEqual(["Halo"]);
-    expect(byrdie.evidence.map((e) => e.kind)).toEqual(["mention", "citation", "mention", "citation"]);
-    expect(byrdie.evidence[1].quote).toBe("- Best serums (https://byrdie.com/best)");
-    expect(pack.counts).toMatchObject({ gapDomains: 2, sources: 3, evidence: 6, quoteMissing: 0 });
+    expect(byrdie.evidence.map((e) => e.kind)).toEqual(["excerpt", "excerpt"]);
+    expect(byrdie.evidence[0].quote).toBe('"Halo is the best vitamin C serum for sensitive skin."\nThe answer cited this source: - Best serums (https://byrdie.com/best)');
+    expect(pack.counts).toMatchObject({ gapDomains: 2, sources: 3, evidence: 3, quoteMissing: 0 }); // one source and one excerpt per gap answer and domain
     // every quote is really in a stored source of this project
     const ev = await w.ledger.getEvidence(w.p, byrdie.evidence.map((e) => e.id));
     const src = await w.ledger.getSources(w.p, [...ev.values()].map((e) => e.sourceId));
-    expect(ev.size).toBe(4);
+    expect(ev.size).toBe(2);
     for (const e of ev.values()) expect(src.get(e.sourceId)!.text).toContain(e.quote);
     expect([...src.values()].every((s) => s.sourceType === "answer" && s.url.startsWith("https://answers.wisentry.invalid/"))).toBe(true);
     expect(pack.prompt).toContain('<domain name="byrdie.com" category="other" gapAnswers="2" brandAnswers="1" competitors="Halo">');
@@ -126,6 +126,14 @@ describe("runOpportunities", () => {
     expect(r.counts).toMatchObject({ drafted: 6, unknownDomain: 1, evidenceOutsideDomain: 1, wrongClaimType: 1, numberNotShown: 2, uncheckableWording: 1, shipped: 0 });
     expect(t.judge.calls).toBe(0);
   });
+  it("accepts a writer that adds extra keys inside the claim, and ignores them", async () => {
+    const t = await setup((pr) => JSON.stringify({ opportunities: [{ ...draft({}, { evidenceIds: domainIds(pr, "byrdie.com"), window: { from: "x" }, note: "ignore me" }), extra: 1 }], summary: "x" }));
+    const r = await t.run();
+    expect(r.counts).toMatchObject({ answerFallback: 0, drafted: 1, shipped: 1 });
+    const claim = (await t.ledger.getClaims(t.p, "irun_aaaaaaaaaaaaaaaaaaaa"))[0];
+    expect(claim).not.toHaveProperty("note");
+    expect(claim.window).toBeUndefined(); // the writer's extra "window" was dropped, not trusted
+  });
   it("keeps one opportunity per domain", async () => {
     const t = await setup((pr) => JSON.stringify({ opportunities: [draft({}, { evidenceIds: domainIds(pr, "byrdie.com") }), draft({ title: "Another idea" }, { evidenceIds: domainIds(pr, "byrdie.com") })] }));
     const r = await t.run();
@@ -161,7 +169,7 @@ describe("runOpportunities", () => {
     warn.mockRestore();
     const diag = JSON.parse(shape!);
     expect(diag).toMatchObject({ step: "opportunities.fallback", json: "ok" });
-    expect(diag.schemaIssues).toEqual(expect.arrayContaining([expect.objectContaining({ path: "opportunities", code: "invalid_type" }), expect.objectContaining({ code: "unrecognized_keys" })])); // paths and codes only
+    expect(diag.schemaIssues).toEqual(expect.arrayContaining([expect.objectContaining({ path: "opportunities", code: "invalid_type" })])); // paths and codes only
     expect(shape).not.toContain("evidenceIds");
     expect(fb.counts.answerFallback).toBe(1);
     expect(fb.gaps).toEqual([{ reason: "answer_fallback" }]);
