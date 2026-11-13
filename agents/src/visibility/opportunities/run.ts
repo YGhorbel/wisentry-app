@@ -17,20 +17,23 @@ import { OpportunityAnswerSchema, newOpportunityId, type Opportunity } from "./s
  * V3-d runner: evidence pack, one guarded generation, the code checks below, then every surviving claim through the Verifier. Only verified or
  * downgraded claims become opportunities; everything else is a gap with a reason. Nothing from an answer the guard blocked reaches the Verifier.
  * Code checks on each draft, before the Verifier: the domain is one we gave the writer; every cited id belongs to THAT domain's evidence;
- * the claim is a "competitor" claim; every number in its text and title was in the prompt (counts are made by code, the writer may not invent one).
+ * the claim is a "competitor" claim; every number in its text is in the quotes it cites and every number in its title was in the prompt (counts are made by code); and its text has no absence or total word (never, only, always, ...), which a single answer's quote cannot show.
  */
 export type OpportunityDeps = { ledger: LedgerStore; store: VisStore; agent: Agent; judge: Judge; clock: () => Date };
 export type OpportunityInput = PackOpts & { projectId: string; runId: string; budget: Budget; signal?: AbortSignal };
 export type OpportunityCounts = {
   gapDomains: number; sources: number; evidence: number; drafted: number; shipped: number; verified: number; downgraded: number; rejected: number; unverified: number; invalid: number;
-  unknownDomain: number; evidenceOutsideDomain: number; wrongClaimType: number; numberNotShown: number; duplicate: number;
+  unknownDomain: number; evidenceOutsideDomain: number; wrongClaimType: number; numberNotShown: number; uncheckableWording: number; duplicate: number;
   guardBlocked: number; answerFallback: number; answerError: number; budgetRefused: number;
 };
 export type OpportunityResult = { opportunities: Opportunity[]; gaps: Gap[]; counts: OpportunityCounts; stopReason?: "budget"; pack?: Pick<GapPack, "counts"> };
 
+/** Words that state an absence or a total. Quotes of single answers cannot show them (the first eval: 7 of 7 such claims failed the independent judge), so a claim using one is dropped. */
+const UNCHECKABLE = /\b(never|only|always|every|everyone|none|nobody|no one|absent|missing|fewer|more often|most)\b/i;
+
 const zero = (): OpportunityCounts => ({
   gapDomains: 0, sources: 0, evidence: 0, drafted: 0, shipped: 0, verified: 0, downgraded: 0, rejected: 0, unverified: 0, invalid: 0,
-  unknownDomain: 0, evidenceOutsideDomain: 0, wrongClaimType: 0, numberNotShown: 0, duplicate: 0, guardBlocked: 0, answerFallback: 0, answerError: 0, budgetRefused: 0,
+  unknownDomain: 0, evidenceOutsideDomain: 0, wrongClaimType: 0, numberNotShown: 0, uncheckableWording: 0, duplicate: 0, guardBlocked: 0, answerFallback: 0, answerError: 0, budgetRefused: 0,
 });
 
 export async function runOpportunities(deps: OpportunityDeps, input: OpportunityInput): Promise<OpportunityResult> {
@@ -83,7 +86,10 @@ export async function runOpportunities(deps: OpportunityDeps, input: Opportunity
     if (d.claim.claimType !== "competitor") { counts.wrongClaimType++; gaps.push({ reason: "wrong_claim_type" }); continue; }
     const own = new Set(dom.evidence.map((e) => e.id));
     if (!d.claim.evidenceIds.every((id) => own.has(id))) { counts.evidenceOutsideDomain++; gaps.push({ reason: "evidence_outside_domain" }); continue; }
-    if (![...numbersIn(d.claim.text), ...numbersIn(d.title)].every((n) => pack.allowedNumbers.has(n))) { counts.numberNotShown++; gaps.push({ reason: "number_not_shown" }); continue; }
+    // A claim is checked against its quotes alone, so it may use only numbers that are in those quotes; counts come from code. A title may use any number the writer was shown.
+    const quoted = new Set(numbersIn(dom.evidence.filter((e) => d.claim.evidenceIds.includes(e.id)).map((e) => e.quote).join(" ")));
+    if (!numbersIn(d.claim.text).every((n) => quoted.has(n)) || !numbersIn(d.title).every((n) => pack.allowedNumbers.has(n))) { counts.numberNotShown++; gaps.push({ reason: "number_not_shown" }); continue; }
+    if (UNCHECKABLE.test(d.claim.text)) { counts.uncheckableWording++; gaps.push({ reason: "uncheckable_wording" }); continue; }
     seen.add(d.domain);
     drafts.push({ draft: d, claim: { ...d.claim } });
   }

@@ -43,7 +43,7 @@ async function world() {
 const domainIds = (prompt: string, domain: string): string[] => idsIn(prompt.split(`<domain name="${domain}"`)[1]?.split("</domain>")[0] ?? "");
 const draft = (over: Record<string, unknown> = {}, claim: Record<string, unknown> = {}) => ({
   domain: "byrdie.com", category: "Outreach", title: "Get listed in the Byrdie serum roundup",
-  claim: { text: "Byrdie was cited in 2 answers that named Halo and not Lumen.", claimType: "competitor", evidenceIds: [] as string[], strength: "moderate", kind: "observed", ...claim }, ...over,
+  claim: { text: "An answer citing byrdie.com named Halo as the best vitamin C serum for sensitive skin.", claimType: "competitor", evidenceIds: [] as string[], strength: "moderate", kind: "observed", ...claim }, ...over,
 });
 
 async function setup(model: (prompt: string) => string, judge = scriptedJudge()) {
@@ -117,12 +117,13 @@ describe("runOpportunities", () => {
       draft({ domain: "invented.example" }, { evidenceIds: domainIds(pr, "byrdie.com") }),
       draft({}, { evidenceIds: domainIds(pr, "reddit.com") }), // evidence from another domain
       draft({}, { evidenceIds: domainIds(pr, "byrdie.com"), claimType: "demand" }),
-      draft({}, { evidenceIds: domainIds(pr, "byrdie.com"), text: "Byrdie was cited in 97 answers that named Halo." }), // 97 was never shown
-      draft({ title: "Reach 500 readers" }, { evidenceIds: domainIds(pr, "byrdie.com") }),
+      draft({}, { evidenceIds: domainIds(pr, "byrdie.com"), text: "An answer citing byrdie.com named Halo, and byrdie.com was cited in 2 answers." }), // 2 is a count made by code, not in the quotes
+      draft({ title: "Reach 500 readers" }, { evidenceIds: domainIds(pr, "byrdie.com") }), // 500 was never shown
+      draft({}, { evidenceIds: domainIds(pr, "byrdie.com"), text: "Byrdie cites Halo but never Lumen." }), // an absence a single quote cannot show
     ] }));
     const r = await t.run();
     expect(r.opportunities).toEqual([]);
-    expect(r.counts).toMatchObject({ drafted: 5, unknownDomain: 1, evidenceOutsideDomain: 1, wrongClaimType: 1, numberNotShown: 2, shipped: 0 });
+    expect(r.counts).toMatchObject({ drafted: 6, unknownDomain: 1, evidenceOutsideDomain: 1, wrongClaimType: 1, numberNotShown: 2, uncheckableWording: 1, shipped: 0 });
     expect(t.judge.calls).toBe(0);
   });
   it("keeps one opportunity per domain", async () => {
