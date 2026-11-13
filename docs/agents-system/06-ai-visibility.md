@@ -41,7 +41,7 @@ Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
 
 ## 4. Not in V2
 
-Citations, content gaps, fan-out and opportunities (V3): the data is already stored per answer (`citations`, `sources`, `search_queries`). The dashboard's citation count is 0 until V3.
+Content gaps and opportunities (V3-c, V3-d, not built). Citations and fan-out are counted since V3-a and V3-b (sections 6 and 7); the dashboard's citation count stays 0 until V3-e connects them.
 
 ## 5. Candidate judge: Laya (batch V2-e, not built yet)
 
@@ -53,3 +53,31 @@ Idea: score an open, local classifier against our LLM judge on the same labelled
 - **Known limits:** weak sentiment (DAIR Emotion 0.595, SST-5 0.372), negation failures (issue 377), `noul` can follow its labels (we do not use it), English checkpoint collapses outside English, about 20 options per question, small state room (about 978 tokens on the fine-tuned and multilingual checkpoints).
 - **Decision rule:** our LLM judge stays the default unless Laya beats it on mention F1 and verdict accuracy with non-overlapping Wilson 95% intervals. The hard-negation block (unlike X, instead of X, not recommended, sarcasm) is reported separately.
 - **Results (2026-11-11):** `04-build-order.md` section 16. The LLM judge stays the default: Laya's verdict accuracy was 0.54 against 0.92 for the LLM judge (scored with Gemini, vendor check skipped for the evaluation), and Laya was weak on "unlike X". Jev was not scored (no credits). The production judge model is chosen in step Q.
+
+## 6. Citations (V3-a)
+
+`src/visibility/citations.ts`, route `GET /visibility/citations?range=7|30|90` (default 30). Pure counting over stored answers: no model, no network, no new table. Scope: answers with `status = ok` inside the window (`range` days ending today, UTC); the previous window of the same length gives the change. A citation is one URL an engine attached to one answer.
+
+| Field | Definition |
+|---|---|
+| `domains[]` | per domain: `count`, `share` (count ÷ all citations in the window), `category`, `changePercent` (against the previous window; **null** when the domain had no citations then), `exampleTitle` |
+| `urls[]` | per URL: `count`, `promptCount` (distinct prompts), `avgPosition` (mean of the citation's place in its answer, 1 = first), `isNew` (absent from the previous window) |
+| `categories[]` | count and share per category over **all** citations of the window (not only the rows kept in `domains`) |
+| `byDay[]` | citations per day |
+
+**Categories.** `brand` and `competitor` come from the project's tracked entities (a domain or any subdomain of one). `social`, `reviews` and `institutional` come from short fixed lists in the file (`.gov`, `.edu`, `.mil` and a few international bodies for institutional). Anything else is `other`. **Editorial** (news and review magazines, e.g. byrdie.com) is not assigned yet: we have no source list for it, so those domains show as `other` until one is added. The dashboard's page-type split (listicle, forum, ...) is not computed either; it would need the page, not just the URL.
+
+The response carries titles, URLs and domains only, never answer text. Rows are capped (50 domains, 100 URLs); totals cover everything.
+
+## 7. Fan-out (V3-b)
+
+`src/visibility/fanout.ts`, route `GET /visibility/searches?range=7|30|90`. When an engine searches the web to answer a prompt, the queries it ran are stored per answer. Queries are lower-cased and de-spaced; a query repeated inside one answer counts once.
+
+- **Fan-out run** = an ok answer with at least one stored query. **Unknown** = an ok answer of an engine with none: the engine did not tell us, which is not the same as "it did not search". Both are shown per engine.
+- `prompts[]` (fan-out runs, distinct queries, mean queries per run, top variations), `topQueries[]` (runs, distinct prompts, which prompts), `terms[]` (words in the queries, English stop words removed).
+- **Word changes** compare the words of the prompt with the words of the queries run for it, per fan-out run: *added* = in a query, not in the prompt; *preserved* = in both; *dropped* = in the prompt, in none of that answer's queries. `sharePct` = the share of fan-out runs where it happened. Stop words are flagged (`isStop`), English only; other languages are counted like any other word.
+
+## 8. Not yet (V3-c to V3-e)
+
+Citation gaps (domains that cite competitors but not the brand), opportunities (each one citing stored citations as ledger evidence so the Verifier can check it), and the dashboard views that read sections 6 and 7 through the data contract.
+

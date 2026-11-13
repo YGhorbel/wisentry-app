@@ -176,4 +176,27 @@ describe("visibility read routes", () => {
     expect(r.body.answers).toEqual([]);
     expect((await get("/visibility/rollups", "http://agents/visibility/rollups", other)).body.cells).toEqual([]);
   });
+
+  it("returns citation and search rollups for the window, and nothing for another project", async () => {
+    await judgedWorld();
+    const c = await get("/visibility/citations", "http://agents/visibility/citations?range=7");
+    expect(c.status).toBe(200);
+    expect(c.body).toMatchObject({ today: "2026-11-11", lastRunAt: "2026-11-10T07:05:00.000Z", total: 2, answers: 2, window: { from: "2026-11-05", to: "2026-11-11", days: 7 } });
+    expect(c.body.domains).toEqual([{ domain: "byrdie.com", count: 2, share: 1, category: "other", changePercent: null, exampleTitle: "Byrdie" }]);
+    expect(JSON.stringify(c.body)).not.toContain("Nothing specific"); // no answer text in the response
+    const s = await get("/visibility/searches", "http://agents/visibility/searches");
+    expect(s.status).toBe(200);
+    expect(s.body.stats).toMatchObject({ totalRuns: 2, fanoutRuns: 0 }); // the test answers carry no search queries
+    expect(s.body.stats.byModel.map((m: { engineId: string; unknown: number }) => [m.engineId, m.unknown])).toEqual([["chatgpt", 1], ["claude", 1]]);
+    const none = await get("/visibility/citations", "http://agents/visibility/citations", other);
+    expect(none.body).toMatchObject({ total: 0, domains: [] });
+  });
+
+  it("validates the range and the caller on the citation and search routes", async () => {
+    for (const path of ["/visibility/citations", "/visibility/searches"]) {
+      expect((await get(path, `http://agents${path}?range=8`)).status).toBe(400);
+      expect((await get(path, `http://agents${path}?evil=1`)).status).toBe(400);
+      expect((await get(path, `http://agents${path}`, {})).status).toBe(403);
+    }
+  });
 });
