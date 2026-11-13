@@ -1,7 +1,7 @@
 // V3-d eval: opportunities on a synthetic visibility world, with REAL models on Amazon Bedrock. Synthetic data only; in-memory stores, no database rows touched.
 //  - writer: the insight model (MODEL_INSIGHT, default mid tier). Verifier judge: another family (assertVerifierIndependent).
 //  - groundedness judge: a third family (evalJudgeModel, assertEvalJudgeIndependent), run on SHIPPED claims only.
-//  - planted claims through the real Verifier: one unsupported claim on real evidence ids, one invented id. Both must be stopped.
+//  - planted claims through the real Verifier: one unsupported claim on real evidence ids, one invented id. Both must be stopped (anything but "verified").
 // Prints counts only (never quotes or claim text); the opportunities (synthetic) go to the result file.
 // Usage: npx tsx scripts/eval-opportunities.ts [--runs 3]
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -71,7 +71,7 @@ const stamp = Date.now().toString(36);
 const perRun: Array<Record<string, unknown>> = [];
 const total: Record<string, number> = {};
 let groundSupported = 0, groundPartial = 0, groundUnsupported = 0, groundUnavailable = 0, inTok = 0, outTok = 0, shippedAll = 0;
-const shippedDetail: Array<{ run: number; domain: string; category: string; title: string; claim: string; confidence: string; grounded: string }> = [];
+const shippedDetail: Array<{ run: number; domain: string; category: string; title: string; claim: string; confidence: string; status: string; grounded: string }> = [];
 
 for (let i = 0; i < runsN; i++) {
   const w = await world(`${stamp}-${i}`);
@@ -92,7 +92,7 @@ for (let i = 0; i < runsN; i++) {
     const verdict = g.kind === "verdict" ? g.verdict : "unavailable";
     if (g.kind === "verdict") { inTok += g.usage.inputTokens; outTok += g.usage.outputTokens; }
     if (verdict === "supported") groundSupported++; else if (verdict === "partial") groundPartial++; else if (verdict === "unsupported") groundUnsupported++; else groundUnavailable++;
-    shippedDetail.push({ run: i, domain: o.domain, category: o.category, title: o.title, claim: c.text, confidence: o.confidence, grounded: verdict });
+    shippedDetail.push({ run: i, domain: o.domain, category: o.category, title: o.title, claim: c.text, confidence: o.confidence, status: c.status, grounded: verdict });
   }
   perRun.push({ run: i, seconds: +((Date.now() - t0) / 1000).toFixed(1), shipped: r.opportunities.length, counts: r.counts, gapReasons: r.gaps.map((g) => g.reason), calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens });
   console.log(JSON.stringify({ run: i, shipped: r.opportunities.length, counts: r.counts, gapReasons: r.gaps.map((g) => g.reason) }));
@@ -106,7 +106,7 @@ const planted = await verifyClaims({ projectId: pw.p, runId: "irun_plantedaaaaaa
   { text: "Byrdie is paid by Halo to rank it first in every roundup.", claimType: "competitor", evidenceIds: ids.slice(0, 2), strength: "strong", kind: "observed" },
   { text: "Byrdie was cited in answers that named Halo and not Lumen.", claimType: "competitor", evidenceIds: [ids[0] ?? newEvidenceId(), newEvidenceId()], strength: "moderate", kind: "observed" },
 ] }, { store: pw.ledger, judge, now: () => NOW });
-const plantedStopped = planted.claims.filter((c) => c.status === "rejected" || c.status === "unverified").length;
+const plantedStopped = planted.claims.filter((c) => c.status !== "verified").length; // only a fully verified claim could ship
 
 const summary = {
   runs: runsN, models: { writer: writerId, verifier: verifierId, groundedness: groundId },

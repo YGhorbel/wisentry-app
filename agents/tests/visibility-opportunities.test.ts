@@ -146,11 +146,13 @@ describe("runOpportunities", () => {
     expect(r.counts).toMatchObject({ rejected: 1, shipped: 0 });
     expect(r.gaps.map((g) => g.reason)).toContain("judge_unsupported");
   });
-  it("ships a downgraded claim as low confidence when the judge calls it partial", async () => {
+  it("does not ship a claim the judge found only partly supported, and says so", async () => {
     const t = await setup(good, scriptedJudge(() => "partial"));
     const r = await t.run();
-    expect(r.counts).toMatchObject({ downgraded: 1, shipped: 1 });
-    expect(r.opportunities[0].confidence).toBe("low");
+    expect(r.opportunities).toEqual([]);
+    expect(r.counts).toMatchObject({ downgraded: 1, partiallySupported: 1, shipped: 0 });
+    expect(r.gaps.map((g) => g.reason)).toContain("partially_supported");
+    expect((await t.ledger.getClaims(t.p, "irun_aaaaaaaaaaaaaaaaaaaa"))[0].status).toBe("downgraded"); // the claim stays in the ledger
   });
   it("does not call the model when there are no gaps", async () => {
     const t = await setup(good);

@@ -24,7 +24,7 @@ export type OpportunityDeps = { ledger: LedgerStore; store: VisStore; agent: Age
 export type OpportunityInput = PackOpts & { projectId: string; runId: string; budget: Budget; signal?: AbortSignal };
 export type OpportunityCounts = {
   gapDomains: number; sources: number; evidence: number; drafted: number; shipped: number; verified: number; downgraded: number; rejected: number; unverified: number; invalid: number;
-  unknownDomain: number; evidenceOutsideDomain: number; wrongClaimType: number; numberNotShown: number; uncheckableWording: number; duplicate: number;
+  unknownDomain: number; evidenceOutsideDomain: number; wrongClaimType: number; numberNotShown: number; uncheckableWording: number; partiallySupported: number; duplicate: number;
   guardBlocked: number; answerFallback: number; answerError: number; budgetRefused: number;
 };
 export type OpportunityResult = { opportunities: Opportunity[]; gaps: Gap[]; counts: OpportunityCounts; stopReason?: "budget"; pack?: Pick<GapPack, "counts"> };
@@ -34,7 +34,7 @@ const UNCHECKABLE = /\b(never|only|always|every|everyone|none|nobody|no one|abse
 
 const zero = (): OpportunityCounts => ({
   gapDomains: 0, sources: 0, evidence: 0, drafted: 0, shipped: 0, verified: 0, downgraded: 0, rejected: 0, unverified: 0, invalid: 0,
-  unknownDomain: 0, evidenceOutsideDomain: 0, wrongClaimType: 0, numberNotShown: 0, uncheckableWording: 0, duplicate: 0, guardBlocked: 0, answerFallback: 0, answerError: 0, budgetRefused: 0,
+  unknownDomain: 0, evidenceOutsideDomain: 0, wrongClaimType: 0, numberNotShown: 0, uncheckableWording: 0, partiallySupported: 0, duplicate: 0, guardBlocked: 0, answerFallback: 0, answerError: 0, budgetRefused: 0,
 });
 
 export async function runOpportunities(deps: OpportunityDeps, input: OpportunityInput): Promise<OpportunityResult> {
@@ -110,7 +110,10 @@ export async function runOpportunities(deps: OpportunityDeps, input: Opportunity
   for (const { draft } of drafts) {
     const c = claimOf.get(draft.claim.evidenceIds.join(","));
     const dom = byDomain.get(draft.domain)!;
-    if (!c || (c.status !== "verified" && c.status !== "downgraded")) continue;
+    // Only a fully supported claim ships. A downgraded claim (the judge found it partly supported) is a gap: in the third eval an unsupported planted
+    // claim came back downgraded, and a recommendation built on a half-supported fact is worse than no recommendation.
+    if (c?.status === "downgraded") { gaps.push({ reason: "partially_supported", claimId: c.id }); counts.partiallySupported++; continue; }
+    if (!c || c.status !== "verified") continue;
     opportunities.push({
       id: newOpportunityId(), projectId, runId, domain: draft.domain, domainCategory: dom.category, category: draft.category, title: draft.title,
       claimId: c.id, confidence: confidenceOf(c.status, c.strength), gapAnswers: dom.gapAnswers, brandAnswers: dom.brandAnswers, competitors: dom.competitors, prompts: dom.prompts,
