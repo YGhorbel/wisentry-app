@@ -178,6 +178,8 @@ AWS credentials for the agents container (2026-11-11): compose mounts `~/.aws` r
 
 Full AWS (2026-11-11): models are Bedrock only (`assertBedrockOnly` stops boot on any other provider), and evals run as one-off Fargate tasks in the standalone `WisentryEval` stack (`infra/lib/eval-stack.ts`, `scripts/aws-eval.sh`, runbook "Evals on AWS").
 
+V2-f live run (2026-11-12): **pending, no provider credit yet.** Built and pushed (`vis-run` eval task, `label-vis-set.ts`, `--set` scoring; runbook "Visibility live run (V2-f) on AWS"); nothing paid has run, and the 0.92 judge score is still on synthetic data. To resume: fund the four providers (about $5 each, hard limits), put the keys in the `wisentry/eval-engines` secret, pick the four model ids, then quote, smoke run, full run, label 20 answers, score. Optional later: Linkup plus a Bedrock model as a fifth, separately labelled engine.
+
 Findings from building brick 1 (docs corrected in the same commit):
 
 1. `PostgresStoreVNext` requires an explicit `observability` connection. In dev it reuses the same database in its own schema (`mastra_obs`) and logs a warning at construction. Its docs call it low-volume only.

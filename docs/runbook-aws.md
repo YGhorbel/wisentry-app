@@ -161,3 +161,31 @@ Full AWS is the default (2026-11-11): the accuracy replays and paid runs execute
    Names: `brief`, `streaks`, `insights`, `onboarding`, `verifier`, `live`, `vis-judge`. Extra arguments go to the script. Result files land in `s3://<BucketName>/runs/<stamp>-<name>/`; the log line `results:` gives the path.
 4. **Before a paid visibility run only:** AWS console → Secrets Manager → `wisentry/eval-engines` → Retrieve secret value → Edit, and replace each `set-me`.
 5. **To remove it:** `cd infra && npx cdk destroy WisentryEval`. The bucket and the secret are kept (delete them by hand).
+
+### Visibility live run (V2-f) on AWS
+
+One capped real run on the four answer-engine APIs, in memory (no database), as the eval task `vis-run`. Spends real money at the four providers and a little on Bedrock (the judge). Quote first, then confirm.
+
+1. **Websites, once:** create one key at each provider and set a hard spend limit of $5 there (OpenAI project budget, Anthropic workspace limit, Perplexity prepaid credit; Google AI Studio has no hard stop, so add a $5 budget alert in Google Cloud Billing).
+2. **AWS console → Secrets Manager → `wisentry/eval-engines` → Retrieve secret value → Edit:** replace each `set-me` with the key (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY`, `PERPLEXITY_API_KEY`). The keys never go into the repo, the image or the chat. A secret change needs no redeploy; the next task reads it.
+3. **PC, quote only (nothing is asked, no cost):**
+   ```bash
+   scripts/aws-eval.sh run vis-run --models openai=<id>,anthropic=<id>,gemini=<id>,perplexity=<id>
+   ```
+   Read the `quote` block in the log: jobs, worst-case dollars per engine, anything skipped.
+4. **PC, smoke run first (one prompt, 4 answers, about $0.05):** add `--limit-prompts 1 --confirm --max-usd 0.30`. Check each engine answered (`byEngine` in the log) before the full run, because the four request shapes are verified against the real APIs only now.
+5. **PC, the full run (5 prompts × 4 engines = 20 answers):** the same command with `--confirm --max-usd 1.00`.
+6. **PC, fetch the result files and label the answers:**
+   ```bash
+   aws s3 cp s3://<BucketName>/runs/<stamp>-vis-run/ ./vis-live --recursive
+   ```
+   ```bash
+   cd agents && npx tsx scripts/label-vis-set.ts ../vis-live/fixtures/visibility/results/vis-live-<id>/real-set.jsonl
+   ```
+   You label every answer yourself; the judge's verdicts are in a separate file you do not open until you are done.
+7. **PC, score the judge on your labels (about $0.01, Bedrock):**
+   ```bash
+   cd agents && npm run eval:vis-judge -- --judge llm --set ../vis-live/fixtures/visibility/results/vis-live-<id>/real-set.jsonl --run
+   ```
+   Pass: verdict accuracy at least 0.85 and mention F1 at least 0.95 on your labels. If it fails, set `MODEL_VIS_JUDGE=bedrock/deepseek.v3.2` and score the same file again.
+8. **After the run, remove the keys' power:** delete the four keys at the providers (or let the $5 limits run out) and set the secret back to `set-me`.
