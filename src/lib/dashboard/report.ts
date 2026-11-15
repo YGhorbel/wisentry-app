@@ -8,9 +8,21 @@ export type ReportSentence = { id: string; text: string; claimIds: string[] };
 export type ReportFact = { label: string; value: number; claimId?: string };
 /** A named gap: `reason` is an id from the registry (for example `section_not_available`, `insufficient_evidence`, `partially_supported`). */
 export type ReportGap = { reason: string; claimId?: string; themeId?: string };
+/**
+ * One experiment (brick 10). `hypothesis.basis` is an observed sentence that cites verified claims; `hypothesis.change` is a SUGGESTION, not a finding.
+ * The decision rule is made by code from a table of defaults (`source: "default"`): label it as a default, never as advice from the data.
+ */
+export type ReportExperiment = {
+  id: string; hypothesis: { change: string; basis: ReportSentence };
+  audienceClaimId: string; channel: string; metric: string;
+  decisionRule: { metric: string; direction: "increase"; minPerArm: number; maxDays: number; minRelativeLiftPct: number; unit: string; source: "default"; text: string };
+  claimIds: string[];
+};
 export type ReportSection = {
   sectionId: ReportSectionId; status: "ready" | "gap" | "failed";
   sentences: ReportSentence[]; facts: ReportFact[]; gaps: ReportGap[]; dropped: Record<string, number>;
+  /** Only the experiments section carries these. `[]` or absent means none. */
+  experiments?: ReportExperiment[];
 };
 export type ReportContradiction = { claimA: string; claimB: string; reason: string };
 export type ReportView = {
@@ -32,6 +44,14 @@ export const SAMPLE_REPORT: ReportView & { sample: true } = {
   sections: [
     { sectionId: "audience", status: "ready", dropped: {}, gaps: [], facts: [{ label: "verified claims", value: 1 }], sentences: [{ id: "snt_sample0000000000000", text: "[SAMPLE] An example audience sentence that would cite a verified claim.", claimIds: ["clm_sample0000000000000"] }] },
     { sectionId: "geography", status: "gap", dropped: {}, sentences: [], facts: [], gaps: [{ reason: "section_not_available" }] },
-    { sectionId: "experiments", status: "gap", dropped: {}, sentences: [], facts: [], gaps: [{ reason: "section_not_available" }] },
+    {
+      sectionId: "experiments", status: "ready", dropped: {}, sentences: [], facts: [{ label: "experiments", value: 1 }], gaps: [{ reason: "fewer_experiments" }],
+      experiments: [{
+        id: "exp_sample0000000000000", hypothesis: { change: "[SAMPLE] Try an example change on the landing page.", basis: { id: "snt_sample0000000001", text: "[SAMPLE] An example observed sentence that would cite a verified claim.", claimIds: ["clm_sample0000000000000"] } },
+        audienceClaimId: "clm_sample0000000000000", channel: "landing_page", metric: "signup_rate",
+        decisionRule: { metric: "signup_rate", direction: "increase", minPerArm: 300, maxDays: 14, minRelativeLiftPct: 20, unit: "visitors", source: "default", text: "[SAMPLE] An example default decision rule." },
+        claimIds: ["clm_sample0000000000000"],
+      }],
+    },
   ],
 };
