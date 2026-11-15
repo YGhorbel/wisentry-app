@@ -31,6 +31,7 @@ const PromptCreate = z.object({ text: z.string().trim().min(5).max(400), tags: z
 const PromptPatch = z.object({ tags: z.array(Tag).max(10).optional(), enabled: z.boolean().optional() }).strict();
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)), "not a date");
 const Range = z.enum(["7", "30", "90"]).transform(Number);
+const Engine = z.string().max(40).regex(/^[a-z0-9-]+$/);
 const MAX_ROLLUP_ANSWERS = 5000;
 const Limit = z.coerce.number().int().min(1).max(200);
 const SeedBody = z.object({}).strict();
@@ -151,12 +152,12 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
       handler: async (c) => {
         const id = identity(c as never);
         if (!id) return c.json({ error: "Forbidden" }, 403);
-        const q = z.object({ range: Range.optional() }).strict().safeParse(query(c as never));
+        const q = z.object({ range: Range.optional(), engine: Engine.optional() }).strict().safeParse(query(c as never));
         if (!q.success) return c.json({ error: "Invalid request" }, 400);
         const rangeDays = q.data.range ?? 30;
         const today = dayOf(now());
         try {
-          const [answers, entities, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).prevFrom, limit: MAX_ROLLUP_ANSWERS }), deps.store.listEntities(id.projectId), deps.store.lastRunAt(id.projectId)]);
+          const [answers, entities, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).prevFrom, limit: MAX_ROLLUP_ANSWERS, ...(q.data.engine ? { engineId: q.data.engine } : {}) }), deps.store.listEntities(id.projectId), deps.store.lastRunAt(id.projectId)]);
           return c.json({ today, lastRunAt: last ? last.toISOString() : null, ...citationRollup(answers, entities, { today, rangeDays }) });
         } catch (e) { return unavailable(c as never, "visibility.citations", e); }
       },
@@ -166,12 +167,12 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
       handler: async (c) => {
         const id = identity(c as never);
         if (!id) return c.json({ error: "Forbidden" }, 403);
-        const q = z.object({ range: Range.optional() }).strict().safeParse(query(c as never));
+        const q = z.object({ range: Range.optional(), engine: Engine.optional() }).strict().safeParse(query(c as never));
         if (!q.success) return c.json({ error: "Invalid request" }, 400);
         const rangeDays = q.data.range ?? 30;
         const today = dayOf(now());
         try {
-          const [answers, entities, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).prevFrom, limit: MAX_ROLLUP_ANSWERS }), deps.store.listEntities(id.projectId), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
+          const [answers, entities, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).prevFrom, limit: MAX_ROLLUP_ANSWERS, ...(q.data.engine ? { engineId: q.data.engine } : {}) }), deps.store.listEntities(id.projectId), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
           const mentions = answers.length ? await deps.store.readMentions(id.projectId, answers.filter((a) => a.judgeStatus === "judged").map((a) => a.id)) : [];
           const opts = { today, rangeDays };
           return c.json({ today, lastRunAt: last ? last.toISOString() : null, window: { ...windows(today, rangeDays), to: today, days: rangeDays },
@@ -184,12 +185,12 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
       handler: async (c) => {
         const id = identity(c as never);
         if (!id) return c.json({ error: "Forbidden" }, 403);
-        const q = z.object({ range: Range.optional() }).strict().safeParse(query(c as never));
+        const q = z.object({ range: Range.optional(), engine: Engine.optional() }).strict().safeParse(query(c as never));
         if (!q.success) return c.json({ error: "Invalid request" }, 400);
         const rangeDays = q.data.range ?? 30;
         const today = dayOf(now());
         try {
-          const [answers, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).from, limit: MAX_ROLLUP_ANSWERS }), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
+          const [answers, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: windows(today, rangeDays).from, limit: MAX_ROLLUP_ANSWERS, ...(q.data.engine ? { engineId: q.data.engine } : {}) }), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
           return c.json({ today, lastRunAt: last ? last.toISOString() : null, ...fanoutRollup(answers, prompts, { today, rangeDays }) });
         } catch (e) { return unavailable(c as never, "visibility.searches", e); }
       },

@@ -3,7 +3,7 @@
  * Types only: this file must stay safe to import from client components, so it imports no server code.
  */
 import type { BRAND, ModelFilter, ModelId, PromptRow, RangeDays, Snapshot } from "../data";
-import type { Answer, citationCategoryTrend, citationPageTypeTrend, citationTrend, CITATION_CATEGORIES, CITATION_CONTENT_GAPS, CITATION_DOMAINS, CITATION_GOOGLE_SHOPPING, CITATION_PAGE_TYPES, CITATION_SUBREDDITS, CITATION_URLS, CITATION_WHATS_CHANGED, FANOUT, FANOUT_STATS, FANOUT_TERMS, FANOUT_TOP_QUERIES, FANOUT_WORD_CHANGES, OPPORTUNITIES } from "../content";
+import type { Answer, CitationCategoryKey, CitationPageTypeKey, CITATION_GOOGLE_SHOPPING, CITATION_SUBREDDITS, OPPORTUNITIES } from "../content";
 import type { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
 import type { PromptVisibilityRow, VisibilityTotals } from "../visibility";
 import type { ShareEntry } from "../share-of-voice";
@@ -33,27 +33,47 @@ export type MentionsView = {
 
 export type AnswersView = { answers: Answer[] };
 
+/** Citation and fan-out shapes. Explicit (not `typeof` the sample data) so live data of any content fits; the sample data satisfies them. */
+export type CitationDomainRow = { domain: string; count: number; category: CitationCategoryKey; share: number; changePercent: number | null; exampleTitle: string };
+export type CitationUrlRow = { title: string; url: string; domain: string; count: number; category: CitationCategoryKey; pageType: CitationPageTypeKey; avgPosition: number; promptCount: number; isNew: boolean };
+export type CitationCategoryRow = { key: CitationCategoryKey; label: string; share: number };
+export type CitationPageTypeRow = { key: CitationPageTypeKey; label: string; count: number };
+export type CitationChangesView = {
+  newUrls: { url: string; domain: string; count: number; promptCount: number; category: CitationCategoryKey }[];
+  droppedUrls: { url: string; domain: string; previousCount: number; currentCount: number; category: CitationCategoryKey }[];
+  newDomains: { domain: string; count: number; category: CitationCategoryKey }[];
+  droppedDomains: { domain: string; previousCount: number; category: CitationCategoryKey }[];
+};
+export type ContentGapRow = { id: string; value: string; competitorCitationCount: number; uniqueCompetitors: number };
+export type CitationTrendPoint = { date: string; brand: number; other: number };
+export type CitationCategoryTrendPoint = { date: string } & Record<CitationCategoryKey, number>;
+export type CitationPageTypeTrendPoint = { date: string } & Partial<Record<CitationPageTypeKey, number>>;
+
 export type SourcesView = {
-  domains: typeof CITATION_DOMAINS;
-  urls: typeof CITATION_URLS;
-  categories: typeof CITATION_CATEGORIES;
-  pageTypes: typeof CITATION_PAGE_TYPES;
-  whatsChanged: typeof CITATION_WHATS_CHANGED;
-  contentGaps: typeof CITATION_CONTENT_GAPS;
+  domains: CitationDomainRow[];
+  urls: CitationUrlRow[];
+  categories: CitationCategoryRow[];
+  pageTypes: CitationPageTypeRow[];
+  whatsChanged: CitationChangesView;
+  contentGaps: ContentGapRow[];
   subreddits: typeof CITATION_SUBREDDITS;
   googleShopping: typeof CITATION_GOOGLE_SHOPPING;
   opportunities: typeof OPPORTUNITIES;
-  trend: ReturnType<typeof citationTrend>;
-  categoryTrend: ReturnType<typeof citationCategoryTrend>;
-  pageTypeTrend: ReturnType<typeof citationPageTypeTrend>;
+  trend: CitationTrendPoint[];
+  categoryTrend: CitationCategoryTrendPoint[];
+  pageTypeTrend: CitationPageTypeTrendPoint[];
 };
 
+export type FanoutPromptView = { id: string; text: string; queries: number; avg: number; fanoutRuns: number; variations: { query: string; count: number }[] };
+export type FanoutTopQueryView = { query: string; prompts: number; runs: number; promptRefs: { promptId: string; promptValue: string; runs: number }[] };
+export type FanoutWordView = { word: string; count: number; sharePct: number; isStop: boolean };
+
 export type SearchesView = {
-  stats: typeof FANOUT_STATS;
-  prompts: typeof FANOUT;
-  topQueries: typeof FANOUT_TOP_QUERIES;
-  terms: typeof FANOUT_TERMS;
-  wordChanges: typeof FANOUT_WORD_CHANGES;
+  stats: { totalRuns: number; fanoutRuns: number; avgQueriesPerFanoutRun: number; byModel: { model: string; fanoutRuns: number; unknown: number }[] };
+  prompts: FanoutPromptView[];
+  topQueries: FanoutTopQueryView[];
+  terms: { term: string; count: number }[];
+  wordChanges: { added: FanoutWordView[]; preserved: FanoutWordView[]; dropped: FanoutWordView[] };
 };
 
 export type SeoView = {

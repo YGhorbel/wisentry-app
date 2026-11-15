@@ -213,6 +213,17 @@ describe("visibility read routes", () => {
     expect((await get("/visibility/gaps", "http://agents/visibility/gaps", other)).body.sourceGaps).toEqual([]);
   });
 
+  it("filters the citation, search and gap routes by engine", async () => {
+    await judgedWorld(); // a1 is chatgpt, a2 is claude; both cite byrdie.com
+    const all = await get("/visibility/citations", "http://agents/visibility/citations?range=7");
+    const claude = await get("/visibility/citations", "http://agents/visibility/citations?range=7&engine=claude");
+    expect([all.body.total, claude.body.total, claude.body.answers]).toEqual([2, 1, 1]);
+    const s = await get("/visibility/searches", "http://agents/visibility/searches?engine=claude");
+    expect(s.body.stats.totalRuns).toBe(1);
+    expect((await get("/visibility/gaps", "http://agents/visibility/gaps?engine=claude")).status).toBe(200);
+    for (const path of ["/visibility/citations", "/visibility/searches", "/visibility/gaps"]) expect((await get(path, `http://agents${path}?engine=Bad%20Value`)).status).toBe(400);
+  });
+
   it("validates the range and the caller on the citation and search routes", async () => {
     for (const path of ["/visibility/citations", "/visibility/searches", "/visibility/gaps"]) {
       expect((await get(path, `http://agents${path}?range=8`)).status).toBe(400);

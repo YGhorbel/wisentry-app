@@ -11,7 +11,8 @@
 import { COMPANY_COLORS, MODELS, type LandscapeCompany, type Metric, type ModelFilter, type ModelId, type PromptRow, type RangeDays, type Snapshot } from "../data";
 import type { ShareEntry } from "../share-of-voice";
 import type { PromptVisibilityRow, VisibilitySeries, VisibilityTotals } from "../visibility";
-import type { MentionsView } from "./types";
+import { CITATION_CATEGORY_META } from "../content";
+import type { MentionsView, SearchesView, SourcesView } from "./types";
 
 export type Cell = { day: string; engineId: string; promptId: string; entityId: string; answers: number; mentioned: number; positionSum: number; positioned: number; positive: number; neutral: number; mixed: number; negative: number };
 export type Rollups = {
@@ -146,4 +147,69 @@ export function buildMentions(r: Rollups, range: RangeDays, model: ModelFilter):
     series: dates.map((date, i) => ({ date, value: Math.round(brand.series.visibility[i] * 1000) / 10 })),
   };
   return { status: "ok", data: { snapshot, promptRows, totals, share: { entries, total }, prompts } };
+}
+
+// ---- Sources and Searches (V3-e): the agents server counts, these functions only reshape ----
+
+
+type CiteCat = "brand" | "competitor" | "social" | "institutional" | "reviews" | "other";
+export type CitationsData = {
+  total: number; answers: number;
+  domains: { domain: string; count: number; share: number; category: CiteCat; changePercent: number | null; exampleTitle?: string }[];
+  urls: { url: string; title: string; domain: string; count: number; category: CiteCat; promptCount: number; avgPosition: number; isNew: boolean }[];
+  categories: { key: CiteCat; count: number; share: number }[];
+  byDayCategory: { day: string; counts: Record<CiteCat, number> }[];
+};
+export type GapsData = {
+  contentGaps: { id: string; value: string; competitorCitationCount: number; brandCitationCount: number; uniqueCompetitors: number; brandAbsent: boolean }[];
+  whatsChanged: SourcesView["whatsChanged"];
+};
+export type SearchesData = {
+  stats: { totalRuns: number; fanoutRuns: number; avgQueriesPerFanoutRun: number; byModel: { model: string; engineId: string; fanoutRuns: number; unknown: number }[] };
+  prompts: SearchesView["prompts"]; topQueries: SearchesView["topQueries"]; terms: SearchesView["terms"]; wordChanges: SearchesView["wordChanges"];
+};
+
+const r1 = (n: number): number => Math.round(n * 10) / 10;
+const r2 = (n: number): number => Math.round(n * 100) / 100;
+const CATEGORY_ORDER = ["brand", "competitor", "editorial", "reviews", "social", "institutional", "other"] as const;
+const ZERO_SHOPPING: SourcesView["googleShopping"] = { shopping: { totalCitations: 0, brandCount: 0, competitorCount: 0, productCounts: { all: 0, brand: 0, competitor: 0 }, products: [] }, search: { totalCitations: 0, queryCount: 0, queries: [] } };
+
+/**
+ * The Sources section from the citation and gap counts. What the server does not count yet is empty, never invented:
+ * page types and subreddits (they need the page, not just its URL), Google Shopping (no AI Overviews source), and "editorial" (no source list: such
+ * domains are "other"). Opportunities are withheld on purpose: they are not fit to show until their groundedness is re-measured (04 item 100).
+ * A "content gap" is a prompt where a competitor's own site is cited and the brand's never is.
+ */
+export function buildSources(c: CitationsData, g: GapsData): SourcesView {
+  const share = (key: string): number => (c.categories.find((x) => x.key === key)?.share ?? 0);
+  return {
+    domains: c.domains.map((d) => ({ domain: d.domain, count: d.count, category: d.category, share: r2(d.share), changePercent: d.changePercent, exampleTitle: d.exampleTitle ?? d.domain })),
+    urls: c.urls.map((u) => ({ title: u.title, url: u.url, domain: u.domain, count: u.count, category: u.category, pageType: "other" as const, avgPosition: u.avgPosition, promptCount: u.promptCount, isNew: u.isNew })),
+    categories: CATEGORY_ORDER.map((key) => ({ key, label: CITATION_CATEGORY_META[key].label, share: r2(share(key)) })),
+    pageTypes: [],
+    whatsChanged: g.whatsChanged,
+    contentGaps: g.contentGaps.filter((x) => x.brandAbsent).map((x) => ({ id: x.id, value: x.value, competitorCitationCount: x.competitorCitationCount, uniqueCompetitors: x.uniqueCompetitors })),
+    subreddits: [],
+    googleShopping: ZERO_SHOPPING,
+    opportunities: { citationTotal: c.total, summary: [], items: [] },
+    // Only days with citations get a point: a day with no run is not a zero share.
+    trend: c.byDayCategory.map(({ day, counts }) => {
+      const n = Object.values(counts).reduce((s, v) => s + v, 0) || 1;
+      return { date: day, brand: r1((counts.brand / n) * 100), other: r1(100 - (counts.brand / n) * 100) };
+    }),
+    categoryTrend: c.byDayCategory.map(({ day, counts }) => {
+      const n = Object.values(counts).reduce((s, v) => s + v, 0) || 1;
+      const pct = (k: CiteCat) => r1((counts[k] / n) * 100);
+      return { date: day, brand: pct("brand"), competitor: pct("competitor"), editorial: 0, social: pct("social"), institutional: pct("institutional"), reviews: pct("reviews"), other: pct("other") };
+    }),
+    pageTypeTrend: [],
+  };
+}
+
+/** The Searches section: the server's fan-out counts, as they are. An engine that reports no queries shows as "unknown", not zero. */
+export function buildSearches(s: SearchesData): SearchesView {
+  return {
+    stats: { totalRuns: s.stats.totalRuns, fanoutRuns: s.stats.fanoutRuns, avgQueriesPerFanoutRun: s.stats.avgQueriesPerFanoutRun, byModel: s.stats.byModel.map((m) => ({ model: m.model, fanoutRuns: m.fanoutRuns, unknown: m.unknown })) },
+    prompts: s.prompts, topQueries: s.topQueries, terms: s.terms, wordChanges: s.wordChanges,
+  };
 }

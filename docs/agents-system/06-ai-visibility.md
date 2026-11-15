@@ -96,8 +96,16 @@ The response carries titles, URLs and domains only, never answer text. Rows are 
 
 The shipped record (`Opportunity`) carries the domain, its category, the writer's title and category, the claim id, and the counts and names from code (`gapAnswers`, `brandAnswers`, `competitors`, `prompts`). **The title and category are a recommendation, not a checked fact**; the claim is the checked part. Nothing is stored yet beyond the ledger rows (sources, evidence, claims). `npm run eval:opportunities` (AWS task `opportunities`) runs the real models on a synthetic world: shipped counts, an independent groundedness check, and two planted bad claims that must be stopped. Latest smoke result (`04` item 100): 9 shipped, all verified; independent judge 5 supported, 3 partial, 1 unsupported; both planted claims stopped. **Not yet fit to show users:** re-measure on a larger set with the paid models of step Q, with the bar set beforehand.
 
-## 10. Not yet (V3-e)
+## 10. The live Sources and Searches views (V3-e)
 
-Storing opportunities, a route that runs the writer under the project's monthly cap, and the dashboard views that read sections 6 to 9 through the data contract.
+`src/server/dashboard/live.ts` now fills the dashboard contract's `sources` and `searches` from the agents routes of sections 6 to 8, through the pure mappers `buildSources` and `buildSearches` in `src/lib/dashboard/source/compute.ts`. The three routes accept `engine=<engine id>` as well as `range`, so the dashboard's model filter works. The widgets still read the sample data directly until V1-c swaps their imports to the contract (it waits for "UI paused"); nothing here changes how they look.
 
+- **Empty and error states.** No answers in the range: `empty` (`no_runs`), never sample numbers. Either call failing (Sources needs both citations and gaps) is an `error`, never a half-filled view.
+- **Content gaps** in the view are the prompts where a competitor's own site is cited and the brand's never is.
+- **Charts** (`trend`, `categoryTrend`) are shares of that day's citations, and have a point only on days with citations: a day with no run is not a zero share.
+- **Left empty on purpose** (the server does not count them): page types and their trend, subreddits, Google Shopping, and the "editorial" category (those domains show as "other").
+- **Opportunities are withheld**: `opportunities` is `{ citationTotal, summary: [], items: [] }` until their groundedness is re-measured (`04` item 100). Turning them on is a separate change with its own bar.
 
+## 11. Not yet
+
+Storing opportunities and a route that runs the writer under the project's monthly cap; the page-type, subreddit and editorial counts; and V1-c (the widgets reading the contract).
