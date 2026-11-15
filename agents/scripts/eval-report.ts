@@ -33,6 +33,7 @@ import { checkSentence } from "../src/report/check";
 import { buildDecisionRule, checkExperiment } from "../src/report/experiments-check";
 import { createExperimentAgent, createExperimentWriter } from "../src/report/experiments";
 import { experimentBars, hasDuplicate, type ExperimentReportRow } from "../src/report/experiments-eval";
+import type { SectionResult } from "../src/report/schema";
 import { createContradictionAgent, createPairLabeller } from "../src/report/contradictions";
 import { gatherVerified, toCheckClaims } from "../src/report/gather";
 import { createReadThrough, createReadThroughAgent } from "../src/report/readthrough";
@@ -108,6 +109,10 @@ const fitAgent = new Agent({
 });
 const noTags = (t: string) => t.replace(/[<>]/g, " ");
 const expRows: ExperimentReportRow[] = [];
+// Diagnostics (item 105): the first 8 of 27 re-checks failed. The re-check pool is now the shipped pool AS IT WAS when the experiments were written (the audience
+// and demand sections as first saved, before the read-through); the pool after the read-through is counted too, to show whether the read-through explains it.
+const shapeReasons: Record<string, number> = {};
+let shapeFailedAfterReadThrough = 0;
 let shapeShipped = 0, shapeFailed = 0, basisSupported = 0, basisUnsupported = 0, basisJudged = 0;
 const fitScores: number[] = [];
 
@@ -159,10 +164,11 @@ for (const niche of niches) {
     const forced = run === runsPer && runsPer > 1 ? ("audience" as const) : undefined;
     const reportId = await reportsStore.startReport({ projectId: p, insightRunIds: runIds, now: NOW });
     const savedAtEvent: number[] = [];
+    const firstSaved = new Map<string, SectionResult>();
     const budget = createBudget(REPORT_BUDGET);
     const rep = await runReport(deps, {
       projectId: p, insightRunIds: runIds, budget, reportId, forceFail: forced,
-      onSection: async () => { savedAtEvent.push((await reportsStore.getReport(p, reportId))?.sections.length ?? 0); },
+      onSection: async (sec: SectionResult) => { if (!firstSaved.has(sec.sectionId)) firstSaved.set(sec.sectionId, sec); savedAtEvent.push((await reportsStore.getReport(p, reportId))?.sections.length ?? 0); },
     });
     const sp = budget.spent();
     totalTokens = { in: totalTokens.in + sp.inputTokens, out: totalTokens.out + sp.outputTokens };
@@ -201,13 +207,18 @@ for (const niche of niches) {
     }
     // Experiments: re-check against the claims that shipped, judge each basis, score fit. Counts only on the console.
     const exps = byId.get("experiments")?.experiments ?? [];
-    const shippedPool = shippedClaims(rep.sections, pool);
+    const shippedPool = shippedClaims([firstSaved.get("audience"), firstSaved.get("demand_objections")].filter((x): x is SectionResult => !!x), pool);
+    const finalPool = shippedClaims(rep.sections, pool);
+    const fctx = { claims: toCheckClaims(finalPool), segmentIds: new Set(finalPool.filter((c) => c.claimType === "segment").map((c) => c.claimId)), brandNames: brandNamesOf(brief) };
     const ectx = { claims: toCheckClaims(shippedPool), segmentIds: new Set(shippedPool.filter((c) => c.claimType === "segment").map((c) => c.claimId)), brandNames: brandNamesOf(brief) };
     const expTexts: Array<{ change: string; basis: string; channel: string; metric: string; basisVerdict?: string; fit?: number }> = [];
     for (const e of exps) {
       shapeShipped++;
       const re = checkExperiment({ change: e.hypothesis.change, basis: { text: e.hypothesis.basis.text, claimIds: e.hypothesis.basis.claimIds }, audienceClaimId: e.audienceClaimId, channel: e.channel, metric: e.metric }, ectx);
-      if (!("experiment" in re) || JSON.stringify(e.decisionRule) !== JSON.stringify(buildDecisionRule(e.metric))) shapeFailed++;
+      const asDraft = { change: e.hypothesis.change, basis: { text: e.hypothesis.basis.text, claimIds: e.hypothesis.basis.claimIds }, audienceClaimId: e.audienceClaimId, channel: e.channel, metric: e.metric };
+      const ruleOk = JSON.stringify(e.decisionRule) === JSON.stringify(buildDecisionRule(e.metric));
+      if (!("experiment" in re) || !ruleOk) { shapeFailed++; const why = "experiment" in re ? "decision_rule_mismatch" : re.reason; shapeReasons[why] = (shapeReasons[why] ?? 0) + 1; }
+      if (!("experiment" in checkExperiment(asDraft, fctx)) || !ruleOk) shapeFailedAfterReadThrough++;
       const cited = shippedPool.filter((c) => e.hypothesis.basis.claimIds.includes(c.claimId));
       const ev = [...(await ledger.getEvidence(p, cited.flatMap((c) => c.evidenceIds))).values()];
       const v = await grounding({ text: e.hypothesis.basis.text, claimType: "fact", evidenceIds: ev.map((x) => x.id).slice(0, 20), strength: "moderate", kind: "observed" }, ev);
@@ -248,6 +259,7 @@ const out = {
     // see `experiments` below for the brick 10 bars
     costPerReportUpperBoundUsd: { max: perReportUsd.length ? Math.max(...perReportUsd) : null, mean: perReportUsd.length ? +(perReportUsd.reduce((a, b) => a + b, 0) / perReportUsd.length).toFixed(4) : null, pass: perReportUsd.length > 0 && Math.max(...perReportUsd) <= 0.25 },
   },
+  experimentsDiagnostics: { shapeFailedReasons: shapeReasons, shapeFailedAgainstPoolAfterReadThrough: shapeFailedAfterReadThrough },
   experiments: experimentBars({ reports: expRows, shape: { shipped: shapeShipped, failed: shapeFailed }, basis: { judged: basisJudged, supported: basisSupported, unsupported: basisUnsupported }, fit: fitScores }),
   reports: { run: reports, done }, tokens: { reportsAndInsights: totalTokens, judges: { in: judgeIn, out: judgeOut } }, totalUpperBoundUsd: +spendUsd.toFixed(3), perNiche,
 };
