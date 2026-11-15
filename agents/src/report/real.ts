@@ -56,6 +56,7 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
   const deps: ReportDeps = {
     reports, insights, ledger, briefs,
     writer: createSectionWriter(createReportAgent(writerModel)), writerModel,
+    sentenceJudge: judge,
     labeller: createPairLabeller(createContradictionAgent(judgeModel)),
     readThrough: createReadThrough(createReadThroughAgent(readthroughModel(env))),
     ...(gapFill ? { gapFill } : {}), clock: () => new Date(),

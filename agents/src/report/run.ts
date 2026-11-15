@@ -13,6 +13,8 @@ import { evidenceSection, shippedClaims, unavailableSection, writeSection, brand
 import type { Contradiction, Report, SectionId, SectionResult } from "./schema";
 import type { ReportStore } from "./store";
 import type { SectionWriter } from "./writer";
+import type { Judge } from "../ledger/judge";
+import { judgeSentences } from "./sentence-judge";
 import type { SourceAdapter } from "../listener/sources/types";
 
 /**
@@ -27,6 +29,8 @@ export type ReportDeps = {
   briefs: { latest(projectId: string): Promise<Brief | null> };
   writer: SectionWriter; writerModel?: string;
   labeller: PairLabeller; readThrough: ReadThroughFn;
+  /** Optional sentence judge (the Verifier's model). Absent means sentences are not re-read; the real wiring and the eval always set it. */
+  sentenceJudge?: Judge;
   /** Optional gap-fill. Absent means off (the live adapter is behind a flag); thin sections then keep their named gaps. */
   gapFill?: { adapter: SourceAdapter; makeClaims: (ctx: { projectId: string; reportId: string; brief: Brief; budget: Budget; signal?: AbortSignal }) => ClaimMaker };
   clock: () => Date;
@@ -72,13 +76,14 @@ export async function runReport(deps: ReportDeps, input: ReportInput): Promise<R
       for (const [k, v] of Object.entries(g.counts)) bump(`gapfill.${k}`, v);
     }
 
-    const make = (section: WritableSection) => writeSection({ writer: input.forceFail === section ? failingWriter : deps.writer, budget, signal: input.signal }, section, pool[section], brief, deps.writerModel).then(save);
+    const all = [...pool.audience, ...pool.demand_objections];
+    const judged = (s: SectionResult) => (deps.sentenceJudge ? judgeSentences({ judge: deps.sentenceJudge, ledger: deps.ledger, budget, signal: input.signal }, projectId, s, all) : s);
+    const make = (section: WritableSection) => writeSection({ writer: input.forceFail === section ? failingWriter : deps.writer, budget, signal: input.signal }, section, pool[section], brief, deps.writerModel).then(judged).then(save);
     await Promise.all([make("audience"), make("demand_objections")]);
 
-    const all = [...pool.audience, ...pool.demand_objections];
     const written = [...sections.values()];
     const exec = await writeSection({ writer: input.forceFail === "executive" ? failingWriter : deps.writer, budget, signal: input.signal }, "executive", shippedClaims(written, all), brief, deps.writerModel);
-    await save(exec);
+    await save(await judged(exec));
     await save(evidenceSection(all, gaps));
 
     const shipped = shippedClaims([...sections.values()], all);

@@ -68,7 +68,7 @@ const usd = (t: { in: number; out: number }) => (t.in / 1e6) * worst.inPerM + (t
 // Quote. Typical tokens per report and per project are estimates (a report: 3 writer calls, 1 label call, 1 read-through; a project: both insight modes,
 // the sentence judge and the clarity judge), priced per model. The worst case prices the report budget's token ceilings at the most expensive model.
 const at = (id: string, t: { in: number; out: number }) => { const p = priceOf(id); return (t.in / 1e6) * p.inPerM + (t.out / 1e6) * p.outPerM; };
-const typicalReport = at(mid, { in: 12_000, out: 2_400 }) + at(verifierId, { in: 1_500, out: 300 }) + at(strongId, { in: 3_000, out: 1_000 });
+const typicalReport = at(mid, { in: 12_000, out: 2_400 }) + at(verifierId, { in: 1_500 + 12_000, out: 300 + 1_500 }) + at(strongId, { in: 3_000, out: 1_000 });
 const typicalProject = at(mid, { in: 20_000, out: 6_000 }) + at(cheap, { in: 6_000, out: 2_000 }) + at(verifierId, { in: 12_000, out: 3_000 }) + at(groundId, { in: 30_000, out: 4_000 });
 const perReportCap = usd({ in: REPORT_BUDGET.maxInputTokens, out: REPORT_BUDGET.maxOutputTokens });
 const worstTotal = niches.length * (runsPer * perReportCap + usd({ in: 70_000, out: 18_000 }));
@@ -131,6 +131,7 @@ for (const niche of niches) {
   const deps = {
     reports: reportsStore, insights, ledger, briefs,
     writer: createSectionWriter(createReportAgent(mid as never)), writerModel: mid,
+    sentenceJudge: judge,
     labeller: createPairLabeller(createContradictionAgent(verifierId as never)),
     readThrough: createReadThrough(createReadThroughAgent(strongId as never)),
     clock: () => NOW,

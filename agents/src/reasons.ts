@@ -66,6 +66,9 @@ const CORE: Reason[] = [
   r("source_failed", "drop", "Source failed", "a source could not be stored, so none of its quotes were admitted"),
   r("evidence_failed", "drop", "Evidence failed", "a quote could not be stored as evidence"),
   r("quote_too_short", "drop", "Quote too short", "the quote is shorter than the minimum that can mean anything"),
+  r("sentence_unsupported", "drop", "Sentence unsupported", "the sentence judge found the sentence not supported by the claims it cites"),
+  r("sentence_partial", "drop", "Sentence partly supported", "the sentence judge found the sentence only partly supported by the claims it cites"),
+  r("sentence_unchecked", "drop", "Sentence unchecked", "the sentence judge could not answer, so the sentence does not ship (fail closed)"),
   r("gapfill_capped", "stop", "Gap-fill capped", "the report reached its gap-fill limit"),
 ];
 
