@@ -172,7 +172,7 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | I05 | Quote Miner | Service + small agent step | Picks quotes by id from the ledger, never rewrites them |
 | I10 | Insight Agent | Workflows per mode | Section 5.5 |
 | I13 | Market Comparer (Country Opportunity) | Workflow | Needs X03 and region tags; blocked on the statistics terms check |
-| I18 | Experiment Suggester | Agent step (mid) | Hypothesis, audience, channel, metric, decision rule |
+| I18 | Experiment Suggester | Agent step (mid) | Hypothesis (observed basis checked like a sentence, plus a suggested change), audience (a shipped segment claim), channel and metric from closed lists, decision rule made by code from a table; up to three per report, citing shipped claims only (`04` item 104) |
 | O01 | Onboarding Guide | Workflow with no-tool agent steps | `03-onboarding-experience.md` |
 | O02 | Brief Builder and Maintainer | Workflow | Section 5.2 |
 | P01 | Orchestrator | Service | A tool launcher with a quote, not a fixed chain (review) |

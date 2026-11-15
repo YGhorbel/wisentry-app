@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CLAIM_ID_RE } from "../ledger/schema";
 import { GapSchema, INSIGHT_RUN_ID_RE } from "../insights/schema";
 import { randomSuffix } from "../listener/post";
+import { ExperimentSchema, MAX_EXPERIMENTS } from "./experiments-schema";
 
 /** Contracts for the Evidence Report (R01, brick 7). 02-agent-design.md 5.6. Every sentence points at claims; counts are made by code. */
 export const REPORT_ID_RE = /^rpt_[a-z0-9]{20}$/;
@@ -36,6 +37,8 @@ export const SectionResultSchema = z.object({
   /** Dropped sentences by reason id (never their text). */
   dropped: z.record(z.string(), z.number().int().min(0)),
   model: z.string().max(200).optional(),
+  /** Only the experiments section carries these (brick 10). Optional, so rows saved before it still parse. */
+  experiments: z.array(ExperimentSchema).max(MAX_EXPERIMENTS).optional(),
   usage: z.object({ inputTokens: z.number().int().min(0), outputTokens: z.number().int().min(0) }),
 }).strict();
 export type SectionResult = z.infer<typeof SectionResultSchema>;
