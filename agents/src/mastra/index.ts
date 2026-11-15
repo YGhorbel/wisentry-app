@@ -20,6 +20,7 @@ import { createRealVisJudge } from "../visibility/judge/real";
 import { createPromptSuggesterAgent, makeSuggestPrompts } from "../visibility/prompt-suggester";
 import { createVisibilityRoutes } from "../visibility/routes";
 import { pgVisStore } from "../visibility/store-pg";
+import { createRealReportRoutes } from "../report/real";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
@@ -61,6 +62,8 @@ const visibilityRoutes = createVisibilityRoutes({
 });
 if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibilityRunRoute({ run: visRunDeps, internalToken: config.internalToken }));
 
+const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
+
 export const mastra = buildMastra({
   brief: { deps: brief, agents: { briefExtractor: brief.agents.extractor, briefSuggester: brief.agents.suggester } },
   onboarding: {
@@ -70,6 +73,7 @@ export const mastra = buildMastra({
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
   visibility: { routes: visibilityRoutes, workflow: createVisibilityWorkflow(visRunDeps) },
+  reports: reportRoutes ? { routes: reportRoutes } : undefined,
   listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps) } : undefined,
   insights: insightDeps
     ? {
