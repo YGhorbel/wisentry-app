@@ -15,6 +15,7 @@ import type { ReportStore } from "./store";
 import type { SectionWriter } from "./writer";
 import type { Judge } from "../ledger/judge";
 import { judgeSentences } from "./sentence-judge";
+import { writeExperiments, type ExperimentWriter } from "./experiments";
 import type { SourceAdapter } from "../listener/sources/types";
 
 /**
@@ -29,6 +30,8 @@ export type ReportDeps = {
   briefs: { latest(projectId: string): Promise<Brief | null> };
   writer: SectionWriter; writerModel?: string;
   labeller: PairLabeller; readThrough: ReadThroughFn;
+  /** Optional experiments step (brick 10). Absent means the section stays a named gap (`section_not_available`). */
+  experimentWriter?: ExperimentWriter;
   /** Optional sentence judge (the Verifier's model). Absent means sentences are not re-read; the real wiring and the eval always set it. */
   sentenceJudge?: Judge;
   /** Optional gap-fill. Absent means off (the live adapter is behind a flag); thin sections then keep their named gaps. */
@@ -43,6 +46,7 @@ export type ReportInput = {
 };
 
 const failingWriter: SectionWriter = async () => ({ kind: "answer_error", usage: { inputTokens: 0, outputTokens: 0 } });
+const failingExperimentWriter: ExperimentWriter = async () => ({ kind: "answer_error", usage: { inputTokens: 0, outputTokens: 0 } });
 const merge = (a: Gathered["sections"], extra: Record<WritableSection, GatheredClaim[]>): Gathered["sections"] => ({ audience: [...a.audience, ...extra.audience], demand_objections: [...a.demand_objections, ...extra.demand_objections] });
 
 export async function runReport(deps: ReportDeps, input: ReportInput): Promise<Report> {
@@ -66,7 +70,7 @@ export async function runReport(deps: ReportDeps, input: ReportInput): Promise<R
 
     // Named gaps first: they are known from code, so the reader sees them at once.
     await save(unavailableSection("geography"));
-    await save(unavailableSection("experiments"));
+    if (!deps.experimentWriter) await save(unavailableSection("experiments"));
 
     let pool = gathered.sections;
     if (deps.gapFill && brief) {
@@ -81,9 +85,18 @@ export async function runReport(deps: ReportDeps, input: ReportInput): Promise<R
     const make = (section: WritableSection) => writeSection({ writer: input.forceFail === section ? failingWriter : deps.writer, budget, signal: input.signal }, section, pool[section], brief, deps.writerModel).then(judged).then(save);
     await Promise.all([make("audience"), make("demand_objections")]);
 
-    const written = [...sections.values()];
-    const exec = await writeSection({ writer: input.forceFail === "executive" ? failingWriter : deps.writer, budget, signal: input.signal }, "executive", shippedClaims(written, all), brief, deps.writerModel);
-    await save(await judged(exec));
+    // The executive section and the experiments both read only the claims that shipped above, so they run side by side.
+    const shippedPool = shippedClaims([...sections.values()], all);
+    const executive = async () => {
+      const exec = await writeSection({ writer: input.forceFail === "executive" ? failingWriter : deps.writer, budget, signal: input.signal }, "executive", shippedPool, brief, deps.writerModel);
+      await save(await judged(exec));
+    };
+    const experiments = async () => {
+      if (!deps.experimentWriter) return;
+      const writer = input.forceFail === "experiments" ? failingExperimentWriter : deps.experimentWriter;
+      await save(await writeExperiments({ writer, judge: deps.sentenceJudge, ledger: deps.ledger, budget, signal: input.signal }, projectId, shippedPool, brief, deps.writerModel));
+    };
+    await Promise.all([executive(), experiments()]);
     await save(evidenceSection(all, gaps));
 
     const shipped = shippedClaims([...sections.values()], all);

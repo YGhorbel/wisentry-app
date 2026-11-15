@@ -13,6 +13,7 @@ import { createInsightTools } from "../insights/tools";
 import { pgListenerStore } from "../listener/store-pg";
 import { createContradictionAgent, createPairLabeller } from "./contradictions";
 import { createClaimMaker } from "./gapfill";
+import { createExperimentAgent, createExperimentWriter } from "./experiments";
 import { createReadThrough, createReadThroughAgent } from "./readthrough";
 import { createReportRoutes } from "./routes";
 import { runReport, type ReportDeps } from "./run";
@@ -57,6 +58,7 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
     reports, insights, ledger, briefs,
     writer: createSectionWriter(createReportAgent(writerModel)), writerModel,
     sentenceJudge: judge,
+    experimentWriter: createExperimentWriter(createExperimentAgent(writerModel)),
     labeller: createPairLabeller(createContradictionAgent(judgeModel)),
     readThrough: createReadThrough(createReadThroughAgent(readthroughModel(env))),
     ...(gapFill ? { gapFill } : {}), clock: () => new Date(),
