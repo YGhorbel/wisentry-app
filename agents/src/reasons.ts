@@ -70,6 +70,12 @@ const CORE: Reason[] = [
   r("sentence_partial", "drop", "Sentence partly supported", "the sentence judge found the sentence only partly supported by the claims it cites"),
   r("sentence_unchecked", "drop", "Sentence unchecked", "the sentence judge could not answer, so the sentence does not ship (fail closed)"),
   r("gapfill_capped", "stop", "Gap-fill capped", "the report reached its gap-fill limit"),
+  // Added for experiments (brick 10)
+  r("experiment_shape", "drop", "Experiment shape", "an experiment lacks a field, names an unknown channel or metric, or pairs a metric the channel does not offer"),
+  r("experiment_unmapped", "drop", "Experiment not mapped", "an experiment cites a claim that did not ship, or an audience that is not a shipped segment claim"),
+  r("experiment_change_rejected", "drop", "Change rejected", "the proposed change has a number, an unknown name, an absence or total word, banned prose, or is not one short sentence"),
+  r("experiment_duplicate", "drop", "Experiment duplicate", "same channel and same basis claims as an experiment already kept"),
+  r("fewer_experiments", "gap", "Fewer than three experiments", "fewer than three experiments passed the checks"),
 ];
 
 // Verifier rules and quote-miner drop rules keep their own ids; they are registered here so run stats count them the same way.
