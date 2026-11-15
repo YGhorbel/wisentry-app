@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildApp } from "../lib/app.js";
 import { BaseStack } from "../lib/base-stack.js";
 import { DnsStack } from "../lib/dns-stack.js";
-import { BEDROCK_MODELS, ENGINE_KEYS } from "../lib/eval-stack.js";
+import { BEDROCK_MODELS, CLAUDE_MODEL, CLAUDE_PROFILE, CLAUDE_ROUTING_REGIONS, ENGINE_KEYS } from "../lib/eval-stack.js";
 import { WebStack } from "../lib/web-stack.js";
 
 const env = { account: "123456789012", region: "us-east-1" };
@@ -38,6 +38,8 @@ describe("EvalStack", () => {
     expect([bedrock[0].Action].flat().sort()).toEqual(["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]);
     const resources = JSON.stringify(bedrock[0].Resource);
     for (const m of BEDROCK_MODELS) expect(resources).toContain(`foundation-model/${m}`);
+    expect(resources).toContain(`inference-profile/${CLAUDE_PROFILE}`);
+    for (const r of CLAUDE_ROUTING_REGIONS) expect(resources).toContain(`arn:aws:bedrock:${r}::foundation-model/${CLAUDE_MODEL}`);
     expect(resources).not.toContain("*");
   });
 

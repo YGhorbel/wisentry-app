@@ -22,6 +22,14 @@ export const BEDROCK_MODELS = [
   "cohere.embed-v4:0",
 ] as const;
 
+/**
+ * The report's read-through model (brick 7): Claude Sonnet 5.5 through the US inference profile. A profile call needs the profile itself and the model in each
+ * region the profile routes to (read with GetInferenceProfile on 2026-11-15). Exact ARNs only, no wildcards.
+ */
+export const CLAUDE_PROFILE = "us.anthropic.claude-sonnet-5-5";
+export const CLAUDE_MODEL = "anthropic.claude-sonnet-5-5";
+export const CLAUDE_ROUTING_REGIONS = ["us-east-1", "us-east-2", "us-west-2"] as const;
+
 /** The four answer engines of the visibility run (V2-f). The owner fills the values in the console; "set-me" until then. */
 export const ENGINE_KEYS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "PERPLEXITY_API_KEY"] as const;
 
@@ -90,7 +98,11 @@ export class EvalStack extends Stack {
     task.taskRole.addToPrincipalPolicy(
       new iam.PolicyStatement({
         actions: ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
-        resources: BEDROCK_MODELS.map((m) => `arn:aws:bedrock:${this.region}::foundation-model/${m}`),
+        resources: [
+          ...BEDROCK_MODELS.map((m) => `arn:aws:bedrock:${this.region}::foundation-model/${m}`),
+          `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${CLAUDE_PROFILE}`,
+          ...CLAUDE_ROUTING_REGIONS.map((r) => `arn:aws:bedrock:${r}::foundation-model/${CLAUDE_MODEL}`),
+        ],
       }),
     );
     bucket.grantReadWrite(task.taskRole);
