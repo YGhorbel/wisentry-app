@@ -1,7 +1,7 @@
 #!/bin/sh
 # Entry point of the eval image on AWS (one-off ECS task, infra/lib/eval-stack.ts). Runs one eval, then copies the result
 # files it wrote to s3://$EVAL_BUCKET/runs/<stamp>-<name>/. Stdout (counts and rates only) goes to CloudWatch Logs.
-# Usage (as the task command): <brief|streaks|insights|onboarding|verifier|live|vis-judge> [extra args for the script]
+# Usage (as the task command): <brief|streaks|insights|opportunities|report|onboarding|verifier|live|vis-judge|vis-run> [extra args for the script]
 set -eu
 name="${1:-brief}"
 [ $# -gt 0 ] && shift
@@ -10,12 +10,13 @@ case "$name" in
   streaks)    set -- npm run eval:brief -- --only streaks "$@" ;;
   insights)   set -- npx tsx scripts/eval-insights.ts "$@" ;;
   opportunities) set -- npx tsx scripts/eval-opportunities.ts "$@" ;;
+  report)     set -- npx tsx scripts/eval-report.ts "$@" ;;
   onboarding) set -- npx tsx scripts/eval-onboarding.ts "$@" ;;
   verifier)   set -- npm run eval:verifier -- "$@" ;;
   live)       set -- npm run eval:live -- "$@" ;;
   vis-judge)  set -- npm run eval:vis-judge -- --judge llm "$@" ;;
   vis-run)    set -- npx tsx scripts/vis-live-run.ts "$@" ;;
-  *) echo "unknown eval: $name (brief, streaks, insights, opportunities, onboarding, verifier, live, vis-judge, vis-run)" >&2; exit 2 ;;
+  *) echo "unknown eval: $name (brief, streaks, insights, opportunities, report, onboarding, verifier, live, vis-judge, vis-run)" >&2; exit 2 ;;
 esac
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$name"

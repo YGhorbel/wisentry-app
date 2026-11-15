@@ -5,8 +5,8 @@ import type { LedgerStore } from "../../src/ledger/store";
 import { newPostId, type Signal } from "../../src/listener/post";
 import type { ListenerStore } from "../../src/listener/store";
 
-/** Golden Briefs for the insight modes (brick 6): four synthetic niches with invented ledger evidence. Nothing here comes from real posts. */
-export const NICHES = ["finance", "language", "pet", "skincare"] as const;
+/** Golden Briefs for the insight modes (brick 6): five synthetic niches with invented ledger evidence. Nothing here comes from real posts. */
+export const NICHES = ["finance", "language", "pet", "skincare", "mealkit"] as const;
 export type Niche = (typeof NICHES)[number];
 
 export type Group = { name: string; evidence: string[] };
