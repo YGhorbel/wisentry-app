@@ -23,11 +23,11 @@ export const BEDROCK_MODELS = [
 ] as const;
 
 /**
- * The report's read-through model (brick 7): Claude Sonnet 5.5 through the US inference profile. A profile call needs the profile itself and the model in each
+ * The report's read-through model (brick 7): Claude Sonnet 4.6 through the US inference profile. A profile call needs the profile itself and the model in each
  * region the profile routes to (read with GetInferenceProfile on 2026-11-15). Exact ARNs only, no wildcards.
  */
-export const CLAUDE_PROFILE = "us.anthropic.claude-sonnet-5-5";
-export const CLAUDE_MODEL = "anthropic.claude-sonnet-5-5";
+export const CLAUDE_PROFILE = "us.anthropic.claude-sonnet-4-6";
+export const CLAUDE_MODEL = "anthropic.claude-sonnet-4-6";
 export const CLAUDE_ROUTING_REGIONS = ["us-east-1", "us-east-2", "us-west-2"] as const;
 
 /** The four answer engines of the visibility run (V2-f). The owner fills the values in the console; "set-me" until then. */

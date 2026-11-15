@@ -10,9 +10,9 @@ case "$name" in
   streaks)    set -- npm run eval:brief -- --only streaks "$@" ;;
   insights)   set -- npx tsx scripts/eval-insights.ts "$@" ;;
   opportunities) set -- npx tsx scripts/eval-opportunities.ts "$@" ;;
-  # The read-through model is a different family from the writers and the Verifier (Claude on Bedrock, confirmed active in us-east-1 on 2026-11-15).
+  # The read-through model is a different family from the writers and the Verifier (Claude on Bedrock, the only Claude model callable from this account on 2026-11-15; Sonnet 5.5 is listed but not enabled).
   # The price is dollars per million tokens, used only for the cost bar; check it against the AWS Pricing API.
-  report)     set -- env "MODEL_STRONG=${MODEL_STRONG:-bedrock/us.anthropic.claude-sonnet-5-5}" "REPORT_READTHROUGH_PRICE_IN_PER_M=${REPORT_READTHROUGH_PRICE_IN_PER_M:-3}" "REPORT_READTHROUGH_PRICE_OUT_PER_M=${REPORT_READTHROUGH_PRICE_OUT_PER_M:-15}" npx tsx scripts/eval-report.ts "$@" ;;
+  report)     set -- env "MODEL_STRONG=${MODEL_STRONG:-bedrock/us.anthropic.claude-sonnet-4-6}" "REPORT_READTHROUGH_PRICE_IN_PER_M=${REPORT_READTHROUGH_PRICE_IN_PER_M:-3}" "REPORT_READTHROUGH_PRICE_OUT_PER_M=${REPORT_READTHROUGH_PRICE_OUT_PER_M:-15}" npx tsx scripts/eval-report.ts "$@" ;;
   onboarding) set -- npx tsx scripts/eval-onboarding.ts "$@" ;;
   verifier)   set -- npm run eval:verifier -- "$@" ;;
   live)       set -- npm run eval:live -- "$@" ;;
