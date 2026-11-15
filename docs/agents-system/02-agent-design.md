@@ -155,7 +155,7 @@ Specified in `03-onboarding-experience.md` (chat design, panel, cost controls, h
 | Field | Content |
 |---|---|
 | Job | Assemble the six-section report from verified claims |
-| Form | Workflow: gather verified claims -> section steps in `.parallel` (executive insight, audience map, geographic hypotheses, demand and objections, experiments, evidence explorer) -> contradiction pass -> gaps list -> final read-through (strong tier, once) |
+| Form | Built as one orchestrator function (`agents/src/report/run.ts`, see `04` item 101): gather verified claims -> capped gap-fill for thin sections -> audience map and demand and objections in parallel (geography and experiments are named gaps until bricks 9 and 10) -> executive insight from what shipped -> contradiction pass -> gaps list -> final read-through as an edit list (strong tier, once) |
 | Rule | A section agent receives only verified claims plus their evidence; it cannot add facts. Missing sections render as named gaps, not filler |
 | Output | `Report` object; the evidence explorer is a view over the ledger, not generated text |
 | Streaming | Section-by-section progress as `data-workflow` parts so the UI fills in live |
