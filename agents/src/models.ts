@@ -84,7 +84,7 @@ export function assertJudgeIndependent(env: Env = process.env): void {
 /** The eval judge must differ from the extractor (mid, cheap) and from the detector, or they share blind spots. */
 export function assertEvalJudgeIndependent(env: Env = process.env): void {
   const ej = familyOf(evalJudgeModel(env));
-  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["insight modes", insightModel(env)], ["detector", modelFor("judge", env)]] as const) {
+  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["insight modes", insightModel(env)], ["detector", modelFor("judge", env)], ["read-through (strong)", modelFor("strong", env)]] as const) {
     if (familyOf(id) === ej) throw new Error(`The eval judge must use a different model family than the ${name} ("${ej}")`);
   }
 }
@@ -111,5 +111,19 @@ export function assertVerifierIndependent(env: Env = process.env): void {
   const fam = familyOf(verifierModel(env));
   for (const [name, id] of [["cheap", modelFor("cheap", env)], ["mid", modelFor("mid", env)], ["insight", insightModel(env)], ["enrich", enrichModel(env)]] as const) {
     if (familyOf(id) === fam) throw new Error(`The verifier must use a different model family than the generator (${name} shares "${fam}")`);
+  }
+}
+
+/** The report's single final read-through (brick 7): the strong tier, once per report. */
+export const readthroughModel = (env: Env = process.env): string => modelFor("strong", env);
+
+/**
+ * The read-through edits text the section writers produced, and the Verifier already judged the claims: it must be a different family from the writers
+ * (cheap, mid, insight, enrich) and from the Verifier, or they share blind spots.
+ */
+export function assertReadthroughIndependent(env: Env = process.env): void {
+  const fam = familyOf(readthroughModel(env));
+  for (const [name, id] of [["cheap", modelFor("cheap", env)], ["mid", modelFor("mid", env)], ["insight", insightModel(env)], ["enrich", enrichModel(env)], ["verifier", verifierModel(env)]] as const) {
+    if (familyOf(id) === fam) throw new Error(`The read-through model must use a different family than the ${name} model ("${fam}")`);
   }
 }
