@@ -303,6 +303,7 @@ This replaces the order after brick 6 in `04` section 3. What changed:
 | **10 Experiments** | I18 | After the report | none | `04` |
 | **9 Country opportunity** | I13, X03 | Blocked on the statistics terms check | none | `04` |
 | **11 Lead chain** | Q01, E01 and the rest; Reverse Contact for company data first (section 4.3.1) | Blocked: fresh source, terms, privacy | C3 | `04` |
+| **Z Deploy the agents backend (last)** | Run the agents server, its database and migrations on AWS (ECS Fargate, Aurora with pgvector or equivalent, the Bedrock task role from the runbook), point the web app at it, turn on live dashboard mode in production. | **Decided 2026-11-15: this is the last step, once the product features are ready.** Until then the agents server runs locally and in the eval tasks only; live dashboard mode stays dev-only (it throws in production). Needs brick 8 (real auth, caps, privacy) done first. | none | The dashboard on the public site reads live data for one real project, with the agents server deployed behind auth |
 
 **Jev (research item, first step of V2).** Elmo judges mentions and sentiment with Jev, a model from TypeSafe (`typesafe.ai`, also on OpenRouter as `typesafe/jev-1.13`). Before choosing a judge, find out:
 - what Jev is and who runs it;
