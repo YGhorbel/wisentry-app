@@ -48,6 +48,22 @@ const CORE: Reason[] = [
   r("locked", "stop", "Locked", "another run holds the project lease"),
   r("already_present", "drop", "Already present", "seeding found the entity or prompt already stored and left it alone"),
   r("no_brand", "gap", "No brand name", "the Brief has no product name, so nothing can be seeded"),
+  // Added for the report (brick 7)
+  r("sentence_unmapped", "drop", "Sentence not mapped", "a report sentence cites no claim, or a claim this section was not given"),
+  r("sentence_shape", "drop", "Sentence shape", "a report sentence is empty, too long, or more than one sentence"),
+  r("number_not_shown", "drop", "Number not shown", "a number in a sentence is not in the claims and quotes it cites"),
+  r("name_not_shown", "drop", "Name not shown", "a name in a sentence is not in the claims, quotes or Brief it relies on"),
+  r("uncheckable_wording", "drop", "Uncheckable wording", "an absence or total word that the cited claims do not use"),
+  r("low_overlap", "drop", "Low overlap", "too few of the sentence's words appear in the claims and quotes it cites"),
+  r("lint_banned", "drop", "Banned phrase", "the prose lint found a banned phrase or pattern"),
+  r("partially_supported", "gap", "Partly supported", "a claim the Verifier only partly supported is kept out of the report"),
+  r("insight_run_unavailable", "gap", "Insight run unavailable", "an insight run is missing, of another project, or not finished"),
+  r("section_failed", "gap", "Section failed", "a report section could not be written; the rest of the report stands"),
+  r("section_not_available", "gap", "Section not available", "the section needs a brick that is not built yet"),
+  r("readthrough_reverted", "gap", "Read-through reverted", "the final read-through changed something it may not, so the unedited text stays"),
+  r("readthrough_skipped", "gap", "Read-through skipped", "the final read-through failed or was refused, so the unedited text stays"),
+  r("gapfill_no_result", "gap", "Gap-fill found nothing", "a capped search for a named gap returned nothing admissible"),
+  r("gapfill_capped", "stop", "Gap-fill capped", "the report reached its gap-fill limit"),
 ];
 
 // Verifier rules and quote-miner drop rules keep their own ids; they are registered here so run stats count them the same way.
