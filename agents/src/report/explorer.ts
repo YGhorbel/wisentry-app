@@ -16,6 +16,8 @@ export type Dossier = { competitor: string; claims: Array<{ claimId: string; tex
 export async function buildExplorer(ledger: LedgerStore, projectId: string, report: Report): Promise<ExplorerClaim[]> {
   const cites = new Map<string, Array<{ sectionId: string; sentenceId: string }>>();
   for (const s of report.sections) for (const x of s.sentences) for (const id of x.claimIds) cites.set(id, [...(cites.get(id) ?? []), { sectionId: s.sectionId, sentenceId: x.id }]);
+  // An experiment cites its basis claims and its audience claim; the basis sentence id stands for it, like a sentence does.
+  for (const s of report.sections) for (const e of s.experiments ?? []) for (const id of e.claimIds) cites.set(id, [...(cites.get(id) ?? []), { sectionId: s.sectionId, sentenceId: e.hypothesis.basis.id }]);
   if (cites.size === 0) return [];
   const runs = [...new Set([...report.insightRunIds, report.id])];
   const claims = (await Promise.all(runs.map((r) => ledger.getClaims(projectId, r)))).flat().filter((c) => cites.has(c.id));

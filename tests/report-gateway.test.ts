@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createRateLimiter } from "@/server/agents/rate-limit";
 import { handleReport } from "@/server/agents/report";
+import { SAMPLE_REPORT } from "@/lib/dashboard/report";
 
 const config = { baseUrl: "http://agents.test", token: "tok-" + "x".repeat(28), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
@@ -32,6 +33,14 @@ describe("report gateway", () => {
     await handleReport(req("GET"), [ID, "evidence"], { env: dev, config, fetchFn });
     await handleReport(req("POST", { sectionId: "audience", value: "up" }), [ID, "feedback"], { env: dev, config, fetchFn });
     expect(fetchFn.mock.calls.map((c) => (c as unknown as [string])[0])).toEqual([`http://agents.test/reports/${ID}/evidence`, `http://agents.test/reports/${ID}/feedback`]);
+  });
+  it("passes a section with experiments through unchanged, and the sample experiment is labelled SAMPLE", async () => {
+    const sec = SAMPLE_REPORT.sections.find((x) => x.sectionId === "experiments")!;
+    expect(sec.experiments).toHaveLength(1);
+    expect(sec.experiments![0].hypothesis.change).toContain("[SAMPLE]");
+    expect(sec.experiments![0].decisionRule.source).toBe("default");
+    const res = await handleReport(req("GET"), [ID], { env: dev, config, fetchFn: ok({ sections: [sec] }) });
+    expect((await res.json()).sections[0]).toEqual(sec);
   });
   it("streams server-sent events through unchanged", async () => {
     const fetchFn = vi.fn(async () => new Response("event: section\ndata: {}\n\n", { status: 200 }));

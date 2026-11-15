@@ -67,6 +67,20 @@ describe("report routes", () => {
     expect(ex.body.claims[0]).toMatchObject({ claimId: w.claims.seg1.id, status: "verified", sentences: [{ sectionId: expect.any(String) }] });
     expect(ex.body.claims[0].evidence[0]).toMatchObject({ quote: "splits invoices between my 3 clients", url: "https://example.com/t/1" });
   });
+  it("the explorer lists the claims an experiment cites, like a sentence's", async () => {
+    const reportId = await w.reports.startReport({ projectId: "p1", insightRunIds: [w.run], now: NOW });
+    const experimentWriter = async () => ({ kind: "ok" as const, usage: { inputTokens: 1, outputTokens: 1 }, drafts: [{
+      change: "Show a split-invoice example on the landing page", basis: { text: "Freelancers ask for a tool that splits invoices across 3 clients.", claimIds: [w.claims.seg1.id] },
+      audienceClaimId: w.claims.seg1.id, channel: "landing_page", metric: "signup_rate" }] });
+    await runReport({ reports: w.reports, insights: w.insights, ledger: w.ledger, briefs: w.briefs, writer: writer(), experimentWriter, ...quietFakes(), clock: () => NOW }, { projectId: "p1", insightRunIds: [w.run], budget: budget(), reportId });
+    const got = await call("GET", "/reports/:id", undefined, good, { id: reportId });
+    const sec = got.body.sections.find((s: any) => s.sectionId === "experiments");
+    expect(sec.experiments).toHaveLength(1);
+    expect(sec.experiments[0].decisionRule.source).toBe("default");
+    const ex = await call("GET", "/reports/:id/evidence", undefined, good, { id: reportId });
+    const cited = ex.body.claims.find((c: any) => c.claimId === w.claims.seg1.id);
+    expect(cited.sentences.map((x: any) => x.sectionId)).toEqual(expect.arrayContaining(["audience", "experiments"]));
+  });
   it("the stream sends each saved section once, then done", async () => {
     const reportId = await w.reports.startReport({ projectId: "p1", insightRunIds: [w.run], now: NOW });
     await runReport({ reports: w.reports, insights: w.insights, ledger: w.ledger, briefs: w.briefs, writer: writer(), ...quietFakes(), clock: () => NOW }, { projectId: "p1", insightRunIds: [w.run], budget: budget(), reportId });
