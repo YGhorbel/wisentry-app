@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Judge, JudgeResult } from "../src/ledger/judge";
-import { writeExperiments, experimentPrompt, type ExperimentOutcome, type ExperimentWriter } from "../src/report/experiments";
+import { writeExperiments, experimentPrompt, EXPERIMENT_INSTRUCTIONS, FORBIDDEN_WORDS, type ExperimentOutcome, type ExperimentWriter } from "../src/report/experiments";
 import type { ExperimentDraft } from "../src/report/experiments-schema";
 import { gatherVerified } from "../src/report/gather";
 import { runReport } from "../src/report/run";
@@ -97,6 +97,14 @@ describe("writeExperiments", () => {
     const p = experimentPrompt(shipped.filter((c) => c.claimId === w.claims.seg1.id));
     expect(p).toContain(w.claims.seg1.id);
     expect(p).not.toContain(w.claims.obj2.id);
+  });
+});
+
+describe("the writer's instructions", () => {
+  it("name every word the check forbids in a change, so the prompt and the rule agree", () => {
+    expect(FORBIDDEN_WORDS).toEqual(expect.arrayContaining(["never", "only", "most", "no one", "more often"]));
+    for (const w of FORBIDDEN_WORDS) expect(EXPERIMENT_INSTRUCTIONS).toContain(w);
+    expect(EXPERIMENT_INSTRUCTIONS).toContain("no digits");
   });
 });
 
