@@ -9,6 +9,8 @@ import type { AnswerRow, Entity, MentionRow, Prompt } from "./types";
 export type ContentGap = { id: string; value: string; competitorCitationCount: number; brandCitationCount: number; uniqueCompetitors: number; brandAbsent: boolean };
 export type SourceGap = {
   domain: string; category: CitationCategory; gapAnswers: number; brandAnswers: number; prompts: string[]; competitors: string[];
+  /** The gap answers behind `gapAnswers`, newest first: the evidence an opportunity can cite. */
+  answerIds: string[];
   urls: { url: string; title: string; count: number }[];
 };
 export type CitationChanges = {
@@ -63,9 +65,10 @@ export function sourceGaps(answers: AnswerRow[], mentions: MentionRow[], entitie
     if (!m.mentioned || m.judgeVersion !== version.get(m.answerId)) continue;
     (mentioned.get(m.answerId) ?? mentioned.set(m.answerId, new Set()).get(m.answerId)!).add(m.entityId);
   }
-  type Acc = { gap: number; brand: number; prompts: Set<string>; competitors: Set<string>; urls: Map<string, { title: string; count: number }> };
+  type Acc = { gap: number; brand: number; prompts: Set<string>; competitors: Set<string>; answers: string[]; urls: Map<string, { title: string; count: number }> };
   const per = new Map<string, Acc>();
-  for (const a of inWindow(answers, from, opts.today).filter((x) => x.judgeStatus === "judged")) {
+  const judged = inWindow(answers, from, opts.today).filter((x) => x.judgeStatus === "judged").sort((x, y) => y.askedAt.getTime() - x.askedAt.getTime() || x.id.localeCompare(y.id)); // newest first
+  for (const a of judged) {
     const named = mentioned.get(a.id) ?? new Set<string>();
     const brandNamed = [...named].some((id) => brandIds.has(id));
     const rivals = [...named].filter((id) => compName.has(id));
@@ -74,9 +77,9 @@ export function sourceGaps(answers: AnswerRow[], mentions: MentionRow[], entitie
     for (const domain of new Set(a.citations.map((c) => c.domain.toLowerCase().replace(/^www\./, "")))) {
       const cat = categoryOf(domain, entities);
       if (cat === "brand" || cat === "competitor") continue;
-      const acc = per.get(domain) ?? { gap: 0, brand: 0, prompts: new Set<string>(), competitors: new Set<string>(), urls: new Map() };
+      const acc: Acc = per.get(domain) ?? { gap: 0, brand: 0, prompts: new Set<string>(), competitors: new Set<string>(), answers: [], urls: new Map() };
       if (isGap) {
-        acc.gap++; acc.prompts.add(a.promptId); for (const r of rivals) acc.competitors.add(compName.get(r)!);
+        acc.gap++; acc.answers.push(a.id); acc.prompts.add(a.promptId); for (const r of rivals) acc.competitors.add(compName.get(r)!);
         for (const c of a.citations) if (c.domain.toLowerCase().replace(/^www\./, "") === domain) {
           const u = acc.urls.get(c.url) ?? { title: c.title ?? domain, count: 0 };
           u.count++; acc.urls.set(c.url, u);
@@ -90,7 +93,7 @@ export function sourceGaps(answers: AnswerRow[], mentions: MentionRow[], entitie
     .filter(([, a]) => a.gap > 0)
     .map(([domain, a]) => ({
       domain, category: categoryOf(domain, entities), gapAnswers: a.gap, brandAnswers: a.brand,
-      prompts: [...a.prompts].filter((id) => text.has(id)).sort(), competitors: [...a.competitors].sort(),
+      prompts: [...a.prompts].filter((id) => text.has(id)).sort(), competitors: [...a.competitors].sort(), answerIds: a.answers,
       urls: [...a.urls.entries()].map(([url, u]) => ({ url, ...u })).sort(byCountThen((u) => u.url)).slice(0, 3),
     }))
     .sort((x, y) => y.gapAnswers - x.gapAnswers || x.brandAnswers - y.brandAnswers || x.domain.localeCompare(y.domain))

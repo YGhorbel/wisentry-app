@@ -41,7 +41,7 @@ Plan: `docs/superpowers/plans/2026-11-11-v1-v2-dashboard-visibility.md`.
 
 ## 4. Not in V2
 
-Opportunities (V3-d, not built). Citations, fan-out, gaps and changes are counted since V3-a to V3-c (sections 6 to 8); the dashboard's citation count stays 0 until V3-e connects them.
+Opportunities (V3-d: core built, section 9). Citations, fan-out, gaps and changes are counted since V3-a to V3-c (sections 6 to 8); the dashboard's citation count stays 0 until V3-e connects them.
 
 ## 5. Candidate judge: Laya (batch V2-e, not built yet)
 
@@ -85,7 +85,19 @@ The response carries titles, URLs and domains only, never answer text. Rows are 
 - **`sourceGaps[]` (per third-party domain):** judged answers only. A *gap answer* names at least one tracked competitor and not the brand (from the judge's verdicts, using the judge version recorded on the answer). For each domain cited in gap answers: `gapAnswers`, `brandAnswers` (how often the same domain was cited in an answer that did name the brand), the prompts and competitors involved, and its top 3 URLs. The brand's and competitors' own domains are left out. This is the list opportunities (V3-d) will start from: a domain with many gap answers and no brand answers is the clearest place the brand is missing.
 - **`whatsChanged`:** `newUrls`, `droppedUrls`, `newDomains`, `droppedDomains` against the previous window, most cited first, 10 each.
 
-## 9. Not yet (V3-d, V3-e)
+## 9. Opportunities (V3-d, core built; no route or storage yet)
 
-Opportunities (each one citing stored citations as ledger evidence so the Verifier can check it), and the dashboard views that read sections 6 to 8 through the data contract.
+`src/visibility/opportunities/`. For the top source gaps (section 8), a writer suggests where the brand should get cited, and the Verifier checks the fact behind each suggestion.
+
+1. **Evidence pack (`pack.ts`).** For each of the top 5 gap domains, up to 3 gap answers become ledger sources of type `answer` (migration 0010). The source is a short excerpt: the engine, the day, the question, then the sentence where the judge saw a competitor named and the line saying which source the answer cited from the gap domain. The evidence is **one quote holding both**, because two separate quotes cannot show that the sentence and the citation belong to the same answer (the second eval showed the independent judge could not confirm a claim that joined them). The quote is a real substring of the stored excerpt, so the Verifier's span check applies. The source URL is a reserved `.invalid` address (it can never be fetched); each answer is its own thread.
+2. **Writer (`agent.ts`).** The insight model (mid tier, Bedrock) sees only `<domain>` blocks with counts made by code and the quotes. It returns per domain a category (Creation, Existing content or Outreach), a one-line title, and a claim: the fact, citing evidence ids. Unknown extra keys in its answer are dropped, not fatal (a strict schema threw away two whole answers in the second eval). Run budget guard before every step; evidence-id guard on the answer (fail closed).
+3. **Code checks before the Verifier (`run.ts`).** The domain must be one we gave the writer, once; every cited id must belong to that domain's own evidence; the claim must be a `competitor` claim; every number in the claim text must appear in the quotes it cites (counts come from code, never from the writer), and every number in the title must have been shown in the prompt (ledger ids are stripped first, so digits inside them do not count); the claim text may not use an absence or total word (never, only, always, every, none, ...), which a single answer's quote cannot show. A draft that fails is a gap with a reason and never reaches the Verifier. Numbers written in words are not caught.
+4. **Verifier.** Deterministic checks, then the independent judge (another model family). **Only a `verified` claim ships.** A downgraded claim (the judge found it only partly supported) is a gap with reason `partially_supported`, and its claim stays in the ledger. Confidence follows the claim (verified and strong is high, verified and moderate is medium, anything else low).
+
+The shipped record (`Opportunity`) carries the domain, its category, the writer's title and category, the claim id, and the counts and names from code (`gapAnswers`, `brandAnswers`, `competitors`, `prompts`). **The title and category are a recommendation, not a checked fact**; the claim is the checked part. Nothing is stored yet beyond the ledger rows (sources, evidence, claims). `npm run eval:opportunities` (AWS task `opportunities`) runs the real models on a synthetic world: shipped counts, an independent groundedness check, and two planted bad claims that must be stopped. Latest smoke result (`04` item 100): 9 shipped, all verified; independent judge 5 supported, 3 partial, 1 unsupported; both planted claims stopped. **Not yet fit to show users:** re-measure on a larger set with the paid models of step Q, with the bar set beforehand.
+
+## 10. Not yet (V3-e)
+
+Storing opportunities, a route that runs the writer under the project's monthly cap, and the dashboard views that read sections 6 to 9 through the data contract.
+
 
