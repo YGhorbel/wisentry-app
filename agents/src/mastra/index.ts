@@ -24,6 +24,7 @@ import { createRealReportRoutes } from "../report/real";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
+import { pgProjectStore } from "../projects/store";
 import { spendDepsFrom } from "../spend/config";
 import { pgSpendStore } from "../spend/store-pg";
 
@@ -88,4 +89,5 @@ export const mastra = buildMastra({
   model: modelFor("cheap"),
   internalToken: config.internalToken,
   studioUser,
+  access: { store: pgProjectStore(pool), autoCreate: process.env.DEPLOY_ENV !== "production", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });

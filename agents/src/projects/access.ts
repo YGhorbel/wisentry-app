@@ -1,0 +1,79 @@
+import { registerApiRoute } from "@mastra/core/server";
+import { hasValidToken, resolveTrustedIdentity, resolveTrustedUser } from "../auth";
+import type { ProjectStore } from "./store";
+
+/** The privacy terms version a founder must accept before a run starts. The text itself is a placeholder until the founder writes it. */
+export const CONSENT_VERSION = "2026-11-16";
+export const CONSENT_TEXT = "[PLACEHOLDER: privacy terms]";
+
+/** Routes that start work and so need consent. Everything else (reads, consent, data requests) works without it. */
+export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
+  { method: "POST", path: /^\/onboarding\/turn$/ },
+  { method: "POST", path: /^\/reports$/ },
+  { method: "POST", path: /^\/visibility\/run$/ },
+  { method: "POST", path: /^\/insights\/explore$/ },
+];
+
+export type AccessDeps = {
+  store: ProjectStore; internalToken: string;
+  /** Development only: an unknown project is created for the first user who names it. Production projects are created by sign-up. */
+  autoCreate: boolean;
+  /** Development only: the fixed dev user has already accepted the terms. */
+  devConsentUser?: string;
+  /** Studio (development) may use Mastra's own routes. */
+  studio: boolean;
+  now?: () => Date;
+};
+
+type C = { req: { url: string; method: string; header(n: string): string | undefined }; json(b: unknown, s?: number): Response };
+
+/**
+ * One middleware for every route: ownership (a user only reaches a project they own, and a project they do not own looks like it does not exist),
+ * consent (run-starting routes), and a closed door on Mastra's built-in workflow routes, which take the project id from the request body (finding 67a).
+ * It never sees a body, so identity can only come from the gateway's headers.
+ */
+export function createAccessMiddleware(deps: AccessDeps) {
+  return async (c: C, next: () => Promise<void>): Promise<Response | void> => {
+    const path = new URL(c.req.url).pathname;
+    if (path === "/health") return next();
+    const auth = c.req.header("authorization");
+    if (path.startsWith("/api/")) {
+      if (/^\/api\/(workflows|tools)\b/.test(path) && hasValidToken(auth, deps.internalToken) && !deps.studio) return c.json({ error: "Forbidden" }, 403);
+      return next();
+    }
+    const user = resolveTrustedUser(auth, c.req.header("x-wisentry-user"), deps.internalToken);
+    if (!user || path === "/consent") return next(); // no identity: the route answers 403 itself
+    if (deps.devConsentUser && user === deps.devConsentUser && !(await deps.store.hasConsent(user, "privacy", CONSENT_VERSION))) await deps.store.grantConsent(user, "privacy", CONSENT_VERSION, (deps.now ?? (() => new Date()))());
+    const id = resolveTrustedIdentity(auth, c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), deps.internalToken);
+    if (!id) return next();
+    let owner = await deps.store.owner(id.projectId);
+    if (!owner && deps.autoCreate) owner = await deps.store.claim(id.projectId, id.userId);
+    if (owner !== id.userId) return c.json({ error: "Not found" }, 404);
+    if (START_ROUTES.some((r) => r.method === c.req.method && r.path.test(path)) && !(await deps.store.hasConsent(id.userId, "privacy", CONSENT_VERSION))) return c.json({ error: "consent_required", version: CONSENT_VERSION }, 403);
+    return next();
+  };
+}
+
+/** GET /consent shows the terms and whether this user accepted; POST accepts the current version; DELETE withdraws. */
+export function createConsentRoutes(deps: Pick<AccessDeps, "store" | "internalToken" | "now">) {
+  const user = (c: C) => resolveTrustedUser(c.req.header("authorization"), c.req.header("x-wisentry-user"), deps.internalToken);
+  const now = () => (deps.now ?? (() => new Date()))();
+  return [
+    registerApiRoute("/consent", { method: "GET", handler: async (c) => {
+      const u = user(c as unknown as C); if (!u) return c.json({ error: "Forbidden" }, 403);
+      return c.json({ kind: "privacy", version: CONSENT_VERSION, text: CONSENT_TEXT, accepted: await deps.store.hasConsent(u, "privacy", CONSENT_VERSION) });
+    } }),
+    registerApiRoute("/consent", { method: "POST", handler: async (c) => {
+      const u = user(c as unknown as C); if (!u) return c.json({ error: "Forbidden" }, 403);
+      const body = (await c.req.json().catch(() => null)) as { version?: unknown } | null;
+      if (body?.version !== CONSENT_VERSION) return c.json({ error: "Invalid request" }, 400); // accepting an old version is refused
+      await deps.store.grantConsent(u, "privacy", CONSENT_VERSION, now());
+      return c.json({ accepted: true, version: CONSENT_VERSION });
+    } }),
+    registerApiRoute("/consent", { method: "DELETE", handler: async (c) => {
+      const u = user(c as unknown as C); if (!u) return c.json({ error: "Forbidden" }, 403);
+      await deps.store.withdrawConsent(u, "privacy", now());
+      return c.json({ accepted: false });
+    } }),
+  ];
+}
