@@ -73,15 +73,15 @@ describe("checkExperiment", () => {
     expect(run({ basis: { text: "Freelancers ask for a tool that splits invoices across 40 clients.", claimIds: [SEG] } })).toEqual({ ok: false, reason: "number_not_shown" });
   });
   it.each([
-    ["a digit", "Show 3 split-invoice examples on the landing page"], ["a name not in the claims", "Show a split-invoice example next to Stripe"],
-    ["an absence word", "Show only a split-invoice example on the landing page"], ["banned prose", "Unlock a game-changing split-invoice example"],
-    ["two sentences", "Show an example. Then add a second one."], ["too long", "Show an example " + "x".repeat(170)],
-  ])("refuses a change with %s", (_n, change) => expect(run({ change })).toEqual({ ok: false, reason: "experiment_change_rejected" }));
+    ["a digit", "Show 3 split-invoice examples on the landing page", "experiment_change_number"], ["a name not in the claims", "Show a split-invoice example next to Stripe", "experiment_change_name"],
+    ["an absence word", "Show only a split-invoice example on the landing page", "experiment_change_wording"], ["banned prose", "Unlock a game-changing split-invoice example", "experiment_change_wording"],
+    ["two sentences", "Show an example. Then add a second one.", "experiment_change_shape"], ["too long", "Show an example " + "x".repeat(170), "experiment_change_shape"],
+  ])("refuses a change with %s, by its own reason id", (_n, change, reason) => expect(run({ change })).toEqual({ ok: false, reason }));
   it("allows the Brief's brand name in the change", () => {
     expect(run({ change: "Show Lumen splitting an invoice on the landing page" })).toHaveProperty("experiment");
   });
   it("new reason ids are registered", () => {
-    for (const id of ["experiment_shape", "experiment_unmapped", "experiment_change_rejected", "experiment_duplicate", "fewer_experiments"]) expect(isReasonId(id)).toBe(true);
+    for (const id of ["experiment_shape", "experiment_unmapped", "experiment_change_rejected", "experiment_change_shape", "experiment_change_number", "experiment_change_wording", "experiment_change_name", "experiment_duplicate", "fewer_experiments"]) expect(isReasonId(id)).toBe(true);
   });
 });
 

@@ -39,8 +39,10 @@ export function checkExperiment(d: ExperimentDraft, ctx: ExperimentCtx): Experim
   const ids = [...new Set([...d.basis.claimIds, d.audienceClaimId])];
   const corpus = ids.flatMap((id) => { const c = ctx.claims.get(id)!; return [c.text, ...c.quotes]; }).join("\n");
   const known = new Set([...words(corpus), ...ctx.brandNames.flatMap(words)]);
-  if (change.length > MAX_CHANGE_CHARS || !oneSentence(change) || /\d/.test(change) || UNCHECKABLE.test(change) || lintProse(change).length > 0) return { ok: false, reason: "experiment_change_rejected" };
-  for (const n of namesIn(change)) if (!words(n).every((w) => known.has(w))) return { ok: false, reason: "experiment_change_rejected" };
+  if (change.length > MAX_CHANGE_CHARS || !oneSentence(change)) return { ok: false, reason: "experiment_change_shape" };
+  if (/\d/.test(change)) return { ok: false, reason: "experiment_change_number" };
+  if (UNCHECKABLE.test(change) || lintProse(change).length > 0) return { ok: false, reason: "experiment_change_wording" };
+  for (const n of namesIn(change)) if (!words(n).every((w) => known.has(w))) return { ok: false, reason: "experiment_change_name" };
 
   return {
     experiment: {
