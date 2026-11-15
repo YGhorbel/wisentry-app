@@ -7,6 +7,7 @@ import type { CitationCategory } from "../citations";
 import { windows } from "../citations";
 import { sourceGaps } from "../gaps";
 import type { VisStore } from "../store";
+import { admitEvidence } from "../../ledger/admit";
 import { numbersIn } from "../../report/wording";
 
 /**
@@ -61,17 +62,15 @@ export async function buildGapPack(deps: PackDeps, projectId: string, opts: Pack
       const quote = `"${sentence}"\nThe answer cited this source: - ${oneLine(cited.title ?? cited.domain)} (${cited.url})`;
       const text = `Excerpt of an AI answer from ${findEngine(a.engineId)?.label ?? a.engineId} on ${a.day}, asked: "${oneLine(promptOf.get(a.promptId)?.text ?? "").slice(0, 300)}"\n${quote}`;
       const when = a.askedAt.toISOString();
-      try {
-        const source = await deps.ledger.addSource({
-          id: newSourceId(), projectId, url: `https://answers.wisentry.invalid/${a.id}`, sourceType: "answer", fetchedAt: when, publishedAt: when,
-          language, text, textHash: sha256(text), threadKey: `answer:${a.id}`,
-        });
-        counts.sources++;
-        try {
-          const e = await deps.ledger.addEvidence({ projectId, sourceId: source.id, quote, kind: "observed", confidence: 0.9, language, publishedAt: when });
-          evidence.push({ id: e.id, kind: "excerpt", quote: e.quote }); counts.evidence++;
-        } catch (err) { counts.quoteMissing++; logFailure("opportunities.evidence", err); }
-      } catch (err) { counts.answersSkipped++; logFailure("opportunities.source", err); }
+      // P3: the one admission path. A source failure skips the answer; an evidence failure counts as a missing quote.
+      const r = await admitEvidence(deps.ledger, {
+        projectId, tolerant: true, onError: (stage, err) => logFailure(`opportunities.${stage === "source" ? "source" : "evidence"}`, err),
+        source: { id: newSourceId(), projectId, url: `https://answers.wisentry.invalid/${a.id}`, sourceType: "answer", fetchedAt: when, publishedAt: when, language, text, textHash: sha256(text), threadKey: `answer:${a.id}` },
+        quotes: [{ quote, kind: "observed", confidence: 0.9, language, publishedAt: when }],
+      });
+      if (!r.source) { counts.answersSkipped++; continue; }
+      counts.sources++;
+      if (r.evidence[0]) { evidence.push({ id: r.evidence[0].record.id, kind: "excerpt", quote: r.evidence[0].record.quote }); counts.evidence++; } else counts.quoteMissing++;
     }
     if (evidence.length === 0) continue;
     domains.push({

@@ -63,6 +63,9 @@ const CORE: Reason[] = [
   r("readthrough_reverted", "gap", "Read-through reverted", "the final read-through changed something it may not, so the unedited text stays"),
   r("readthrough_skipped", "gap", "Read-through skipped", "the final read-through failed or was refused, so the unedited text stays"),
   r("gapfill_no_result", "gap", "Gap-fill found nothing", "a capped search for a named gap returned nothing admissible"),
+  r("source_failed", "drop", "Source failed", "a source could not be stored, so none of its quotes were admitted"),
+  r("evidence_failed", "drop", "Evidence failed", "a quote could not be stored as evidence"),
+  r("quote_too_short", "drop", "Quote too short", "the quote is shorter than the minimum that can mean anything"),
   r("gapfill_capped", "stop", "Gap-fill capped", "the report reached its gap-fill limit"),
 ];
 

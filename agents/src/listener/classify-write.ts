@@ -1,3 +1,4 @@
+import { admitEvidence } from "../ledger/admit";
 import { embedPending } from "../ledger/embed";
 import { logFailure } from "../brief/log";
 import { isViral } from "./dedup";
@@ -16,13 +17,11 @@ async function writeSignal(deps: ListenerDeps, st: RunState, post: Post, text: s
   const quote = out.quote.trim();
   if (out.fit && out.label !== "other" && quote) {
     if (!post.ledgerSourceId) bump(st, "missingSource");
-    else if (quote.length >= MIN_QUOTE_CHARS && text.includes(quote)) {
-      const ev = await deps.ledger.addEvidence({
-        projectId: st.projectId, sourceId: post.ledgerSourceId, quote, kind: "observed", confidence: out.intentStrength === "high" ? 0.6 : 0.4,
-      });
-      evidenceId = ev.id;
-      bump(st, "evidence");
-    } else bump(st, "quoteNotInPost"); // not a real span, or too short to mean anything: never turned into evidence
+    else {
+      // P3: the one admission path. Not a real span, or too short to mean anything: never turned into evidence.
+      const r = await admitEvidence(deps.ledger, { projectId: st.projectId, sourceId: post.ledgerSourceId, text, minQuoteChars: MIN_QUOTE_CHARS, quotes: [{ quote, kind: "observed", confidence: out.intentStrength === "high" ? 0.6 : 0.4 }] });
+      if (r.evidence[0]) { evidenceId = r.evidence[0].record.id; bump(st, "evidence"); } else bump(st, "quoteNotInPost");
+    }
   }
   const signal: Signal = { projectId: st.projectId, postId: post.id, label: out.label, intentStrength: out.intentStrength, fit: out.fit, reason: out.reason.slice(0, 200), model, cacheKey: key, evidenceId };
   await deps.store.saveSignal(signal);
