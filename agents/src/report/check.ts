@@ -22,7 +22,7 @@ const oneSentence = (t: string): boolean => {
   return seg.length === 1;
 };
 /** Capitalised words that are not the first word: names of products, places or people. */
-function namesIn(text: string): string[] {
+export function namesIn(text: string): string[] {
   const toks = text.trim().split(/\s+/);
   const out: string[] = [];
   for (let i = 1; i < toks.length; i++) {
