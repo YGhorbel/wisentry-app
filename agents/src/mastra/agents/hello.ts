@@ -13,7 +13,7 @@ export function createHelloAgent(model: MastraModelConfig) {
     instructions: "You are a test agent. Reply in one or two short sentences.",
     model: resolveModel(model),
     memory: new Memory({ options: { lastMessages: 10 } }),
-    scorers: { answerShape: { scorer: answerShapeScorer, sampling: { type: "ratio", rate: 1 } } },
+    scorers: { answerShape: { scorer: answerShapeScorer, sampling: { type: "ratio", rate: process.env.DEPLOY_ENV === "production" ? 0 : 1 } } },
     defaultOptions: { maxSteps: 2, modelSettings: { timeout: { totalMs: 60_000, stepMs: 45_000 } } },
   });
 }

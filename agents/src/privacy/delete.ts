@@ -1,0 +1,56 @@
+import { createHash } from "node:crypto";
+import type pg from "pg";
+import { EXPORT_SKIP_COLUMNS, PROJECT_TABLES } from "./tables";
+
+export const projectHash = (projectId: string): string => createHash("sha256").update(`project:${projectId}`).digest("hex").slice(0, 16);
+const ONBOARDING_THREAD = (projectId: string) => `onb_${projectId}`;
+const MAX_ROWS_PER_TABLE = 50_000;
+
+export type DeleteReceipt = { receiptId: number; counts: Record<string, number> };
+
+/**
+ * Deletes everything held for one project in one transaction: every project table, the onboarding chat (thread and messages), paused and finished
+ * workflow snapshots that name the project, and the project row. The receipt stores a hash of the project id and the row counts, nothing else.
+ * Traces carry no text (finding 7) and expire on their own; a best-effort pass also removes this project's trace rows.
+ */
+export async function deleteProjectData(pool: pg.Pool, projectId: string, now: Date = new Date()): Promise<DeleteReceipt> {
+  const c = await pool.connect();
+  const counts: Record<string, number> = {};
+  let receiptId = 0;
+  try {
+    await c.query("BEGIN");
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`project:${projectId}`]);
+    receiptId = (await c.query("INSERT INTO app.data_requests (project_hash, kind, requested_at) VALUES ($1,'delete',$2) RETURNING id", [projectHash(projectId), now])).rows[0].id;
+    for (const t of PROJECT_TABLES) counts[t] = (await c.query(`DELETE FROM app.${t} WHERE project_id = $1`, [projectId])).rowCount ?? 0;
+    counts.chat_messages = (await c.query('DELETE FROM mastra.mastra_messages WHERE thread_id = $1', [ONBOARDING_THREAD(projectId)])).rowCount ?? 0;
+    counts.chat_threads = (await c.query("DELETE FROM mastra.mastra_threads WHERE id = $1", [ONBOARDING_THREAD(projectId)])).rowCount ?? 0;
+    counts.workflow_snapshots = (await c.query("DELETE FROM mastra.mastra_workflow_snapshot WHERE jsonb_path_exists(snapshot, '$.** ? (@.projectId == $p)', jsonb_build_object('p', $1::text))", [projectId])).rowCount ?? 0;
+    counts.projects = (await c.query("DELETE FROM app.projects WHERE id = $1", [projectId])).rowCount ?? 0;
+    await c.query("UPDATE app.data_requests SET done_at = $2, counts = $3 WHERE id = $1", [receiptId, now, JSON.stringify(counts)]);
+    await c.query("COMMIT");
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => {});
+    throw e;
+  } finally { c.release(); }
+  // Best effort, outside the transaction: trace rows that name the project. They hold no text and expire after 30 days anyway.
+  try { counts.trace_spans = (await pool.query(`DELETE FROM mastra_obs.mastra_span_events WHERE "metadataRaw"->>'projectId' = $1`, [projectId])).rowCount ?? 0; } catch { counts.trace_spans = -1; }
+  return { receiptId, counts };
+}
+
+export type ProjectExport = { exportedAt: string; project: string; tables: Record<string, unknown[]>; chat: Array<{ role: string; createdAt: unknown; content: unknown }>; consents: unknown[]; truncated: string[] };
+
+/** Everything held for the project as one JSON object. Vector columns are left out; each table is capped at 50,000 rows and says so when it is cut. */
+export async function exportProjectData(pool: pg.Pool, projectId: string, userId: string, now: Date = new Date()): Promise<ProjectExport> {
+  const skip = EXPORT_SKIP_COLUMNS.map((c) => `- '${c}'`).join(" ");
+  const tables: Record<string, unknown[]> = {};
+  const truncated: string[] = [];
+  for (const t of [...PROJECT_TABLES].reverse()) { // parents first reads more naturally
+    const r = await pool.query(`SELECT to_jsonb(t) ${skip} AS r FROM app.${t} t WHERE project_id = $1 LIMIT ${MAX_ROWS_PER_TABLE + 1}`, [projectId]);
+    if (r.rows.length > MAX_ROWS_PER_TABLE) { truncated.push(t); r.rows.pop(); }
+    if (r.rows.length) tables[t] = r.rows.map((x) => x.r);
+  }
+  const chat = (await pool.query("SELECT role, \"createdAt\", content FROM mastra.mastra_messages WHERE thread_id = $1 ORDER BY \"createdAt\"", [ONBOARDING_THREAD(projectId)])).rows;
+  const consents = (await pool.query("SELECT kind, version, granted_at, withdrawn_at FROM app.consents WHERE user_id = $1", [userId])).rows;
+  await pool.query("INSERT INTO app.data_requests (project_hash, kind, requested_at, done_at, counts) VALUES ($1,'export',$2,$2,$3)", [projectHash(projectId), now, JSON.stringify(Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])))]);
+  return { exportedAt: now.toISOString(), project: projectId, tables, chat, consents, truncated };
+}

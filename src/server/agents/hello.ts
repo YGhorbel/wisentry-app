@@ -39,7 +39,7 @@ export async function handleHello(request: Request, { env, config, fetchFn }: He
     const { text } = await callHello(config, { userId: session.userId, threadId, message: parsed.data.message }, fetchFn);
     return json({ text, threadId }, 200);
   } catch (e) {
-    console.error("agents gateway failed:", e instanceof Error ? e.message : "unknown");
+    console.error("agents gateway failed:", e instanceof Error ? e.name : "unknown");
     return json({ error: "The agent could not answer. Try again." }, 502);
   }
 }

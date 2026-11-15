@@ -6,6 +6,7 @@ import type { MastraModelConfig } from "@mastra/core/llm";
 import { PinoLogger } from "@mastra/loggers";
 import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mastra/observability";
 import { hasValidToken, resolveTrustedUser } from "../auth";
+import { RedactSpanText, keepTraceText } from "./redact-spans";
 import { createAccessMiddleware, createConsentRoutes } from "../projects/access";
 import type { ProjectStore } from "../projects/store";
 import { createHelloAgent } from "./agents/hello";
@@ -25,6 +26,8 @@ export type MastraDeps = {
   /** Dev only: lets a token holder without the user header (Studio) act as this user. Never set in compose or production. */
   studioUser?: string;
   /** Project ownership, consent and the closed built-in workflow routes (brick 8b). Absent only in unit tests that build a bare server. */
+  /** Data requests (brick 8c). */
+  privacy?: { routes: ApiRoute[] };
   access?: { store: ProjectStore; autoCreate: boolean; devConsentUser?: string };
   /** Brief pipeline dependencies; `agents` are registered so Studio can show them. */
   brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
@@ -41,7 +44,7 @@ export type MastraDeps = {
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
     workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
@@ -53,7 +56,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
         default: {
           serviceName: "wisentry-agents",
           exporters: [new MastraStorageExporter()],
-          spanOutputProcessors: [new SensitiveDataFilter()],
+          spanOutputProcessors: keepTraceText() ? [new SensitiveDataFilter()] : [new SensitiveDataFilter(), new RedactSpanText()] as never, // finding 7: no message text in traces
         },
       },
     }),
@@ -75,7 +78,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? createConsentRoutes({ store: access.store, internalToken }) : [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? createConsentRoutes({ store: access.store, internalToken }) : []), ...(privacy?.routes ?? [])],
     },
   });
 }

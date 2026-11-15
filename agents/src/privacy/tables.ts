@@ -1,0 +1,16 @@
+/**
+ * Every `app` table that carries a project_id, children first: a delete walks this list top to bottom, so a row is never removed while another row
+ * still points at it. A test reads the migrations and fails when a table with a project_id is missing here, or listed after a table it points at,
+ * so a new migration cannot silently escape data deletion.
+ */
+export const PROJECT_TABLES = [
+  "claim_evidence", "report_feedback", "report_sections", "reports",
+  "insights", "insight_themes", "insight_runs",
+  "vis_mentions", "vis_daily", "vis_answers", "vis_runs", "vis_prompts", "vis_entities", "vis_settings", "project_leases",
+  "listener_signals", "listener_posts", "listener_jobs", "listener_runs", "classifier_cache",
+  "claims", "evidence", "ledger_sources",
+  "briefs", "onboardings",
+  "spend_events", "spend_holds", "project_limits",
+] as const;
+/** Large vector columns left out of an export. */
+export const EXPORT_SKIP_COLUMNS = ["embedding"] as const;

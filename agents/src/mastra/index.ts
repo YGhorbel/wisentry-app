@@ -25,6 +25,9 @@ import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
 import { pgProjectStore } from "../projects/store";
+import { deleteProjectData, exportProjectData } from "../privacy/delete";
+import { createPrivacyRoutes } from "../privacy/routes";
+import { startSweeper } from "../privacy/retention";
 import { spendDepsFrom } from "../spend/config";
 import { pgSpendStore } from "../spend/store-pg";
 
@@ -89,5 +92,7 @@ export const mastra = buildMastra({
   model: modelFor("cheap"),
   internalToken: config.internalToken,
   studioUser,
+  privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   access: { store: pgProjectStore(pool), autoCreate: process.env.DEPLOY_ENV !== "production", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
+startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
