@@ -4,6 +4,7 @@ import { randomSuffix, sha256 } from "../listener/post";
 import type { VisStore } from "./store";
 import { TargetError, type AnswerTarget, type AskContext, type RunType } from "./targets";
 import { newAnswerId, type Entity, type Prompt, type Settings } from "./types";
+import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
 
 /**
  * One visibility run: ask every enabled prompt on every engine a project switched on, store the answers, judge them, rebuild the daily counts.
@@ -24,6 +25,8 @@ export type VisRunDeps = {
   /** Judges this run's pending answers (V2-d). Absent until then; answers stay pending. */
   judgeRun?(projectId: string, runId: string): Promise<void>;
   maxPaidCalls?: number;
+  /** Monthly money limits shared by every kind of run (P07), on top of this module's own per-run and per-month caps. */
+  spend?: SpendDeps;
   concurrency?: number;
   askTimeoutMs?: number;
 };
@@ -67,7 +70,7 @@ export async function planRun(deps: VisRunDeps, projectId: string): Promise<Plan
 
 export type RunState = {
   projectId: string; runId: string; holder: string; plan: Plan; budget: Budget; counts: Record<string, number>; days: Set<string>;
-  stop?: "budget" | "lease_lost" | "cancelled" | "auth"; failed: number; signal?: AbortSignal; trigger: RunInput["trigger"];
+  pb?: { close(): Promise<void>; capped(): boolean }; stop?: "budget" | "lease_lost" | "cancelled" | "auth"; failed: number; signal?: AbortSignal; trigger: RunInput["trigger"];
 };
 export type Prepared = { kind: "skip"; result: RunResult } | { kind: "go"; state: RunState };
 
@@ -86,8 +89,14 @@ export async function prepareRun(deps: VisRunDeps, input: RunInput): Promise<Pre
     if (plan.refusal) { await release(); return { kind: "skip", result: skipResult("capped", plan.refusal, plan) }; }
     const claim = await deps.store.claimRun({ projectId: input.projectId, runKey: sha256(`${input.projectId}|${utcDay(now)}|${input.trigger}`), triggeredBy: input.trigger, now });
     if (claim.kind === "duplicate") { await release(); return { kind: "skip", result: skipResult("duplicate", undefined, plan, claim.runId) }; }
-    const budget = createBudget({ ...DEFAULT_BUDGET, maxUsd: plan.settings.maxUsdRun, maxPaidCalls: deps.maxPaidCalls ?? 100 });
-    return { kind: "go", state: { projectId: input.projectId, runId: claim.runId, holder, plan, budget, counts: { ...plan.skipped }, days: new Set(), failed: 0, signal: input.signal, trigger: input.trigger } };
+    const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId: input.projectId, runKind: "visibility", runId: claim.runId, holdUsd: plan.quoteUsd }) : undefined;
+    if (pb && !pb.ok) { // the shared monthly limit is spent: the run is recorded as capped, nothing is asked
+      await deps.store.finishRun(input.projectId, claim.runId, { status: "capped", stopReason: pb.reason, quote: { usd: plan.quoteUsd, jobs: plan.jobs.length }, costUsd: 0, counts: { [pb.reason]: 1 }, now });
+      await release();
+      return { kind: "skip", result: skipResult("capped", pb.reason, plan, claim.runId) };
+    }
+    const budget = createBudget({ ...DEFAULT_BUDGET, maxUsd: plan.settings.maxUsdRun, maxPaidCalls: deps.maxPaidCalls ?? 100 }, undefined, pb?.ok ? pb.budget : undefined);
+    return { kind: "go", state: { ...(pb?.ok ? { pb } : {}), projectId: input.projectId, runId: claim.runId, holder, plan, budget, counts: { ...plan.skipped }, days: new Set(), failed: 0, signal: input.signal, trigger: input.trigger } };
   } catch (e) {
     await release().catch(() => {});
     throw e;
@@ -146,13 +155,15 @@ export async function settleRun(deps: VisRunDeps, st: RunState): Promise<RunResu
     }
     for (const day of st.days) { try { await deps.store.rebuildDaily(st.projectId, day); } catch { bump(st.counts, "engine_error", 0); } }
     const cost = st.budget.costUsd();
+    if (st.stop === "budget" && st.pb?.capped()) st.counts.monthly_cap = 1;
     const status: RunStatus = st.stop === "cancelled" ? "cancelled" : st.stop === "lease_lost" ? "failed" : st.stop === "budget" ? "capped" : st.failed > 0 ? "failed" : "done";
-    const stopReason = st.stop === "auth" ? "engine_error" : st.stop ?? (st.failed > 0 ? "engine_error" : undefined);
+    const stopReason = st.stop === "auth" ? "engine_error" : st.stop === "budget" && st.pb?.capped() ? "monthly_cap" : st.stop ?? (st.failed > 0 ? "engine_error" : undefined);
     const costUsd = cost === null ? 0 : round6(cost);
     await deps.store.finishRun(st.projectId, st.runId, { status, ...(stopReason ? { stopReason } : {}), quote: { usd: st.plan.quoteUsd, jobs: st.plan.jobs.length }, costUsd, counts: st.counts, now: deps.clock() });
     console.info(JSON.stringify({ event: "vis_run", projectId: st.projectId, runId: st.runId, status, stopReason, asked: st.counts.asked ?? 0, ok: st.counts.ok ?? 0, failed: st.failed, costUsd }));
     return { runId: st.runId, status, ...(stopReason ? { stopReason } : {}), counts: st.counts, costUsd, quoteUsd: st.plan.quoteUsd };
   } finally {
+    await st.pb?.close().catch(() => {});
     await deps.leases.release(st.projectId, WORKFLOW, st.holder).catch(() => {});
   }
 }

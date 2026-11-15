@@ -26,6 +26,8 @@ export type ReportRouteDeps = {
   reports: ReportStore; ledger: LedgerStore; briefs: { latest(projectId: string): Promise<Brief | null> };
   /** Starts the run for a report row that already exists. The default runs it in the background and logs a failure. */
   start: (a: { projectId: string; reportId: string; insightRunIds: string[] }) => Promise<void> | void;
+  /** Money check before a run is created (P07). A refusal answers 409 with a plain message and no run, so nothing is spent. */
+  admit?: (projectId: string) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
   internalToken: string; now?: () => Date; pollMs?: number;
 };
 
@@ -83,6 +85,8 @@ export function createReportRoutes(deps: ReportRouteDeps) {
         const body = StartBody.safeParse(await readJson(c.req.raw));
         if (!body.success) return c.json({ error: "Invalid request" }, 400);
         try {
+          const room = deps.admit ? await deps.admit(id.projectId) : { ok: true as const };
+          if (!room.ok) return c.json({ error: room.reason, message: room.message }, 409);
           const reportId = await deps.reports.startReport({ projectId: id.projectId, insightRunIds: body.data.insightRunIds, now: now() });
           void Promise.resolve(deps.start({ projectId: id.projectId, reportId, insightRunIds: body.data.insightRunIds })).catch((e) => logFailure("report.start", e));
           return c.json({ started: true, reportId }, 202);

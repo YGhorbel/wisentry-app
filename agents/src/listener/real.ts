@@ -5,6 +5,8 @@ import { createBriefService, pgBriefStore } from "../brief/service";
 import { bedrockEmbedder } from "../ledger/embed";
 import { pgLedgerStore } from "../ledger/store";
 import { embedModelId, modelFor } from "../models";
+import { spendDepsFrom } from "../spend/config";
+import { pgSpendStore } from "../spend/store-pg";
 import { budgetFromEnv } from "./budget";
 import { createClassifierAgent, makeClassify } from "./classifier";
 import { loadDomains } from "./sources/domains";
@@ -54,6 +56,7 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     clock,
     budget,
     price,
+    spend: spendDepsFrom(pgSpendStore(opts.pool), env, model),
     plainQueries: adapters.some((a) => a.id.startsWith("linkup:")),
   };
 }

@@ -24,6 +24,8 @@ import { createRealReportRoutes } from "../report/real";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
+import { spendDepsFrom } from "../spend/config";
+import { pgSpendStore } from "../spend/store-pg";
 
 installModelCallProfiler(); // no-op unless PROFILE_STAGES=1 outside production
 const config = readAgentsConfig(process.env);
@@ -51,7 +53,7 @@ const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "inte
 const visTargets = buildTargets(process.env);
 const visStore = pgVisStore(pool);
 const visRunDeps = {
-  store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
+  spend: spendDepsFrom(pgSpendStore(pool), process.env), store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
   resolveTargets: (engineIds: string[], runType: RunType) => runnableTargets(visTargets, engineIds, process.env, runType),
 };
 const visibilityRoutes = createVisibilityRoutes({

@@ -1,7 +1,8 @@
 import { logFailure } from "../brief/log";
 import { buildQueries } from "./query";
 import { fitHash, type FitContext } from "./classifier";
-import { createBudget } from "./budget";
+import { createBudget, type Budget } from "./budget";
+import { openProjectBudget } from "../spend/project-budget";
 import { classifyAndWrite } from "./classify-write";
 import { collect, runKeyOf } from "./collect";
 import { DAY_MS, DEFAULT_LEASE_MS, DEFAULT_MAX_AGE_DAYS, DEFAULT_MAX_RUNS_PER_DAY, FAILURE_KEYS, bump, type ListenerDeps, type RunState } from "./state";
@@ -38,7 +39,10 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
     audience: brief && usable(brief.audience.status) ? brief.audience.value : undefined,
     keywords: brief && usable(brief.keywords.status) && Array.isArray(brief.keywords.value) ? brief.keywords.value : [],
   };
-  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price, deps.parentBudget), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed" };
+  const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: "listener", runId: `${claim.runId}:${claim.attempt}`, holdUsd: listenerHoldUsd() }) : undefined;
+  const parent = pb?.ok ? (deps.parentBudget ? both(deps.parentBudget, pb.budget) : pb.budget) : deps.parentBudget;
+  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price, parent), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed", ...(pb?.ok ? { pb } : {}) };
+  if (pb && !pb.ok) { state.stop = pb.reason; bump(state, pb.reason); } // refused by the monthly limit: the run ends cancelled with the reason, nothing is fetched or paid
   if (claim.kind === "resumed") {
     // Jobs finished by the crashed attempt are skipped; their counts come back from the job records so nothing is counted twice or lost.
     // The budget is per attempt (tokens of the crashed attempt are not restored).
@@ -47,7 +51,7 @@ export async function prepareRun(deps: ListenerDeps, projectId: string): Promise
     bump(state, "pagesRead", t.fetched);
     bump(state, "resumedJobs", t.jobs);
   }
-  if (queries.length === 0) state.stop = "no_queries";
+  if (queries.length === 0 && !state.stop) state.stop = "no_queries";
   return { kind: "ready", state };
 }
 
@@ -70,7 +74,8 @@ export const runClassify = (deps: ListenerDeps, st: RunState): Promise<void> =>
  * Returns undefined when another attempt took the run over: nothing is written.
  */
 export async function finishRun(deps: ListenerDeps, st: RunState): Promise<RunRecord | undefined> {
-  if (st.leaseLost) return undefined;
+  if (st.leaseLost) { await st.pb?.close(); return undefined; }
+  if (st.stop === "budget" && st.pb?.capped()) st.stop = "monthly_cap";
   const spent = st.budget.spent();
   const failures = FAILURE_KEYS.reduce((n, k) => n + (st.counts[k] ?? 0), 0);
   const status = st.failed || failures > 0 ? "failed" : st.stop ? "cancelled" : "done";
@@ -81,6 +86,7 @@ export async function finishRun(deps: ListenerDeps, st: RunState): Promise<RunRe
     quote: { caps: deps.budget, fitHash: fitHash(st.fit).slice(0, 12), queries: st.queries.length }, // numbers and hashes only
     log: Object.entries(st.counts).filter(([, n]) => n > 0).map(([rule, count]) => ({ rule, count })), now: deps.clock(),
   });
+  await st.pb?.close();
   if (!wrote) return undefined;
   return deps.store.getRun(st.projectId, st.runId);
 }
@@ -95,3 +101,8 @@ export async function runListener(deps: ListenerDeps, projectId: string): Promis
   const run = await finishRun(deps, p.state);
   return run ? { kind: "finished", run } : { kind: "lost" };
 }
+
+/** Dollars held in the monthly record for one Listener run (SPEND_HOLD_USD_LISTENER). */
+const listenerHoldUsd = (env: Record<string, string | undefined> = process.env): number => { const n = Number(env.SPEND_HOLD_USD_LISTENER); return env.SPEND_HOLD_USD_LISTENER?.trim() && Number.isFinite(n) && n > 0 ? n : 0.5; };
+/** Two outer ceilings (the eval's total and the monthly limit) checked and charged together. */
+const both = (a: Budget, b: Budget): Budget => ({ ...a, quote: (k, e) => a.quote(k, e) && b.quote(k, e), spend: (k, e) => { a.spend(k, e); b.spend(k, e); } });

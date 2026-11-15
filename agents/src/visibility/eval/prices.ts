@@ -11,6 +11,8 @@ export const BEDROCK_PRICES: Record<string, Price> = {
   "nvidia.nemotron-super-3-120b": { inPerM: 0.15, outPerM: 0.65 },
   "deepseek.v3.2": { inPerM: 0.62, outPerM: 1.85 },
   "qwen.qwen3-next-80b-a3b": { inPerM: 0.14, outPerM: 1.2 }, // the eval judge (DEFAULT_EVAL_JUDGE)
+  "anthropic.claude-sonnet-4-6": { inPerM: 3, outPerM: 15 }, // the report read-through; check against the AWS Pricing API before relying on it
+  "cohere.embed-v4:0": { inPerM: 0.12, outPerM: 0 }, // embeddings (D12); check against the AWS Pricing API
 };
 
 const num = (v: string | undefined): number | undefined => {

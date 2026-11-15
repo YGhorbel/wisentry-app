@@ -4,6 +4,8 @@ import { bedrockEmbedder, hasAwsCredentials } from "../ledger/embed";
 import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
 import { createBudget } from "../listener/budget";
+import { spendDepsFrom } from "../spend/config";
+import { pgSpendStore } from "../spend/store-pg";
 import { pgListenerStore } from "../listener/store-pg";
 import { assertVerifierIndependent, insightModel, modelFor, verifierModel } from "../models";
 import { createInsightAgents } from "./agents";
@@ -40,5 +42,6 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
     miner: createQuoteMiner(modelFor("cheap", env), knownIds),
     judge: makeJudge(createJudgeAgent(judgeModel), judgeModel),
     clock: () => new Date(), caps, price,
+    spend: spendDepsFrom(pgSpendStore(opts.pool), env, insightModel(env)),
   };
 }

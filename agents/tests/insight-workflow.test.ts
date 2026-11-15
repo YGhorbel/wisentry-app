@@ -195,3 +195,31 @@ describe("insightExplore", () => {
     expect((await w.insights.getInsights(w.p, result.runId))[0].type).toBe("demand");
   });
 });
+
+describe("the monthly money limit (P07)", () => {
+  const spendFor = async (limit: number) => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const store = memorySpendStore();
+    return { store, deps: { store, clock: () => NOW, caps: { projectUsd: limit, totalUsd: 50 }, defaultModelId: "bedrock/mistral.mistral-large-3-675b-instruct" } };
+  };
+  it("a project over its limit is refused before any model or embedding call: the run is cancelled and says monthly_cap", async () => {
+    const w = await world();
+    const s = await spendFor(0);
+    w.deps.spend = s.deps;
+    const { result } = await start(w, "insightSegments");
+    expect(result).toMatchObject({ status: "cancelled", stopReason: "monthly_cap" });
+    expect(w.modeModel.state.calls).toBe(0);
+    expect(w.labelModel.state.calls).toBe(0);
+    expect(await s.store.events(w.p)).toEqual([]);
+  });
+  it("a run inside the limit writes spend events and releases its hold", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = s.deps;
+    const { result } = await start(w, "insightSegments");
+    expect(result.status).toBe("done");
+    expect((await s.store.events(w.p)).length).toBeGreaterThan(0);
+    const again = await (await import("../src/spend/project-budget")).openProjectBudget(s.deps, { projectId: w.p, runKind: "x", runId: "x1", holdUsd: 5 - (await s.store.monthSpend(w.p, "2026-11")) });
+    expect(again.ok).toBe(true); // nothing is still held
+  });
+});
