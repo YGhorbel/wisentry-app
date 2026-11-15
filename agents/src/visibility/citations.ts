@@ -50,6 +50,8 @@ export type CitationRollup = {
   urls: CitationUrlRow[];
   categories: { key: CitationCategory; count: number; share: number }[];
   byDay: { day: string; count: number }[];
+  /** Citations per day and category, for the share-by-category chart. Only days with citations appear. */
+  byDayCategory: { day: string; counts: Record<CitationCategory, number> }[];
 };
 
 const round = (n: number, places: number): number => { const f = 10 ** places; return Math.round(n * f) / f; };
@@ -69,6 +71,7 @@ export function citationRollup(answers: AnswerRow[], entities: Entity[], opts: {
   const domains = new Map<string, Acc>();
   const urls = new Map<string, Acc>();
   const days = new Map<string, number>();
+  const dayCats = new Map<string, Record<CitationCategory, number>>();
   let total = 0;
   let withCitations = 0;
   for (const a of current) {
@@ -76,6 +79,9 @@ export function citationRollup(answers: AnswerRow[], entities: Entity[], opts: {
     for (const c of a.citations) {
       total++;
       days.set(a.day, (days.get(a.day) ?? 0) + 1);
+      const dc = dayCats.get(a.day) ?? Object.fromEntries(CITATION_CATEGORIES.map((k) => [k, 0])) as Record<CitationCategory, number>;
+      dc[categoryOf(c.domain, entities)]++;
+      dayCats.set(a.day, dc);
       const d = domains.get(c.domain) ?? { count: 0, domain: c.domain, prompts: new Set<string>(), positionSum: 0 };
       d.count++;
       d.title ??= c.title;
@@ -123,5 +129,6 @@ export function citationRollup(answers: AnswerRow[], entities: Entity[], opts: {
     domains: domainRows, urls: urlRows,
     categories: CITATION_CATEGORIES.map((key) => ({ key, count: byCategory.get(key) ?? 0, share: total ? round((byCategory.get(key) ?? 0) / total, 4) : 0 })),
     byDay: [...days.entries()].map(([day, count]) => ({ day, count })).sort((x, y) => x.day.localeCompare(y.day)),
+    byDayCategory: [...dayCats.entries()].map(([day, counts]) => ({ day, counts })).sort((x, y) => x.day.localeCompare(y.day)),
   };
 }

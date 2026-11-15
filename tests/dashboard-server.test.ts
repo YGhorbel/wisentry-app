@@ -67,7 +67,7 @@ describe("agentsGetJson", () => {
   });
 });
 
-describe("live source before V2", () => {
+describe("live source without connection details", () => {
   const live = createLiveSource();
   const q = { projectId: "dev-project", range: 30 as const, model: "all" as const };
   it("mentions and answers are empty, not sample numbers", async () => {
@@ -78,11 +78,12 @@ describe("live source before V2", () => {
     expect(await live.core("dev-project")).toEqual({ status: "empty", mode: "live", reason: "no_brand" });
     expect(await live.settings("dev-project")).toEqual({ status: "empty", mode: "live", reason: "no_brand" });
   });
-  it("sources, searches and seo stay sample and say so", async () => {
-    for (const r of [await live.sources(q), await live.searches(q), await live.seo(q)]) {
-      expect(r.status).toBe("ok");
-      if (r.status === "ok") { expect(r.isSample).toBe(true); expect(r.mode).toBe("live"); }
-    }
+  it("sources and searches are empty until there are runs, not sample numbers; seo stays sample and says so", async () => {
+    expect(await live.sources(q)).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
+    expect(await live.searches(q)).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
+    const seo = await live.seo(q);
+    expect(seo.status).toBe("ok");
+    if (seo.status === "ok") { expect(seo.isSample).toBe(true); expect(seo.mode).toBe("live"); }
   });
 });
 

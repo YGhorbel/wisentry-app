@@ -60,6 +60,10 @@ describe("citationRollup", () => {
     expect(r.answersWithCitations).toBe(3);
     expect(r.total).toBe(6);
     expect(r.byDay).toEqual([{ day: "2026-11-09", count: 3 }, { day: "2026-11-10", count: 3 }]);
+    expect(r.byDayCategory).toEqual([
+      { day: "2026-11-09", counts: { brand: 0, competitor: 1, social: 0, institutional: 0, reviews: 0, other: 2 } },
+      { day: "2026-11-10", counts: { brand: 1, competitor: 0, social: 1, institutional: 0, reviews: 0, other: 1 } },
+    ]);
   });
   it("ranks domains with share, category and the change against the previous window", () => {
     expect(r.domains.map((d) => [d.domain, d.count])).toEqual([["byrdie.com", 3], ["halo.example", 1], ["lumen.example", 1], ["reddit.com", 1]]);

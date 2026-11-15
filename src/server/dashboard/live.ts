@@ -5,8 +5,8 @@ import type { Session } from "@/server/agents/session";
 import { BRAND, MODELS, type ModelId, type PromptRow } from "@/lib/dashboard/data";
 import { sampleSource } from "@/lib/dashboard/source/sample";
 import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/dashboard/source/types";
-import { buildMentions } from "@/lib/dashboard/source/compute";
-import { AnswersReply, RollupsReply, SettingsReply } from "./visibility-schema";
+import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
+import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply } from "./visibility-schema";
 
 export type AgentsGet<T> =
   | { kind: "ok"; data: T }
@@ -111,7 +111,7 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
 
 /**
  * The live source. Core and settings come from the agents server; Mentions and Answers say "no runs" until the run engine exists (V2-c, V2-d)
- * instead of showing sample numbers. Sources, Searches and SEO stay sample (V3, S1) and are marked as sample.
+ * instead of showing sample numbers. Sources and Searches come from the citation, gap and fan-out counts (V3); SEO stays sample (S1) and is marked as sample.
  * Without connection details (tests, or not configured) core and settings are empty.
  */
 export function createLiveSource(deps?: LiveDeps): DashboardSource {
@@ -150,8 +150,27 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       );
       return { status: "ok", mode: "live", isSample: false, asOf: answers[0]?.when ?? (deps.now ?? (() => new Date()))().toISOString(), data: { answers } };
     },
-    sources: (q) => asLive(sampleSource.sources(q)),
-    searches: (q) => asLive(sampleSource.searches(q)),
+    sources: async (q) => {
+      if (!deps) return empty("no_runs");
+      const params = new URLSearchParams({ range: String(q.range), ...(q.model !== "all" ? { engine: q.model } : {}) });
+      const [c, g] = await Promise.all([
+        agentsGetJson(deps.cfg, deps.session, `/visibility/citations?${params}`, CitationsReply, deps.fetchFn),
+        agentsGetJson(deps.cfg, deps.session, `/visibility/gaps?${params}`, GapsReply, deps.fetchFn),
+      ]);
+      // Either call failing is an error, not a half-filled view: nothing here is sample data dressed as live.
+      if (c.kind === "error") return { status: "error", mode: "live", code: c.code };
+      if (g.kind === "error") return { status: "error", mode: "live", code: g.code };
+      if (c.kind === "not_found" || g.kind === "not_found" || c.data.answers === 0) return empty("no_runs");
+      return { status: "ok", mode: "live", isSample: false, asOf: c.data.lastRunAt ?? (deps.now ?? (() => new Date()))().toISOString(), data: buildSources(c.data, g.data) };
+    },
+    searches: async (q) => {
+      if (!deps) return empty("no_runs");
+      const params = new URLSearchParams({ range: String(q.range), ...(q.model !== "all" ? { engine: q.model } : {}) });
+      const r = await agentsGetJson(deps.cfg, deps.session, `/visibility/searches?${params}`, SearchesReply, deps.fetchFn);
+      if (r.kind === "error") return { status: "error", mode: "live", code: r.code };
+      if (r.kind === "not_found" || r.data.stats.totalRuns === 0) return empty("no_runs");
+      return { status: "ok", mode: "live", isSample: false, asOf: r.data.lastRunAt ?? (deps.now ?? (() => new Date()))().toISOString(), data: buildSearches(r.data) };
+    },
     seo: (q) => asLive(sampleSource.seo(q)),
   };
 }

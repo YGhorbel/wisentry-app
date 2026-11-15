@@ -34,3 +34,36 @@ export const AnswersReply = z.object({
     brandVerdict: z.enum(["positive", "neutral", "negative", "mixed", "other_meaning", "other_company", "no_info"]).nullable(),
   })),
 });
+
+/** GET /visibility/citations, /visibility/gaps and /visibility/searches (V3-a to V3-c). Counted from stored answers; no answer text. */
+const DayStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const Cat = z.enum(["brand", "competitor", "social", "institutional", "reviews", "other"]);
+const Win = z.object({ from: DayStr, to: DayStr, days: z.number().int() });
+export const CitationsReply = z.object({
+  today: DayStr, lastRunAt: z.string().nullable(), window: Win,
+  answers: Count, answersWithCitations: Count, total: Count,
+  domains: z.array(z.object({ domain: z.string(), count: Count, share: z.number(), category: Cat, changePercent: z.number().nullable(), exampleTitle: z.string().optional() })),
+  urls: z.array(z.object({ url: z.string(), title: z.string(), domain: z.string(), count: Count, category: Cat, promptCount: Count, avgPosition: z.number(), isNew: z.boolean() })),
+  categories: z.array(z.object({ key: Cat, count: Count, share: z.number() })),
+  byDay: z.array(z.object({ day: DayStr, count: Count })),
+  byDayCategory: z.array(z.object({ day: DayStr, counts: z.record(Cat, Count) })),
+});
+export const GapsReply = z.object({
+  today: DayStr, lastRunAt: z.string().nullable(),
+  contentGaps: z.array(z.object({ id: z.string(), value: z.string(), competitorCitationCount: Count, brandCitationCount: Count, uniqueCompetitors: Count, brandAbsent: z.boolean() })),
+  whatsChanged: z.object({
+    newUrls: z.array(z.object({ url: z.string(), domain: z.string(), count: Count, promptCount: Count, category: Cat })),
+    droppedUrls: z.array(z.object({ url: z.string(), domain: z.string(), previousCount: Count, currentCount: Count, category: Cat })),
+    newDomains: z.array(z.object({ domain: z.string(), count: Count, category: Cat })),
+    droppedDomains: z.array(z.object({ domain: z.string(), previousCount: Count, category: Cat })),
+  }),
+});
+const Word = z.object({ word: z.string(), count: Count, sharePct: z.number(), isStop: z.boolean() });
+export const SearchesReply = z.object({
+  today: DayStr, lastRunAt: z.string().nullable(),
+  stats: z.object({ totalRuns: Count, fanoutRuns: Count, avgQueriesPerFanoutRun: z.number(), byModel: z.array(z.object({ model: z.string(), engineId: z.string(), fanoutRuns: Count, unknown: Count })) }),
+  prompts: z.array(z.object({ id: z.string(), text: z.string(), queries: Count, avg: z.number(), fanoutRuns: Count, variations: z.array(z.object({ query: z.string(), count: Count })) })),
+  topQueries: z.array(z.object({ query: z.string(), prompts: Count, runs: Count, promptRefs: z.array(z.object({ promptId: z.string(), promptValue: z.string(), runs: Count })) })),
+  terms: z.array(z.object({ term: z.string(), count: Count })),
+  wordChanges: z.object({ added: z.array(Word), preserved: z.array(Word), dropped: z.array(Word) }),
+});
