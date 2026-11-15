@@ -11,6 +11,7 @@ import type { LedgerStore } from "../../ledger/store";
 import { verifyClaims } from "../../ledger/verify";
 import type { Budget } from "../../listener/budget";
 import type { VisStore } from "../store";
+import { UNCHECKABLE } from "../../report/wording";
 import { buildGapPack, numbersIn, type GapPack, type PackOpts } from "./pack";
 import { OpportunityAnswerSchema, newOpportunityId, type Opportunity } from "./schema";
 
@@ -29,8 +30,6 @@ export type OpportunityCounts = {
 };
 export type OpportunityResult = { opportunities: Opportunity[]; gaps: Gap[]; counts: OpportunityCounts; stopReason?: "budget"; pack?: Pick<GapPack, "counts"> };
 
-/** Words that state an absence or a total. Quotes of single answers cannot show them (the first eval: 7 of 7 such claims failed the independent judge), so a claim using one is dropped. */
-const UNCHECKABLE = /\b(never|only|always|every|everyone|none|nobody|no one|absent|missing|fewer|more often|most)\b/i;
 
 const zero = (): OpportunityCounts => ({
   gapDomains: 0, sources: 0, evidence: 0, drafted: 0, shipped: 0, verified: 0, downgraded: 0, rejected: 0, unverified: 0, invalid: 0,

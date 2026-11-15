@@ -7,6 +7,7 @@ import type { CitationCategory } from "../citations";
 import { windows } from "../citations";
 import { sourceGaps } from "../gaps";
 import type { VisStore } from "../store";
+import { numbersIn } from "../../report/wording";
 
 /**
  * V3-d evidence pack. For the top source gaps, each stored answer behind them becomes a ledger source of type "answer": a short excerpt (the engine,
@@ -29,7 +30,7 @@ export type PackOpts = { today: string; rangeDays: number; maxDomains?: number; 
 
 const HOST = /^[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?$/;
 const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
-export const numbersIn = (s: string): string[] => s.match(/\d+/g) ?? [];
+export { numbersIn };
 
 export async function buildGapPack(deps: PackDeps, projectId: string, opts: PackOpts): Promise<GapPack> {
   const { from } = windows(opts.today, opts.rangeDays);
