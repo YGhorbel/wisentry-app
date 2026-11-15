@@ -52,7 +52,7 @@ describe("writeExperiments", () => {
     const bad = d({ channel: "billboard" }), dup = d({ metric: "click_through_rate" }), digit = d({ channel: "email", metric: "reply_rate", change: "Send 3 notes" });
     const judge: Judge = async (c) => verdict(c.text.startsWith("Skin") ? "partial" : "supported");
     const s = await writeExperiments(deps(w, ok([bad, three[0], dup, digit, three[2]]), judge), "p1", shipped);
-    expect(s.dropped).toEqual({ experiment_shape: 1, experiment_duplicate: 1, experiment_change_rejected: 1, sentence_partial: 1 });
+    expect(s.dropped).toEqual({ experiment_shape: 1, experiment_duplicate: 1, experiment_change_number: 1, sentence_partial: 1 });
     expect(s.experiments).toHaveLength(1);
     expect(s.gaps).toEqual([{ reason: "fewer_experiments" }]);
   });
