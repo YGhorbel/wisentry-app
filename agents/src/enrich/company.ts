@@ -4,6 +4,7 @@ import type { LedgerStore } from "../ledger/store";
 import { BudgetRefused, type LinkupClient } from "../linkup/client";
 import { fetchMarkdown } from "../linkup/fetch-page";
 import type { Brief } from "../brief/schema";
+import { admitEvidence } from "../ledger/admit";
 import { scanForInjection } from "../brief/injection";
 import type { Budget } from "../listener/budget";
 import type { Clock } from "../listener/freshness";
@@ -136,8 +137,9 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
     pagesRead++;
     if (scanForInjection(text).length > 0) { c("pagesSkippedInjection"); continue; }
     const textHash = sha256(text);
-    let src;
-    try { src = await deps.ledger.addSource({ id: newSourceId(), projectId, url, sourceType: "page", fetchedAt: now.toISOString(), language: detectLanguage(text), text, textHash, threadKey: domain }); } catch { c("sourceFailed"); continue; }
+    // P3: the one admission path (source first, quotes after extraction).
+    const src = (await admitEvidence(deps.ledger, { projectId, source: { id: newSourceId(), projectId, url, sourceType: "page", fetchedAt: now.toISOString(), language: detectLanguage(text), text, textHash, threadKey: domain }, quotes: [], tolerant: true })).source;
+    if (!src) { c("sourceFailed"); continue; }
 
     const key = `enrich-extract-v1:${textHash}:${deps.model}`;
     let raw: RawFact[] | undefined;
@@ -164,12 +166,12 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
     for (const f of candidates) {
       const id = `${f.field}\0${f.value.toLowerCase()}`;
       if (have.has(id)) continue;
-      try {
-        const ev = await deps.ledger.addEvidence({ projectId, sourceId: src.id, quote: f.quote, kind: "observed", confidence: 0.7, language: src.language });
+      const r = await admitEvidence(deps.ledger, { projectId, sourceId: src.id, text: src.text, tolerant: true, quotes: [{ quote: f.quote, kind: "observed", confidence: 0.7, language: src.language }] });
+      if (r.evidence[0]) {
         have.add(id);
-        facts.push({ field: f.field, value: f.value, evidenceId: ev.id });
+        facts.push({ field: f.field, value: f.value, evidenceId: r.evidence[0].record.id });
         c("kept");
-      } catch { c("evidenceFailed"); }
+      } else c("evidenceFailed");
     }
   }
 
