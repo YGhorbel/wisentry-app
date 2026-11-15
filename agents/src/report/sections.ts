@@ -21,10 +21,13 @@ const TASKS: Partial<Record<SectionId, string>> = {
 };
 
 /** The claims, their quotes, and the Brief's product name. Stored text is defanged: it is data, never markup. */
-export function sectionPrompt(section: SectionId, claims: GatheredClaim[], brief?: Brief): string {
+export function claimBlocks(claims: GatheredClaim[], brief?: Brief): string {
   const blocks = claims.map((c) =>
     `<claim id="${c.claimId}" type="${c.claimType}" strength="${c.strength}">\n${clip(defang(c.text), 400)}\n${c.quotes.slice(0, 4).map((q) => `<quote>${clip(defang(q), 240)}</quote>`).join("\n")}\n</claim>`);
-  return `${brief ? briefBlock(brief) + "\n" : ""}${blocks.join("\n")}\n${TASKS[section] ?? ""}`;
+  return `${brief ? briefBlock(brief) + "\n" : ""}${blocks.join("\n")}`;
+}
+export function sectionPrompt(section: SectionId, claims: GatheredClaim[], brief?: Brief): string {
+  return `${claimBlocks(claims, brief)}\n${TASKS[section] ?? ""}`;
 }
 
 export const brandNamesOf = (brief?: Brief): string[] => {
