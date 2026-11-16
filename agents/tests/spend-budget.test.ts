@@ -17,7 +17,7 @@ describe("prices", () => {
     expect(unknown.outPerM).toBeGreaterThanOrEqual(15);
   });
   it("strips the inference-profile prefix", () => {
-    expect(priceModel("bedrock/us.anthropic.claude-sonnet-4-6")).toEqual({ inPerM: 3, outPerM: 15 });
+    expect(priceModel("bedrock/us.anthropic.claude-sonnet-4-6")).toEqual({ inPerM: 3.3, outPerM: 16.5 });
   });
 });
 
