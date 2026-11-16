@@ -57,6 +57,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
       configs: {
         default: {
           serviceName: "wisentry-agents",
+          logging: { enabled: false }, // Mastra's own log lines are not forwarded into stored traces: they can echo model or tool text (review, brick 8)
           exporters: [new MastraStorageExporter()],
           spanOutputProcessors: keepTraceText() ? [new SensitiveDataFilter()] : [new SensitiveDataFilter(), new RedactSpanText()] as never, // finding 7: no message text in traces
         },

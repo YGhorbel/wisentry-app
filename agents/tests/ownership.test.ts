@@ -60,8 +60,28 @@ describe("Mastra's built-in workflow routes (finding 67a)", () => {
   });
 });
 
+describe("review fixes (brick 8)", () => {
+  it.each(["/api/%77orkflows/x/start-async", "/%61pi/workflows/x/start-async", "/report%73", "//reports", "/reports//x"])("an encoded or doubled path %s is refused before any route sees it", async (path) => {
+    expect(await call(mk().mw, "POST", path, "alice", "proj-a")).toMatchObject({ reached: false, status: 400 });
+  });
+  it.each(["/api/observability/traces", "/api/logs", "/api/memory/threads", "/api/scores/run", "/api/agents/briefExtractor/generate", "/api/agents/hello/tools/x/execute", "/api/v1/responses", "/api/a2a/x"])("Mastra's built-in %s is closed to the gateway token outside Studio", async (path) => {
+    expect(await call(mk().mw, "POST", path, "alice")).toMatchObject({ reached: false, status: 403 });
+  });
+  it("Studio keeps them, and the hello agent is the one built-in route the gateway may call", async () => {
+    expect((await call(mk({ studio: true }).mw, "POST", "/api/observability/traces", "alice")).reached).toBe(true);
+    expect((await call(mk().mw, "POST", "/api/agents/hello/generate", "alice")).reached).toBe(true);
+    expect((await call(mk().mw, "GET", "/api/agents/hello/generate", "alice")).status).toBe(403);
+  });
+  it("seeding prompts and approving a paid run need consent too", async () => {
+    const { mw } = mk();
+    expect((await call(mw, "POST", "/visibility/seed", "alice", "proj-a")).status).toBe(403);
+    expect((await call(mw, "POST", "/inbox/inb_abcdefghij0123456789/decide", "alice", "proj-a")).status).toBe(403);
+    expect((await call(mw, "GET", "/inbox", "alice", "proj-a")).reached).toBe(true);
+  });
+});
+
 describe("consent", () => {
-  it.each(START_ROUTES.map((r) => [r.method, r.path.source.replace(/\\\//g, "/").replace(/^\^|\$$/g, "")]))("%s %s answers 403 consent_required until the terms are accepted", async (method, path) => {
+  it.each(START_ROUTES.map((r) => [r.method, r.path.source.replace(/\\\//g, "/").replace(/^\^|\$$/g, "").replace("[^/]+", "inb_x")]))("%s %s answers 403 consent_required until the terms are accepted", async (method, path) => {
     const { mw, store } = mk();
     expect(await call(mw, method, path, "alice", "proj-a")).toMatchObject({ reached: false, status: 403, body: { error: "consent_required", version: CONSENT_VERSION } });
     await store.grantConsent("alice", "privacy", CONSENT_VERSION, new Date());
