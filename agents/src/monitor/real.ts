@@ -8,6 +8,9 @@ import type { ProjectStore } from "../projects/store";
 import { pgVisStore } from "../visibility/store-pg";
 import { pgInboxStore } from "../inbox/store";
 import { routeAlertToInbox } from "./inbox";
+import { FEED_MANIFEST } from "../feeds/manifest";
+import { eventCandidates, ingestFeeds, pgEventStore } from "../feeds/events";
+import { liveFeedText } from "../feeds/live";
 import { pgObservationStore } from "./observations";
 import type { MonitorDeps } from "./run";
 import { pgMonitorStore } from "./run-store";
@@ -22,9 +25,15 @@ export function createRealMonitorDeps(opts: { pool: pg.Pool; insight: InsightWor
   const { insight, pool } = opts;
   if (!insight) return undefined;
   const env = opts.env ?? process.env;
+  const vis = pgVisStore(pool);
+  const events = pgEventStore(pool);
+  const cleared = FEED_MANIFEST.filter((f) => f.termsStatus === "cleared");
   return {
     ledger: insight.ledger, themes: pgThemeStore(pool), obs: pgObservationStore(pool), store: pgMonitorStore(pool),
-    vis: pgVisStore(pool), leases: pgLeases(pool), clock: () => new Date(),
+    vis, leases: pgLeases(pool), clock: () => new Date(),
+    events: eventCandidates(events),
+    // No feed is read until the founder has cleared one in the manifest: with an empty manifest nothing here touches the network.
+    ...(cleared.length > 0 ? { ingest: (projectId: string) => ingestFeeds({ ledger: insight.ledger, events, feeds: cleared, getText: liveFeedText(), entities: (p) => vis.listEntities(p), clock: () => new Date() }, projectId) } : {}),
     route: routeAlertToInbox(pgInboxStore(pool), () => new Date()),
     pending: pgPendingPosts(pool), embedder: insight.embedder, spend: insight.spend, price: insight.price,
     nameTheme: async ({ projectId, evidenceIds, budget }) => {

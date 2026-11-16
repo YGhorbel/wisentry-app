@@ -47,6 +47,8 @@ export type MonitorDeps = {
   spend?: SpendDeps; price?: Price; thresholds?: Thresholds;
   /** Market events since the last alert (J-f). */
   events?(projectId: string, today: string): Promise<Candidate[]>;
+  /** Reads the project's cleared feeds and stores the events they name (J-f). Absent: no feed is read. A failure is counted and never stops the run. */
+  ingest?(projectId: string): Promise<{ counts: Record<string, number> }>;
   /** Opens an inbox item for an alert that was routed (J-e). Must be idempotent. */
   route?(alert: AlertRow): Promise<void>;
   /** A scheduled run asks this first: false (the owner withdrew consent, or the project is gone) means the run does nothing. */
@@ -101,6 +103,12 @@ type Ctx = { projectId: string; runId: string; day: string; t: Thresholds; budge
 
 async function work(deps: MonitorDeps, c: Ctx): Promise<Snapshot> {
   const { projectId, day, t, budget, counts } = c;
+  // 0. Market events from cleared feeds (replay or, once a feed is cleared, live). Never fatal.
+  if (deps.ingest) {
+    try { for (const [k, n] of Object.entries((await deps.ingest(projectId)).counts)) bump(counts, `feed_${k}`, n); }
+    catch (e) { logFailure("monitor.ingest", e); bump(counts, "feed_failed"); }
+  }
+
   // 1. New evidence into themes. Embedding trouble never stops the run: what is not embedded waits for the next one.
   try {
     const prep = await prepareEmbeddings({ ledger: deps.ledger, embedder: deps.embedder, budget }, projectId);
