@@ -1,5 +1,6 @@
 import { PostgresStoreVNext } from "@mastra/pg";
 import type pg from "pg";
+import { OBSERVABILITY_RETENTION } from "../privacy/retention";
 
 /**
  * Tables are created by `npm run db:migrate` only (disableInit), never at request time.
@@ -12,6 +13,7 @@ export function createStorage(databaseUrl: string, opts: { disableInit?: boolean
     ...(opts.pool ? { pool: opts.pool } : { connectionString: databaseUrl }),
     schemaName: "mastra",
     disableInit: opts.disableInit ?? true,
+    retention: OBSERVABILITY_RETENTION as never, // finding 7: traces expire after 30 days; sweep with storage.prune()
     observability: { connectionString: databaseUrl, schemaName: "mastra_obs" },
   });
 }

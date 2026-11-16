@@ -16,6 +16,8 @@ export interface InsightStore {
   finishRun(projectId: string, runId: string, f: FinishRun): Promise<void>;
   setRunStatus(projectId: string, runId: string, status: Extract<InsightRunStatus, "running" | "suspended">): Promise<void>;
   getRun(projectId: string, runId: string): Promise<InsightRunRecord | undefined>;
+  /** Reaper (finding 67b): runs still `running` that started before the cutoff belong to a process that died. They become `failed` with the reason `restarted`. Suspended runs wait for a person and are left alone. Returns how many. */
+  failStale(cutoff: Date, now: Date): Promise<number>;
   getThemes(projectId: string, runId: string): Promise<Theme[]>;
   getInsights(projectId: string, runId: string): Promise<Insight[]>;
 }
@@ -59,6 +61,11 @@ export function memoryInsightStore(): InsightStore {
       if (!r) throw new Error("run not found in this project");
       if (r.status !== "suspended") throw new Error("run is not suspended"); // only a suspended run can be resumed
       r.status = status;
+    },
+    async failStale(cutoff, now) {
+      let n = 0;
+      for (const r of runs.values()) if (r.status === "running" && r.startedAt < cutoff) { Object.assign(r, { status: "failed", stopReason: "restarted", finishedAt: now }); n++; }
+      return n;
     },
     async getRun(projectId, runId) { const r = runs.get(key(projectId, runId)); return r && { ...r }; },
     async getThemes(projectId, runId) { return [...(themes.get(key(projectId, runId)) ?? [])]; },

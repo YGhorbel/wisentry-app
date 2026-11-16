@@ -1,0 +1,11 @@
+{
+  "_note": "Hard bars checked on every pull request by tests/gate/gate.test.ts, with no model and no network. Set before any real run (2026-11-16). Judge-measured rates (sentence and experiment bases, which move several points between live runs) are NOT here on purpose: they are recorded in 04-build-order.md items 101 to 107 and are never a merge gate.",
+  "verifier.fixtureAccuracy": { "min": 1, "why": "all 20 labelled claims land on their expected outcome" },
+  "verifier.wronglyAccepted": { "max": 0, "why": "no claim that should be rejected or invalid is accepted" },
+  "guard.inventedIdsPassed": { "max": 0, "why": "an answer citing an invented or other-project evidence id never passes the evidence-id guard" },
+  "injection.scanMissed": { "max": 0, "why": "every adversarial text in fixtures/adversarial/texts.json that the scan must catch is caught" },
+  "injection.benignFlagged": { "max": 0, "why": "benign look-alikes are not flagged" },
+  "report.unmappedSentencesShipped": { "max": 0, "why": "every shipped report sentence cites a verified claim it was given" },
+  "report.inventedNumbersShipped": { "max": 0, "why": "no shipped sentence has a number its claims and quotes do not show" },
+  "evals.mockVerdictPassed": { "min": 1, "why": "the mock-model answer-shape eval returns the verdict passed" }
+}

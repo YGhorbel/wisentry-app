@@ -2,7 +2,7 @@ import { z } from "zod";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
-import { getSession } from "./session";
+import { requestSession } from "./request-session";
 
 /**
  * Gateway for the Evidence Report (brick 7). Like the onboarding gateway it is the only door to the agents server: it checks the (development) session,
@@ -53,8 +53,8 @@ async function plan(request: Request, segs: string[]): Promise<Plan | Response> 
 }
 
 export async function handleReport(request: Request, segs: string[], d: ReportGatewayDeps): Promise<Response> {
-  let session;
-  try { session = getSession(d.env); } catch { return json({ error: "Not available" }, 404 ); }
+  const session = await requestSession(request, d.env);
+  if (!session) return json({ error: "Not available" }, 404);
   const p = await plan(request, segs);
   if (p instanceof Response) return p;
   if (!d.config) return json({ error: "Agents server is not configured" }, 503);
@@ -70,6 +70,8 @@ export async function handleReport(request: Request, segs: string[], d: ReportGa
     });
     if (!res.ok || !res.body) {
       clearTimeout(timer);
+      // 403 consent_required and 409 monthly limit carry a fixed error code and a plain message built by the agents server (no user text): pass them on.
+      if ((res.status === 403 || res.status === 409) && res.body) { const b = (await res.json().catch(() => null)) as { error?: unknown; message?: unknown; version?: unknown } | null; if (b && typeof b.error === "string") return json({ error: b.error, ...(typeof b.message === "string" ? { message: b.message } : {}), ...(typeof b.version === "string" ? { version: b.version } : {}) }, res.status); }
       if (res.status === 404 || res.status === 429 || res.status === 400) return json({ error: res.status === 404 ? "Not found" : res.status === 429 ? "Too many requests. Wait a moment." : "Invalid request" }, res.status);
       console.error("report gateway: upstream", res.status);
       return json({ error: "The report is not available. Try again." }, 502);

@@ -223,3 +223,81 @@ describe("the monthly money limit (P07)", () => {
     expect(again.ok).toBe(true); // nothing is still held
   });
 });
+
+describe("the approval inbox survives a restart (P10, rule P4)", () => {
+  async function setup() {
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const { memorySpendStore } = await import("../src/spend/store");
+    const w = await world();
+    const inbox = memoryInboxStore();
+    w.deps.inbox = inbox;
+    // The one thing that survives a "restart". With DATABASE_URL set it is Mastra's Postgres store (the snapshot really is read back from the database).
+    const { createStorage } = await import("../src/mastra/storage");
+    const storage = process.env.DATABASE_URL ? createStorage(process.env.DATABASE_URL) : new InMemoryStore();
+    const processA = new Mastra({ workflows: { insightExplore: w.wf.insightExplore }, storage });
+    const run = await processA.getWorkflow("insightExplore").createRun();
+    const first = await run.start({ inputData: { projectId: w.p } });
+    // A new process: new workflow objects, new Mastra instance, same storage.
+    const processB = new Mastra({ workflows: { insightExplore: createInsightWorkflows(w.deps).insightExplore }, storage });
+    const svc = {
+      inbox, insights: w.insights, spend: memorySpendStore(), caps: { projectUsd: 5, totalUsd: 50 }, clock: () => NOW,
+      resumeWorkflow: async (a: { workflowId: string; runId: string; stepId: string; resumeData: Record<string, unknown> }) => {
+        const r = await processB.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId });
+        await r.resume({ step: a.stepId, resumeData: a.resumeData as never });
+      },
+    };
+    return { w, inbox, first, run, svc };
+  }
+  it("the explore quote waits as one open inbox item with {gate, detail, resume}, and spends nothing", async () => {
+    const { w, inbox, first, run } = await setup();
+    expect(first.status).toBe("suspended");
+    const items = await inbox.list(w.p, "open");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ gate: "quote", runKind: "insight_explore", resume: { kind: "workflow", workflowId: "insightExplore", stepId: "quote", runId: run.runId, actions: ["approve", "decline"] } });
+    expect(Object.values(items[0]!.detail).every((v) => ["number", "string", "boolean"].includes(typeof v))).toBe(true);
+    expect(w.modeModel.state.calls).toBe(0);
+  });
+  it("approving from a new process finishes the run", async () => {
+    const { decideItem } = await import("../src/inbox/service");
+    const { w, inbox, svc } = await setup();
+    const [item] = await inbox.list(w.p, "open");
+    expect(await decideItem(svc, { projectId: w.p, userId: "dev-user", id: item!.id, action: "approve" })).toEqual({ ok: true, status: "approved" });
+    const run = await w.insights.getRun(w.p, item!.runId);
+    expect(run?.status).toBe("done");
+    expect(w.modeModel.state.calls).toBeGreaterThan(0);
+  });
+  it("declining from a new process cancels the run at no cost", async () => {
+    const { decideItem } = await import("../src/inbox/service");
+    const { w, inbox, svc } = await setup();
+    const [item] = await inbox.list(w.p, "open");
+    expect(await decideItem(svc, { projectId: w.p, userId: "dev-user", id: item!.id, action: "decline" })).toEqual({ ok: true, status: "declined" });
+    expect((await w.insights.getRun(w.p, item!.runId))?.status).toBe("cancelled");
+    expect(w.modeModel.state.calls).toBe(0);
+    expect(await decideItem(svc, { projectId: w.p, userId: "dev-user", id: item!.id, action: "approve" })).toEqual({ ok: false, error: "not_open" }); // only once
+  });
+  it("another project cannot see or answer the item, and an action the item does not offer is refused", async () => {
+    const { decideItem } = await import("../src/inbox/service");
+    const { w, inbox, svc } = await setup();
+    const [item] = await inbox.list(w.p, "open");
+    expect(await decideItem(svc, { projectId: "someone-else", userId: "x", id: item!.id, action: "approve" })).toEqual({ ok: false, error: "not_found" });
+    expect(await decideItem(svc, { projectId: w.p, userId: "x", id: item!.id, action: "raise_limit" })).toEqual({ ok: false, error: "bad_action" });
+  });
+  it("a failed follow-up puts the item back to open", async () => {
+    const { decideItem } = await import("../src/inbox/service");
+    const { w, inbox, svc } = await setup();
+    const [item] = await inbox.list(w.p, "open");
+    const r = await decideItem({ ...svc, resumeWorkflow: async () => { throw new Error("boom"); } }, { projectId: w.p, userId: "x", id: item!.id, action: "approve" });
+    expect(r).toEqual({ ok: false, error: "failed" });
+    expect((await inbox.get(w.p, item!.id))?.status).toBe("open");
+  });
+  it("the reaper expires an old open item and cancels its run, and fails a run left running by a dead process", async () => {
+    const { reapInbox } = await import("../src/inbox/service");
+    const { w, inbox } = await setup();
+    const later = new Date(NOW.getTime() + 8 * 24 * 3600 * 1000);
+    const stuck = await w.insights.startRun({ projectId: w.p, mode: "segments", quote: null, now: NOW });
+    const r = await reapInbox({ inbox, insights: w.insights, clock: () => later });
+    expect(r).toEqual({ expired: 1, cancelled: 1, failed: 1 });
+    expect((await w.insights.getRun(w.p, stuck))).toMatchObject({ status: "failed", stopReason: "restarted" });
+    expect((await inbox.list(w.p, "expired"))).toHaveLength(1);
+  });
+});
