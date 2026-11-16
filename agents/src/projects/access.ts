@@ -1,4 +1,5 @@
 import { registerApiRoute } from "@mastra/core/server";
+import { logFailure } from "../brief/log";
 import { hasValidToken, resolveTrustedIdentity, resolveTrustedUser } from "../auth";
 import type { ProjectStore } from "./store";
 
@@ -13,6 +14,7 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/visibility\/run$/ },
   { method: "POST", path: /^\/insights\/explore$/ },
   { method: "POST", path: /^\/visibility\/seed$/ },
+  { method: "POST", path: /^\/monitor\/run$/ },
   { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
 
@@ -23,6 +25,8 @@ export type AccessDeps = {
   store: ProjectStore; internalToken: string;
   /** Development only: an unknown project is created for the first user who names it. Production projects are created by sign-up. */
   autoCreate: boolean;
+  /** Called after a founder accepts the terms, with their project id: scheduled work (Listener, visibility, monitor) is created here. */
+  onConsented?: (projectId: string) => Promise<void>;
   /** Development only: the fixed dev user has already accepted the terms. */
   devConsentUser?: string;
   /** Studio (development) may use Mastra's own routes. */
@@ -79,7 +83,7 @@ export function createProjectRoutes(deps: Pick<AccessDeps, "store" | "internalTo
 }
 
 /** GET /consent shows the terms and whether this user accepted; POST accepts the current version; DELETE withdraws. */
-export function createConsentRoutes(deps: Pick<AccessDeps, "store" | "internalToken" | "now">) {
+export function createConsentRoutes(deps: Pick<AccessDeps, "store" | "internalToken" | "now" | "onConsented">) {
   const user = (c: C) => resolveTrustedUser(c.req.header("authorization"), c.req.header("x-wisentry-user"), deps.internalToken);
   const now = () => (deps.now ?? (() => new Date()))();
   return [
@@ -92,6 +96,7 @@ export function createConsentRoutes(deps: Pick<AccessDeps, "store" | "internalTo
       const body = (await c.req.json().catch(() => null)) as { version?: unknown } | null;
       if (body?.version !== CONSENT_VERSION) return c.json({ error: "Invalid request" }, 400); // accepting an old version is refused
       await deps.store.grantConsent(u, "privacy", CONSENT_VERSION, now());
+      if (deps.onConsented) await deps.onConsented(`proj-${u}`).catch((e) => logFailure("consent.onConsented", e));
       return c.json({ accepted: true, version: CONSENT_VERSION });
     } }),
     registerApiRoute("/consent", { method: "DELETE", handler: async (c) => {
