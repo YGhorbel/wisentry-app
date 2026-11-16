@@ -1,0 +1,34 @@
+{
+ "fingerprint": {
+  "files": {
+   "brief/agents/extractor.ts": "3a8e6c73c5c2c2a45d6f6f4f28b0a7806667bc970ca1da0331146cd00f4f0ad8",
+   "brief/agents/suggester.ts": "08638425f32c28a6fec8f4bd1952a346c1c58da6853ce3b7bb5ff3ce8cba161f",
+   "enrich/extract.ts": "a4d8e093653ac11fe2ef708bb07b68212d74887618535b2bcb47c5d73b4ef932",
+   "insights/agents.ts": "87b037401fae6d1ec0ba41b7dba64cae3703ebecfba3b9d447552493bb68142a",
+   "insights/label.ts": "061a1ef4d0f795f176067765e87d0d5a6f8457fb9aea57b5f920f9109b8b6a20",
+   "insights/quotes.ts": "ac00c01c933c48692198a9c5ccf9ec212e9b58553de831762193bb197913511c",
+   "ledger/judge.ts": "1fbc3d6e7bbdadcb1ec0aafa01e7ce2ab452e4f21fb0d78f8e6b41079da458ef",
+   "listener/classifier.ts": "c27dd5a608532ffa87d9103d5012d16993723c68a756acea223b3376f00c12a8",
+   "mastra/agents/hello.ts": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "onboarding/agents.ts": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "report/contradictions.ts": "f243bd309a3fd94a3f53efe9c5205ee1e63b3675984c0cb16cb20faba29c98d5",
+   "report/experiments.ts": "d50976717b276134873c044b7c700383cbf55c2922668f67ab580a42f7ae64aa",
+   "report/readthrough.ts": "692bc74a54507a6113dee44a9c10678ac971b0d35c15f600889272866f22103c",
+   "report/sections.ts": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "report/wording.ts": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "report/writer.ts": "da03ef0f5516a5fbdb628e3bee9d7820c8f0c774f0877ddc7ca40fca7c71d1f6",
+   "visibility/judge/llm.ts": "7372c196874b1f954410942221192b231020693b2f837583ac0645cfebe256e6",
+   "visibility/opportunities/agent.ts": "90ef243b647beb7b6160cd997bc0abb26f8e68e45db1846b762378067e00a391",
+   "visibility/prompt-suggester.ts": "f69524d29eb8d588c974fca28b453341cabc519e0172acacf31a3fe8bd3f4fcb"
+  },
+  "models": "fcb8cb585a917a7ed794ba0d0377a1976e841c8a5053f4945bbf3e3cd7a95aff",
+  "combined": "05a9f78af32310539f8ae2f924d86f1acd5eef312e8a3ae2dd6962d1fc4e3339"
+ },
+ "evidence": {
+  "items": "04-build-order.md items 101 to 107 (report, experiments), 86 (Verifier), 70 (insights)",
+  "date": "2026-11-15",
+  "note": "Seeded from the live runs in 04-build-order.md items 101 to 107 (and 86, 70). No new run: no prompt or model changed after them.",
+  "eval": "report, experiments, insights, verifier (last live results)",
+  "result": "seeded, no result file"
+ }
+}

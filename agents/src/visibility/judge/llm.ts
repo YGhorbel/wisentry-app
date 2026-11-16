@@ -2,6 +2,7 @@ import { Agent } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { UnicodeNormalizer } from "@mastra/core/processors";
 import { z } from "zod";
+import { scanForInjection } from "../../brief/injection";
 import { logFailure } from "../../brief/log";
 import type { Verdict } from "../types";
 
@@ -65,6 +66,8 @@ export function createVisJudgeAgent(model: MastraModelConfig) {
 export function makeLlmJudge(agent: Agent, modelId: string): MentionJudge {
   return async (input, opts) => {
     if (opts.signal?.aborted) return { kind: "unavailable", cause: "aborted" };
+    // An answer engine's text is third-party text: a phrase aimed at an AI leaves this answer unjudged (it stays pending), never judged by a model that was told what to say.
+    if (scanForInjection([input.answerText, ...input.entities.flatMap((e) => [e.name, ...e.passages.map((p) => p.text)])].join("\n")).length > 0) return { kind: "unavailable", cause: "injection_blocked" };
     try {
       const res = await agent.generate(buildJudgePrompt(input), {
         ...(opts.signal ? { abortSignal: opts.signal } : {}),

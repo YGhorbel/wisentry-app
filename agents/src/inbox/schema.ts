@@ -1,0 +1,30 @@
+import { z } from "zod";
+
+/**
+ * P4: a step that must wait for a person suspends with `{gate, detail, resume}`. The same three fields are one row of the inbox.
+ * `detail` holds ids and numbers only (a quote, a limit, a run id), never text from a post, a page or a founder.
+ */
+export const GATES = ["quote", "monthly_cap", "brief_change"] as const;
+export const ACTIONS = ["approve", "decline", "raise_limit", "wait"] as const;
+export const Gate = z.enum(GATES);
+export const Action = z.enum(ACTIONS);
+export const Detail = z.record(z.string().max(40), z.union([z.string().max(80), z.number(), z.boolean(), z.null()]));
+export const Resume = z.object({
+  /** `workflow`: a Mastra run suspended at a step; `limit`: raising the project's monthly limit; `none`: nothing to continue (the decision is only recorded). */
+  kind: z.enum(["workflow", "limit", "none"]),
+  workflowId: z.string().max(80).optional(),
+  runId: z.string().max(200).optional(),
+  stepId: z.string().max(80).optional(),
+  actions: z.array(Action).min(1).max(4),
+});
+export const GatePayload = z.object({ gate: Gate, detail: Detail, resume: Resume });
+export type GatePayload = z.infer<typeof GatePayload>;
+export type ActionId = z.infer<typeof Action>;
+export type InboxStatus = "open" | "approved" | "declined" | "expired" | "cancelled";
+export type InboxItem = GatePayload & { id: string; projectId: string; status: InboxStatus; runKind: string; runId: string; createdAt: Date; expiresAt: Date; decidedAt?: Date; decidedBy?: string };
+
+const suffix = () => { const a = "abcdefghijklmnopqrstuvwxyz0123456789"; let s = ""; for (let i = 0; i < 20; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
+export const newInboxId = (): string => `inb_${suffix()}`;
+export const INBOX_ID = /^inb_[a-z0-9]{20}$/;
+/** An open item that nobody decides is closed after this long (and the run it waits for is cancelled). */
+export const ITEM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
