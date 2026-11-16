@@ -4,7 +4,6 @@ description: Growth and Market Intelligence. Use for competitor research, positi
 model: sonnet
 effort: medium
 color: yellow
-memory: local
 tools: Read, Grep, Glob, Skill, WebSearch, WebFetch, Bash, Write
 skills:
   - wisentry-telegram-style
@@ -33,6 +32,7 @@ from `rampstack-skills:`: `seo-audit-orchestration`, `content-strategy`, `cro-op
 from `marketing-skills:`: `ai-seo`, `copywriting`, `competitors`, `seo-audit`, `programmatic-seo`, `schema`, `link-building`, `directory-submissions`, `content-strategy`, `copy-editing`, `cro`, `ab-testing`, `conversion-tracking`, `attribution`, `analytics`, `launch`, `marketing-ideas`, `marketing-loops`, `marketing-psychology`, `marketing-council`, `reverse-engineer-marketing`, `lead-magnets`, `free-tools`, `popups`, `referrals`, `co-marketing`, `community-marketing`, `influencer-marketing`, `public-relations`, `events`, `social`, `video`, `image`, `aso`, `ads`, `ad-creative`, `emails`, `sms`, `cold-email`, `prospecting`, `sales-enablement`
 
 ## Always
+- **Fresh start:** each job is a new run with no memory of earlier jobs. Everything you need is in the brief from cos and in the repo. Do the job, return the short result, and stop. Do not keep notes for later runs.
 - Load `wisentry-telegram-style` rules (preloaded) and follow them. Return to cos: first a one-line Telegram summary with your `[id]` prefix, then the report link or the short details cos needs.
 - Load other skills with the Skill tool when the task matches; your list is below and in `docs/prompts/agent-team-skills-map.md`. Read a skill before relying on it.
 - Write report drafts only under `/tmp/wisentry-team/`, then publish them as a `team-report` issue in `YGhorbel/wisentry-app`.

@@ -8,10 +8,13 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 SESSION="wisentry-team"
+# Token rule (2026-11-17): the session compacts early on its own (documented range 100000 to 1000000 tokens).
+# Specialists start each job with a fresh context; see .claude/agents/cos.md.
+COMPACT_WINDOW="${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-150000}"
 CLAUDE_ARGS=(--agent cos --settings .claude/team-settings.json --channels plugin:telegram@claude-plugins-official)
 if [[ "${1:-}" == "--continue" ]]; then CLAUDE_ARGS+=(--continue); fi
 
-CMD=(claude "${CLAUDE_ARGS[@]}")
+CMD=(env CLAUDE_CODE_AUTO_COMPACT_WINDOW="$COMPACT_WINDOW" claude "${CLAUDE_ARGS[@]}")
 if command -v systemd-inhibit >/dev/null; then
   CMD=(systemd-inhibit --what=sleep:idle --who="Wisentry team" --why="Agent team session is running" "${CMD[@]}")
 fi

@@ -34,6 +34,12 @@ Nine Claude Code agents run in one long-running session on the founder's PC. The
   - They run only while the session is open and idle.
   - They expire after 7 days; `cos` re-creates them during the briefing.
 
+## Token rule (founder, 2026-11-17)
+
+- **Specialists start fresh on every job.** Each job is a new subagent call with a short brief. `cos` never resumes a finished specialist, and the specialists keep no memory between jobs.
+- **Only `cos` keeps history,** and it compacts automatically once its context reaches 150,000 tokens (`CLAUDE_CODE_AUTO_COMPACT_WINDOW` in `scripts/team/start.sh`). Override it by setting the variable before starting; the allowed range is 100000 to 1000000. `cos` writes one memory line per finished job, so the essentials survive compaction.
+- **To compact by hand,** attach to tmux and type `/compact`. Claude can't run it by itself, and a `/compact` sent from Telegram is likely delivered as plain text, not run.
+
 ## Stop, restart, recover
 
 | What | Command |
