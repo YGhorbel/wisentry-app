@@ -65,6 +65,9 @@ jobs:
       - name: Test (mock-model eval, no network)
         run: npm test
 
+      - name: Quality gate (hard bars and prompt lock, no model)
+        run: npm run gate
+
   fetcher:
     name: Fetcher package (typecheck, test)
     runs-on: ubuntu-latest

@@ -19,6 +19,8 @@ import { runMode, type ModeResult } from "./run";
 import { newThemeId, type Gap, type Insight, type InsightMode, type Theme } from "./schema";
 import type { InsightStore } from "./store";
 import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
+import { Detail, Resume } from "../inbox/schema";
+import type { InboxStore } from "../inbox/store";
 
 /**
  * One workflow per mode (02-agent-design.md 5.5). Steps pass ids and numbers only: traces store step input and output, and evidence text,
@@ -41,6 +43,8 @@ export type InsightWorkflowDeps = {
   minSim?: number;
   /** Monthly money limits (P07). Without it a run only has its own caps, as in tests. */
   spend?: SpendDeps;
+  /** The approval inbox (P10). When set, the explore quote also becomes an inbox item. */
+  inbox?: InboxStore;
 };
 
 const Input = z.object({ projectId: z.string().min(1).max(200) });
@@ -57,6 +61,8 @@ const Result = z.object({
 export type InsightResult = z.infer<typeof Result>;
 
 const FLAT_QUOTES = 40;
+/** Only short strings, numbers and booleans from a quote reach an inbox item: ids and amounts, never text. */
+const numbersOf = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([k, v]) => k.length <= 40 && (typeof v === "number" || typeof v === "boolean" || (typeof v === "string" && v.length <= 40))).map(([k, v]) => [k, v as string | number | boolean]));
 class SkipRun extends Error {}
 /** Dollars held in the monthly record for one insight run (SPEND_HOLD_USD_INSIGHT). */
 const insightHoldUsd = (env: Record<string, string | undefined> = process.env): number => { const n = Number(env.SPEND_HOLD_USD_INSIGHT); return env.SPEND_HOLD_USD_INSIGHT?.trim() && Number.isFinite(n) && n > 0 ? n : 0.4; };
@@ -228,20 +234,23 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
 }
 
 const ExploreResume = z.object({ approve: z.boolean() });
-const ExploreSuspend = z.object({ runId: z.string(), quote: z.record(z.string(), z.unknown()) });
+const ExploreSuspend = z.object({ runId: z.string(), quote: z.record(z.string(), z.unknown()), gate: z.literal("quote"), detail: Detail, resume: Resume });
 
 function exploreWorkflow(deps: InsightWorkflowDeps) {
   const mode = "explore" as const;
   const quoteStep = createStep({
     id: "quote", inputSchema: Input, outputSchema: Mid, resumeSchema: ExploreResume, suspendSchema: ExploreSuspend,
-    execute: async ({ inputData, resumeData, suspendData, suspend }) => {
+    execute: async ({ inputData, resumeData, suspendData, suspend, runId: workflowRunId }) => {
       const projectId = inputData.projectId;
       if (!resumeData) {
         const caps = deps.caps(mode);
         const n = (await deps.ledger.searchEvidence(projectId, { k: 150, kinds: ["observed", "inferred"] })).length;
         const quote = quoteInsightRun(mode, caps, n, !!deps.embedder, deps.price);
         const runId = await deps.insights.startRun({ projectId, mode, quote, status: "suspended", now: deps.clock() });
-        return await suspend({ runId, quote: quote as unknown as Record<string, unknown> });
+        // P4: the wait is `{gate, detail, resume}`, and the same three fields are an inbox item the founder can answer after a restart.
+        const gate = { gate: "quote" as const, detail: numbersOf({ mode: mode as string, ...(quote as unknown as Record<string, unknown>) }), resume: { kind: "workflow" as const, workflowId: "insightExplore", runId: workflowRunId, stepId: "quote", actions: ["approve" as const, "decline" as const] } };
+        await deps.inbox?.open({ projectId, runKind: "insight_explore", runId, now: deps.clock(), ...gate });
+        return await suspend({ runId, quote: quote as unknown as Record<string, unknown>, ...gate });
       }
       const runId = suspendData?.runId;
       if (!runId) throw new Error("explore resumed without a run");

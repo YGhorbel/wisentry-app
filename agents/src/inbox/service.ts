@@ -1,0 +1,69 @@
+import { logFailure } from "../brief/log";
+import type { InsightStore } from "../insights/store";
+import type { SpendStore } from "../spend/store";
+import type { ActionId as Action, InboxItem } from "./schema";
+import type { InboxStore } from "./store";
+
+export type InboxDeps = {
+  inbox: InboxStore; insights: InsightStore; spend: SpendStore;
+  caps: { projectUsd: number; totalUsd: number };
+  clock: () => Date;
+  /** Continues a suspended Mastra run from its stored snapshot, so it works after a restart. */
+  resumeWorkflow(a: { workflowId: string; runId: string; stepId: string; resumeData: Record<string, unknown> }): Promise<void>;
+};
+export type DecideResult = { ok: true; status: "approved" | "declined" } | { ok: false; error: "not_found" | "not_open" | "bad_action" | "failed" };
+
+const OUTCOME: Record<Action, "approved" | "declined"> = { approve: "approved", raise_limit: "approved", decline: "declined", wait: "declined" };
+const DEFAULT_RAISE_USD = 5;
+
+/**
+ * Answers one inbox item. The item is claimed first (only an open item can be decided, and only once); then what it waits for is continued.
+ * If that fails the item is put back to open so the person can try again, and the failure is logged by class only.
+ */
+export async function decideItem(deps: InboxDeps, a: { projectId: string; userId: string; id: string; action: Action }): Promise<DecideResult> {
+  const item = await deps.inbox.get(a.projectId, a.id);
+  if (!item) return { ok: false, error: "not_found" };
+  if (!item.resume.actions.includes(a.action)) return { ok: false, error: "bad_action" };
+  if (!(await deps.inbox.decide(a.projectId, a.id, OUTCOME[a.action], a.userId, deps.clock()))) return { ok: false, error: "not_open" };
+  try {
+    if (item.resume.kind === "workflow") {
+      const { workflowId, runId, stepId } = item.resume;
+      if (!workflowId || !runId || !stepId) throw new Error("inbox item has no workflow to continue");
+      await deps.resumeWorkflow({ workflowId, runId, stepId, resumeData: { approve: a.action === "approve" } });
+    } else if (item.resume.kind === "limit" && a.action === "raise_limit") {
+      const current = (await deps.spend.limit(a.projectId)) ?? deps.caps.projectUsd;
+      const raise = typeof item.detail.raiseUsd === "number" && item.detail.raiseUsd > 0 ? item.detail.raiseUsd : DEFAULT_RAISE_USD;
+      await deps.spend.setLimit(a.projectId, Math.min(current + raise, deps.caps.totalUsd)); // never above the overall limit
+    }
+  } catch (e) {
+    logFailure("inbox.decide", e);
+    await deps.inbox.reopen(a.projectId, a.id).catch((x) => logFailure("inbox.reopen", x));
+    return { ok: false, error: "failed" };
+  }
+  return { ok: true, status: OUTCOME[a.action] };
+}
+
+const STALE_RUN_MS = 30 * 60 * 1000;
+/**
+ * Reaper (finding 67b), run at boot and every 10 minutes. An open item past its time is expired and the run it waits for is cancelled;
+ * an insight run still `running` after 30 minutes belonged to a process that died and becomes `failed` (`restarted`).
+ */
+export async function reapInbox(deps: Pick<InboxDeps, "inbox" | "insights" | "clock">): Promise<{ expired: number; cancelled: number; failed: number }> {
+  const now = deps.clock();
+  const due: InboxItem[] = await deps.inbox.expireDue(now);
+  let cancelled = 0;
+  for (const i of due) {
+    if (i.runKind !== "insight_explore") continue;
+    try { await deps.insights.finishRun(i.projectId, i.runId, { status: "cancelled", stopReason: "expired", counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: null, gaps: [], now }); cancelled++; }
+    catch (e) { logFailure("inbox.reap.cancel", e); }
+  }
+  const failed = await deps.insights.failStale(new Date(now.getTime() - STALE_RUN_MS), now);
+  return { expired: due.length, cancelled, failed };
+}
+
+export function startInboxReaper(deps: Pick<InboxDeps, "inbox" | "insights" | "clock">, log: (l: string) => void = console.info, everyMs = 10 * 60 * 1000): () => void {
+  const run = () => reapInbox(deps).then((r) => { if (r.expired || r.cancelled || r.failed) log(JSON.stringify({ event: "inbox_reap", ...r })); }, (e) => logFailure("inbox.reap", e));
+  void run();
+  const t = setInterval(run, everyMs); t.unref();
+  return () => clearInterval(t);
+}

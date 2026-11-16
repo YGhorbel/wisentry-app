@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AgentsClientConfig } from "./client";
-import { getSession } from "./session";
+import { requestSession } from "./request-session";
 
 /**
  * Gateway for the privacy consent (brick 8b). GET shows the terms and whether this user accepted; POST accepts a version; DELETE withdraws.
@@ -11,8 +11,8 @@ const Accept = z.object({ version: z.string().min(1).max(40) }).strict();
 export type ConsentGatewayDeps = { env: Record<string, string | undefined>; config: AgentsClientConfig | null; fetchFn?: typeof fetch };
 
 export async function handleConsent(request: Request, d: ConsentGatewayDeps): Promise<Response> {
-  let session;
-  try { session = getSession(d.env); } catch { return json({ error: "Not available" }, 404); }
+  const session = await requestSession(request, d.env);
+  if (!session) return json({ error: "Not available" }, 404);
   if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Not found" }, 404);
   let body: unknown;
   if (request.method === "POST") {

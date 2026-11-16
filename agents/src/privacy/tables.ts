@@ -9,7 +9,7 @@ export const PROJECT_TABLES = [
   "vis_mentions", "vis_daily", "vis_answers", "vis_runs", "vis_prompts", "vis_entities", "vis_settings", "project_leases",
   "listener_signals", "listener_posts", "listener_jobs", "listener_runs", "classifier_cache",
   "claims", "evidence", "ledger_sources",
-  "briefs", "onboardings",
+  "briefs", "onboardings", "inbox_items",
   "spend_events", "spend_holds", "project_limits",
 ] as const;
 /** Large vector columns left out of an export. */

@@ -1,3 +1,4 @@
+import { scanForInjection } from "../../brief/injection";
 import type { Agent } from "@mastra/core/agent";
 import { RequestContext } from "@mastra/core/request-context";
 import { diagnoseUnparsed } from "../../brief/diagnose";
@@ -25,7 +26,7 @@ export type OpportunityDeps = { ledger: LedgerStore; store: VisStore; agent: Age
 export type OpportunityInput = PackOpts & { projectId: string; runId: string; budget: Budget; signal?: AbortSignal };
 export type OpportunityCounts = {
   gapDomains: number; sources: number; evidence: number; drafted: number; shipped: number; verified: number; downgraded: number; rejected: number; unverified: number; invalid: number;
-  unknownDomain: number; evidenceOutsideDomain: number; wrongClaimType: number; numberNotShown: number; uncheckableWording: number; partiallySupported: number; duplicate: number;
+  unknownDomain: number; injectionBlocked: number; evidenceOutsideDomain: number; wrongClaimType: number; numberNotShown: number; uncheckableWording: number; partiallySupported: number; duplicate: number;
   guardBlocked: number; answerFallback: number; answerError: number; budgetRefused: number;
 };
 export type OpportunityResult = { opportunities: Opportunity[]; gaps: Gap[]; counts: OpportunityCounts; stopReason?: "budget"; pack?: Pick<GapPack, "counts"> };
@@ -33,7 +34,7 @@ export type OpportunityResult = { opportunities: Opportunity[]; gaps: Gap[]; cou
 
 const zero = (): OpportunityCounts => ({
   gapDomains: 0, sources: 0, evidence: 0, drafted: 0, shipped: 0, verified: 0, downgraded: 0, rejected: 0, unverified: 0, invalid: 0,
-  unknownDomain: 0, evidenceOutsideDomain: 0, wrongClaimType: 0, numberNotShown: 0, uncheckableWording: 0, partiallySupported: 0, duplicate: 0, guardBlocked: 0, answerFallback: 0, answerError: 0, budgetRefused: 0,
+  unknownDomain: 0, injectionBlocked: 0, evidenceOutsideDomain: 0, wrongClaimType: 0, numberNotShown: 0, uncheckableWording: 0, partiallySupported: 0, duplicate: 0, guardBlocked: 0, answerFallback: 0, answerError: 0, budgetRefused: 0,
 });
 
 export async function runOpportunities(deps: OpportunityDeps, input: OpportunityInput): Promise<OpportunityResult> {
@@ -44,6 +45,8 @@ export async function runOpportunities(deps: OpportunityDeps, input: Opportunity
   counts.gapDomains = pack.domains.length; counts.sources = pack.counts.sources; counts.evidence = pack.counts.evidence;
   if (pack.domains.length === 0) return { opportunities: [], gaps: [{ reason: "no_gaps" }], counts, pack };
 
+  // Domain names and counts come from answer engines' citations (attacker-controlled text); the quotes were scanned when they were admitted as evidence. Scan the whole prompt once more before it reaches the model.
+  if (scanForInjection(pack.prompt).length > 0) { counts.injectionBlocked = 1; return { opportunities: [], gaps: [{ reason: "injection_blocked" }], counts, pack }; }
   const meter = newMeter(budget);
   const requestContext = new RequestContext();
   requestContext.set(LEDGER_PROJECT_KEY, projectId);
