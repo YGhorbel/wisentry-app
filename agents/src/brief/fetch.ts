@@ -21,6 +21,8 @@ export type FetchDeps = {
   maxBytes?: number;
   timeoutMs?: number;
   maxRedirects?: number;
+  /** Extra content types accepted besides HTML (a substring match, for example "xml" for a feed). Default: none. */
+  extraContentTypes?: string[];
   /** Test-only: skip the port and address checks so a local server can stand in for the internet. */
   unsafeAllowLocalForTests?: boolean;
 };
@@ -106,7 +108,7 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
       if (res.status < 200 || res.status >= 300) throw new Fail("http_error", res.status);
       if (res.truncated) throw new Fail("too_large");
       const type = (res.headers["content-type"] ?? "").toLowerCase();
-      if (!type.includes("text/html") && !type.includes("application/xhtml")) throw new Fail("bad_content_type");
+      if (!["text/html", "application/xhtml", ...(deps.extraContentTypes ?? [])].some((t) => type.includes(t))) throw new Fail("bad_content_type");
       return { ok: true, finalUrl: url.toString(), status: res.status, html: res.body };
     }
     throw new Fail("too_many_redirects");

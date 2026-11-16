@@ -87,6 +87,11 @@ const CORE: Reason[] = [
   r("cooldown", "drop", "Cooldown", "the same alert was raised for the same subject inside the cooldown"),
   r("alert_cap", "drop", "Alert cap", "the run already sent its limit of alerts to the inbox, so this one is only counted"),
   r("no_new_evidence", "gap", "No new evidence", "the monitor found no new evidence since its last run"),
+  r("feed_terms_blocked", "refusal", "Feed terms not cleared", "the feed's terms are pending or blocked, so it is not read"),
+  r("feed_platform_banned", "refusal", "Platform never read", "the feed is on a platform we never read (Reddit, X and similar)"),
+  r("feed_unreadable", "gap", "Feed unreadable", "the feed could not be fetched or held no items"),
+  r("no_competitors", "gap", "No competitors tracked", "no enabled competitor, so no feed item can be matched"),
+  r("no_url", "drop", "No address", "a feed item has no usable web address"),
   r("baseline_run", "gap", "Baseline run", "the first monitor run only records the starting state and raises no alerts"),
 ];
 

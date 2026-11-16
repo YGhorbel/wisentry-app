@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Synthetic Blog</title>
+  <entry>
+    <title>Rivalco launches a new weekly box</title>
+    <link rel="self" href="https://blog.example/feed/entry-1"/>
+    <link rel="alternate" href="https://blog.example/posts/rivalco-weekly-box"/>
+    <updated>2026-11-19T12:00:00Z</updated>
+    <summary type="html">&amp;lt;p&amp;gt;The company introduced a new weekly box today.&amp;lt;/p&amp;gt;</summary>
+  </entry>
+  <entry>
+    <title>A post with a bad date</title>
+    <link href="https://blog.example/posts/bad-date"/>
+    <updated>not a date</updated>
+    <content>Nothing about anyone we track.</content>
+  </entry>
+</feed>
