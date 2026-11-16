@@ -1,10 +1,11 @@
 /**
  * Data contract of the approval inbox (P10), for the founder's inbox page. Types only: the page itself is not built here.
+ * An `alert` item comes from the monitor (step J): detail holds the alert id, its rule, the subject id and day, and the before/after numbers (`b_*` and `a_*`); the evidence it cites is read from `GET /api/monitor/alerts`.
  * Read through `GET /api/inbox`; answer through `POST /api/inbox/:id/decide` with `{action}`; start an explore run (which then waits in the inbox
  * for its quote to be approved) with `POST /api/inbox/explore`. Every item holds numbers and ids only, never text from a post or a founder.
  */
-export type InboxGate = "quote" | "monthly_cap" | "brief_change";
-export type InboxAction = "approve" | "decline" | "raise_limit" | "wait";
+export type InboxGate = "quote" | "monthly_cap" | "brief_change" | "alert";
+export type InboxAction = "approve" | "decline" | "raise_limit" | "wait" | "acknowledge" | "dismiss";
 export type InboxStatus = "open" | "approved" | "declined" | "expired" | "cancelled";
 
 export type InboxItem = {
@@ -25,5 +26,5 @@ export type InboxList = { items: InboxItem[] };
 export type InboxDecision = { status: "approved" | "declined" };
 
 /** Plain labels for the buttons and gates, so the page does not invent wording. */
-export const INBOX_GATE_LABEL: Record<InboxGate, string> = { quote: "Approve the cost of this run", monthly_cap: "Monthly limit reached", brief_change: "Review a change to your Brief" };
-export const INBOX_ACTION_LABEL: Record<InboxAction, string> = { approve: "Approve", decline: "Decline", raise_limit: "Raise the limit", wait: "Wait until next month" };
+export const INBOX_GATE_LABEL: Record<InboxGate, string> = { quote: "Approve the cost of this run", monthly_cap: "Monthly limit reached", brief_change: "Review a change to your Brief", alert: "Something moved" };
+export const INBOX_ACTION_LABEL: Record<InboxAction, string> = { approve: "Approve", decline: "Decline", raise_limit: "Raise the limit", wait: "Wait until next month", acknowledge: "Got it", dismiss: "Dismiss" };

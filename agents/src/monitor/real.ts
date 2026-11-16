@@ -6,6 +6,8 @@ import { pgLeases } from "../lease";
 import { CONSENT_VERSION } from "../projects/access";
 import type { ProjectStore } from "../projects/store";
 import { pgVisStore } from "../visibility/store-pg";
+import { pgInboxStore } from "../inbox/store";
+import { routeAlertToInbox } from "./inbox";
 import { pgObservationStore } from "./observations";
 import type { MonitorDeps } from "./run";
 import { pgMonitorStore } from "./run-store";
@@ -23,6 +25,7 @@ export function createRealMonitorDeps(opts: { pool: pg.Pool; insight: InsightWor
   return {
     ledger: insight.ledger, themes: pgThemeStore(pool), obs: pgObservationStore(pool), store: pgMonitorStore(pool),
     vis: pgVisStore(pool), leases: pgLeases(pool), clock: () => new Date(),
+    route: routeAlertToInbox(pgInboxStore(pool), () => new Date()),
     pending: pgPendingPosts(pool), embedder: insight.embedder, spend: insight.spend, price: insight.price,
     nameTheme: async ({ projectId, evidenceIds, budget }) => {
       const short = await shortlist(insight.ledger, projectId, evidenceIds, 8);

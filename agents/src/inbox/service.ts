@@ -13,7 +13,7 @@ export type InboxDeps = {
 };
 export type DecideResult = { ok: true; status: "approved" | "declined" } | { ok: false; error: "not_found" | "not_open" | "bad_action" | "failed" };
 
-const OUTCOME: Record<Action, "approved" | "declined"> = { approve: "approved", raise_limit: "approved", decline: "declined", wait: "declined" };
+const OUTCOME: Record<Action, "approved" | "declined"> = { approve: "approved", raise_limit: "approved", decline: "declined", wait: "declined", acknowledge: "approved", dismiss: "declined" };
 const DEFAULT_RAISE_USD = 5;
 
 /**

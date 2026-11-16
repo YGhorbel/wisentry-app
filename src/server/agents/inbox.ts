@@ -10,7 +10,7 @@ import { requestSession } from "./request-session";
  */
 const ITEM_ID = /^inb_[a-z0-9]{20}$/;
 const STATUSES = ["open", "approved", "declined", "expired", "cancelled"] as const;
-export const DecideBody = z.object({ action: z.enum(["approve", "decline", "raise_limit", "wait"]) }).strict();
+export const DecideBody = z.object({ action: z.enum(["approve", "decline", "raise_limit", "wait", "acknowledge", "dismiss"]) }).strict();
 const json = (body: unknown, status: number) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 export type InboxGatewayDeps = { env: Record<string, string | undefined>; config: AgentsClientConfig | null; fetchFn?: typeof fetch; limiter?: RateLimiter };
 const defaultLimiter = createRateLimiter({ max: 60, windowMs: 10 * 60_000 });
