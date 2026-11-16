@@ -28,7 +28,8 @@
     "eval:insights": "tsx scripts/eval-insights.ts",
     "eval:opportunities": "tsx scripts/eval-opportunities.ts",
     "eval:linkup": "tsx scripts/eval-linkup.ts",
-    "eval:vis-judge": "tsx scripts/eval-vis-judge.ts"
+    "eval:vis-judge": "tsx scripts/eval-vis-judge.ts",
+    "eval:monitor-theme": "tsx scripts/eval-monitor-theme.ts"
   },
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
