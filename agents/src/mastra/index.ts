@@ -33,6 +33,14 @@ import { spendCapsFromEnv } from "../spend/config";
 import { deleteProjectData, exportProjectData } from "../privacy/delete";
 import { createPrivacyRoutes } from "../privacy/routes";
 import { startSweeper } from "../privacy/retention";
+import { createMonitorRoutes } from "../monitor/routes";
+import { createRealMonitorDeps } from "../monitor/real";
+import { runMonitor } from "../monitor/run";
+import { pgMonitorStore } from "../monitor/run-store";
+import { pgObservationStore } from "../monitor/observations";
+import { pgThemeStore } from "../monitor/store-pg";
+import { createMonitorWorkflow } from "../monitor/workflow";
+import { ensureProjectSchedules } from "./schedules";
 import { spendDepsFrom } from "../spend/config";
 import { pgSpendStore } from "../spend/store-pg";
 
@@ -90,6 +98,16 @@ const inboxRoutes = insightDeps
 if (insightDeps) startInboxReaper({ inbox: inboxStore, insights: insightDeps.insights, clock: () => new Date() });
 let mastraRef: Mastra | undefined;
 
+// Monitoring and alerts (step J). Off wherever the insight modes are off; a manual run route exists outside production only.
+const projectStore = pgProjectStore(pool);
+const monitorDeps = createRealMonitorDeps({ pool, insight: insightDeps, projects: projectStore });
+const monitorRoutes = monitorDeps
+  ? createMonitorRoutes({
+      store: pgMonitorStore(pool), themes: pgThemeStore(pool), obs: pgObservationStore(pool), internalToken: config.internalToken, clock: () => new Date(),
+      ...(process.env.DEPLOY_ENV !== "production" ? { run: (projectId: string) => runMonitor(monitorDeps, { projectId, trigger: "manual" }) } : {}),
+    })
+  : [];
+
 export const mastra = buildMastra({
   brief: { deps: brief, agents: { briefExtractor: brief.agents.extractor, briefSuggester: brief.agents.suggester } },
   onboarding: {
@@ -114,7 +132,8 @@ export const mastra = buildMastra({
   studioUser,
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
-  access: { store: pgProjectStore(pool), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
+  monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
+  access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
 mastraRef = mastra;

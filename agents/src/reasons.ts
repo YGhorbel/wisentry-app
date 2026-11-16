@@ -81,6 +81,13 @@ const CORE: Reason[] = [
   r("experiment_change_name", "drop", "Change names something unknown", "the proposed change names a product, place or person that is not in the claims or the Brief"),
   r("experiment_duplicate", "drop", "Experiment duplicate", "same channel and same basis claims as an experiment already kept"),
   r("fewer_experiments", "gap", "Fewer than three experiments", "fewer than three experiments passed the checks"),
+  // Added for monitoring (step J)
+  r("small_sample", "gap", "Small sample", "a theme has too few items in the window to call it growing"),
+  r("concentrated", "gap", "Concentrated", "one source gives most of a theme's items, so it is one voice and not a pattern"),
+  r("cooldown", "drop", "Cooldown", "the same alert was raised for the same subject inside the cooldown"),
+  r("alert_cap", "drop", "Alert cap", "the run already sent its limit of alerts to the inbox, so this one is only counted"),
+  r("no_new_evidence", "gap", "No new evidence", "the monitor found no new evidence since its last run"),
+  r("baseline_run", "gap", "Baseline run", "the first monitor run only records the starting state and raises no alerts"),
 ];
 
 // Verifier rules and quote-miner drop rules keep their own ids; they are registered here so run stats count them the same way.

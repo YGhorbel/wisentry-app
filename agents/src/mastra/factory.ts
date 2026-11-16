@@ -1,3 +1,4 @@
+import type { MonitorWorkflow } from "../monitor/workflow";
 import { Mastra } from "@mastra/core/mastra";
 import { SimpleAuth, registerApiRoute } from "@mastra/core/server";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
@@ -30,7 +31,7 @@ export type MastraDeps = {
   privacy?: { routes: ApiRoute[] };
   /** The approval inbox and the explore start route (brick 8d). */
   inbox?: { routes: ApiRoute[] };
-  access?: { store: ProjectStore; autoCreate: boolean; devConsentUser?: string };
+  access?: { store: ProjectStore; autoCreate: boolean; devConsentUser?: string; onConsented?: (projectId: string) => Promise<void> };
   /** Brief pipeline dependencies; `agents` are registered so Studio can show them. */
   brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
   /** Onboarding Guide: its routes and the agents to show in Studio. */
@@ -43,13 +44,15 @@ export type MastraDeps = {
   visibility?: { routes: ApiRoute[]; workflow?: VisibilityWorkflow };
   /** Evidence report routes (brick 7). Present only when REPORTS_ENABLED=1. */
   reports?: { routes: ApiRoute[] };
+  /** Monitoring and alerts (step J). Present only where the insight modes are on. */
+  monitor?: { routes: ApiRoute[]; workflow: MonitorWorkflow };
 };
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(insights?.workflows ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(monitor ? { monitorRun: monitor.workflow } : {}), ...(insights?.workflows ?? {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
@@ -81,7 +84,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken }), ...createProjectRoutes({ store: access.store, internalToken })] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken })] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? [])],
     },
   });
 }
