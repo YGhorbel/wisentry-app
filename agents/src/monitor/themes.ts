@@ -11,10 +11,12 @@ import type { MemberRow, ThemeStore } from "./store";
  * Everything is by project id, and the result does not depend on the order the ids come in.
  */
 /**
- * `matchSim` is provisional: the D12 measurement put the weakest same-meaning pair at 0.645 and the strongest different-meaning pair at 0.551
- * (Cohere Embed v4), and a centre is an average, so it sits closer to its members than any one member does. Set it again on real vectors.
+ * `matchSim` was measured on 2026-11-16 with real Cohere Embed v4 vectors on the synthetic golden niches (`npm run eval:monitor-theme`, bars in
+ * `calibrate.ts` set before the run): the highest candidate that let at least 90% of same-topic items join was 0.75 (recall 0.965, 95% interval 0.914 to
+ * 0.986; no other-topic item joined, 0 of 585). 0.70 would also pass (0.983 and 0.002), 0.80 loses recall (0.878). The groups are invented and short:
+ * measure again on real posts before real users.
  */
-export const MONITOR_DEFAULTS = { matchSim: 0.7, minSize: CLUSTER_DEFAULTS.minSize, maxClusters: 8, maxPerRun: 300 } as const;
+export const MONITOR_DEFAULTS = { matchSim: 0.75, minSize: CLUSTER_DEFAULTS.minSize, maxClusters: 8, maxPerRun: 300 } as const;
 
 export function matchSimFromEnv(env: Record<string, string | undefined> = process.env): number {
   const n = Number(env.MONITOR_THEME_MATCH_SIM);

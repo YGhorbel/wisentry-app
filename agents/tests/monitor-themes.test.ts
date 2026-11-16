@@ -222,10 +222,10 @@ describe("pure helpers", () => {
     expect(meanVector([[1, 3], [3, 5]])).toEqual([2, 4]);
   });
   it("matchSimFromEnv reads a number between 0 and 1 and falls back otherwise", () => {
-    expect(matchSimFromEnv({})).toBe(0.7);
+    expect(matchSimFromEnv({})).toBe(0.75);
     expect(matchSimFromEnv({ MONITOR_THEME_MATCH_SIM: "0.8" })).toBe(0.8);
-    expect(matchSimFromEnv({ MONITOR_THEME_MATCH_SIM: "7" })).toBe(0.7);
-    expect(matchSimFromEnv({ MONITOR_THEME_MATCH_SIM: "abc" })).toBe(0.7);
+    expect(matchSimFromEnv({ MONITOR_THEME_MATCH_SIM: "7" })).toBe(0.75);
+    expect(matchSimFromEnv({ MONITOR_THEME_MATCH_SIM: "abc" })).toBe(0.75);
   });
   it("describeItems falls back to the fetch day and skips unknown ids", async () => {
     const ledger = memoryLedgerStore();
