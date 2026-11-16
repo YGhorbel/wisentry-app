@@ -33,6 +33,8 @@ export interface LedgerStore {
   searchEvidence(projectId: string, q: EvidenceQuery): Promise<{ id: string; score?: number }[]>;
   /** Neighbours of a stored row by its own stored vector (no vector leaves the store). Excludes the row; unknown or unembedded id gives []. */
   nearestToEvidence(projectId: string, evidenceId: string, k: number): Promise<{ id: string; score: number }[]>;
+  /** Stored vectors of some evidence rows of this project (the monitor averages them into a theme centre). Unknown, other-project and unembedded ids are absent. */
+  getVectors(projectId: string, ids: string[]): Promise<Map<string, number[]>>;
 }
 
 export type EvidenceQuery = { vector?: number[]; k: number; language?: string; from?: string; to?: string; kinds?: Kind[] };
@@ -160,6 +162,14 @@ export function memoryLedgerStore(): LedgerStore {
         .filter(([id]) => id !== evidenceId && evidence.get(id)?.projectId === projectId)
         .map(([id, { v }]) => ({ id, score: cosine(mine.v, v) }))
         .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, clampK(k, 100));
+    },
+    async getVectors(projectId, ids) {
+      const out = new Map<string, number[]>();
+      for (const id of wellFormed(ids)) {
+        const v = vectors.get(id);
+        if (v && evidence.get(id)?.projectId === projectId) out.set(id, [...v.v]);
+      }
+      return out;
     },
   };
 }
@@ -335,6 +345,14 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
       } finally {
         c.release();
       }
+    },
+    async getVectors(projectId, ids) {
+      const ok = wellFormed(ids);
+      const out = new Map<string, number[]>();
+      if (ok.length === 0) return out;
+      const r = await pool.query("SELECT id, embedding::text AS v FROM app.evidence WHERE project_id = $1 AND id = ANY($2) AND embedding IS NOT NULL", [projectId, ok]);
+      for (const x of r.rows) out.set(x.id as string, JSON.parse(x.v as string) as number[]); // pgvector prints [a,b,c], which is valid JSON
+      return out;
     },
   };
 }

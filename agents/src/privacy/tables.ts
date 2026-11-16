@@ -5,7 +5,7 @@
  */
 export const PROJECT_TABLES = [
   "claim_evidence", "report_feedback", "report_sections", "reports",
-  "insights", "insight_themes", "insight_runs",
+  "insights", "insight_themes", "insight_runs", "monitor_theme_members", "monitor_themes",
   "vis_mentions", "vis_daily", "vis_answers", "vis_runs", "vis_prompts", "vis_entities", "vis_settings", "project_leases",
   "listener_signals", "listener_posts", "listener_jobs", "listener_runs", "classifier_cache",
   "claims", "evidence", "ledger_sources",
@@ -13,4 +13,4 @@ export const PROJECT_TABLES = [
   "spend_events", "spend_holds", "project_limits",
 ] as const;
 /** Large vector columns left out of an export. */
-export const EXPORT_SKIP_COLUMNS = ["embedding"] as const;
+export const EXPORT_SKIP_COLUMNS = ["embedding", "centroid"] as const;
