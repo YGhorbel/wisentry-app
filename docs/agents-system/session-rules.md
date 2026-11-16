@@ -4,7 +4,7 @@ Standing rules for every build session. When a rule here and a design doc disagr
 
 ## Where things are
 - Design: `docs/agents-system/01` to `04`. Status of each brick: the table in `04-build-order.md` section 8.
-- One branch per brick: `feat/brick-<n>-<name>`, started from the previous brick's branch. Commit per brick, push the branch, **no PR unless asked**.
+- One branch per brick: `feat/brick-<n>-<name>`, started from the previous brick's branch. Commit per brick, push the branch, **no PR unless asked**. Exception (founder decision 2026-11-17): in the agent team session (`scripts/team/start.sh`, `docs/runbook-team.md`), the `qa` agent pushes `feat/*` branches, opens stacked PRs in the fork, watches CI and merges them with merge commits without asking.
 - Research material, read only on demand: `/home/yassinegprd/wisentry/docs/agents/` and `/home/yassinegprd/wisentry/research/g1-runs/`.
 
 ## Decisions already made (do not reopen)
@@ -60,7 +60,7 @@ Do not use: claude-flow swarm, hive-mind, consensus, flow-nexus, sublinear or sp
 - Between bricks: `/rename`, then `/clear`, and continue from the 04 status table. Use `/compact Focus on test output, decisions and file paths` when a brick runs long.
 
 ## Safety and approvals
-- Ask before: real model or embedding spend beyond the small eval, any AWS call, installing global tools, pushing to main, opening a PR, deleting anything, any push.
+- Ask before: real model or embedding spend beyond the small eval, any AWS call, installing global tools, pushing to main, opening a PR, deleting anything, any push. In the agent team session, pushes of `feat/*` branches, PRs and merges in the fork are the exception above; everything else on this list still needs the founder's yes, asked in Telegram.
 - Keys live in a gitignored `.env`; `.env.example` lists names only. Never print key values.
 - If a doc is wrong or a Mastra API differs from it, fix the doc in the same commit and say so.
 - Smoke tests and evals use throwaway project and user ids (for example `smoke-<random>`, `eval-<scenario>`) and never delete or overwrite existing rows, in any database. If a cleanup is needed, ask the founder first and name the rows.
