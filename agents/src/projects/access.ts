@@ -63,6 +63,21 @@ export function createAccessMiddleware(deps: AccessDeps) {
   };
 }
 
+/**
+ * POST /projects/ensure: the founder's one project in v1, `proj-<user id>`, created for them if it does not exist (sign-up in production, where nothing else
+ * creates a project). The gateway calls it once, after a successful sign-in. A project that exists under another owner is never handed out.
+ */
+export function createProjectRoutes(deps: Pick<AccessDeps, "store" | "internalToken">) {
+  return [registerApiRoute("/projects/ensure", { method: "POST", handler: async (c) => {
+    const user = resolveTrustedUser(c.req.header("authorization"), c.req.header("x-wisentry-user"), deps.internalToken);
+    if (!user) return c.json({ error: "Forbidden" }, 403);
+    const projectId = `proj-${user}`;
+    if (projectId.length > 64) return c.json({ error: "Invalid request" }, 400); // a project id must fit the identity header rule
+    const owner = await deps.store.claim(projectId, user);
+    return owner === user ? c.json({ projectId }) : c.json({ error: "Not found" }, 404);
+  } })];
+}
+
 /** GET /consent shows the terms and whether this user accepted; POST accepts the current version; DELETE withdraws. */
 export function createConsentRoutes(deps: Pick<AccessDeps, "store" | "internalToken" | "now">) {
   const user = (c: C) => resolveTrustedUser(c.req.header("authorization"), c.req.header("x-wisentry-user"), deps.internalToken);

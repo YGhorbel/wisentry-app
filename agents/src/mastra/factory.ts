@@ -7,7 +7,7 @@ import { PinoLogger } from "@mastra/loggers";
 import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mastra/observability";
 import { hasValidToken, resolveTrustedUser } from "../auth";
 import { RedactSpanText, keepTraceText } from "./redact-spans";
-import { createAccessMiddleware, createConsentRoutes } from "../projects/access";
+import { createAccessMiddleware, createConsentRoutes, createProjectRoutes } from "../projects/access";
 import type { ProjectStore } from "../projects/store";
 import { createHelloAgent } from "./agents/hello";
 import { answerShapeScorer } from "./scorers/answer-shape";
@@ -81,7 +81,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? createConsentRoutes({ store: access.store, internalToken }) : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken }), ...createProjectRoutes({ store: access.store, internalToken })] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? [])],
     },
   });
 }

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
-import { getSession } from "./session";
+import { requestSession } from "./request-session";
 
 /**
  * Gateway for the Onboarding Guide. It is the only door to the Mastra server: it checks the session, validates the body,
@@ -45,9 +45,7 @@ async function readBody(request: Request): Promise<unknown | null> {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function sessionOr404(env: OnboardingGatewayDeps["env"]) {
-  try { return getSession(env); } catch { return null; }
-}
+const sessionOr404 = (request: Request, env: OnboardingGatewayDeps["env"]) => requestSession(request, env);
 
 /** Fresh headers only. Whatever the browser sent is dropped. */
 const upstreamHeaders = (cfg: AgentsClientConfig, s: { userId: string; projectId: string }, json: boolean) => ({
@@ -61,7 +59,7 @@ const upstreamHeaders = (cfg: AgentsClientConfig, s: { userId: string; projectId
 const limitKey = (request: Request, userId: string) => `${userId}:${hashIp(clientIp(request.headers), "onboarding")}`;
 
 async function forward(path: string, method: "GET" | "POST", request: Request, d: OnboardingGatewayDeps, body: unknown, limiter: RateLimiter, timeoutMs: number): Promise<Response> {
-  const session = sessionOr404(d.env);
+  const session = await sessionOr404(request, d.env);
   if (!session) return json({ error: "Not available" }, 404);
   if (!d.config) return json({ error: "Agents server is not configured" }, 503);
   if (!limiter.hit(limitKey(request, session.userId))) return json({ error: "Too many requests. Wait a moment." }, 429);
@@ -88,7 +86,7 @@ async function forward(path: string, method: "GET" | "POST", request: Request, d
 }
 
 export async function handleTurn(request: Request, d: OnboardingGatewayDeps): Promise<Response> {
-  if (!sessionOr404(d.env)) return json({ error: "Not available" }, 404);
+  if (!(await sessionOr404(request, d.env))) return json({ error: "Not available" }, 404);
   const parsed = TurnBody.safeParse(await readBody(request));
   if (!parsed.success) return json({ error: "Invalid request" }, 400);
   return forward("/onboarding/turn", "POST", request, d, parsed.data, d.turnLimiter ?? defaultTurnLimiter, d.turnTimeoutMs ?? 120_000);
@@ -99,7 +97,7 @@ export async function handleState(request: Request, d: OnboardingGatewayDeps): P
 }
 
 export async function handleEdit(request: Request, d: OnboardingGatewayDeps): Promise<Response> {
-  if (!sessionOr404(d.env)) return json({ error: "Not available" }, 404);
+  if (!(await sessionOr404(request, d.env))) return json({ error: "Not available" }, 404);
   const parsed = EditBody.safeParse(await readBody(request));
   if (!parsed.success) return json({ error: "Invalid request" }, 400);
   return forward("/onboarding/edit", "POST", request, d, parsed.data, d.readLimiter ?? defaultReadLimiter, 30_000);
