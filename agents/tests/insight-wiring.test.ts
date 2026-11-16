@@ -15,7 +15,7 @@ describe("insight wiring", () => {
     expect(createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1" } })).toBeDefined();
   });
   it("a verifier from the same family as a claim writer stops the boot", () => {
-    expect(() => createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1", MODEL_VERIFIER: "bedrock/mistral.mistral-large-3-675b-instruct" } })).toThrow(/different model family/); // the default mid tier is Mistral
+    expect(() => createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1", MODEL_VERIFIER: "bedrock/moonshotai.kimi-k2.5" } })).toThrow(/different model family/); // the default mid tier is Kimi
   });
   it("aws credentials are read from the standard variables only", () => {
     expect(hasAwsCredentials({})).toBe(false);

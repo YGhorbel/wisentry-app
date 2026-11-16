@@ -24,10 +24,10 @@ import { assertVisJudgeIndependent } from "../src/visibility/judge/real";
 describe("Bedrock defaults per tier", () => {
   it("maps every tier to an authorized Bedrock model", () => {
     expect(modelFor("cheap", {})).toBe("bedrock/amazon.nova-lite-v1:0");
-    expect(modelFor("mid", {})).toBe("bedrock/mistral.mistral-large-3-675b-instruct");
-    expect(modelFor("strong", {})).toBe("bedrock/amazon.nova-pro-v1:0");
+    expect(modelFor("mid", {})).toBe("bedrock/moonshotai.kimi-k2.5");
+    expect(modelFor("strong", {})).toBe("bedrock/us.anthropic.claude-sonnet-4-6");
     expect(modelFor("judge", {})).toBe("bedrock/nvidia.nemotron-super-3-120b");
-    expect(DEFAULT_VERIFIER_MODEL).toBe("bedrock/deepseek.v3.2");
+    expect(DEFAULT_VERIFIER_MODEL).toBe("bedrock/mistral.mistral-large-3-675b-instruct");
     expect(DEFAULT_EVAL_JUDGE).toBe("bedrock/qwen.qwen3-next-80b-a3b");
     expect(verifierModel({})).toBe(DEFAULT_VERIFIER_MODEL);
     expect(evalJudgeModel({})).toBe(DEFAULT_EVAL_JUDGE);
@@ -67,7 +67,7 @@ describe("independence rules hold for the defaults", () => {
     expect(() => assertVisJudgeIndependent({})).not.toThrow();
   });
   it("still refuse a Bedrock model from the same family as a generator", () => {
-    expect(() => assertVerifierIndependent({ MODEL_VERIFIER: "bedrock/mistral.mistral-large-3-675b-instruct" })).toThrow(/different model family/);
+    expect(() => assertVerifierIndependent({ MODEL_VERIFIER: "bedrock/moonshotai.kimi-k2.5" })).toThrow(/different model family/);
     expect(() => assertJudgeIndependent({ MODEL_JUDGE: "bedrock/amazon.nova-micro-v1:0" })).toThrow(/different model family/);
     expect(() => assertEvalJudgeIndependent({ MODEL_EVAL_JUDGE: "bedrock/nvidia.nemotron-nano-3-30b" })).toThrow(/detector/);
   });

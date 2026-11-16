@@ -91,7 +91,7 @@ You need: Node 22, Docker, AWS CLI v2 signed in to the account with admin rights
 
 The agents server (Mastra, `agents/`) calls Amazon Bedrock for every model tier and for embeddings. It finds credentials through the standard Node provider chain (`fromNodeProviderChain`), so it never needs a key in the repo, the image or Secrets Manager.
 
-**Models it calls (us-east-1, on-demand):** `amazon.nova-lite-v1:0`, `amazon.nova-pro-v1:0`, `mistral.mistral-large-3-675b-instruct`, `nvidia.nemotron-super-3-120b`, `qwen.qwen3-next-80b-a3b`, `deepseek.v3.2`, `cohere.embed-v4:0`. Change this list when a default in `agents/src/models.ts` changes. An inference-profile id (`us.<model>`) also needs the profile ARN and the foundation-model ARN in every region the profile routes to.
+**Models it calls (us-east-1, on-demand; since step Q, 2026-11-16, also Kimi K2.5 as the writer and Sonnet 4.6 through its US profile as the read-through):** `amazon.nova-lite-v1:0`, `amazon.nova-pro-v1:0`, `mistral.mistral-large-3-675b-instruct`, `nvidia.nemotron-super-3-120b`, `qwen.qwen3-next-80b-a3b`, `deepseek.v3.2`, `cohere.embed-v4:0`. Change this list when a default in `agents/src/models.ts` changes. An inference-profile id (`us.<model>`) also needs the profile ARN and the foundation-model ARN in every region the profile routes to.
 
 **Policy (the same text for the local role and the ECS task role):**
 
@@ -103,7 +103,12 @@ The agents server (Mastra, `agents/`) calls Amazon Bedrock for every model tier 
   "arn:aws:bedrock:us-east-1::foundation-model/nvidia.nemotron-super-3-120b",
   "arn:aws:bedrock:us-east-1::foundation-model/qwen.qwen3-next-80b-a3b",
   "arn:aws:bedrock:us-east-1::foundation-model/deepseek.v3.2",
-  "arn:aws:bedrock:us-east-1::foundation-model/cohere.embed-v4:0"]}]}
+  "arn:aws:bedrock:us-east-1::foundation-model/cohere.embed-v4:0",
+  "arn:aws:bedrock:us-east-1::foundation-model/moonshotai.kimi-k2.5",
+  "arn:aws:bedrock:us-east-1:025158345109:inference-profile/us.anthropic.claude-sonnet-4-6",
+  "arn:aws:bedrock:us-east-1::foundation-model/anthropic.claude-sonnet-4-6",
+  "arn:aws:bedrock:us-east-2::foundation-model/anthropic.claude-sonnet-4-6",
+  "arn:aws:bedrock:us-west-2::foundation-model/anthropic.claude-sonnet-4-6"]}]}
 ```
 
 The eval task role (`infra/lib/eval-stack.ts`) also allows the step Q candidates that answered a test call on 2026-11-16: `openai.gpt-oss-120b-1:0`, `moonshotai.kimi-k2.5`, `zai.glm-4.7`, `zai.glm-5`, `minimax.minimax-m2.5`, and through US profiles (profile ARN plus the model in us-east-1, us-east-2 and us-west-2) Claude Sonnet 4.6, Haiku 4.5 and Opus 4.6. The local role above does not need them. `MODEL_*=bedrock/<id> scripts/aws-eval.sh run <eval>` passes one model override to a task.

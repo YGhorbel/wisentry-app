@@ -7,6 +7,7 @@ export type Tier = "cheap" | "mid" | "strong" | "judge";
 type Env = Record<string, string | undefined>;
 
 /**
+ * Step Q (2026-11-16, 04-build-order.md item 124) changed three defaults after live comparisons: the writer (mid and insight) is Kimi K2.5, the Verifier is Mistral Large 3, the read-through (strong) is Claude Sonnet 4.6.
  * Defaults are Amazon Bedrock models (`bedrock/<model id>`, resolved in bedrock-model.ts; credentials are the founder's AWS session). Chosen 2026-11-11 from the
  * models authorized in us-east-1, one family per role so the independence rules below hold: generators are Amazon (cheap, strong) and Mistral (mid, insight);
  * the injection detector is NVIDIA; the Verifier is DeepSeek; the eval judge is Qwen. Only the visibility judge has been measured on Bedrock
@@ -15,8 +16,8 @@ type Env = Record<string, string | undefined>;
  */
 const DEFAULTS: Record<Tier, string> = {
   cheap: "bedrock/amazon.nova-lite-v1:0", // suggester, classifier, short forgiving tasks
-  mid: "bedrock/mistral.mistral-large-3-675b-instruct", // extractor, insight modes
-  strong: "bedrock/amazon.nova-pro-v1:0", // verifier-grade work
+  mid: "bedrock/moonshotai.kimi-k2.5", // extractor, insight modes, report writers (step Q, item 124)
+  strong: "bedrock/us.anthropic.claude-sonnet-4-6", // the report's single read-through (a different family from every writer and the Verifier)
   judge: "bedrock/nvidia.nemotron-super-3-120b", // injection detector: runs on every page, so fast and token-light
 };
 /** Every setting that names a model, with its environment variable. MODEL_VIS_JUDGE defaults to a Bedrock id in visibility/judge/real.ts. */
@@ -94,7 +95,7 @@ export const EMBED_DIM = 1024;
 export const embedModelId = (env: Env = process.env): string => env.EMBED_MODEL?.trim() || "cohere.embed-v4:0";
 
 /** The Verifier's support judge (P02). Backup judge from 6.4.1: fast and clean JSON; the slower Ultra stays the eval judge. */
-export const DEFAULT_VERIFIER_MODEL = "bedrock/deepseek.v3.2"; // scored as a judge on Bedrock: verdict accuracy 0.91, full coverage (04 item 86); a family no generator uses
+export const DEFAULT_VERIFIER_MODEL = "bedrock/mistral.mistral-large-3-675b-instruct"; // step Q (item 124): 1 of 121 verified claims judged unsupported over three insights runs, against 13 of 168 for deepseek.v3.2; a family no writer uses
 export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIFIER?.trim() || DEFAULT_VERIFIER_MODEL;
 
 /**
