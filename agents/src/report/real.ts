@@ -22,6 +22,7 @@ import { openProjectBudget } from "../spend/project-budget";
 import { spendDepsFrom } from "../spend/config";
 import { pgSpendStore } from "../spend/store-pg";
 import { pgInboxStore } from "../inbox/store";
+import { liveRate, reportScoreLine, sampled } from "./live-score";
 import { createReportAgent, createSectionWriter } from "./writer";
 
 /** One report's ceilings. A report is about 3 writer calls, 1 label call and 1 read-through call; the rest of the room is gap-fill and the Verifier. */
@@ -93,7 +94,8 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
           return;
         }
         try {
-          await runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price, pb.budget), stoppedBy: () => (pb.capped() ? "monthly_cap" : undefined) });
+          const done = await runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price, pb.budget), stoppedBy: () => (pb.capped() ? "monthly_cap" : undefined) });
+          if (sampled(liveRate(env))) console.info(JSON.stringify(reportScoreLine(done))); // counts only
         } finally { await pb.close(); }
       })().catch((e) => logFailure("report.run", e));
     },

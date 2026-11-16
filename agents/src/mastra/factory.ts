@@ -7,7 +7,7 @@ import { PinoLogger } from "@mastra/loggers";
 import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mastra/observability";
 import { hasValidToken, resolveTrustedUser } from "../auth";
 import { RedactSpanText, keepTraceText } from "./redact-spans";
-import { createAccessMiddleware, createConsentRoutes } from "../projects/access";
+import { createAccessMiddleware, createConsentRoutes, createProjectRoutes } from "../projects/access";
 import type { ProjectStore } from "../projects/store";
 import { createHelloAgent } from "./agents/hello";
 import { answerShapeScorer } from "./scorers/answer-shape";
@@ -57,6 +57,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
       configs: {
         default: {
           serviceName: "wisentry-agents",
+          logging: { enabled: false }, // Mastra's own log lines are not forwarded into stored traces: they can echo model or tool text (review, brick 8)
           exporters: [new MastraStorageExporter()],
           spanOutputProcessors: keepTraceText() ? [new SensitiveDataFilter()] : [new SensitiveDataFilter(), new RedactSpanText()] as never, // finding 7: no message text in traces
         },
@@ -80,7 +81,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? createConsentRoutes({ store: access.store, internalToken }) : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken }), ...createProjectRoutes({ store: access.store, internalToken })] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? [])],
     },
   });
 }
