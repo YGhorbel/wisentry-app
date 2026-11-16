@@ -71,8 +71,8 @@ describe("embedding model (D12)", () => {
 });
 
 describe("verifier judge (P02)", () => {
-  it("defaults to DeepSeek on Bedrock, a different family from the claim generators", () => {
-    expect(verifierModel({})).toBe("bedrock/deepseek.v3.2");
+  it("defaults to Mistral Large 3 on Bedrock, a different family from the claim generators", () => {
+    expect(verifierModel({})).toBe("bedrock/mistral.mistral-large-3-675b-instruct");
     expect(familyOf(verifierModel({}))).not.toBe(familyOf(modelFor("mid", {})));
     expect(() => assertVerifierIndependent({})).not.toThrow();
   });

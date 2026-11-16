@@ -1,0 +1,6 @@
+{
+  "eval": "report (three runs, 15 reports each, 5 golden projects, no model overrides)",
+  "date": "2026-11-16",
+  "fingerprint": "3f74a033fa347a2d85a65b2683da2d239b93757d2e9c9d79e8bd2a18133cd858",
+  "note": "Step Q live confirmation on the new defaults: writer moonshotai.kimi-k2.5, Verifier and sentence judge mistral.mistral-large-3-675b-instruct, read-through us.anthropic.claude-sonnet-4-6, eval judge qwen. Results in s3 eval bucket runs/20261116T044818Z-report and two sibling runs. Counts only: 204 shipped sentences re-pass 204 of 204; independent judge unsupported 5 of 204 (2.5%, Wilson 1.1 to 5.6%) on a sample below the 300 asked; experiment bases unsupported 0 of 71 (Wilson 0 to 5.1%); three experiments in 22 of 30 non-forced reports; forced failure left the report done and the section failed in 13 of 15 (finance had no verified audience claims in two runs, so the writer never ran); 45 of 45 reports done; upper-bound cost per report at most 0.123 USD. See 04-build-order.md items 124 and 125."
+}

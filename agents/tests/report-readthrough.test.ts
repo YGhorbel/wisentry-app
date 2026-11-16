@@ -91,10 +91,11 @@ describe("read-through model independence", () => {
     expect(() => assertReadthroughIndependent(base)).not.toThrow();
   });
   it("fails when it shares a family with a writer or the Verifier", () => {
-    expect(() => assertReadthroughIndependent({ ...base, MODEL_STRONG: "bedrock/mistral.mistral-large-3-675b-instruct" })).toThrow(/mid/);
+    expect(() => assertReadthroughIndependent({ ...base, MODEL_STRONG: "bedrock/moonshotai.kimi-k2.5" })).toThrow(/mid/);
     expect(() => assertReadthroughIndependent({ ...base, MODEL_STRONG: "bedrock/deepseek.v3.2" })).toThrow(/verifier/);
   });
-  it("the default strong tier (Nova Pro) shares a family with the cheap writer and is refused", () => {
-    expect(() => assertReadthroughIndependent({})).toThrow(/cheap/);
+  it("the default strong tier (Claude Sonnet 4.6) is a different family from every writer and the Verifier, and Nova Pro (the cheap tier's family) is refused", () => {
+    expect(() => assertReadthroughIndependent({})).not.toThrow();
+    expect(() => assertReadthroughIndependent({ MODEL_STRONG: "bedrock/amazon.nova-pro-v1:0" })).toThrow(/cheap/);
   });
 });
