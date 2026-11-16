@@ -12,7 +12,12 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/reports$/ },
   { method: "POST", path: /^\/visibility\/run$/ },
   { method: "POST", path: /^\/insights\/explore$/ },
+  { method: "POST", path: /^\/visibility\/seed$/ },
+  { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
+
+/** The only Mastra built-in routes the Next gateway calls (the development hello agent). */
+export const GATEWAY_API: Array<{ method: string; path: RegExp }> = [{ method: "POST", path: /^\/api\/agents\/hello\/generate$/ }];
 
 export type AccessDeps = {
   store: ProjectStore; internalToken: string;
@@ -36,9 +41,13 @@ export function createAccessMiddleware(deps: AccessDeps) {
   return async (c: C, next: () => Promise<void>): Promise<Response | void> => {
     const path = new URL(c.req.url).pathname;
     if (path === "/health") return next();
+    // The router decodes %xx before it matches, so "/api/%77orkflows" would reach a route this check never saw. No route of ours has an encoded path or an empty segment.
+    if (path.includes("%") || path.includes("//")) return c.json({ error: "Invalid request" }, 400);
     const auth = c.req.header("authorization");
     if (path.startsWith("/api/")) {
-      if (/^\/api\/(workflows|tools)\b/.test(path) && hasValidToken(auth, deps.internalToken) && !deps.studio) return c.json({ error: "Forbidden" }, 403);
+      // Mastra's own routes (workflows, agents, tools, traces, logs, memory, scores, a2a, chat) take their project from a request body or read every project's data.
+      // The gateway uses exactly one of them; everything else is for Studio in development.
+      if (hasValidToken(auth, deps.internalToken) && !deps.studio && !GATEWAY_API.some((r) => r.method === c.req.method && r.path.test(path))) return c.json({ error: "Forbidden" }, 403);
       return next();
     }
     const user = resolveTrustedUser(auth, c.req.header("x-wisentry-user"), deps.internalToken);
@@ -52,6 +61,21 @@ export function createAccessMiddleware(deps: AccessDeps) {
     if (START_ROUTES.some((r) => r.method === c.req.method && r.path.test(path)) && !(await deps.store.hasConsent(id.userId, "privacy", CONSENT_VERSION))) return c.json({ error: "consent_required", version: CONSENT_VERSION }, 403);
     return next();
   };
+}
+
+/**
+ * POST /projects/ensure: the founder's one project in v1, `proj-<user id>`, created for them if it does not exist (sign-up in production, where nothing else
+ * creates a project). The gateway calls it once, after a successful sign-in. A project that exists under another owner is never handed out.
+ */
+export function createProjectRoutes(deps: Pick<AccessDeps, "store" | "internalToken">) {
+  return [registerApiRoute("/projects/ensure", { method: "POST", handler: async (c) => {
+    const user = resolveTrustedUser(c.req.header("authorization"), c.req.header("x-wisentry-user"), deps.internalToken);
+    if (!user) return c.json({ error: "Forbidden" }, 403);
+    const projectId = `proj-${user}`;
+    if (projectId.length > 64) return c.json({ error: "Invalid request" }, 400); // a project id must fit the identity header rule
+    const owner = await deps.store.claim(projectId, user);
+    return owner === user ? c.json({ projectId }) : c.json({ error: "Not found" }, 404);
+  } })];
 }
 
 /** GET /consent shows the terms and whether this user accepted; POST accepts the current version; DELETE withdraws. */

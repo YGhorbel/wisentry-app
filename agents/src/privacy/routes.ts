@@ -17,7 +17,10 @@ export function createPrivacyRoutes(deps: PrivacyRouteDeps) {
       const body = (await c.req.json().catch(() => null)) as { confirm?: unknown } | null;
       if (body?.confirm !== id.projectId) return c.json({ error: "Invalid request" }, 400);
       try { const r = await deps.remove(id.projectId); return c.json({ deleted: true, receiptId: r.receiptId, counts: r.counts }); }
-      catch (e) { logFailure("privacy.delete", e); return c.json({ error: "Unavailable" }, 503); }
+      catch (e) {
+        if (e instanceof Error && e.name === "RunInProgress") return c.json({ error: "run_in_progress", message: "A run is still working for this project. Try again when it has finished." }, 409);
+        logFailure("privacy.delete", e); return c.json({ error: "Unavailable" }, 503);
+      }
     } }),
     registerApiRoute("/projects/data/export", { method: "GET", handler: async (c) => {
       const id = identity(c); if (!id) return c.json({ error: "Forbidden" }, 403);
