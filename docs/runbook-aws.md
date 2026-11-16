@@ -106,6 +106,8 @@ The agents server (Mastra, `agents/`) calls Amazon Bedrock for every model tier 
   "arn:aws:bedrock:us-east-1::foundation-model/cohere.embed-v4:0"]}]}
 ```
 
+The eval task role (`infra/lib/eval-stack.ts`) also allows the step Q candidates that answered a test call on 2026-11-16: `openai.gpt-oss-120b-1:0`, `moonshotai.kimi-k2.5`, `zai.glm-4.7`, `zai.glm-5`, `minimax.minimax-m2.5`, and through US profiles (profile ARN plus the model in us-east-1, us-east-2 and us-west-2) Claude Sonnet 4.6, Haiku 4.5 and Opus 4.6. The local role above does not need them. `MODEL_*=bedrock/<id> scripts/aws-eval.sh run <eval>` passes one model override to a task.
+
 The Converse API (used by `@ai-sdk/amazon-bedrock`) is authorised by these two actions.
 
 ### Local (Docker Compose)

@@ -19,7 +19,8 @@ case "$cmd" in
     ;;
   run)
     [ $# -ge 1 ] || { echo "usage: scripts/aws-eval.sh run <eval> [args]" >&2; exit 2; }
-    command_json="$(printf '%s\n' "$@" | node -e 'const a=require("fs").readFileSync(0,"utf8").split("\n").filter(Boolean);process.stdout.write(JSON.stringify({containerOverrides:[{name:"eval",command:a}]}))')"
+    # Step Q: MODEL_* set in your shell are passed to the task (allow-list, bedrock/<id> only), so one run can try one model: MODEL_MID=bedrock/zai.glm-5 scripts/aws-eval.sh run brief --adjusted
+    command_json="$(printf '%s\n' "$@" | node -e 'const a=require("fs").readFileSync(0,"utf8").split("\n").filter(Boolean);const ok=["MODEL_CHEAP","MODEL_MID","MODEL_STRONG","MODEL_JUDGE","MODEL_INSIGHT","MODEL_VERIFIER","MODEL_EVAL_JUDGE","MODEL_VIS_JUDGE"];const environment=[];for(const n of ok){const v=(process.env[n]||"").trim();if(!v)continue;if(!/^bedrock\/[A-Za-z0-9._:-]+$/.test(v)){console.error(n+" must be bedrock/<model id>");process.exit(2)}environment.push({name:n,value:v})}process.stdout.write(JSON.stringify({containerOverrides:[{name:"eval",command:a,environment}]}))')"
     task="$(aws ecs run-task --region "$REGION" --cluster "$(out ClusterName)" --task-definition "$(out TaskFamily)" --launch-type FARGATE \
       --network-configuration "awsvpcConfiguration={subnets=[$(out SubnetIds)],securityGroups=[$(out SecurityGroupId)],assignPublicIp=ENABLED}" \
       --overrides "$command_json" --query 'tasks[0].taskArn' --output text)"

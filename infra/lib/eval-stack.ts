@@ -20,6 +20,12 @@ export const BEDROCK_MODELS = [
   "qwen.qwen3-next-80b-a3b",
   "deepseek.v3.2",
   "cohere.embed-v4:0",
+  // Step Q candidates (2026-11-16): each answered a test call on this account; ids that were refused are not listed (04-build-order.md item 123).
+  "openai.gpt-oss-120b-1:0",
+  "moonshotai.kimi-k2.5",
+  "zai.glm-4.7",
+  "zai.glm-5",
+  "minimax.minimax-m2.5",
 ] as const;
 
 /**
@@ -29,6 +35,11 @@ export const BEDROCK_MODELS = [
 export const CLAUDE_PROFILE = "us.anthropic.claude-sonnet-4-6";
 export const CLAUDE_MODEL = "anthropic.claude-sonnet-4-6";
 export const CLAUDE_ROUTING_REGIONS = ["us-east-1", "us-east-2", "us-west-2"] as const;
+/** Step Q candidates reached through a US profile that routes to the same three regions (read with GetInferenceProfile on 2026-11-16). */
+export const CLAUDE_EXTRA = [
+  { profile: "us.anthropic.claude-haiku-4-5-20251001-v1:0", model: "anthropic.claude-haiku-4-5-20251001-v1:0" },
+  { profile: "us.anthropic.claude-opus-4-6-v1", model: "anthropic.claude-opus-4-6-v1" },
+] as const;
 
 /** The four answer engines of the visibility run (V2-f). The owner fills the values in the console; "set-me" until then. */
 export const ENGINE_KEYS = ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GOOGLE_GENERATIVE_AI_API_KEY", "PERPLEXITY_API_KEY"] as const;
@@ -102,6 +113,10 @@ export class EvalStack extends Stack {
           ...BEDROCK_MODELS.map((m) => `arn:aws:bedrock:${this.region}::foundation-model/${m}`),
           `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${CLAUDE_PROFILE}`,
           ...CLAUDE_ROUTING_REGIONS.map((r) => `arn:aws:bedrock:${r}::foundation-model/${CLAUDE_MODEL}`),
+          ...CLAUDE_EXTRA.flatMap((c) => [
+            `arn:aws:bedrock:${this.region}:${this.account}:inference-profile/${c.profile}`,
+            ...CLAUDE_ROUTING_REGIONS.map((r) => `arn:aws:bedrock:${r}::foundation-model/${c.model}`),
+          ]),
         ],
       }),
     );
