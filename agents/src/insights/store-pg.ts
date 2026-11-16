@@ -65,6 +65,9 @@ export function pgInsightStore(pool: pg.Pool): InsightStore {
       const r = await pool.query("UPDATE app.insight_runs SET status = $3 WHERE project_id = $1 AND id = $2 AND status = 'suspended'", [projectId, runId, status]);
       if (!r.rowCount) throw new Error("run not found in this project or not suspended");
     },
+    async failStale(cutoff, now) {
+      return (await pool.query("UPDATE app.insight_runs SET status = 'failed', stop_reason = 'restarted', finished_at = $2 WHERE status = 'running' AND started_at < $1", [cutoff, now])).rowCount ?? 0;
+    },
     async getRun(projectId, runId) {
       const r = await pool.query("SELECT * FROM app.insight_runs WHERE project_id = $1 AND id = $2", [projectId, runId]);
       return r.rows[0] ? toRun(r.rows[0]) : undefined;

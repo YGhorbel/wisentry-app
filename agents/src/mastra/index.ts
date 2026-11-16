@@ -21,10 +21,15 @@ import { createPromptSuggesterAgent, makeSuggestPrompts } from "../visibility/pr
 import { createVisibilityRoutes } from "../visibility/routes";
 import { pgVisStore } from "../visibility/store-pg";
 import { createRealReportRoutes } from "../report/real";
+import type { Mastra } from "@mastra/core/mastra";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
 import { pgProjectStore } from "../projects/store";
+import { createInboxRoutes } from "../inbox/routes";
+import { startInboxReaper } from "../inbox/service";
+import { pgInboxStore } from "../inbox/store";
+import { spendCapsFromEnv } from "../spend/config";
 import { deleteProjectData, exportProjectData } from "../privacy/delete";
 import { createPrivacyRoutes } from "../privacy/routes";
 import { startSweeper } from "../privacy/retention";
@@ -70,6 +75,21 @@ if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibil
 
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
 
+// The approval inbox (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
+const inboxStore = pgInboxStore(pool);
+const inboxRoutes = insightDeps
+  ? createInboxRoutes({
+      internalToken: config.internalToken,
+      svc: {
+        inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
+        resumeWorkflow: async (a) => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); },
+      },
+      startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
+    })
+  : [];
+if (insightDeps) startInboxReaper({ inbox: inboxStore, insights: insightDeps.insights, clock: () => new Date() });
+let mastraRef: Mastra | undefined;
+
 export const mastra = buildMastra({
   brief: { deps: brief, agents: { briefExtractor: brief.agents.extractor, briefSuggester: brief.agents.suggester } },
   onboarding: {
@@ -92,7 +112,9 @@ export const mastra = buildMastra({
   model: modelFor("cheap"),
   internalToken: config.internalToken,
   studioUser,
+  inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   access: { store: pgProjectStore(pool), autoCreate: process.env.DEPLOY_ENV !== "production", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
+mastraRef = mastra;
