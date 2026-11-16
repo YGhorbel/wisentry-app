@@ -18,9 +18,14 @@ import { createReadThrough, createReadThroughAgent } from "./readthrough";
 import { createReportRoutes } from "./routes";
 import { runReport, type ReportDeps } from "./run";
 import { pgReportStore } from "./store";
+import { openProjectBudget } from "../spend/project-budget";
+import { spendDepsFrom } from "../spend/config";
+import { pgSpendStore } from "../spend/store-pg";
 import { createReportAgent, createSectionWriter } from "./writer";
 
 /** One report's ceilings. A report is about 3 writer calls, 1 label call and 1 read-through call; the rest of the room is gap-fill and the Verifier. */
+/** Dollars held for one report in the monthly record (SPEND_HOLD_USD_REPORT). A full report cost about $0.50 in the live runs, so $0.75 leaves room. */
+export const reportHoldUsd = (env: Record<string, string | undefined>): number => { const n = Number(env.SPEND_HOLD_USD_REPORT); return env.SPEND_HOLD_USD_REPORT?.trim() && Number.isFinite(n) && n > 0 ? n : 0.75; };
 export const REPORT_BUDGET: RunBudget = { maxModelCalls: 40, maxInputTokens: 120_000, maxOutputTokens: 30_000, maxPages: 8, maxPaidCalls: 6, maxEmbedTexts: 0, maxUsd: 0.15 };
 
 /**
@@ -63,10 +68,28 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
     readThrough: createReadThrough(createReadThroughAgent(readthroughModel(env))),
     ...(gapFill ? { gapFill } : {}), clock: () => new Date(),
   };
+  // Monthly money limits (P07): model dollars are priced at the writer model; the single read-through call is priced a little low, and the run's hold is the ceiling.
+  const spend = spendDepsFrom(pgSpendStore(opts.pool), env, writerModel);
+  const holdUsd = reportHoldUsd(env);
   return createReportRoutes({
     reports, ledger, briefs, internalToken: opts.internalToken,
+    admit: async (projectId) => {
+      const probe = await openProjectBudget(spend, { projectId, runKind: "report", runId: `probe-${projectId}-${Date.now()}`, holdUsd });
+      if (!probe.ok) return probe;
+      await probe.close();
+      return { ok: true };
+    },
     start: ({ projectId, reportId, insightRunIds }) => {
-      void runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price) }).catch((e) => logFailure("report.run", e));
+      void (async () => {
+        const pb = await openProjectBudget(spend, { projectId, runKind: "report", runId: reportId, holdUsd });
+        if (!pb.ok) { // another run took the room between the check and now: the report ends failed with the reason named
+          await reports.finishReport(projectId, reportId, { status: "failed", contradictions: [], gaps: [{ reason: pb.reason }], readthrough: "skipped", counts: { [`gap.${pb.reason}`]: 1 }, costUsd: 0, now: new Date() });
+          return;
+        }
+        try {
+          await runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price, pb.budget), stoppedBy: () => (pb.capped() ? "monthly_cap" : undefined) });
+        } finally { await pb.close(); }
+      })().catch((e) => logFailure("report.run", e));
     },
   });
 }

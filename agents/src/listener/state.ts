@@ -1,6 +1,7 @@
 import type { Brief } from "../brief/schema";
 import type { Embedder } from "../ledger/embed";
 import type { LedgerStore } from "../ledger/store";
+import type { SpendDeps } from "../spend/project-budget";
 import type { Budget, Price, RunBudget } from "./budget";
 import type { Classify, FitContext } from "./classifier";
 import type { Clock } from "./freshness";
@@ -21,6 +22,8 @@ export type ListenerDeps = {
   price?: Price;
   /** An outer ceiling (the live eval's total) checked and charged by every run's budget. */
   parentBudget?: Budget;
+  /** Monthly money limits (P07). Without it a run only has its own caps. */
+  spend?: SpendDeps;
   /** Queries per source and community (5 to 10). */
   queriesPerSource?: number;
   /** Also build community-free queries (needed when non-community sources such as forums are configured). */
@@ -49,6 +52,8 @@ export type RunState = {
   /** Which attempt holds the run (a lease takeover bumps it); only that attempt may write the result. */
   attempt: number;
   stop?: string;
+  /** This run's slice of the monthly limit, closed when the run is finished. */
+  pb?: { close(): Promise<void>; capped(): boolean };
   /** Error class of an unexpected throw in a step. The run is recorded as failed and can be resumed. */
   failed?: string;
   leaseLost?: boolean;

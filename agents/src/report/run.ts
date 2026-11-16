@@ -43,6 +43,8 @@ export type ReportInput = {
   /** Evaluation only: make this section's writer fail, to prove a failed section does not fail the report. */
   forceFail?: SectionId;
   onSection?: (s: SectionResult) => void;
+  /** Returns "monthly_cap" once the monthly money limit stopped this run: gaps that say "budget" then name the real cause (P07). */
+  stoppedBy?: () => string | undefined;
 };
 
 const failingWriter: SectionWriter = async () => ({ kind: "answer_error", usage: { inputTokens: 0, outputTokens: 0 } });
@@ -115,6 +117,8 @@ export async function runReport(deps: ReportDeps, input: ReportInput): Promise<R
       gaps.push(...s.gaps);
       for (const [k, v] of Object.entries(s.dropped)) bump(`dropped.${k}`, v);
     }
+    const cause = input.stoppedBy?.();
+    if (cause) for (const g of gaps) if (g.reason === "budget") g.reason = cause;
     const spent = budget.spent();
     bump("tokens.in", spent.inputTokens); bump("tokens.out", spent.outputTokens); bump("modelCalls", spent.modelCalls);
     Object.assign(counts, Object.fromEntries(Object.entries(countByReason(gaps.map((g) => g.reason))).map(([k, v]) => [`gap.${k}`, v])));

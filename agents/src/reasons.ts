@@ -35,6 +35,7 @@ const CORE: Reason[] = [
   r("target_terms_blocked", "refusal", "Target terms blocked", "the answer engine is not cleared for this run type"),
   r("over_quote", "stop", "Over quote", "the run quote is over the per-run cap"),
   r("monthly_cap", "stop", "Monthly cap", "the month's spend would pass the cap"),
+  r("total_cap", "stop", "Overall monthly cap", "the month's spend across all projects would pass the overall cap"),
   r("engine_error", "gap", "Engine error", "an answer engine call failed"),
   r("engine_timeout", "gap", "Engine timeout", "an answer engine call timed out"),
   r("empty_answer", "drop", "Empty answer", "the engine returned no text"),

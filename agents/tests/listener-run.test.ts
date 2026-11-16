@@ -244,3 +244,25 @@ describe("review fixes", () => {
     expect(await store.unclassifiedPosts(p, 10)).toHaveLength(0);
   });
 });
+
+describe("the monthly money limit (P07)", () => {
+  it("a project over its limit ends cancelled with monthly_cap and fetches nothing", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const d = makeDeps(); const fetchSpy = vi.spyOn(d.adapter, "fetch");
+    d.deps.spend = { store: memorySpendStore(), clock: () => new Date(), caps: { projectUsd: 0, totalUsd: 50 } };
+    const r = await run(d, pid());
+    expect(r).toMatchObject({ status: "cancelled", stopReason: "monthly_cap" });
+    expect(r.counts.monthly_cap).toBe(1);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+  it("a run inside the limit finishes as before and releases its hold", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const store = memorySpendStore();
+    const d = makeDeps();
+    d.deps.spend = { store, clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50 } };
+    const p = pid();
+    expect((await run(d, p)).status).toBe("done");
+    const { openProjectBudget } = await import("../src/spend/project-budget");
+    expect((await openProjectBudget(d.deps.spend, { projectId: p, runKind: "x", runId: "again", holdUsd: 1 })).ok).toBe(true);
+  });
+});

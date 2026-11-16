@@ -271,3 +271,25 @@ describe("workflow and schedule", () => {
     expect(sha256("x")).toBeTruthy();
   });
 });
+
+describe("the shared monthly money limit (P07)", () => {
+  it("a run is recorded as capped with monthly_cap and asks nothing when the shared limit has no room", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const { store, p } = await setup({ engines: ["chatgpt"] });
+    const c = counting(paid("chatgpt"));
+    const d = mkDeps(store, () => c.t, { spend: { store: memorySpendStore(), clock: () => NOW, caps: { projectUsd: 0.01, totalUsd: 50 } } });
+    const r = await runVisibility(d, { projectId: p, trigger: "manual" });
+    expect(r).toMatchObject({ status: "capped", stopReason: "monthly_cap" });
+    expect(c.c.calls).toBe(0);
+  });
+  it("a run inside the shared limit records its spend", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const { store, p } = await setup({ engines: ["chatgpt"], prompts: 2 });
+    const spendStore = memorySpendStore();
+    const c = counting(paid("chatgpt"));
+    const d = mkDeps(store, () => c.t, { spend: { store: spendStore, clock: () => NOW, caps: { projectUsd: 5, totalUsd: 50 } } });
+    const r = await runVisibility(d, { projectId: p, trigger: "manual" });
+    expect(r.status).toBe("done");
+    expect(await spendStore.monthSpend(p, "2026-11")).toBeCloseTo(0.04, 6);
+  });
+});
