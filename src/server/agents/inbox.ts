@@ -2,7 +2,7 @@ import { z } from "zod";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
-import { getSession } from "./session";
+import { requestSession } from "./request-session";
 
 /**
  * Gateway for the approval inbox (brick 8d). Only these shapes pass: GET /inbox[?status=], POST /inbox/:id/decide {action}, POST /inbox/explore.
@@ -16,8 +16,8 @@ export type InboxGatewayDeps = { env: Record<string, string | undefined>; config
 const defaultLimiter = createRateLimiter({ max: 60, windowMs: 10 * 60_000 });
 
 export async function handleInbox(request: Request, segs: string[], d: InboxGatewayDeps): Promise<Response> {
-  let session;
-  try { session = getSession(d.env); } catch { return json({ error: "Not available" }, 404); }
+  const session = await requestSession(request, d.env);
+  if (!session) return json({ error: "Not available" }, 404);
   let path: string, method: "GET" | "POST", body: unknown;
   if (segs.length === 0 && request.method === "GET") {
     const status = new URL(request.url).searchParams.get("status");
