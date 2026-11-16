@@ -61,3 +61,14 @@ export function makeWorld(opts: { start?: string } = {}) {
   };
 }
 export type World = ReturnType<typeof makeWorld>;
+
+export type TextPost = { text: string; day: string; host: string };
+/** Posts with real text and no stored vector: the monitor run embeds them itself (with a fake embedder in tests). */
+export async function addTextPosts(ledger: LedgerStore, projectId: string, posts: TextPost[]): Promise<string[]> {
+  const ids: string[] = [];
+  for (const [i, p] of posts.entries()) {
+    const s = await ledger.addSource({ id: newSourceId(), projectId, url: `https://${p.host}/t/${rid()}${i}`, sourceType: "post", fetchedAt: `${p.day}T12:00:00Z`, publishedAt: `${p.day}T10:00:00Z`, language: "en", text: p.text, textHash: `h-${rid()}`, threadKey: `${projectId}-${rid()}` });
+    ids.push((await ledger.addEvidence({ projectId, sourceId: s.id, quote: p.text, kind: "observed", confidence: 0.8, language: "en", publishedAt: `${p.day}T10:00:00Z` })).id);
+  }
+  return ids;
+}
