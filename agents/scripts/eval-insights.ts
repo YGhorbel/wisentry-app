@@ -3,7 +3,7 @@
 //  - groundedness judge: a third family (evalJudgeModel, assertEvalJudgeIndependent), run on SHIPPED claims only.
 //  - planted claims, per Brief, through the same guarded agents and the real Verifier: one unsupported claim on real ids, one invented id.
 //  - embedder: Bedrock only when AWS credentials are in the environment; otherwise the run is FILTER-ONLY (no semantic search, no clustering) and says so.
-// Prints counts and rates only (never quotes, labels or claim text). Throwaway ids (eval-insight-<niche>-<stamp>), in-memory stores: no database rows are touched.
+// Prints counts and rates only (never quotes, labels or claim text). Claim text of shipped claims goes to a separate local file, eval-insights-claims-<stamp>.json (git-ignored), for a person to re-read. Throwaway ids (eval-insight-<niche>-<stamp>), in-memory stores: no database rows are touched.
 // Synthetic data only; no saved research text is read. Usage: set -a; . ../.env; set +a; npx tsx scripts/eval-insights.ts
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Mastra } from "@mastra/core/mastra";
@@ -24,6 +24,7 @@ import { MODE_CAPS } from "../src/insights/quote";
 import { runMode } from "../src/insights/run";
 import { memoryInsightStore } from "../src/insights/store";
 import { createInsightTools } from "../src/insights/tools";
+import { claimTextRecord, writeClaimDump, type ClaimTextRecord } from "../src/insights/claim-dump";
 import { createInsightWorkflows, type InsightResult } from "../src/insights/workflows";
 import { assertBedrockOnly, assertEvalJudgeIndependent, assertVerifierIndependent, evalJudgeModel, insightModel, modelFor, verifierModel } from "../src/models";
 import { mockModel } from "../tests/helpers/mock-model";
@@ -65,6 +66,7 @@ let plantedUnsupportedStopped = 0, plantedInventedStopped = 0, plantedN = 0, shi
 const exploreNotes: string[] = [];
 const themedRuns: Array<{ counts: Record<string, number> }> = [];
 const perNiche: Record<string, unknown> = {};
+const claimDump: ClaimTextRecord[] = []; // claim text, written to its own local file only (the summary below stays text-free)
 
 for (const niche of NICHES) {
   const g = loadGolden(niche);
@@ -136,8 +138,10 @@ for (const niche of NICHES) {
   for (const c of shippedClaims) {
     nicheShipped++; shippedTotal++;
     const kept = [...(await ledger.getEvidence(p, c.evidenceIds)).values()];
+    let verdict: "supported" | "partial" | "unsupported" | undefined;
     const r = await grounding({ text: c.text, claimType: c.claimType as never, evidenceIds: c.evidenceIds, strength: c.strength, kind: c.kind === "hypothesised" ? "inferred" : c.kind }, kept);
     if (r.kind === "verdict") {
+      verdict = r.verdict as typeof verdict;
       groundIn += r.usage.inputTokens; groundOut += r.usage.outputTokens;
       if (r.verdict === "supported") groundSupported++; else if (r.verdict === "partial") groundPartial++; else groundUnsupported++;
       // Verdict by the Verifier status the claim shipped with (ids only): were the unsupported ones flagged (downgraded) or let through (verified)?
@@ -145,6 +149,7 @@ for (const niche of NICHES) {
       bucket[r.verdict as "supported" | "partial" | "unsupported"]++;
       if (r.verdict === "unsupported") { const k = `${niche}:${c.claimType}:${c.strength}`; unsupportedWhere[k] = (unsupportedWhere[k] ?? 0) + 1; for (const id of c.reasons?.length ? c.reasons : ["none"]) unsupportedReasons[id] = (unsupportedReasons[id] ?? 0) + 1; }
     } else { groundUnavailable++; if (r.usage) { groundIn += r.usage.inputTokens; groundOut += r.usage.outputTokens; } }
+    claimDump.push(claimTextRecord(niche, c, verdict));
   }
   perNiche[niche] = { segmentsFound: `${sf.found.length}/${g.expectedSegments.length}`, objectionsFound: `${of.found.length}/${g.expectedObjections.length}`, shipped: nicheShipped, themes: sr.result?.counts.themes ?? null, status: { segments: sr.result?.status ?? sr.status, objections: or.result?.status ?? or.status } };
   console.log(niche, JSON.stringify(perNiche[niche]));
@@ -167,4 +172,5 @@ const out = {
 };
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(`${OUT_DIR}eval-insights-${stamp}.json`, JSON.stringify(out, null, 1));
+writeClaimDump(OUT_DIR, stamp, claimDump); // claim text for a person to re-read; its own git-ignored file, never printed
 console.log(JSON.stringify(out, null, 1));
