@@ -1,0 +1,92 @@
+import { fetchPage, type FetchDeps } from "../brief/fetch";
+import { auditCrawl } from "./audit";
+import { parsePage } from "./parse-page";
+import { parseSitemap, robotsSitemaps } from "./sitemap";
+import { crawlInput, type CrawlInput, type CrawledPage, type Severity, type SiteCrawl } from "./types";
+
+export type CrawlDeps = Omit<FetchDeps, "extraContentTypes"> & {
+  sleep?: (ms: number) => Promise<void>;
+  now?: () => Date;
+};
+
+const MAX_SITEMAP_FILES = 5;
+const TEXT_TYPES = ["text/plain", "xml"];
+const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function clean(raw: string, origin: string): string | undefined {
+  try {
+    const u = new URL(raw);
+    if (u.origin !== origin) return undefined;
+    u.hash = "";
+    return u.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Our own technical crawl of one site: robots.txt and sitemaps first, then same-origin pages breadth first, up to a cap, with a pause between pages.
+ * Every request goes through fetchPage (address guard, robots.txt, size and time limits). No model, no spend. Throws only on invalid input.
+ */
+export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<SiteCrawl> {
+  const { startUrl, pageCap, throttleMs } = crawlInput.parse(rawInput);
+  const sleep = deps.sleep ?? realSleep;
+  const now = deps.now ?? (() => new Date());
+  const startedAt = now().toISOString();
+  const start = new URL(startUrl);
+  const origin = start.origin;
+  const first = clean(startUrl, origin)!;
+  const textDeps: FetchDeps = { ...deps, extraContentTypes: TEXT_TYPES };
+
+  const robots = await fetchPage(`${origin}/robots.txt`, textDeps);
+  const robotsFound = robots.ok;
+  const named = robots.ok ? robotsSitemaps(robots.html) : [];
+  const sitemapQueue = (named.length ? named : [`${origin}/sitemap.xml`]).map((u) => clean(u, origin)).filter((u): u is string => !!u);
+  const sitemapLocs: string[] = [];
+  let sitemapFound = false;
+  for (let i = 0; i < sitemapQueue.length && i < MAX_SITEMAP_FILES; i++) {
+    const r = await fetchPage(sitemapQueue[i]!, textDeps);
+    if (!r.ok) continue;
+    sitemapFound = true;
+    const s = parseSitemap(r.html);
+    if (s.kind === "index") for (const l of s.locs) { const c = clean(l, origin); if (c && !sitemapQueue.includes(c)) sitemapQueue.push(c); }
+    else sitemapLocs.push(...s.locs);
+  }
+  const inSitemap = new Set(sitemapLocs.map((l) => clean(l, origin)).filter((u): u is string => !!u));
+
+  const queue: string[] = [first, ...inSitemap];
+  const seen = new Set<string>(queue);
+  const pages: CrawledPage[] = [];
+  const links = new Map<string, string[]>();
+  let blockedByRobots = 0;
+  let head = 0;
+  while (head < queue.length && pages.length + blockedByRobots < pageCap) {
+    if (pages.length + blockedByRobots > 0 && throttleMs > 0) await sleep(throttleMs);
+    const url = queue[head++]!;
+    const res = await fetchPage(url, deps);
+    if (!res.ok) {
+      if (res.reason === "robots_disallowed") { blockedByRobots++; continue; }
+      pages.push({ url, status: res.status ?? 0, failure: res.reason, redirectChain: [], title: "", description: "", h1Count: 0, noindex: false, inSitemap: inSitemap.has(url), linkCount: 0 });
+      continue;
+    }
+    const final = new URL(res.finalUrl);
+    const chain = res.chain ?? [];
+    const base: CrawledPage = { url, status: res.status, redirectChain: chain, title: "", description: "", h1Count: 0, noindex: false, inSitemap: inSitemap.has(url), linkCount: 0 };
+    if (chain.length) base.finalUrl = res.finalUrl;
+    if (final.origin !== origin) { pages.push({ ...base, failure: "redirected_offsite" }); continue; }
+    const parsed = parsePage(res.html, final);
+    pages.push({ ...base, title: parsed.title, description: parsed.description, canonical: parsed.canonical, h1Count: parsed.h1Count, noindex: parsed.noindex, linkCount: parsed.links.length });
+    links.set(url, parsed.links);
+    const fin = clean(res.finalUrl, origin);
+    if (fin) seen.add(fin);
+    for (const l of parsed.links) if (!seen.has(l)) { seen.add(l); queue.push(l); }
+  }
+
+  const issues = auditCrawl({ origin, pages, links, sitemapFound });
+  const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
+  for (const i of issues) counts[i.severity]++;
+  return {
+    startUrl: first, origin, startedAt, finishedAt: now().toISOString(), pageCap, capped: head < queue.length,
+    robotsFound, sitemapUrls: inSitemap.size, blockedByRobots, pages, issues, counts,
+  };
+}
