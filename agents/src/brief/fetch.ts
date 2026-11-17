@@ -7,7 +7,7 @@ export type FetchFailure =
   | "invalid_url" | "blocked_address" | "robots_disallowed" | "too_many_redirects" | "too_large"
   | "timeout" | "bad_content_type" | "http_error" | "network_error" | "dns_error";
 export type FetchResult =
-  | { ok: true; finalUrl: string; status: number; html: string }
+  | { ok: true; finalUrl: string; status: number; html: string; /** Addresses requested before the final one, in order (empty when there was no redirect). */ chain?: string[] }
   | { ok: false; reason: FetchFailure; status?: number };
 
 export type TransportRequest = { url: URL; ip: string; signal: AbortSignal; maxBytes: number; headers: Record<string, string> };
@@ -89,6 +89,7 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
   const aborted = new Promise<never>((_, rej) => ctrl.signal.addEventListener("abort", () => rej(new Fail("timeout"))));
   const run = async (): Promise<FetchResult> => {
     let url = parse(rawUrl, unsafe);
+    const chain: string[] = [];
     for (let hop = 0; hop <= (deps.maxRedirects ?? DEFAULT_MAX_REDIRECTS); hop++) {
       const robotsUrl = new URL("/robots.txt", url);
       const robots = await get(robotsUrl, deps, ctrl.signal, headers).catch((e) => {
@@ -98,6 +99,7 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
       if (robots && robots.status === 200 && !robotsAllows(robots.body, deps.userAgent, url.pathname + url.search)) throw new Fail("robots_disallowed");
       const res = await get(url, deps, ctrl.signal, headers);
       if (res.status >= 300 && res.status < 400 && res.headers.location) {
+        chain.push(url.toString());
         try {
           url = parse(new URL(res.headers.location, url).toString(), unsafe);
         } catch (e) {
@@ -109,7 +111,7 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
       if (res.truncated) throw new Fail("too_large");
       const type = (res.headers["content-type"] ?? "").toLowerCase();
       if (!["text/html", "application/xhtml", ...(deps.extraContentTypes ?? [])].some((t) => type.includes(t))) throw new Fail("bad_content_type");
-      return { ok: true, finalUrl: url.toString(), status: res.status, html: res.body };
+      return { ok: true, finalUrl: url.toString(), status: res.status, html: res.body, chain };
     }
     throw new Fail("too_many_redirects");
   };
