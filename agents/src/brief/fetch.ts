@@ -25,6 +25,8 @@ export type FetchDeps = {
   extraContentTypes?: string[];
   /** Test-only: skip the port and address checks so a local server can stand in for the internet. */
   unsafeAllowLocalForTests?: boolean;
+  /** Optional per-run cache of robots.txt replies, keyed by origin. A crawl passes one so each host's robots.txt is fetched once. Default: none (fetch every time). */
+  robotsCache?: Map<string, Promise<TransportReply>>;
 };
 
 const DEFAULT_MAX_BYTES = 3_000_000; // 1 MB rejected 3 of 20 real homepages (large inline data)
@@ -77,6 +79,20 @@ async function get(url: URL, deps: FetchDeps, signal: AbortSignal, headers: Reco
   }
 }
 
+/** robots.txt reply for the origin of `url`, from the run's cache when there is one. A failure is cached too (the host stays unreadable for the run), except a timeout, which is retried. */
+function robotsReply(url: URL, deps: FetchDeps, signal: AbortSignal, headers: Record<string, string>): Promise<TransportReply> {
+  const cache = deps.robotsCache;
+  if (!cache) return get(url, deps, signal, headers);
+  const hit = cache.get(url.origin);
+  if (hit) return hit;
+  const p = get(url, deps, signal, headers);
+  cache.set(url.origin, p);
+  p.catch((e) => {
+    if (e instanceof Fail && e.reason === "timeout" && cache.get(url.origin) === p) cache.delete(url.origin);
+  });
+  return p;
+}
+
 /**
  * Safe page fetch for user-supplied URLs: http(s) on 80/443 only, every hop resolved and checked,
  * the vetted IP is the one connected to, robots.txt obeyed, size and time capped. Never throws.
@@ -92,12 +108,12 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
     const chain: string[] = [];
     for (let hop = 0; hop <= (deps.maxRedirects ?? DEFAULT_MAX_REDIRECTS); hop++) {
       const robotsUrl = new URL("/robots.txt", url);
-      const robots = await get(robotsUrl, deps, ctrl.signal, headers).catch((e) => {
+      const robots = await robotsReply(robotsUrl, deps, ctrl.signal, headers).catch((e) => {
         if (e instanceof Fail && (e.reason === "blocked_address" || e.reason === "timeout")) throw e;
         return null; // robots.txt missing or unreadable: no restriction
       });
       if (robots && robots.status === 200 && !robotsAllows(robots.body, deps.userAgent, url.pathname + url.search)) throw new Fail("robots_disallowed");
-      const res = await get(url, deps, ctrl.signal, headers);
+      const res = deps.robotsCache && url.pathname === "/robots.txt" && !url.search ? await robotsReply(url, deps, ctrl.signal, headers) : await get(url, deps, ctrl.signal, headers);
       if (res.status >= 300 && res.status < 400 && res.headers.location) {
         chain.push(url.toString());
         try {

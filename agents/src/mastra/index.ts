@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { Memory } from "@mastra/memory";
 import { createPool } from "../db";
 import { readAgentsConfig } from "../config";
@@ -34,6 +35,8 @@ import { deleteProjectData, exportProjectData } from "../privacy/delete";
 import { createPrivacyRoutes } from "../privacy/routes";
 import { startSweeper } from "../privacy/retention";
 import { createSeoRoutes } from "../seo/routes";
+import { fetchTransport, loadGscConfig } from "../seo/gsc/auth";
+import { runGscPull } from "../seo/gsc/run";
 import { pgGscStore } from "../seo/gsc/store-pg";
 import { pgCrawlStore } from "../seo/store-pg";
 import { createMonitorRoutes } from "../monitor/routes";
@@ -138,7 +141,8 @@ export const mastra = buildMastra({
   studioUser,
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
-  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken }) },
+  // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
+  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, pullGsc: (i) => runGscPull({ config: loadGscConfig(process.env, (p) => readFileSync(p, "utf8")), transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool) }, i) }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
   access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });

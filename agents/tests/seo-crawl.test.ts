@@ -160,3 +160,43 @@ describe("crawlSite", () => {
     expect(r.counts.error + r.counts.warning + r.counts.info).toBe(r.issues.length);
   });
 });
+
+describe("crawlSite robots.txt cache", () => {
+  it("fetches robots.txt once per run, however many pages are crawled", async () => {
+    const f = fake({
+      "example.com/robots.txt": { status: 200, headers: text, body: "User-agent: *\nDisallow: /private" },
+      "example.com/": { status: 200, body: page(T, D, ["/a", "/b", "/private/x"]) },
+      "example.com/a": { status: 200, body: page(T + "a", D + "a", []) },
+      "example.com/b": { status: 200, body: page(T + "b", D + "b", []) },
+    });
+    const r = await f.run("https://example.com/", { throttleMs: 0 });
+    expect(r.pages.length).toBeGreaterThanOrEqual(3);
+    expect(f.hits.filter((h) => h === "/robots.txt")).toHaveLength(1);
+    expect(r.blockedByRobots).toBe(1);
+  });
+
+  it("fetches a missing robots.txt once per run and still crawls", async () => {
+    const f = fake({
+      "example.com/": { status: 200, body: page(T, D, ["/a", "/b"]) },
+      "example.com/a": { status: 200, body: page(T + "a", D + "a", []) },
+      "example.com/b": { status: 200, body: page(T + "b", D + "b", []) },
+    });
+    const r = await f.run("https://example.com/", { throttleMs: 0 });
+    expect(r.pages).toHaveLength(3);
+    expect(r.robotsFound).toBe(false);
+    expect(f.hits.filter((h) => h === "/robots.txt")).toHaveLength(1);
+  });
+
+  it("treats an unreadable robots.txt as no restriction, fetched once", async () => {
+    const hits: string[] = [];
+    const transport: Transport = async ({ url }) => {
+      hits.push(url.pathname);
+      if (url.pathname === "/robots.txt") throw new Error("boom");
+      return { status: 200, headers: HTML, body: url.pathname === "/" ? page(T, D, ["/a"]) : page(T + "a", D + "a", []), truncated: false };
+    };
+    const r = await crawlSite({ startUrl: "https://example.com/", throttleMs: 0 }, { lookup: async () => ["93.184.216.34"], transport, userAgent: "WisentryBot/0.1", sleep: async () => {} });
+    expect(r.pages.map((p) => p.status)).toEqual([200, 200]);
+    expect(r.robotsFound).toBe(false);
+    expect(hits.filter((h) => h === "/robots.txt")).toHaveLength(1);
+  });
+});
