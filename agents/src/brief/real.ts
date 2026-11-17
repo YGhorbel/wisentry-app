@@ -1,5 +1,6 @@
 import pg from "pg";
 import { modelFor } from "../models";
+import type { SpendDeps } from "../spend/project-budget";
 import { pgPageCache } from "./cache";
 import { createExtractorAgent, makeExtract } from "./agents/extractor";
 import { createSuggesterAgent, makeSuggest } from "./agents/suggester";
@@ -11,7 +12,7 @@ import { dnsLookup, nodeTransport, USER_AGENT } from "./transport";
 import type { BriefDeps } from "./workflow";
 
 /** Production wiring: real HTTP, Postgres stores, hosted models. */
-export function createRealBriefDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined> }): BriefDeps & { agents: { extractor: ReturnType<typeof createExtractorAgent>; suggester: ReturnType<typeof createSuggesterAgent> } } {
+export function createRealBriefDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined>; spend?: SpendDeps }): BriefDeps & { agents: { extractor: ReturnType<typeof createExtractorAgent>; suggester: ReturnType<typeof createSuggesterAgent> } } {
   const env = opts.env ?? process.env;
   const models = { extractor: modelFor("mid", env), detector: modelFor("judge", env), suggester: modelFor("cheap", env) };
   const extractor = createExtractorAgent(models.extractor, models.detector);
@@ -25,6 +26,7 @@ export function createRealBriefDeps(opts: { pool: pg.Pool; env?: Record<string, 
     service: createBriefService(pgBriefStore(opts.pool)),
     now: () => new Date(),
     models,
+    ...(opts.spend ? { spend: opts.spend } : {}),
     agents: { extractor, suggester },
   };
 }

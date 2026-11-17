@@ -52,13 +52,16 @@ assertJudgeIndependent();
 // Every call is time-boxed (src/db.ts); the Mastra store gets its own pool so its memory reads obey the same limits.
 const pool = createPool(config.databaseUrl);
 const storage = createStorage(config.databaseUrl, { pool: createPool(config.databaseUrl) });
-const brief = createRealBriefDeps({ pool });
+// Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
+const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"));
+const brief = createRealBriefDeps({ pool, spend: smallCallSpend });
 
 const onboardingAgents = createOnboardingAgents();
 const onboardingDeps = createRealOnboardingDeps({
   pool,
   memory: new Memory({ storage, options: { lastMessages: 6 } }),
   agents: onboardingAgents,
+  spend: smallCallSpend,
   readSite: siteReader(createBriefFromSiteWorkflow(brief) as never),
 });
 const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
