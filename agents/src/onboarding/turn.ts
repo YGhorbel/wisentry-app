@@ -5,6 +5,8 @@ import type { BriefService } from "../brief/service";
 import type { BriefFromSiteResult } from "../brief/workflow";
 import { logFailure } from "../brief/log";
 import type { InferOutcome, RespondHandle, UnderstandOutcome, Usage } from "./agents";
+import type { SpendDeps } from "../spend/project-budget";
+import { chargeOnboarding } from "./charge";
 import { chipsFor } from "./chips";
 import { guardMessage, isContinuePhrase } from "./detect";
 import { templateReply } from "./fallback";
@@ -40,6 +42,8 @@ export type TurnDeps = {
   infer: InferFn;
   /** "conditional": detectors run only when the free layer flags the message or it holds a URL. "always": every message. */
   guardPolicy: "conditional" | "always";
+  /** The monthly spend record (P07). Each understanding, reply and inference call is charged to the project; a refusal falls back to the template path. */
+  spend?: SpendDeps;
 };
 export type UnderstandFn = (i: { message: string; context: string }) => Promise<UnderstandOutcome>;
 export type RespondFn = (i: { message: string; context: string; signal?: AbortSignal }) => Promise<RespondHandle>;
@@ -204,7 +208,9 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
         if (isContinuePhrase(g.text)) intent = "continue";
         else if (!urlOnly) {
           const useGuard = deps.guardPolicy === "always" || g.needsModelGuard;
-          const out = await timeStage("turn.understand", () => (useGuard ? deps.understand.guarded : deps.understand.plain)({ message: g.text, context: understandContext(brief, record.lastPlan?.field, history) }));
+          const run = useGuard ? deps.understand.guarded : deps.understand.plain;
+          const paid = await chargeOnboarding(deps.spend, ctx.projectId, "understand", () => timeStage("turn.understand", () => run({ message: g.text, context: understandContext(brief, record.lastPlan?.field, history) })), (o) => o.usage);
+          const out: UnderstandOutcome = paid.ok ? paid.value : { kind: "error", cause: paid.reason, usage: { inputTokens: 0, outputTokens: 0 } }; // over the monthly limit: no model call, form-style prompts
           usage = addUsage(usage, out.usage);
           if (out.kind === "tripwire") {
             record = { ...record, injectionBlocks: record.injectionBlocks + 1 };
@@ -272,10 +278,16 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
     await emit.text(reply);
   } else {
     const respond = deps.respond;
-    const r = await timeStage("turn.respond", () => wordReply(respond, thePlan, brief, p.history, emit, p.userLabel));
-    reply = r.reply;
-    usage = addUsage(usage, r.usage);
-    if (r.fellBack) record = { ...record, fallbacks: record.fallbacks + 1 };
+    const paid = await chargeOnboarding(deps.spend, ctx.projectId, "respond", () => timeStage("turn.respond", () => wordReply(respond, thePlan, brief, p.history, emit, p.userLabel)), (x) => x.usage);
+    if (paid.ok) {
+      reply = paid.value.reply;
+      usage = addUsage(usage, paid.value.usage);
+      if (paid.value.fellBack) record = { ...record, fallbacks: record.fallbacks + 1 };
+    } else {
+      reply = templateReply(thePlan, brief); // over the monthly limit: the fixed text, no model call
+      await emit.text(reply);
+      record = { ...record, fallbacks: record.fallbacks + 1 };
+    }
   }
 
   // Save order: Brief first (extra versions are harmless), then the record (its revision check is the per-founder lock).
@@ -401,9 +413,10 @@ export async function finalizeBrief(deps: TurnDeps, ctx: Ctx, brief: Brief, reco
   const filled: PatchField[] = [];
   const hasInput = brief.sourceUrl !== undefined || (["product", "oneLiner", "audience", "problem"] as const).some((f) => brief[f].status !== "missing");
   if (hasInput) {
-    const inf = await deps.infer({ context: inferContext(brief, history) });
-    usage = addUsage(usage, inf.usage);
-    if (inf.kind === "ok") {
+    const paid = await chargeOnboarding(deps.spend, ctx.projectId, "infer", () => deps.infer({ context: inferContext(brief, history) }), (o) => o.usage);
+    const inf = paid.ok ? paid.value : undefined; // over the monthly limit: nothing is inferred, the default goal still fills in below
+    if (inf) usage = addUsage(usage, inf.usage);
+    if (inf?.kind === "ok") {
       const r = applyInferred(brief, inf.value);
       out = r.brief;
       filled.push(...r.filled);
