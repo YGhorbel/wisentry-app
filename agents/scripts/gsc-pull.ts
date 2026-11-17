@@ -1,0 +1,38 @@
+// Pull the last 28 days from Google Search Console into Postgres.
+//   GSC_KEY_FILE=/path/to/key.json DATABASE_URL=... npm run gsc:pull -- --project <project id> [--site sc-domain:wisentry.us] [--inspect <url>]...
+// Prints counts only: never the key, a token, a query or a URL's content. Run it only when you mean to call Google.
+import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import pg from "pg";
+import { fetchTransport, loadGscConfig } from "../src/seo/gsc/auth";
+import { pullGsc } from "../src/seo/gsc/pull";
+import { pgGscStore } from "../src/seo/gsc/store-pg";
+
+const { values } = parseArgs({
+  options: { project: { type: "string" }, site: { type: "string", default: "sc-domain:wisentry.us" }, inspect: { type: "string", multiple: true }, days: { type: "string", default: "28" } },
+});
+const days = Number(values.days);
+if (!values.project || !Number.isInteger(days) || days < 1 || days > 480) {
+  console.error("usage: gsc:pull --project <project id> [--site <property>] [--days 1..480] [--inspect <url>]...");
+  process.exit(2);
+}
+const url = process.env.DATABASE_URL?.trim();
+if (!url) {
+  console.error("DATABASE_URL is required");
+  process.exit(2);
+}
+
+const config = loadGscConfig(process.env, (p) => readFileSync(p, "utf8"));
+if (!config.configured) {
+  console.log(`gsc-pull: not configured (${config.reason})`);
+  process.exit(0);
+}
+
+const pool = new pg.Pool({ connectionString: url, max: 1 });
+try {
+  const out = await pullGsc({ config, transport: fetchTransport, store: pgGscStore(pool), projectId: values.project, siteUrl: values.site as string, days, inspectUrls: values.inspect });
+  console.log(`gsc-pull: ${JSON.stringify(out)}`);
+  if (out.status === "error") process.exitCode = 1;
+} finally {
+  await pool.end();
+}
