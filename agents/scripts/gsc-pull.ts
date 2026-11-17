@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import pg from "pg";
 import { fetchTransport, loadGscConfig } from "../src/seo/gsc/auth";
-import { pullGsc } from "../src/seo/gsc/pull";
+import { runGscPull } from "../src/seo/gsc/run";
+import { pgLeases } from "../src/lease";
 import { pgGscStore } from "../src/seo/gsc/store-pg";
 
 const { values } = parseArgs({
@@ -30,7 +31,7 @@ if (!config.configured) {
 
 const pool = new pg.Pool({ connectionString: url, max: 1 });
 try {
-  const out = await pullGsc({ config, transport: fetchTransport, store: pgGscStore(pool), projectId: values.project, siteUrl: values.site as string, days, inspectUrls: values.inspect });
+  const out = await runGscPull({ config, transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool) }, { projectId: values.project, siteUrl: values.site as string, days, inspectUrls: values.inspect });
   console.log(`gsc-pull: ${JSON.stringify(out)}`);
   if (out.status === "error") process.exitCode = 1;
 } finally {

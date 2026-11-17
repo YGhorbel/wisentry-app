@@ -3,6 +3,7 @@ import { z } from "zod";
 import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
 import type { SearchRow } from "./gsc/client";
+import type { GscRunResult, RunGscInput } from "./gsc/run";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
 import type { CrawlStore, StoredCrawl } from "./store";
 import type { CrawlIssue, Severity } from "./types";
@@ -11,7 +12,13 @@ const Range = z.enum(["7", "28", "30", "90"]).transform(Number);
 const TOP_ROWS = 25;
 const EXAMPLE_PAGES = 5;
 
-export type SeoRouteDeps = { gsc: GscStore; crawl: CrawlStore; internalToken: string };
+export type SeoRouteDeps = {
+  gsc: GscStore; crawl: CrawlStore; internalToken: string;
+  /** When set, POST /seo/gsc/pull is registered. Left out, the route does not exist. */
+  pullGsc?: (input: RunGscInput) => Promise<GscRunResult>;
+};
+
+const PullBody = z.object({ siteUrl: z.string().min(1).max(300).regex(/^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i), days: z.number().int().min(1).max(480).default(28) });
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -66,5 +73,20 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
         return c.json({ gsc: pull ? gscView(pull) : null, crawl: crawl ? crawlView(crawl) : null });
       } catch (e) { logFailure("seo.view", e); return c.json({ error: "Unavailable" }, 503); }
     } }),
+    ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken)] : []),
   ];
+}
+
+/** POST /seo/gsc/pull {siteUrl, days?}: one pull for the caller's own project (never a project id from the body). Not configured is 200, busy 409, a Google failure 502. */
+function pullRoute(run: NonNullable<SeoRouteDeps["pullGsc"]>, internalToken: string) {
+  return registerApiRoute("/seo/gsc/pull", { method: "POST", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    const body = PullBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Invalid request" }, 400);
+    try {
+      const out = await run({ projectId: id.projectId, siteUrl: body.data.siteUrl, days: body.data.days });
+      return c.json(out, out.status === "busy" ? 409 : out.status === "error" ? 502 : 200);
+    } catch (e) { logFailure("seo.gsc.pull", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
 }
