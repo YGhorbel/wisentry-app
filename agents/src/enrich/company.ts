@@ -12,6 +12,9 @@ import { detectLanguage, normalisePostText } from "../listener/normalise";
 import { sha256 } from "../listener/post";
 import { entryForUrl, isQueryable, queryable, safeUrl, type DomainEntry } from "../listener/sources/domains";
 import { SourceError, type Pay } from "../listener/sources/types";
+import { bothBudgets } from "../spend/charge";
+import { holdUsdFromEnv } from "../spend/config";
+import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
 import type { Extract } from "./extract";
 import { REDACT, filterFacts, pricingSpan, type FactField, type RawFact } from "./facts";
 
@@ -47,6 +50,8 @@ export function memoryEnrichCache(): EnrichCache {
 
 export type EnrichDeps = {
   client: LinkupClient; domains: DomainEntry[]; ledger: LedgerStore; cache: EnrichCache; extract: Extract; budget: Budget; clock: Clock; model: string; signal?: AbortSignal;
+  /** Monthly spend record (P07). When set, each lookup is charged to it and refused at the limit. */
+  spend?: SpendDeps;
 };
 
 const CachedDomain = z.object({ facts: z.array(z.object({ field: z.string(), value: z.string(), evidenceId: z.string() })) });
@@ -57,7 +62,28 @@ function hostOf(input: string): string | undefined {
   try { return new URL(/^https?:\/\//i.test(input) ? input : `https://${input}`).hostname.toLowerCase().replace(/^www\./, ""); } catch { return undefined; }
 }
 
+/** Dollars held in the monthly record for one company lookup (SPEND_HOLD_USD_ENRICH). */
+export const enrichHoldUsd = (env: Record<string, string | undefined> = process.env): number => holdUsdFromEnv(env, "SPEND_HOLD_USD_ENRICH", 0.25);
+
+/**
+ * One company lookup. With `deps.spend` it is charged to the project's monthly record (P07): a hold at the start, Linkup dollars and extraction
+ * tokens settled against it, and a refused hold means nothing is sent (status "budget"). The run's own `budget` stays as an extra brake.
+ */
 export async function enrichCompany(deps: EnrichDeps, projectId: string, company: { name: string; domain?: string }): Promise<EnrichResult> {
+  if (!deps.spend) return enrichInner(deps, projectId, company);
+  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd() });
+  if (!pb.ok) {
+    console.warn(JSON.stringify({ level: "warn", step: "enrich.capped", reason: pb.reason })); // ids and rule names only
+    return { status: "budget", facts: [], counts: { monthlyCap: 1 } };
+  }
+  try {
+    return await enrichInner({ ...deps, budget: bothBudgets(deps.budget, pb.budget) }, projectId, company);
+  } finally {
+    await pb.close();
+  }
+}
+
+async function enrichInner(deps: EnrichDeps, projectId: string, company: { name: string; domain?: string }): Promise<EnrichResult> {
   const counts: Record<string, number> = {};
   const c = (k: string, n = 1): void => { counts[k] = (counts[k] ?? 0) + n; };
   const done = (status: EnrichStatus, facts: EnrichFact[] = []): EnrichResult => ({ status, facts, counts });
@@ -146,9 +172,9 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
     const hit = CachedFacts.safeParse((await deps.cache.get(projectId, key))?.data);
     if (hit.success) { raw = hit.data as RawFact[]; extracted++; }
     else {
-      if (!deps.budget.quote("model", { inputTokens: Math.ceil(Math.min(text.length, 12_000) / 4) + 500, outputTokens: 600 })) { stop = "budget"; break; }
+      if (!deps.budget.quote("model", { inputTokens: Math.ceil(Math.min(text.length, 12_000) / 4) + 500, outputTokens: 600, modelId: deps.model })) { stop = "budget"; break; }
       const res = await deps.extract(text, { signal: deps.signal });
-      deps.budget.spend("model", { inputTokens: res.usage?.inputTokens ?? Math.ceil(Math.min(text.length, 12_000) / 4), outputTokens: res.usage?.outputTokens ?? 0 });
+      deps.budget.spend("model", { inputTokens: res.usage?.inputTokens ?? Math.ceil(Math.min(text.length, 12_000) / 4), outputTokens: res.usage?.outputTokens ?? 0, modelId: deps.model });
       c("modelCalls");
       if (res.kind !== "ok") { c("extractFailed"); continue; }
       raw = res.out.facts as RawFact[];

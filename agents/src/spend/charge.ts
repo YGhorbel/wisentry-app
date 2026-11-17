@@ -1,3 +1,4 @@
+import type { Budget } from "../listener/budget";
 import { openProjectBudget, type CapReason, type SpendDeps } from "./project-budget";
 
 type Usage = { inputTokens: number; outputTokens: number };
@@ -6,6 +7,10 @@ export type ChargeInput = {
   /** The model that makes the call (priced from the price list); falls back to the deps' default model. */ modelId?: string;
   /** Worst-case tokens, quoted before the call: a call that cannot fit its hold is not made. */ estimate: Usage;
 };
+
+/** A quote must fit both budgets and a spend lands in both: a run's own ceilings plus the monthly record. */
+export const bothBudgets = (a: Budget, b: Budget): Budget => ({ ...a, quote: (k, e) => a.quote(k, e) && b.quote(k, e), spend: (k, e) => { a.spend(k, e); b.spend(k, e); } });
+
 export type Charged<T> = { ok: true; value: T } | { ok: false; reason: CapReason };
 
 /**
