@@ -72,6 +72,9 @@ describe("review fixes (brick 8)", () => {
     expect((await call(mk().mw, "POST", "/api/agents/hello/generate", "alice")).reached).toBe(true);
     expect((await call(mk().mw, "GET", "/api/agents/hello/generate", "alice")).status).toBe(403);
   });
+  it("the Search Console pull is consent-gated", () => {
+    expect(START_ROUTES.some((r) => r.method === "POST" && r.path.test("/seo/gsc/pull"))).toBe(true);
+  });
   it("seeding prompts and approving a paid run need consent too", async () => {
     const { mw } = mk();
     expect((await call(mw, "POST", "/visibility/seed", "alice", "proj-a")).status).toBe(403);

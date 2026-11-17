@@ -4,6 +4,8 @@ import { z } from "zod";
 /** Read-only Search Console scope. Nothing here can change the property. */
 export const GSC_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 export const GSC_KEY_ENV = "GSC_KEY_FILE";
+/** The one Search Console property the server pulls until a per-project mapping exists. Shared by gsc:pull and POST /seo/gsc/pull. */
+export const DEFAULT_GSC_SITE = "sc-domain:wisentry.us";
 
 /** The one place network happens. Tests pass a fake; the real one wraps fetch. */
 export type GscTransport = (req: { url: string; method: "GET" | "POST"; headers: Record<string, string>; body?: string }) => Promise<{ status: number; body: string }>;

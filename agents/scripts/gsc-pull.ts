@@ -4,13 +4,13 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import pg from "pg";
-import { fetchTransport, loadGscConfig } from "../src/seo/gsc/auth";
+import { DEFAULT_GSC_SITE, fetchTransport, loadGscConfig } from "../src/seo/gsc/auth";
 import { runGscPull } from "../src/seo/gsc/run";
 import { pgLeases } from "../src/lease";
 import { pgGscStore } from "../src/seo/gsc/store-pg";
 
 const { values } = parseArgs({
-  options: { project: { type: "string" }, site: { type: "string", default: "sc-domain:wisentry.us" }, inspect: { type: "string", multiple: true }, days: { type: "string", default: "28" } },
+  options: { project: { type: "string" }, site: { type: "string", default: DEFAULT_GSC_SITE }, inspect: { type: "string", multiple: true }, days: { type: "string", default: "28" } },
 });
 const days = Number(values.days);
 if (!values.project || !Number.isInteger(days) || days < 1 || days > 480) {
