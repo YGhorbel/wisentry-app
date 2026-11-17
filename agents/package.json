@@ -15,6 +15,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "privacy:sweep": "tsx scripts/privacy-sweep.ts",
     "gsc:pull": "tsx scripts/gsc-pull.ts",
+    "bing:pull": "tsx scripts/bing-pull.ts",
     "gate": "vitest run tests/gate",
     "prompt-lock:show": "tsx scripts/prompt-lock.ts show",
     "prompt-lock:update": "tsx scripts/prompt-lock.ts update",
