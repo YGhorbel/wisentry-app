@@ -10,10 +10,13 @@ const SEVERITY: Record<IssueKind, Severity> = {
   title_missing: "error", title_duplicate: "warning", title_too_short: "info", title_too_long: "info",
   description_missing: "warning", description_duplicate: "warning", description_too_short: "info", description_too_long: "info",
   canonical_missing: "info", canonical_elsewhere: "warning", h1_missing: "warning", h1_multiple: "info", sitemap_missing: "warning",
+  x_robots_noindex: "warning", x_robots_nofollow: "info", hreflang_invalid: "warning", hreflang_no_return: "warning", image_alt_missing: "warning",
 };
 const issue = (kind: IssueKind, pageUrl: string, detail?: string): CrawlIssue => (detail === undefined ? { kind, severity: SEVERITY[kind], pageUrl } : { kind, severity: SEVERITY[kind], pageUrl, detail });
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
+/** A language (2 or 3 letters), optional 4-letter script, optional region (2 letters or 3 digits), or x-default. */
+const HREFLANG = /^(?:x-default|[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|\d{3}))?)$/i;
 const readPage = (p: CrawledPage) => p.status >= 200 && p.status < 300 && p.failure === undefined;
 
 /**
@@ -42,6 +45,8 @@ export function auditCrawl(input: { origin: string; pages: CrawledPage[]; links:
     }
   }
 
+  const served = new Map<string, CrawledPage>(); // every address a loaded page answered at, for hreflang return links
+  for (const p of content) { served.set(p.url, p); if (p.finalUrl) served.set(p.finalUrl, p); }
   const titles = new Map<string, string[]>();
   const descriptions = new Map<string, string[]>();
   for (const p of content) {
@@ -61,6 +66,14 @@ export function auditCrawl(input: { origin: string; pages: CrawledPage[]; links:
     }
     if (!p.canonical) out.push(issue("canonical_missing", at));
     else if (p.canonical !== at) out.push(issue("canonical_elsewhere", at, p.canonical));
+    if (p.xRobotsNoindex) out.push(issue("x_robots_noindex", at));
+    if (p.xRobotsNofollow) out.push(issue("x_robots_nofollow", at));
+    if (p.imagesWithoutAlt) out.push(issue("image_alt_missing", at, String(p.imagesWithoutAlt)));
+    for (const a of p.hreflang ?? []) {
+      if (!HREFLANG.test(a.lang)) { out.push(issue("hreflang_invalid", at, a.lang || "(empty)")); continue; }
+      const alt = served.get(a.href);
+      if (alt && (alt.finalUrl ?? alt.url) !== at && !(alt.hreflang ?? []).some((b) => b.href === at || b.href === p.url)) out.push(issue("hreflang_no_return", at, a.href));
+    }
     if (p.h1Count === 0) out.push(issue("h1_missing", at));
     else if (p.h1Count > 1) out.push(issue("h1_multiple", at, String(p.h1Count)));
   }

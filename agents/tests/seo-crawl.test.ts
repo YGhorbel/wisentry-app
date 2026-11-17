@@ -199,4 +199,25 @@ describe("crawlSite robots.txt cache", () => {
     expect(r.robotsFound).toBe(false);
     expect(hits.filter((h) => h === "/robots.txt")).toHaveLength(1);
   });
+
+  it("audits X-Robots-Tag, hreflang and image alt text from real fetched pages", async () => {
+    const en = `<html><head><title>${T}</title><meta name="description" content="${D}"><link rel="alternate" hreflang="fr" href="/fr"><link rel="alternate" hreflang="en_GB" href="/gb"></head><body><h1>H</h1><img src="a.png"><img src="b.png" alt="ok"><a href="/fr">f</a></body></html>`;
+    const fr = page(T + "f", D + "f", [], '<link rel="alternate" hreflang="de" href="/de">');
+    const f = fake({
+      "example.com/": { status: 200, headers: { ...HTML, "x-robots-tag": "noindex, nofollow" }, body: en },
+      "example.com/fr": { status: 200, body: fr },
+    });
+    const r = await f.run("https://example.com/", { throttleMs: 0 });
+    expect(kinds(r, "x_robots_noindex")).toMatchObject([{ pageUrl: "https://example.com/" }]);
+    expect(kinds(r, "x_robots_nofollow")).toHaveLength(1);
+    expect(kinds(r, "image_alt_missing")).toMatchObject([{ pageUrl: "https://example.com/", detail: "1" }]);
+    expect(kinds(r, "hreflang_invalid")).toMatchObject([{ detail: "en_GB" }]);
+    expect(kinds(r, "hreflang_no_return")).toMatchObject([{ pageUrl: "https://example.com/", detail: "https://example.com/fr" }]);
+  });
+
+  it("raises none of the new issues on a clean page", async () => {
+    const f = fake({ "example.com/": { status: 200, body: page(T, D, [], '<link rel="alternate" hreflang="x-default" href="/">') } });
+    const r = await f.run("https://example.com/", { throttleMs: 0 });
+    for (const k of ["x_robots_noindex", "x_robots_nofollow", "hreflang_invalid", "hreflang_no_return", "image_alt_missing"]) expect(kinds(r, k)).toEqual([]);
+  });
 });
