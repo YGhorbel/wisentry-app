@@ -3,9 +3,10 @@ import type { z } from "zod";
 import type { AgentsClientConfig } from "@/server/agents/client";
 import type { Session } from "@/server/agents/session";
 import { BRAND, MODELS, type ModelId, type PromptRow } from "@/lib/dashboard/data";
-import { sampleSource } from "@/lib/dashboard/source/sample";
 import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/dashboard/source/types";
 import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
+import { buildSeo, seoAsOf } from "@/lib/dashboard/source/seo-compute";
+import { SeoReply } from "./seo-schema";
 import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply } from "./visibility-schema";
 
 export type AgentsGet<T> =
@@ -79,11 +80,7 @@ export async function agentsSendJson<S extends z.ZodType>(
   }
 }
 
-const empty = (reason: "no_brand" | "no_runs"): Sourced<never> => ({ status: "empty", mode: "live", reason });
-const asLive = async <T>(p: Promise<Sourced<T>>): Promise<Sourced<T>> => {
-  const r = await p;
-  return r.status === "ok" ? { ...r, mode: "live" } : r;
-};
+const empty = (reason: "no_brand" | "no_runs" | "no_data"): Sourced<never> => ({ status: "empty", mode: "live", reason });
 
 type LiveDeps = { cfg: AgentsClientConfig; session: Session; fetchFn?: typeof fetch; now?: () => Date };
 
@@ -111,7 +108,7 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
 
 /**
  * The live source. Core and settings come from the agents server; Mentions and Answers say "no runs" until the run engine exists (V2-c, V2-d)
- * instead of showing sample numbers. Sources and Searches come from the citation, gap and fan-out counts (V3); SEO stays sample (S1) and is marked as sample.
+ * instead of showing sample numbers. Sources and Searches come from the citation, gap and fan-out counts (V3); SEO comes from the Search Console pull and the latest crawl (S1); parts with no source yet stay empty.
  * Without connection details (tests, or not configured) core and settings are empty.
  */
 export function createLiveSource(deps?: LiveDeps): DashboardSource {
@@ -171,6 +168,12 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       if (r.kind === "not_found" || r.data.stats.totalRuns === 0) return empty("no_runs");
       return { status: "ok", mode: "live", isSample: false, asOf: r.data.lastRunAt ?? (deps.now ?? (() => new Date()))().toISOString(), data: buildSearches(r.data) };
     },
-    seo: (q) => asLive(sampleSource.seo(q)),
+    seo: async (q) => {
+      if (!deps) return empty("no_data");
+      const r = await agentsGetJson(deps.cfg, deps.session, `/seo/view?range=${q.range}`, SeoReply, deps.fetchFn);
+      if (r.kind === "error") return { status: "error", mode: "live", code: r.code };
+      if (r.kind === "not_found" || (!r.data.gsc && !r.data.crawl)) return empty("no_data");
+      return { status: "ok", mode: "live", isSample: false, asOf: seoAsOf(r.data), data: buildSeo(r.data) };
+    },
   };
 }

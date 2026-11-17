@@ -78,12 +78,10 @@ describe("live source without connection details", () => {
     expect(await live.core("dev-project")).toEqual({ status: "empty", mode: "live", reason: "no_brand" });
     expect(await live.settings("dev-project")).toEqual({ status: "empty", mode: "live", reason: "no_brand" });
   });
-  it("sources and searches are empty until there are runs, not sample numbers; seo stays sample and says so", async () => {
+  it("sources and searches are empty until there are runs, and seo until there is data, not sample numbers", async () => {
     expect(await live.sources(q)).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
     expect(await live.searches(q)).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
-    const seo = await live.seo(q);
-    expect(seo.status).toBe("ok");
-    if (seo.status === "ok") { expect(seo.isSample).toBe(true); expect(seo.mode).toBe("live"); }
+    expect(await live.seo(q)).toEqual({ status: "empty", mode: "live", reason: "no_data" });
   });
 });
 
