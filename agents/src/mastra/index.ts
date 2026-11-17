@@ -33,6 +33,9 @@ import { spendCapsFromEnv } from "../spend/config";
 import { deleteProjectData, exportProjectData } from "../privacy/delete";
 import { createPrivacyRoutes } from "../privacy/routes";
 import { startSweeper } from "../privacy/retention";
+import { createSeoRoutes } from "../seo/routes";
+import { pgGscStore } from "../seo/gsc/store-pg";
+import { pgCrawlStore } from "../seo/store-pg";
 import { createMonitorRoutes } from "../monitor/routes";
 import { createRealMonitorDeps } from "../monitor/real";
 import { runMonitor } from "../monitor/run";
@@ -135,6 +138,7 @@ export const mastra = buildMastra({
   studioUser,
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
+  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
   access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });

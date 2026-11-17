@@ -43,9 +43,12 @@ export function pgGscStore(pool: pg.Pool): GscStore {
         client.release();
       }
     },
-    async latest(projectId) {
+    async latest(projectId, days) {
       checkProjectId(projectId);
-      const head = await pool.query("SELECT id, site_url, start_date::text AS start_date, end_date::text AS end_date, pulled_at FROM app.gsc_pulls WHERE project_id = $1 ORDER BY pulled_at DESC LIMIT 1", [projectId]);
+      const head = await pool.query(
+        "SELECT id, site_url, start_date::text AS start_date, end_date::text AS end_date, pulled_at FROM app.gsc_pulls WHERE project_id = $1 AND ($2::int IS NULL OR (end_date - start_date + 1) = $2::int) ORDER BY pulled_at DESC LIMIT 1",
+        [projectId, days ?? null],
+      );
       const h = head.rows[0];
       if (!h) return undefined;
       const [rows, maps, insp] = await Promise.all([
