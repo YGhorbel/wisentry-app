@@ -7,7 +7,7 @@ export type FetchFailure =
   | "invalid_url" | "blocked_address" | "robots_disallowed" | "too_many_redirects" | "too_large"
   | "timeout" | "bad_content_type" | "http_error" | "network_error" | "dns_error";
 export type FetchResult =
-  | { ok: true; finalUrl: string; status: number; html: string; /** Addresses requested before the final one, in order (empty when there was no redirect). */ chain?: string[] }
+  | { ok: true; finalUrl: string; status: number; html: string; /** Addresses requested before the final one, in order (empty when there was no redirect). */ chain?: string[]; /** The X-Robots-Tag response header of the final response, when it sent one. */ xRobotsTag?: string }
   | { ok: false; reason: FetchFailure; status?: number };
 
 export type TransportRequest = { url: URL; ip: string; signal: AbortSignal; maxBytes: number; headers: Record<string, string> };
@@ -127,7 +127,7 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
       if (res.truncated) throw new Fail("too_large");
       const type = (res.headers["content-type"] ?? "").toLowerCase();
       if (!["text/html", "application/xhtml", ...(deps.extraContentTypes ?? [])].some((t) => type.includes(t))) throw new Fail("bad_content_type");
-      return { ok: true, finalUrl: url.toString(), status: res.status, html: res.body, chain };
+      return { ok: true, finalUrl: url.toString(), status: res.status, html: res.body, chain, ...(res.headers["x-robots-tag"] ? { xRobotsTag: res.headers["x-robots-tag"] } : {}) };
     }
     throw new Fail("too_many_redirects");
   };
