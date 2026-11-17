@@ -10,6 +10,8 @@ import type { FetchResult } from "./fetch";
 import type { BriefService } from "./service";
 import { logFailure } from "./log";
 import type { Repair } from "./salvage";
+import { chargeBrief } from "./charge";
+import type { SpendDeps } from "../spend/project-budget";
 
 export type Usage = { inputTokens: number; outputTokens: number };
 export type ExtractOutcome =
@@ -35,6 +37,8 @@ export type BriefDeps = {
   verifySupport?: boolean;
   /** Hard caps. `siteMs` covers everything up to the saved draft (default 30 s); `suggestMs` the optional suggestions (default 20 s). */
   limits?: { siteMs?: number; suggestMs?: number };
+  /** Monthly spend record (P07). When set, the extractor and the suggester are charged to it and refused at the limit; without it they only keep their time boxes. */
+  spend?: SpendDeps;
 };
 
 export const DEFAULT_SITE_MS = 30_000;
@@ -188,7 +192,9 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
   const guard = step("injectionCheck", async (s) => (scanForInjection(s.text!).length > 0 ? fail(s, "injection_suspected") : s));
 
   const extractStep = capped("extract", async (s, signal) => {
-    const out = await deps.extract({ text: s.text!, lang: s.lang }, { signal });
+    const c = await chargeBrief(deps.spend, s.projectId, "extract", deps.models?.extractor, () => deps.extract({ text: s.text!, lang: s.lang }, { signal }), (o) => o.usage);
+    if (!c.ok) return { ...fail(s, "extraction_failed"), metrics: { ...s.metrics, failureCause: c.reason } }; // at the limit: no model call, the founder describes the product
+    const out = c.value;
     const spent = addUsage(s.metrics, out.usage);
     if (out.kind === "tripwire") return { ...fail(s, "injection_suspected"), metrics: spent };
     if (out.kind !== "ok") return { ...fail(s, "extraction_failed"), metrics: { ...spent, failureCause: out.kind === "error" ? out.cause ?? "error" : out.kind } };
@@ -208,8 +214,10 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
     const v = (f: { value?: unknown }) => (typeof f.value === "string" ? f.value : undefined);
     const d = s.brief!;
     // Suggestions are optional, so a slow model costs the founder nothing: the draft is already out and stays as it is.
-    const out: SuggestOutcome = await within(deps.limits?.suggestMs ?? DEFAULT_SUGGEST_MS, (signal) => deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) }, { signal }), abort)
-      .catch((e) => (e instanceof Overrun ? { kind: "error" as const, cause: "timeout" } : Promise.reject(e)));
+    const c = await chargeBrief(deps.spend, s.projectId, "suggest", deps.models?.suggester, () => within(deps.limits?.suggestMs ?? DEFAULT_SUGGEST_MS, (signal) => deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) }, { signal }), abort)
+      .catch((e) => (e instanceof Overrun ? { kind: "error" as const, cause: "timeout" } : Promise.reject(e))) as Promise<SuggestOutcome>, (o) => o.usage);
+    if (!c.ok) return { ...s, metrics: { ...s.metrics, failureCause: `suggest:${c.reason}` } }; // at the limit: the Brief goes out without suggestions
+    const out = c.value;
     // Suggestions are optional: if they fail the Brief is still returned, without them.
     if (out.kind !== "ok") return { ...s, metrics: addUsage({ ...s.metrics, failureCause: out.kind === "error" ? `suggest:${out.cause ?? "error"}` : s.metrics.failureCause }, out.usage) };
     return { ...s, suggestions: out.suggestions, metrics: addUsage(s.metrics, out.usage) };
