@@ -6,6 +6,7 @@ import { resolveModel } from "../bedrock-model";
 import { MODEL_OUTPUT_CAP, RunBudgetGuard } from "../insights/budget-guard";
 import { clip, defang } from "../insights/prompt";
 import type { Budget } from "../listener/budget";
+import { forModel } from "../spend/model-budget";
 import { namesIn } from "./check";
 import { callStructured, type Usage } from "./call";
 import type { GatheredClaim } from "./gather";
@@ -52,9 +53,9 @@ export function createContradictionAgent(model: MastraModelConfig): Agent {
 export const pairPrompt = (pairs: Pair[]): string =>
   pairs.map((p, n) => `<pair n="${n}">\nA: ${clip(defang(p.a.text), 300)}\nB: ${clip(defang(p.b.text), 300)}\n</pair>`).join("\n");
 
-export function createPairLabeller(agent: Agent): PairLabeller {
+export function createPairLabeller(agent: Agent, modelId?: string): PairLabeller {
   return async (pairs, budget, signal) => {
-    const r = await callStructured(agent, "report.contradictions", pairPrompt(pairs), LabelAnswerSchema, { pairs: [] }, budget, signal);
+    const r = await callStructured(agent, "report.contradictions", pairPrompt(pairs), LabelAnswerSchema, { pairs: [] }, forModel(budget, modelId), signal);
     return r.kind === "ok" ? { kind: "ok", labels: r.value.pairs, usage: r.usage } : { kind: "failed", usage: r.usage };
   };
 }

@@ -66,11 +66,11 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
     writer: createSectionWriter(createReportAgent(writerModel)), writerModel,
     sentenceJudge: judge,
     experimentWriter: createExperimentWriter(createExperimentAgent(writerModel)),
-    labeller: createPairLabeller(createContradictionAgent(judgeModel)),
-    readThrough: createReadThrough(createReadThroughAgent(readthroughModel(env))),
+    labeller: createPairLabeller(createContradictionAgent(judgeModel), judgeModel),
+    readThrough: createReadThrough(createReadThroughAgent(readthroughModel(env)), readthroughModel(env)),
     ...(gapFill ? { gapFill } : {}), clock: () => new Date(),
   };
-  // Monthly money limits (P07): model dollars are priced at the writer model; the single read-through call is priced a little low, and the run's hold is the ceiling.
+  // Monthly money limits (P07): the run default is the writer model; the read-through and the contradiction labeller name their own model on every call (8-a). The run's hold is the ceiling.
   const spend = spendDepsFrom(pgSpendStore(opts.pool), env, writerModel);
   const holdUsd = reportHoldUsd(env);
   const inbox = pgInboxStore(opts.pool);
