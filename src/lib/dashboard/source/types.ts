@@ -14,7 +14,7 @@ export type DashboardQuery = { projectId: string; range: RangeDays; model: Model
 /** One result type for every section: data, nothing yet, or an error. Never sample numbers dressed as live ones. */
 export type Sourced<T> =
   | { status: "ok"; mode: SourceMode; isSample: boolean; asOf: string; data: T }
-  | { status: "empty"; mode: SourceMode; reason: "no_brand" | "no_runs" }
+  | { status: "empty"; mode: SourceMode; reason: "no_brand" | "no_runs" | "no_data" }
   | { status: "error"; mode: SourceMode; code: "unavailable" | "rate_limited" | "bad_data" };
 
 export type CoreView = {
@@ -86,6 +86,11 @@ export type SeoView = {
   devices: typeof SEO_DEVICES;
   countries: typeof SEO_COUNTRIES;
   crossChannel: typeof CROSS_CHANNEL;
+  /** Live only: which real sources fed the view and what they cover. Absent in sample mode. Fields without a source (traffic series, backlinks, devices, countries, cross-channel, volume, intent, changes) are empty or 0, never invented. */
+  coverage?: {
+    gsc: { siteUrl: string; startDate: string; endDate: string; windowDays: number; pulledAt: string } | null;
+    crawl: { origin: string; finishedAt: string; pages: number; capped: boolean } | null;
+  };
 };
 
 export type SettingsView = CoreView & { prompts: PromptRow[]; tags: string[] };
