@@ -1,6 +1,7 @@
 import { Memory } from "@mastra/memory";
 import type pg from "pg";
 import { modelFor } from "../models";
+import type { SpendDeps } from "../spend/project-budget";
 import type { Workflow } from "@mastra/core/workflows";
 import { logFailure } from "../brief/log";
 import { BriefSchema } from "../brief/schema";
@@ -47,7 +48,7 @@ export function createOnboardingAgents(env: Record<string, string | undefined> =
 }
 
 /** Production wiring: Postgres stores, Mastra Memory for the transcript, hosted cheap-tier models. */
-export function createRealOnboardingDeps(opts: { pool: pg.Pool; memory: Memory; agents: OnboardingAgents; readSite: TurnDeps["readSite"]; briefs?: BriefService; guardPolicy?: TurnDeps["guardPolicy"] }): TurnDeps {
+export function createRealOnboardingDeps(opts: { pool: pg.Pool; memory: Memory; agents: OnboardingAgents; readSite: TurnDeps["readSite"]; briefs?: BriefService; guardPolicy?: TurnDeps["guardPolicy"]; spend?: SpendDeps }): TurnDeps {
   const { agents } = opts;
   return {
     briefs: opts.briefs ?? createBriefService(pgBriefStore(opts.pool)),
@@ -58,5 +59,6 @@ export function createRealOnboardingDeps(opts: { pool: pg.Pool; memory: Memory; 
     respond: makeRespond(agents.respond),
     infer: makeInfer(agents.infer),
     guardPolicy: opts.guardPolicy ?? "conditional",
+    ...(opts.spend ? { spend: opts.spend } : {}),
   };
 }

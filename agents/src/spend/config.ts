@@ -9,4 +9,7 @@ export function spendCapsFromEnv(env: Record<string, string | undefined> = proce
   return { projectUsd: num(env.SPEND_MAX_USD_MONTH_PROJECT) ?? 5, totalUsd: num(env.SPEND_MAX_USD_MONTH_TOTAL) ?? 50 };
 }
 
+/** Dollars held in the monthly record for one call or run of a kind: the named variable if it is a number above 0, else the default. */
+export const holdUsdFromEnv = (env: Record<string, string | undefined>, name: string, dflt: number): number => { const n = num(env[name]); return n !== undefined && n > 0 ? n : dflt; };
+
 export const spendDepsFrom = (store: SpendStore, env: Record<string, string | undefined>, defaultModelId?: string): SpendDeps => ({ store, clock: () => new Date(), caps: spendCapsFromEnv(env), ...(defaultModelId ? { defaultModelId } : {}) });
