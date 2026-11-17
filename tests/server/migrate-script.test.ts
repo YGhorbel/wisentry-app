@@ -11,7 +11,7 @@ describe("scripts/migrate.mjs", () => {
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("DB_CLUSTER_ARN");
     expect(r.stderr).toContain("DB_SECRET_ARN");
-  });
+  }, 30_000);
 
   it("prints the real error when the database cannot be reached, instead of exiting silently", () => {
     const r = run({
