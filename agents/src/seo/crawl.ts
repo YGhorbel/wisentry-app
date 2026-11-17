@@ -1,6 +1,6 @@
 import { fetchPage, type FetchDeps, type TransportReply } from "../brief/fetch";
 import { auditCrawl } from "./audit";
-import { parsePage } from "./parse-page";
+import { parsePage, parseXRobots } from "./parse-page";
 import { parseSitemap, robotsSitemaps } from "./sitemap";
 import { crawlInput, type CrawlInput, type CrawledPage, type Severity, type SiteCrawl } from "./types";
 
@@ -77,7 +77,11 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
     if (chain.length) base.finalUrl = res.finalUrl;
     if (final.origin !== origin) { pages.push({ ...base, failure: "redirected_offsite" }); continue; }
     const parsed = parsePage(res.html, final);
-    pages.push({ ...base, title: parsed.title, description: parsed.description, canonical: parsed.canonical, h1Count: parsed.h1Count, noindex: parsed.noindex, linkCount: parsed.links.length });
+    const xr = parseXRobots(res.xRobotsTag);
+    pages.push({
+      ...base, title: parsed.title, description: parsed.description, canonical: parsed.canonical, h1Count: parsed.h1Count, noindex: parsed.noindex, linkCount: parsed.links.length,
+      xRobotsNoindex: xr.noindex, xRobotsNofollow: xr.nofollow, hreflang: parsed.hreflang, imagesWithoutAlt: parsed.imagesWithoutAlt,
+    });
     links.set(url, parsed.links);
     const fin = clean(res.finalUrl, origin);
     if (fin) seen.add(fin);

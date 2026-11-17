@@ -25,6 +25,12 @@ describe("fetchPage", () => {
     expect(r).toMatchObject({ ok: true, status: 200, finalUrl: "https://example.com/" });
     expect(d.calls[0]).toContain("/robots.txt");
   });
+  it("passes the X-Robots-Tag header of the final response through, and nothing when it is absent", async () => {
+    const tagged = deps({ "example.com/": { status: 200, headers: { "content-type": "text/html", "x-robots-tag": "noindex" }, body: "<html></html>" } });
+    expect(await fetchPage("https://example.com/", tagged)).toMatchObject({ ok: true, xRobotsTag: "noindex" });
+    const plain = await fetchPage("https://example.com/", deps({ "example.com/": html }));
+    expect(plain).not.toHaveProperty("xRobotsTag");
+  });
   it("respects robots disallow", async () => {
     const d = deps({ "example.com/robots.txt": { status: 200, headers: { "content-type": "text/plain" }, body: "User-agent: *\nDisallow: /" }, "example.com/": html });
     expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "robots_disallowed" });

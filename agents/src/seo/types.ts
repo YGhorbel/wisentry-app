@@ -6,6 +6,7 @@ export const ISSUE_KINDS = [
   "title_missing", "title_duplicate", "title_too_short", "title_too_long",
   "description_missing", "description_duplicate", "description_too_short", "description_too_long",
   "canonical_missing", "canonical_elsewhere", "h1_missing", "h1_multiple", "sitemap_missing",
+  "x_robots_noindex", "x_robots_nofollow", "hreflang_invalid", "hreflang_no_return", "image_alt_missing",
 ] as const;
 export type IssueKind = (typeof ISSUE_KINDS)[number];
 export type Severity = "error" | "warning" | "info";
@@ -35,6 +36,13 @@ export type CrawledPage = {
   noindex: boolean;
   inSitemap: boolean;
   linkCount: number;
+  /** The X-Robots-Tag response header said noindex / nofollow. Crawl-time only: audited on the run, not stored per page. */
+  xRobotsNoindex?: boolean;
+  xRobotsNofollow?: boolean;
+  /** rel=alternate hreflang links the page declares. Crawl-time only. */
+  hreflang?: { lang: string; href: string }[];
+  /** <img> elements with no alt attribute. Crawl-time only. */
+  imagesWithoutAlt?: number;
 };
 
 export type SiteCrawl = {
