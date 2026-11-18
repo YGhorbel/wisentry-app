@@ -16,6 +16,7 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/visibility\/seed$/ },
   { method: "POST", path: /^\/monitor\/run$/ },
   { method: "POST", path: /^\/seo\/gsc\/pull$/ }, // a lease, a Google call and a write
+  { method: "POST", path: /^\/seo\/crawl$/ }, // a lease and live requests to the project's own site
   { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
 

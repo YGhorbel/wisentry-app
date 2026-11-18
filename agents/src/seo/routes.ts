@@ -7,6 +7,7 @@ import type { SearchRow } from "./gsc/client";
 import type { GscRunResult, RunGscInput } from "./gsc/run";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
 import type { CrawlStore, StoredCrawl } from "./store";
+import type { CrawlTriggerResult } from "./trigger";
 import type { CrawlIssue, Severity } from "./types";
 
 const Range = z.enum(["7", "28", "30", "90"]).transform(Number);
@@ -19,6 +20,8 @@ export type SeoRouteDeps = {
   pullGsc?: (input: RunGscInput) => Promise<GscRunResult>;
   /** The only property the pull route accepts (the service-account key is server-wide). Defaults to DEFAULT_GSC_SITE until a per-project mapping exists. */
   allowedSiteUrl?: string;
+  /** When set, POST /seo/crawl is registered. It crawls the project's own site only. */
+  crawlProject?: (projectId: string) => Promise<CrawlTriggerResult>;
 };
 
 const PullBody = z.object({ siteUrl: z.string().min(1).max(300).regex(/^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i), days: z.number().int().min(1).max(480).default(28) });
@@ -77,7 +80,20 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
       } catch (e) { logFailure("seo.view", e); return c.json({ error: "Unavailable" }, 503); }
     } }),
     ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE)] : []),
+    ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
   ];
+}
+
+/** POST /seo/crawl: one technical crawl of the caller's own project site (the URL comes from the project's brief, never the request; the body is not read). Busy or no site is 409, a failed crawl 502. The reply holds counts only. */
+function crawlRoute(run: NonNullable<SeoRouteDeps["crawlProject"]>, internalToken: string) {
+  return registerApiRoute("/seo/crawl", { method: "POST", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    try {
+      const out = await run(id.projectId);
+      return c.json(out, out.status === "busy" || out.status === "no_site" ? 409 : out.status === "error" ? 502 : 200);
+    } catch (e) { logFailure("seo.crawl", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
 }
 
 /** POST /seo/gsc/pull {siteUrl, days?}: one pull for the caller's own project (never a project id from the body). Only the one allowed property is accepted (403 otherwise, before any run). Not configured is 200, busy 409, a Google failure 502. */
