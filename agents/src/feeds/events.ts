@@ -97,7 +97,7 @@ export async function ingestFeeds(deps: IngestDeps, projectId: string): Promise<
       const first = hits.sort((a, b) => a.firstOffset - b.firstOffset)[0]!;
       const admitted = await admitEvidence(deps.ledger as LedgerStore, {
         projectId, scanInjection: true, tolerant: true, onError: (stage, e) => logFailure(`feeds.admit.${stage}`, e),
-        source: { id: newSourceId(), projectId, url: it.url, sourceType: "page", fetchedAt: now.toISOString(), ...(it.publishedDay ? { publishedAt: `${it.publishedDay}T00:00:00.000Z` } : {}), language: detectLanguage(it.text), text: it.text, textHash: sha256(it.text), threadKey: urlKey(it.url).slice(0, 300) },
+        source: { id: newSourceId(), projectId, url: it.url, sourceType: "news", fetchedAt: now.toISOString(), ...(it.publishedDay ? { publishedAt: `${it.publishedDay}T00:00:00.000Z` } : {}), language: detectLanguage(it.text), text: it.text, textHash: sha256(it.text), threadKey: urlKey(it.url).slice(0, 300) },
         quotes: [{ quote: it.text.length > 600 ? it.text.slice(0, 600).trimEnd() : it.text, kind: "observed", confidence: 0.6, ...(it.publishedDay ? { publishedAt: `${it.publishedDay}T00:00:00.000Z` } : {}) }],
       });
       for (const [k, n] of Object.entries(admitted.skipped)) bump(counts, k, n);

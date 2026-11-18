@@ -82,6 +82,17 @@ describe("listener run with Linkup adapters", () => {
     expect(out.counts.hits).toBe(2);
   });
 
+  it("a review-site page is stored as a review source and a forum thread stays a post", async () => {
+    const r = rig({ results: (type) => [hit(type === "forum" ? "oldforum.org" : "reviews.io", type === "forum" ? 1 : 2)], page: (u) => (u.includes("reviews.io") ? "Their support team never answered my emails about a refund and the delivery arrived late twice. " + "Shipping was slow and packaging was damaged. ".repeat(30) : body(1)) });
+    const added: { url: string; sourceType: string }[] = [];
+    const ledger = r.deps.ledger;
+    const addSource = ledger.addSource.bind(ledger);
+    ledger.addSource = async (src) => { added.push({ url: src.url, sourceType: src.sourceType }); return addSource(src); };
+    await run(r);
+    const byHost = Object.fromEntries(added.map((x) => [new URL(x.url).host, x.sourceType]));
+    expect(byHost).toEqual({ "oldforum.org": "post", "reviews.io": "review" });
+  });
+
   it("cost_usd is filled from the published prices", async () => {
     const r = rig({ results: () => [hit("oldforum.org", 1)], types: ["forum"] });
     const out = await run(r);
