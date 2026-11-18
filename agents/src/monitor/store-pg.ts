@@ -91,16 +91,19 @@ export function pgThemeStore(pool: pg.Pool): ThemeStore {
   };
 }
 
-/** Community posts that have a stored vector and belong to no theme yet, oldest first. */
+/** Evidence from these source types is themed. A company's own pages ('page') are not. */
+export const THEMED_SOURCE_TYPES: readonly string[] = ["post", "review", "news"];
+
+/** Community posts, review-site pages and news articles that have a stored vector and belong to no theme yet, oldest first. */
 export function pgPendingPosts(pool: pg.Pool): (projectId: string, limit: number) => Promise<string[]> {
   return async (projectId, limit) => {
     const r = await pool.query(
       `SELECT e.id FROM app.evidence e
          JOIN app.ledger_sources s ON s.project_id = e.project_id AND s.id = e.source_id
          LEFT JOIN app.monitor_theme_members m ON m.project_id = e.project_id AND m.evidence_id = e.id
-        WHERE e.project_id = $1 AND e.embedding IS NOT NULL AND m.evidence_id IS NULL AND s.source_type = 'post'
-        ORDER BY e.created_at, e.id LIMIT $2`,
-      [projectId, Math.max(1, Math.min(limit, 1000))],
+        WHERE e.project_id = $1 AND e.embedding IS NOT NULL AND m.evidence_id IS NULL AND s.source_type = ANY($2::text[])
+        ORDER BY e.created_at, e.id LIMIT $3`,
+      [projectId, [...THEMED_SOURCE_TYPES], Math.max(1, Math.min(limit, 1000))],
     );
     return r.rows.map((x) => x.id as string);
   };

@@ -42,6 +42,7 @@ export function linkupAdapter(o: LinkupAdapterOpts): SourceAdapter {
   return {
     id: `linkup:${o.type}`,
     paid: true,
+    ...(o.type === "review" || o.type === "news" ? { sourceType: o.type } : {}),
     pageSize: maxResults,
     takeCounts() { const c = counts; counts = {}; return c; },
 

@@ -27,6 +27,8 @@ export interface SourceAdapter {
   id: string;
   /** A paid adapter's calls are quoted against the run budget and carry an idempotency key (5c). */
   paid: boolean;
+  /** Ledger type for what this adapter reads. Left out, a page is stored as a community "post". */
+  sourceType?: "review" | "news";
   pageSize: number;
   search(q: SearchQuery, page: number, opts: CallOpts): Promise<{ hits: SearchHit[]; hasMore: boolean }>;
   fetch(url: string, opts: CallOpts): Promise<FetchedPage>;

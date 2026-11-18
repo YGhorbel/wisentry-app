@@ -92,7 +92,7 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
 
   const language = detectLanguage(text);
   const src = await ledger.addSource({
-    id: newSourceId(), projectId: st.projectId, url, sourceType: "post", fetchedAt: new Date(page.fetchedAt).toISOString(),
+    id: newSourceId(), projectId: st.projectId, url, sourceType: a.sourceType ?? "post", fetchedAt: new Date(page.fetchedAt).toISOString(),
     publishedAt: age.at?.toISOString(), language, text, textHash, threadKey: url,
   });
   const post: Post = {

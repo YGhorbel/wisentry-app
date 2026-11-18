@@ -110,6 +110,15 @@ function ingestSuite(name: string, make: () => Made) {
       expect(ev.publishedAt).toBe("2026-11-17T00:00:00.000Z");
       expect((await m.ledger.getEvidence("someone-else", [funding.evidenceId])).size).toBe(0);
     });
+    it("stores each article as a news source, so the monitor can tell it from a community post", async () => {
+      const m = make(); const p = m.project();
+      const { deps } = world(m, [cleared("news", "https://news.example/feed.xml")], { "https://news.example/feed.xml": rss });
+      await ingestFeeds(deps, p);
+      const ids = (await m.events.recent(p, "2026-11-01")).map((e) => e.sourceId);
+      expect(ids).toHaveLength(2);
+      const srcs = await m.ledger.getSources(p, ids);
+      expect([...srcs.values()].map((s) => s.sourceType)).toEqual(["news", "news"]);
+    });
     it("reading the same feed again adds nothing", async () => {
       const m = make(); const p = m.project();
       const { deps } = world(m, [cleared("news", "https://news.example/feed.xml")], { "https://news.example/feed.xml": rss });
