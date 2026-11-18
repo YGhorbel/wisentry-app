@@ -6,6 +6,7 @@ import { resolveModel } from "../bedrock-model";
 import { MODEL_OUTPUT_CAP, RunBudgetGuard } from "../insights/budget-guard";
 import { clip, defang } from "../insights/prompt";
 import type { Budget } from "../listener/budget";
+import { forModel } from "../spend/model-budget";
 import { callStructured, type Usage } from "./call";
 import { checkSentence, type CheckCtx } from "./check";
 import type { Contradiction, SectionResult } from "./schema";
@@ -35,9 +36,10 @@ export function createReadThroughAgent(model: MastraModelConfig): Agent {
   });
 }
 
-export function createReadThrough(agent: Agent): ReadThroughFn {
+/** `modelId` is the model the agent runs on, so the monthly record prices this call at that model (8-a). */
+export function createReadThrough(agent: Agent, modelId?: string): ReadThroughFn {
   return async (prompt, budget, signal) => {
-    const r = await callStructured(agent, "report.readthrough", prompt, EditAnswerSchema, { edits: [] }, budget, signal);
+    const r = await callStructured(agent, "report.readthrough", prompt, EditAnswerSchema, { edits: [] }, forModel(budget, modelId), signal);
     return r.kind === "ok" ? { kind: "ok", edits: r.value.edits, usage: r.usage } : { kind: "failed", cause: r.kind, usage: r.usage };
   };
 }

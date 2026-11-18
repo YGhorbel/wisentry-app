@@ -1,6 +1,6 @@
-import { fetchPage, type FetchDeps } from "../brief/fetch";
+import { fetchPage, type FetchDeps, type TransportReply } from "../brief/fetch";
 import { auditCrawl } from "./audit";
-import { parsePage } from "./parse-page";
+import { parsePage, parseXRobots } from "./parse-page";
 import { parseSitemap, robotsSitemaps } from "./sitemap";
 import { crawlInput, type CrawlInput, type CrawledPage, type Severity, type SiteCrawl } from "./types";
 
@@ -36,7 +36,9 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
   const start = new URL(startUrl);
   const origin = start.origin;
   const first = clean(startUrl, origin)!;
-  const textDeps: FetchDeps = { ...deps, extraContentTypes: TEXT_TYPES };
+  const robotsCache = new Map<string, Promise<TransportReply>>(); // one robots.txt fetch per host for this run
+  const pageDeps: FetchDeps = { ...deps, robotsCache };
+  const textDeps: FetchDeps = { ...pageDeps, extraContentTypes: TEXT_TYPES };
 
   const robots = await fetchPage(`${origin}/robots.txt`, textDeps);
   const robotsFound = robots.ok;
@@ -63,7 +65,7 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
   while (head < queue.length && pages.length + blockedByRobots < pageCap) {
     if (pages.length + blockedByRobots > 0 && throttleMs > 0) await sleep(throttleMs);
     const url = queue[head++]!;
-    const res = await fetchPage(url, deps);
+    const res = await fetchPage(url, pageDeps);
     if (!res.ok) {
       if (res.reason === "robots_disallowed") { blockedByRobots++; continue; }
       pages.push({ url, status: res.status ?? 0, failure: res.reason, redirectChain: [], title: "", description: "", h1Count: 0, noindex: false, inSitemap: inSitemap.has(url), linkCount: 0 });
@@ -75,7 +77,11 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
     if (chain.length) base.finalUrl = res.finalUrl;
     if (final.origin !== origin) { pages.push({ ...base, failure: "redirected_offsite" }); continue; }
     const parsed = parsePage(res.html, final);
-    pages.push({ ...base, title: parsed.title, description: parsed.description, canonical: parsed.canonical, h1Count: parsed.h1Count, noindex: parsed.noindex, linkCount: parsed.links.length });
+    const xr = parseXRobots(res.xRobotsTag);
+    pages.push({
+      ...base, title: parsed.title, description: parsed.description, canonical: parsed.canonical, h1Count: parsed.h1Count, noindex: parsed.noindex, linkCount: parsed.links.length,
+      xRobotsNoindex: xr.noindex, xRobotsNofollow: xr.nofollow, hreflang: parsed.hreflang, imagesWithoutAlt: parsed.imagesWithoutAlt,
+    });
     links.set(url, parsed.links);
     const fin = clean(res.finalUrl, origin);
     if (fin) seen.add(fin);

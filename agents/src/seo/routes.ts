@@ -1,0 +1,112 @@
+import { registerApiRoute } from "@mastra/core/server";
+import { z } from "zod";
+import { resolveTrustedIdentity } from "../auth";
+import { logFailure } from "../brief/log";
+import { DEFAULT_GSC_SITE } from "./gsc/auth";
+import type { SearchRow } from "./gsc/client";
+import type { GscRunResult, RunGscInput } from "./gsc/run";
+import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
+import type { CrawlStore, StoredCrawl } from "./store";
+import type { CrawlTriggerResult } from "./trigger";
+import type { CrawlIssue, Severity } from "./types";
+
+const Range = z.enum(["7", "28", "30", "90"]).transform(Number);
+const TOP_ROWS = 25;
+const EXAMPLE_PAGES = 5;
+
+export type SeoRouteDeps = {
+  gsc: GscStore; crawl: CrawlStore; internalToken: string;
+  /** When set, POST /seo/gsc/pull is registered. Left out, the route does not exist. */
+  pullGsc?: (input: RunGscInput) => Promise<GscRunResult>;
+  /** The only property the pull route accepts (the service-account key is server-wide). Defaults to DEFAULT_GSC_SITE until a per-project mapping exists. */
+  allowedSiteUrl?: string;
+  /** When set, POST /seo/crawl is registered. It crawls the project's own site only. */
+  crawlProject?: (projectId: string) => Promise<CrawlTriggerResult>;
+};
+
+const PullBody = z.object({ siteUrl: z.string().min(1).max(300).regex(/^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i), days: z.number().int().min(1).max(480).default(28) });
+
+const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d;
+
+/** Totals from the page rows (the query rows leave out anonymised queries). Position is weighted by impressions. */
+function totals(pages: SearchRow[]) {
+  const clicks = pages.reduce((n, r) => n + r.clicks, 0);
+  const impressions = pages.reduce((n, r) => n + r.impressions, 0);
+  const position = impressions > 0 ? pages.reduce((n, r) => n + r.position * r.impressions, 0) / impressions : 0;
+  return { clicks, impressions, ctr: impressions > 0 ? round(clicks / impressions, 6) : 0, position: round(position, 2) };
+}
+
+const top = (rows: SearchRow[]) => [...rows].sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions).slice(0, TOP_ROWS);
+
+function gscView(s: StoredGscPull) {
+  const p = s.pull;
+  return {
+    siteUrl: p.siteUrl, startDate: p.startDate, endDate: p.endDate, windowDays: windowDays(p), pulledAt: p.pulledAt,
+    totals: totals(p.pages), queries: top(p.queries), pages: top(p.pages),
+    sitemaps: { count: p.sitemaps.length, submitted: p.sitemaps.reduce((n, m) => n + m.submitted, 0), indexed: p.sitemaps.reduce((n, m) => n + m.indexed, 0), errors: p.sitemaps.reduce((n, m) => n + m.errors, 0), warnings: p.sitemaps.reduce((n, m) => n + m.warnings, 0) },
+  };
+}
+
+const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
+
+function crawlView(s: StoredCrawl) {
+  const c = s.crawl;
+  const groups = new Map<string, { kind: CrawlIssue["kind"]; severity: Severity; count: number; pageUrls: string[] }>();
+  for (const i of c.issues) {
+    const key = `${i.severity}:${i.kind}`;
+    const g = groups.get(key) ?? { kind: i.kind, severity: i.severity, count: 0, pageUrls: [] };
+    g.count++;
+    if (g.pageUrls.length < EXAMPLE_PAGES && !g.pageUrls.includes(i.pageUrl)) g.pageUrls.push(i.pageUrl);
+    groups.set(key, g);
+  }
+  const issues = [...groups.values()].sort((a, b) => ORDER[a.severity] - ORDER[b.severity] || b.count - a.count);
+  return { origin: c.origin, finishedAt: c.finishedAt, pages: c.pages.length, capped: c.capped, counts: c.counts, issues };
+}
+
+/** GET /seo/view?range=7|28|30|90: Search Console totals and top rows, and the latest crawl's issues grouped by kind. 404 when the project has neither. */
+export function createSeoRoutes(deps: SeoRouteDeps) {
+  return [
+    registerApiRoute("/seo/view", { method: "GET", handler: async (c) => {
+      const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), deps.internalToken);
+      if (!id) return c.json({ error: "Forbidden" }, 403);
+      const range = Range.safeParse(new URL(c.req.url).searchParams.get("range") ?? undefined);
+      if (!range.success) return c.json({ error: "Invalid request" }, 400);
+      try {
+        // A pull of exactly the asked window if there is one, otherwise the newest; the reply says which window it covers.
+        const pull = (await deps.gsc.latest(id.projectId, range.data)) ?? (await deps.gsc.latest(id.projectId));
+        const crawl = await deps.crawl.latest(id.projectId);
+        if (!pull && !crawl) return c.json({ error: "Not found" }, 404);
+        return c.json({ gsc: pull ? gscView(pull) : null, crawl: crawl ? crawlView(crawl) : null });
+      } catch (e) { logFailure("seo.view", e); return c.json({ error: "Unavailable" }, 503); }
+    } }),
+    ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE)] : []),
+    ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
+  ];
+}
+
+/** POST /seo/crawl: one technical crawl of the caller's own project site (the URL comes from the project's brief, never the request; the body is not read). Busy or no site is 409, a failed crawl 502. The reply holds counts only. */
+function crawlRoute(run: NonNullable<SeoRouteDeps["crawlProject"]>, internalToken: string) {
+  return registerApiRoute("/seo/crawl", { method: "POST", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    try {
+      const out = await run(id.projectId);
+      return c.json(out, out.status === "busy" || out.status === "no_site" ? 409 : out.status === "error" ? 502 : 200);
+    } catch (e) { logFailure("seo.crawl", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
+}
+
+/** POST /seo/gsc/pull {siteUrl, days?}: one pull for the caller's own project (never a project id from the body). Only the one allowed property is accepted (403 otherwise, before any run). Not configured is 200, busy 409, a Google failure 502. */
+function pullRoute(run: NonNullable<SeoRouteDeps["pullGsc"]>, internalToken: string, allowedSite: string) {
+  return registerApiRoute("/seo/gsc/pull", { method: "POST", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    const body = PullBody.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ error: "Invalid request" }, 400);
+    if (body.data.siteUrl !== allowedSite) return c.json({ error: "Property not allowed" }, 403);
+    try {
+      const out = await run({ projectId: id.projectId, siteUrl: body.data.siteUrl, days: body.data.days });
+      return c.json(out, out.status === "busy" ? 409 : out.status === "error" ? 502 : 200);
+    } catch (e) { logFailure("seo.gsc.pull", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
+}
