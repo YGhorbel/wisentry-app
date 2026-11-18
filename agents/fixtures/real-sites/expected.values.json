@@ -92,7 +92,8 @@
     "Krafttraining",
     "Cardio",
     "Muskelaufbau",
-    "Workout-App"
+    "Workout-App",
+    "AI Coach"
    ],
    "countries": null,
    "_notes": "German page; audience from AI Coach heading only."
@@ -184,7 +185,9 @@
     "goals",
     "transactions",
     "recurring",
-    "reports"
+    "reports",
+    "collaborate",
+    "couples"
    ],
    "countries": null,
    "_notes": "Competitors only appear inside a user review; problem is implied."
@@ -203,7 +206,9 @@
     "segments",
     "routes",
     "clubs",
-    "challenges"
+    "challenges",
+    "running",
+    "cycling"
    ],
    "countries": null
   },
@@ -235,7 +240,11 @@
     "Makeup",
     "Hair",
     "Body",
-    "clinical formulations"
+    "clinical formulations",
+    "hyaluronic acid",
+    "niacinamide",
+    "glycolic acid",
+    "azelaic acid"
    ],
    "countries": null,
    "_notes": "Page is mostly promo terms; shipping countries not listed, only currencies."
