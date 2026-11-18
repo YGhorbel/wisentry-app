@@ -22,6 +22,9 @@ describe("team guard hook", () => {
   it("keeps gh on the fork", () => {
     expect(bash("gh pr create --repo YGhorbel/wisentry-app --base main --head feat/x")).toBeNull();
     expect(bash("gh pr list --repo Wisentry/wisentry-app")).toMatch(/org repo/);
+    expect(bash("git clone https://github.com/Wisentry/wisentry-app")).toMatch(/org repo/);
+    expect(bash("echo x >> /home/me/wisentry/wisentry-app/.claude/log.md")).toBeNull();
+    expect(bash("cd ~/wisentry/wisentry-app && git status")).toBeNull();
     expect(bash("gh issue create --repo someone/else --title x")).toMatch(/only target/);
     expect(bash("gh api -X DELETE repos/YGhorbel/wisentry-app/git/refs/heads/x")).toMatch(/Destructive/);
   });
