@@ -3,6 +3,7 @@ import { AuthStack } from "./auth-stack.js";
 import { BaseStack } from "./base-stack.js";
 import { DnsStack } from "./dns-stack.js";
 import { EvalStack } from "./eval-stack.js";
+import { LogsStack } from "./logs-stack.js";
 import { WebStack } from "./web-stack.js";
 
 export function buildApp(app: App, env: Environment) {
@@ -14,5 +15,9 @@ export function buildApp(app: App, env: Environment) {
   const evals = new EvalStack(app, "WisentryEval", { env });
   // Sign-in (brick 8g). Standalone as well; deployed by hand only, after approval: npx cdk deploy WisentryAuth --exclusively
   const auth = new AuthStack(app, "WisentryAuth", { env });
-  return { dns, base, web, evals, auth };
+  // CloudFront access logs (issue #93). Standalone; deployed by hand only, after approval:
+  // npx cdk deploy WisentryLogs --exclusively -c distributionArn=<arn from the CloudFront console>
+  const distributionArn = app.node.tryGetContext("distributionArn") as string | undefined;
+  const logs = new LogsStack(app, "WisentryLogs", { env, distributionArn });
+  return { dns, base, web, evals, auth, logs };
 }
