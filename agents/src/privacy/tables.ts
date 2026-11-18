@@ -11,7 +11,7 @@ export const PROJECT_TABLES = [
   "claims", "evidence", "ledger_sources",
   "briefs", "onboardings", "inbox_items",
   "crawl_issues", "crawl_pages", "crawl_runs",
-  "bing_sitemaps", "bing_rows", "bing_pulls",
+  "bing_links", "bing_sitemaps", "bing_rows", "bing_pulls",
   "gsc_prompt_matches", "gsc_inspections", "gsc_sitemaps", "gsc_rows", "gsc_pulls",
   "spend_events", "spend_holds", "project_limits",
 ] as const;

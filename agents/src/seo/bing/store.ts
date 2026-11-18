@@ -1,4 +1,4 @@
-import type { BingRow, BingSitemap } from "./client";
+import type { BingRow, BingSitemap, LinkCountRow } from "./client";
 
 export const BING_PULL_ID_RE = /^bing_[a-z0-9]{20}$/;
 export function newBingPullId(): string {
@@ -9,7 +9,7 @@ export function newBingPullId(): string {
 }
 
 /** One pull from Bing Webmaster Tools: what the site showed for a date range. */
-export type BingPull = { siteUrl: string; startDate: string; endDate: string; pulledAt: string; queries: BingRow[]; pages: BingRow[]; sitemaps: BingSitemap[] };
+export type BingPull = { siteUrl: string; startDate: string; endDate: string; pulledAt: string; queries: BingRow[]; pages: BingRow[]; sitemaps: BingSitemap[]; linkCounts?: LinkCountRow[] };
 export type StoredBingPull = { id: string; projectId: string; pull: BingPull };
 
 /** Every method is scoped by project id. */
