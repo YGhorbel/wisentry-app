@@ -83,11 +83,27 @@ describe("runPromptMatch", () => {
     const r = await runPromptMatch({ projectId: "p1", gsc, vis: vis(), matches });
     expect(r.status === "ok" && (await matches.list("p1", r.pullId, MATCH_METHOD)).length).toBe(3);
   });
-  it("says no_pull without a pull and no_prompts without enabled prompts", async () => {
+  it("says no_pull without a pull", async () => {
+    expect(await runPromptMatch({ projectId: "p1", gsc: memGscStore(), vis: vis(), matches: memMatchStore() })).toEqual({ status: "no_pull" });
+  });
+  it("with no enabled prompts still stores and lists every query as unmatched, flagged noPrompts", async () => {
     const gsc = memGscStore(), matches = memMatchStore();
-    expect(await runPromptMatch({ projectId: "p1", gsc, vis: vis(), matches })).toEqual({ status: "no_pull" });
     await gsc.save("p1", pull());
-    expect(await runPromptMatch({ projectId: "p1", gsc, vis: vis([]), matches })).toEqual({ status: "no_prompts" });
+    const r = await runPromptMatch({ projectId: "p1", gsc, vis: vis([]), matches });
+    if (r.status !== "ok") throw new Error(`expected ok, got ${r.status}`);
+    expect(r.noPrompts).toBe(true);
+    expect(r.matched).toEqual([]);
+    expect(r.counts).toEqual({ queries: 3, matched: 0, unmatched: 3 });
+    expect(r.unmatched.map((u) => [u.query, u.clicks, u.impressions]).sort()).toEqual([["acme login", 4, 40], ["banana bread", 2, 20], ["best crm startups", 9, 90]]);
+    const rows = await matches.list("p1", r.pullId, MATCH_METHOD);
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).toEqual({ query: row.query, matched: false, score: 0, method: MATCH_METHOD });
+  });
+  it("sets noPrompts false when prompts exist", async () => {
+    const gsc = memGscStore();
+    await gsc.save("p1", pull());
+    const r = await runPromptMatch({ projectId: "p1", gsc, vis: vis(), matches: memMatchStore() });
+    expect(r.status === "ok" && r.noPrompts).toBe(false);
   });
   it("rejects a bad project id at the boundary", async () => {
     await expect(runPromptMatch({ projectId: "", gsc: memGscStore(), vis: vis(), matches: memMatchStore() })).rejects.toThrow();
