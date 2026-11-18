@@ -51,6 +51,10 @@ Nine Claude Code agents run in one long-running session on the founder's PC. The
 | Lost or leaked token | @BotFather `/revoke`, then `/telegram:configure <new token>`, then restart |
 | Remove a paired sender | `/telegram:access` (see the plugin's `ACCESS.md`) |
 
+`--continue` resumes the team's own conversation, using the ID saved in `~/.local/state/wisentry-team/session-id` when the team was started. Plain `claude --continue` could pick a desktop app session in this folder instead.
+
+**Telegram works only in the team session.** The plugin is off in `~/.claude/settings.json` and on in `.claude/team-settings.json`. Only one program can read a bot's messages at a time, so a second session with the plugin would take the bot from the team.
+
 `scripts/team/start.sh` wraps the session in `systemd-inhibit`, so the PC does not sleep while the team runs. Closing the laptop lid can still suspend it, depending on the power settings.
 
 ## Guards

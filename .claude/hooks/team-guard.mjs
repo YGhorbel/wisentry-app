@@ -40,7 +40,9 @@ export function checkBash(cmd) {
     if (/\bpush\b(?:\s+-\S+)*\s*$/.test(c)) return "Name the remote and a feat/* branch explicitly: git push -u origin feat/<name>.";
     if (/\bupstream\b/.test(c)) return "Pushing to upstream (the org repo) is forbidden.";
   }
-  if (/(^|[^\w-])wisentry\/wisentry-app/i.test(c) && !/yghorbel\/wisentry-app/i.test(c)) return "The org repo Wisentry/wisentry-app is off limits; use --repo YGhorbel/wisentry-app.";
+  // The local checkout lives at ~/wisentry/wisentry-app, so drop local paths before looking for the org repo name.
+  const repoRefs = c.replace(/(~|\/home\/[^\s/]+)(\/[^\s/"']+)*?\/wisentry\/wisentry-app\b/gi, "<local-checkout>");
+  if (/(^|[^\w-])wisentry\/wisentry-app/i.test(repoRefs) && !/yghorbel\/wisentry-app/i.test(repoRefs)) return "The org repo Wisentry/wisentry-app is off limits; use --repo YGhorbel/wisentry-app.";
   if (/\bgh\b/.test(c) && /\b(pr|issue|api|run|workflow|release|repo)\b/.test(c) && /--repo\s+(?!YGhorbel\/wisentry-app\b)\S+/i.test(c)) return "gh may only target --repo YGhorbel/wisentry-app.";
   if (/\bgh\s+repo\s+(delete|edit|rename|archive)\b/.test(c) || /\bgh\s+api\b.*(-X|--method)\s*(DELETE|PUT)\b/i.test(c)) return "Destructive gh calls are forbidden.";
   if (/(^|[\s;&|(])aws(\s|$)/.test(c)) return "AWS CLI calls need the founder's approval and are not run by the team.";
