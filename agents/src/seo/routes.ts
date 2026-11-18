@@ -20,6 +20,8 @@ export type SeoRouteDeps = {
   pullGsc?: (input: RunGscInput) => Promise<GscRunResult>;
   /** The only property the pull route accepts (the service-account key is server-wide). Defaults to DEFAULT_GSC_SITE until a per-project mapping exists. */
   allowedSiteUrl?: string;
+  /** The project's stored gsc_property. When set it is the only property the pull route accepts for that project; unset keeps allowedSiteUrl. */
+  projectProperty?: (projectId: string) => Promise<string | undefined>;
   /** When set, POST /seo/crawl is registered. It crawls the project's own site only. */
   crawlProject?: (projectId: string) => Promise<CrawlTriggerResult>;
 };
@@ -79,7 +81,7 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
         return c.json({ gsc: pull ? gscView(pull) : null, crawl: crawl ? crawlView(crawl) : null });
       } catch (e) { logFailure("seo.view", e); return c.json({ error: "Unavailable" }, 503); }
     } }),
-    ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE)] : []),
+    ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE, deps.projectProperty)] : []),
     ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
   ];
 }
@@ -97,16 +99,17 @@ function crawlRoute(run: NonNullable<SeoRouteDeps["crawlProject"]>, internalToke
 }
 
 /** POST /seo/gsc/pull {siteUrl, days?}: one pull for the caller's own project (never a project id from the body). Only the one allowed property is accepted (403 otherwise, before any run). Not configured is 200, busy 409, a Google failure 502. */
-function pullRoute(run: NonNullable<SeoRouteDeps["pullGsc"]>, internalToken: string, allowedSite: string) {
+function pullRoute(run: NonNullable<SeoRouteDeps["pullGsc"]>, internalToken: string, allowedSite: string, projectProperty?: SeoRouteDeps["projectProperty"]) {
   return registerApiRoute("/seo/gsc/pull", { method: "POST", handler: async (c) => {
     const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
     if (!id) return c.json({ error: "Forbidden" }, 403);
     const body = PullBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "Invalid request" }, 400);
-    if (body.data.siteUrl !== allowedSite) return c.json({ error: "Property not allowed" }, 403);
     try {
+      const allowed = (await projectProperty?.(id.projectId)) ?? allowedSite;
+      if (body.data.siteUrl !== allowed) return c.json({ error: "Property not allowed" }, 403);
       const out = await run({ projectId: id.projectId, siteUrl: body.data.siteUrl, days: body.data.days });
-      return c.json(out, out.status === "busy" ? 409 : out.status === "error" ? 502 : 200);
+      return c.json(out, out.status === "busy" ? 409 : out.status === "error" ? 502 : out.status === "property_not_accessible" ? 403 : 200);
     } catch (e) { logFailure("seo.gsc.pull", e); return c.json({ error: "Unavailable" }, 503); }
   } });
 }

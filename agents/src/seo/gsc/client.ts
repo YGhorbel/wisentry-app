@@ -66,6 +66,14 @@ export async function searchAnalytics(transport: GscTransport, token: string, in
   return out.slice(0, q.maxRows);
 }
 
+const sitesResponse = z.object({ siteEntry: z.array(z.object({ siteUrl: z.string().min(1), permissionLevel: z.string().default("") })).default([]) });
+export type SiteEntry = { siteUrl: string; permissionLevel: string };
+
+/** The properties the service account can see (GET /sites). Includes unverified entries; callers filter on permissionLevel. */
+export async function listSites(transport: GscTransport, token: string): Promise<SiteEntry[]> {
+  return sitesResponse.parse(await call(transport, token, "GET", "https://www.googleapis.com/webmasters/v3/sites")).siteEntry;
+}
+
 export async function listSitemaps(transport: GscTransport, token: string, siteUrl: string): Promise<SitemapInfo[]> {
   const { sitemap } = sitemapsResponse.parse(await call(transport, token, "GET", `${sitePath(siteUrl)}/sitemaps`));
   return sitemap.map((s) => ({
