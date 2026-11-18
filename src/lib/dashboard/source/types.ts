@@ -81,7 +81,7 @@ export type SeoView = {
   traffic: typeof SEO_TRAFFIC_SERIES;
   keywords: typeof SEO_KEYWORDS;
   pages: typeof SEO_PAGES;
-  technical: typeof SEO_TECHNICAL;
+  technical: (typeof SEO_TECHNICAL[number] & { label?: string; help?: string })[];
   backlinks: typeof SEO_BACKLINKS;
   devices: typeof SEO_DEVICES;
   countries: typeof SEO_COUNTRIES;
