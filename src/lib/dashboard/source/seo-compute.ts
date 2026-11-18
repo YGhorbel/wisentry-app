@@ -31,6 +31,11 @@ const ISSUE_COPY: Record<string, { title: string; action: string }> = {
   h1_missing: { title: "pages without an H1", action: "Add one H1 that names the page topic." },
   h1_multiple: { title: "pages with more than one H1", action: "Keep a single H1 per page." },
   sitemap_missing: { title: "site without a sitemap", action: "Publish a sitemap and list it in robots.txt." },
+  x_robots_noindex: { title: "pages hidden from search by a server header", action: "Check the header is intended; remove it if the page should be listed." },
+  x_robots_nofollow: { title: "pages whose links are ignored by a server header", action: "Check the header is intended; remove it if the links should count." },
+  hreflang_invalid: { title: "pages with an invalid language tag", action: "Use a valid language code, such as en or en-GB." },
+  hreflang_no_return: { title: "pages whose language pair does not link back", action: "Add the matching link on the other language page." },
+  image_alt_missing: { title: "pages with images missing alt text", action: "Add a short description to each meaningful image." },
 };
 
 export function pathOf(url: string): string {
