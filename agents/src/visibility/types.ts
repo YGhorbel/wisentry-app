@@ -7,7 +7,7 @@ export const newVisRunId = (): string => `vrun_${randomSuffix()}`;
 export const newAnswerId = (): string => `ans_${randomSuffix()}`;
 
 export type Cadence = "daily" | "weekly";
-export type Origin = "brief" | "user" | "suggested";
+export type Origin = "brief" | "user" | "suggested" | "search_console";
 export type Verdict = "positive" | "neutral" | "negative" | "mixed" | "other_meaning" | "other_company" | "no_info";
 export const MENTION_VERDICTS: readonly Verdict[] = ["positive", "neutral", "negative", "mixed"];
 export const isMention = (v: Verdict): boolean => MENTION_VERDICTS.includes(v);
