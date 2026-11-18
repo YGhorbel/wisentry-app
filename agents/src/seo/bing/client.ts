@@ -30,8 +30,8 @@ export function parseMsDate(s: string): Date | undefined {
   return m ? new Date(Number(m[1])) : undefined;
 }
 
-async function call(transport: BingTransport, apiKey: string, method: string, siteUrl: string): Promise<unknown[]> {
-  const url = `${BING_BASE}/${method}?apikey=${encodeURIComponent(apiKey)}&siteUrl=${encodeURIComponent(siteUrl)}`;
+async function callRaw(transport: BingTransport, apiKey: string, method: string, siteUrl: string, extra = ""): Promise<unknown> {
+  const url = `${BING_BASE}/${method}?apikey=${encodeURIComponent(apiKey)}&siteUrl=${encodeURIComponent(siteUrl)}${extra}`;
   const res = await transport({ url, method: "GET", headers: { accept: "application/json" } });
   // The body can echo the request, key included, so only the status is reported.
   if (res.status !== 200) throw new Error(`Bing request failed (status ${res.status})`);
@@ -41,7 +41,11 @@ async function call(transport: BingTransport, apiKey: string, method: string, si
   } catch {
     throw new Error("Bing response was not JSON");
   }
-  const d = (json as { d?: unknown } | null)?.d;
+  return (json as { d?: unknown } | null)?.d;
+}
+
+async function call(transport: BingTransport, apiKey: string, method: string, siteUrl: string): Promise<unknown[]> {
+  const d = await callRaw(transport, apiKey, method, siteUrl);
   if (!Array.isArray(d)) throw new Error("Bing response had no data array");
   return d;
 }
@@ -85,4 +89,46 @@ export async function listSitemaps(t: BingTransport, apiKey: string, siteUrl: st
     out.push({ url: p.data.Url, ...(p.data.Type ? { type: p.data.Type } : {}), ...(p.data.Status ? { status: p.data.Status } : {}), ...(last ? { lastCrawled: last } : {}), urlCount: p.data.UrlCount });
   }
   return out;
+}
+
+/**
+ * GetLinkCounts: inbound links to our own verified site, per page, paged.
+ * Docs (Microsoft, read 2026-11-17): https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi.getlinkcounts
+ * Confirmed there: GET .../json/GetLinkCounts?siteUrl=<site>&page=<int16>&apikey=<key>; the JSON is {"d":{"Links":[{"Count":14,"Url":"..."}],"TotalPages":3}}
+ * (note `d` is an object here, not an array); the sample loops page 0 .. TotalPages-1.
+ * NOT stated in the docs, so not assumed: what Count measures beyond "inbound links" (links or linking domains), the page size, any rate limit,
+ * and what Bing returns for an unverified or unknown site (we treat any error, non-object body or empty list as no_data).
+ * Founder rule B10: no paid backlinks provider and no sample values; when Bing does not cover the site the result is `no_data`.
+ */
+export type LinkCountRow = { url: string; count: number };
+export type LinkCountsResult = { status: "ok"; pages: LinkCountRow[]; total: number } | { status: "no_data"; reason: string };
+
+const linkRow = z.object({ Url: z.string().min(1), Count: z.number().int().nonnegative() });
+const linkPage = z.object({ Links: z.array(z.unknown()), TotalPages: z.number().int().nonnegative().catch(0) });
+export const LINK_PAGE_CAP = 10; // our own bound on requests per pull; the docs state no page size
+
+export async function linkCounts(t: BingTransport, apiKey: string, siteUrl: string, maxPages = LINK_PAGE_CAP): Promise<LinkCountsResult> {
+  const pages: LinkCountRow[] = [];
+  let totalPages = 1;
+  for (let page = 0; page < Math.min(totalPages, maxPages); page++) {
+    let parsed;
+    try {
+      parsed = linkPage.safeParse(await callRaw(t, apiKey, "GetLinkCounts", siteUrl, `&page=${page}`));
+    } catch (e) {
+      if (page > 0) break; // keep what the earlier pages gave
+      const m = e instanceof Error ? e.message : "";
+      return { status: "no_data", reason: m.startsWith("Bing ") ? m : "Bing link counts failed" };
+    }
+    if (!parsed.success) {
+      if (page > 0) break;
+      return { status: "no_data", reason: "Bing returned no link data" };
+    }
+    totalPages = parsed.data.TotalPages;
+    for (const raw of parsed.data.Links) {
+      const r = linkRow.safeParse(raw);
+      if (r.success) pages.push({ url: r.data.Url, count: r.data.Count });
+    }
+  }
+  if (pages.length === 0) return { status: "no_data", reason: "Bing returned no link data" };
+  return { status: "ok", pages, total: pages.reduce((n, p) => n + p.count, 0) };
 }

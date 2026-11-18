@@ -1,5 +1,5 @@
 import type { BingConfig, BingTransport } from "./auth";
-import { listSitemaps, pageStats, queryStats } from "./client";
+import { linkCounts, listSitemaps, pageStats, queryStats } from "./client";
 import type { BingStore } from "./store";
 
 const DAY = 86_400_000;
@@ -15,7 +15,7 @@ export type PullInput = { config: BingConfig; transport: BingTransport; store: B
 export type PullResult =
   | { status: "not_configured"; reason: string }
   | { status: "error"; message: string }
-  | { status: "ok"; id: string; queries: number; pages: number; sitemaps: number };
+  | { status: "ok"; id: string; queries: number; pages: number; sitemaps: number; linkCounts: "ok" | "no_data"; linkPages: number };
 
 /** Never throws: a missing key or a Bing failure comes back as a status. Messages hold no key and no response body. */
 export async function pullBing(i: PullInput): Promise<PullResult> {
@@ -27,8 +27,11 @@ export async function pullBing(i: PullInput): Promise<PullResult> {
     const queries = await queryStats(i.transport, key, i.siteUrl, range.startDate, range.endDate);
     const pages = await pageStats(i.transport, key, i.siteUrl, range.startDate, range.endDate);
     const sitemaps = await listSitemaps(i.transport, key, i.siteUrl);
-    const id = await i.store.save(i.projectId, { siteUrl: i.siteUrl, ...range, pulledAt: now.toISOString(), queries, pages, sitemaps });
-    return { status: "ok", id, queries: queries.length, pages: pages.length, sitemaps: sitemaps.length };
+    // linkCounts never throws; anything but real rows is no_data and nothing is stored for it (founder rule B10).
+    const links = await linkCounts(i.transport, key, i.siteUrl);
+    const linkRows = links.status === "ok" ? links.pages : [];
+    const id = await i.store.save(i.projectId, { siteUrl: i.siteUrl, ...range, pulledAt: now.toISOString(), queries, pages, sitemaps, ...(linkRows.length ? { linkCounts: linkRows } : {}) });
+    return { status: "ok", id, queries: queries.length, pages: pages.length, sitemaps: sitemaps.length, linkCounts: linkRows.length ? "ok" : "no_data", linkPages: linkRows.length };
   } catch (e) {
     // Only our own "Bing ..." messages pass through; anything else (a transport error can carry the URL, key included) becomes a fixed text.
     const m = e instanceof Error ? e.message : "";

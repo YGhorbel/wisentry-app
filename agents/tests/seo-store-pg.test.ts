@@ -132,6 +132,14 @@ function bingContract(name: string, make: () => BingStore) {
       const id = await s.save(p, bingPull());
       expect(await s.latest(p)).toEqual({ id, projectId: p, pull: bingPull() });
     });
+    it("round-trips link counts and leaves the field out when there are none", async () => {
+      const s = make(), p = fresh(), q = fresh();
+      const links = [{ url: "https://a.test/", count: 14 }, { url: "https://a.test/x", count: 2 }];
+      await s.save(p, bingPull({ linkCounts: links }));
+      expect((await s.latest(p))?.pull.linkCounts).toEqual(links);
+      await s.save(q, bingPull());
+      expect((await s.latest(q))?.pull).not.toHaveProperty("linkCounts");
+    });
     it("latest is the newest pull by pulledAt and projects stay apart", async () => {
       const s = make(), a = fresh(), b = fresh();
       await s.save(a, bingPull({ pulledAt: "2026-11-17T12:00:00.000Z" }));
