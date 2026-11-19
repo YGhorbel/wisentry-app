@@ -9,7 +9,8 @@ import { WebStack } from "../lib/web-stack.js";
 
 const env = { account: "123456789012", region: "us-east-1" };
 const ARN = "arn:aws:cloudfront::123456789012:distribution/E1ABCDEFGHIJK";
-const { logs, base, web } = buildApp(new App({ context: { imageTag: "abc123", distributionArn: ARN } }), env);
+const EMAIL = "ops@example.com";
+const { logs, base, web } = buildApp(new App({ context: { imageTag: "abc123", distributionArn: ARN, alertEmail: EMAIL } }), env);
 const t = Template.fromStack(logs);
 const json = JSON.stringify(t.toJSON());
 
@@ -83,5 +84,35 @@ describe("LogsStack", () => {
     expect(() => new LogsStack(new App(), "X", { env, distributionArn: "not-an-arn" })).toThrow(/distribution ARN/);
     const bare = buildApp(new App({ context: { imageTag: "abc123" } }), env).logs;
     expect(JSON.stringify(Template.fromStack(bare).toJSON())).toContain(UNSET_DISTRIBUTION_ARN);
+  });
+
+  it("has a $5 monthly S3-only cost budget that emails at 80% actual and 100% forecast", () => {
+    t.resourceCountIs("AWS::Budgets::Budget", 1);
+    t.hasResourceProperties("AWS::Budgets::Budget", {
+      Budget: {
+        BudgetType: "COST",
+        TimeUnit: "MONTHLY",
+        BudgetLimit: { Amount: 5, Unit: "USD" },
+        CostFilters: { Service: ["Amazon Simple Storage Service"] },
+      },
+      NotificationsWithSubscribers: [
+        {
+          Notification: { NotificationType: "ACTUAL", ComparisonOperator: "GREATER_THAN", Threshold: 80, ThresholdType: "PERCENTAGE" },
+          Subscribers: [{ SubscriptionType: "EMAIL", Address: EMAIL }],
+        },
+        {
+          Notification: { NotificationType: "FORECASTED", ComparisonOperator: "GREATER_THAN", Threshold: 100, ThresholdType: "PERCENTAGE" },
+          Subscribers: [{ SubscriptionType: "EMAIL", Address: EMAIL }],
+        },
+      ],
+    });
+  });
+
+  it("refuses a real distribution ARN without a valid alert email, but synths the placeholder without one", () => {
+    const base = { env, distributionArn: ARN };
+    expect(() => new LogsStack(new App(), "A", base)).toThrow(/alertEmail/);
+    expect(() => new LogsStack(new App(), "B", { ...base, alertEmail: "not-an-email" })).toThrow(/alertEmail/);
+    expect(() => new LogsStack(new App(), "C", { env })).not.toThrow();
+    expect(() => buildApp(new App({ context: { imageTag: "abc123", distributionArn: ARN } }), env)).toThrow(/alertEmail/);
   });
 });

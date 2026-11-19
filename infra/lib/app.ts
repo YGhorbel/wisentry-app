@@ -16,8 +16,9 @@ export function buildApp(app: App, env: Environment) {
   // Sign-in (brick 8g). Standalone as well; deployed by hand only, after approval: npx cdk deploy WisentryAuth --exclusively
   const auth = new AuthStack(app, "WisentryAuth", { env });
   // CloudFront access logs (issue #93). Standalone; deployed by hand only, after approval:
-  // npx cdk deploy WisentryLogs --exclusively -c distributionArn=<arn from the CloudFront console>
+  // npx cdk deploy WisentryLogs --exclusively -c distributionArn=<arn from the CloudFront console> -c alertEmail=<email>
   const distributionArn = app.node.tryGetContext("distributionArn") as string | undefined;
-  const logs = new LogsStack(app, "WisentryLogs", { env, distributionArn });
+  const alertEmail = app.node.tryGetContext("alertEmail") as string | undefined;
+  const logs = new LogsStack(app, "WisentryLogs", { env, distributionArn, alertEmail });
   return { dns, base, web, evals, auth, logs };
 }
