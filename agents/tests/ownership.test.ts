@@ -22,7 +22,7 @@ async function call(mw: ReturnType<typeof mk>["mw"], method: string, path: strin
 const PROJECT_ROUTES: Array<[string, string]> = [
   ["POST", "/onboarding/turn"], ["GET", "/onboarding/state"], ["POST", "/onboarding/edit"],
   ["POST", "/reports"], ["GET", "/reports/rpt_x"], ["GET", "/reports/rpt_x/evidence"], ["POST", "/reports/rpt_x/feedback"],
-  ["POST", "/visibility/run"], ["GET", "/visibility/overview"], ["POST", "/visibility/prompts"],
+  ["POST", "/traffic/ga4/pull"], ["POST", "/traffic/logs"], ["POST", "/visibility/run"], ["GET", "/visibility/overview"], ["POST", "/visibility/prompts"],
 ];
 
 describe("project ownership", () => {

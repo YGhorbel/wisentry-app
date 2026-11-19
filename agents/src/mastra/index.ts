@@ -37,6 +37,10 @@ import { startSweeper } from "../privacy/retention";
 import { createSeoRoutes } from "../seo/routes";
 import { fetchTransport, loadGscConfig } from "../seo/gsc/auth";
 import { runGscPull } from "../seo/gsc/run";
+import { runGa4Pull } from "../traffic/ga4/run";
+import { pgGa4Store } from "../traffic/ga4/store-pg";
+import { pgCrawlerStore } from "../traffic/logs/store-pg";
+import { createTrafficRoutes } from "../traffic/routes";
 import { pgGscStore } from "../seo/gsc/store-pg";
 import { pgCrawlStore } from "../seo/store-pg";
 import { runCrawlForProject } from "../seo/trigger";
@@ -145,6 +149,8 @@ export const mastra = buildMastra({
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
   seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), pullGsc: (i) => runGscPull({ config: loadGscConfig(process.env, (p) => readFileSync(p, "utf8")), transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), checkAccessible: true }, i), crawlProject: (projectId) => runCrawlForProject({ store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500 }, projectId) }) },
+  // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
+  traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
   access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
