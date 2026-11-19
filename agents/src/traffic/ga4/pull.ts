@@ -11,7 +11,7 @@ export type Ga4PullDeps = {
   readFile: (path: string) => string;
   transport: GscTransport;
   store: Ga4Store;
-  /** Defaults to AI_REFERRERS, which is empty until a vendor page names a referrer. */
+  /** Defaults to AI_REFERRERS (observed values, see sources.ts). */
   referrers?: readonly ReferrerEntry[];
   now?: Date;
 };

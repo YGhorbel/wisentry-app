@@ -6,9 +6,11 @@
  * Not listed, with the reason:
  * - Google-Extended: the Google page calls it a robots.txt token only, with no HTTP user agent, so it never shows in a log.
  * - Anthropic Claude-Agent: the support page names it only to point at another article, with no purpose given.
- * - Referrers and utm_source: no vendor page readable on 2026-11-17 states a referrer host or utm_source for
- *   ChatGPT, Claude or Perplexity (OpenAI's help pages returned 403; Perplexity's and Anthropic's pages do not mention one).
- *   AI_REFERRERS therefore stays empty until a vendor page is read; callers can pass their own list.
+ * - Referrers and utm_source: no vendor page states a referrer host or utm_source for any assistant (issue #101,
+ *   read 2026-11-17). AI_REFERRERS values are therefore "observed" in third-party measurements, not vendor-stated,
+ *   and each entry says so in `basis`. Tagging is unstable (ChatGPT dropped utm_source about 2026-10-09 and
+ *   restored it 2026-10-16; Gemini's "gemini" tag stopped about 2026-09-28), so hosts and utm values are both matched.
+ *   Apps strip referrers, so counts are a floor. Callers can pass their own list.
  */
 export type CrawlerPurpose = "training" | "search" | "user-fetch" | "other";
 
@@ -33,6 +35,8 @@ export type ReferrerEntry = {
   utmSources: string[];
   sourceUrl?: string;
   checkedOn?: string;
+  /** "observed": seen in third-party measurements. "vendor": stated on the vendor's own page. */
+  basis?: "observed" | "vendor";
 };
 
 const CHECKED = "2026-11-17";
@@ -58,4 +62,20 @@ export const AI_CRAWLERS: readonly CrawlerEntry[] = [
   c("Google", "Google-CloudVertexBot", "other", GOOGLE),
 ];
 
-export const AI_REFERRERS: readonly ReferrerEntry[] = [];
+const SEARCHPILOT = "https://www.searchpilot.com/hubfs/pdfs/ai-traffic-source-reference.pdf";
+const r = (vendor: string, assistant: string, hosts: string[], utmSources: string[], sourceUrl: string): ReferrerEntry => ({
+  vendor, assistant, hosts, utmSources, sourceUrl, checkedOn: CHECKED, basis: "observed",
+});
+
+/**
+ * Observed, not vendor-stated (issue #101). Copilot is left out on purpose: only one 3-visit self-test and an
+ * unconfirmed regex entry exist, so nothing is verified. DeepSeek and Grok are also absent: Google names them
+ * but no host was read.
+ */
+export const AI_REFERRERS: readonly ReferrerEntry[] = [
+  r("OpenAI", "ChatGPT", ["chatgpt.com"], ["chatgpt.com"], "https://llmpulse.ai/data-studies/chatgpt-utm-tracking"),
+  r("Perplexity", "Perplexity", ["perplexity.ai"], [], SEARCHPILOT),
+  r("Anthropic", "Claude", ["claude.ai"], [], SEARCHPILOT),
+  // utm "gemini" was seen from early Sept 2026 and dropped about 2026-09-28; kept so older rows still count.
+  r("Google", "Gemini", ["gemini.google.com"], ["gemini"], "https://seroundtable.com/gemini-utm-parameters-42399.html"),
+];
