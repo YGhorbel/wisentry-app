@@ -100,12 +100,18 @@ describe("runReport", () => {
 
 describe("pullGa4Referrals", () => {
   const now = new Date("2026-11-17T10:00:00Z");
-  it("returns no_referrer_list and makes no call when the list is empty (the default)", async () => {
+  it("returns no_referrer_list and makes no call only when an empty list is passed", async () => {
     const calls: unknown[] = [];
     const t: GscTransport = async (r) => { calls.push(r); return tokenOk; };
-    const r = await pullGa4Referrals({ projectId: "p1", env, readFile: () => keyJson, transport: t, store: memGa4Store(), now });
+    const r = await pullGa4Referrals({ projectId: "p1", env, readFile: () => keyJson, transport: t, referrers: [], store: memGa4Store(), now });
     expect(r.status).toBe("no_referrer_list");
     expect(calls).toHaveLength(0);
+  });
+  it("uses the real AI_REFERRERS by default: no longer no_referrer_list, and counts chatgpt.com rows", async () => {
+    const t = transport({ rows: [row("20261115", "/a", "chatgpt.com", 3), row("20261115", "/a", "notchatgpt.com", 9)], rowCount: 2 });
+    const r = await pullGa4Referrals({ projectId: "p1", env, readFile: () => keyJson, transport: t, store: memGa4Store(), now });
+    expect(r.status).toBe("ok");
+    if (r.status === "ok") expect(r.rows).toEqual([{ day: "2026-11-15", path: "/a", kind: "referral", vendor: "OpenAI", name: "ChatGPT", visits: 3 }]);
   });
   it("returns not_configured without a call", async () => {
     const r = await pullGa4Referrals({ projectId: "p1", env: {}, readFile: () => keyJson, transport: transport({}), referrers: LIST, store: memGa4Store(), now });

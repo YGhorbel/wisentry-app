@@ -23,6 +23,32 @@ describe("sources lists", () => {
   });
 });
 
+describe("AI_REFERRERS (observed values from issue 101)", () => {
+  it("lists ChatGPT, Perplexity, Claude and Gemini, each observed and dated, and no Copilot", () => {
+    expect(AI_REFERRERS.map((r) => r.assistant)).toEqual(["ChatGPT", "Perplexity", "Claude", "Gemini"]);
+    for (const r of AI_REFERRERS) {
+      expect(r.basis).toBe("observed");
+      expect(r.checkedOn).toBe("2026-11-17");
+      expect(r.sourceUrl).toMatch(/^https:\/\//);
+    }
+    expect(JSON.stringify(AI_REFERRERS).toLowerCase()).not.toContain("copilot");
+  });
+  it("classifies a chatgpt.com referrer, a utm_source=chatgpt.com row and the gemini tag", () => {
+    expect(classifyReferral({ referrer: "https://chatgpt.com/" })).toEqual({ vendor: "OpenAI", assistant: "ChatGPT" });
+    expect(classifyReferral({ utmSource: "chatgpt.com" })).toEqual({ vendor: "OpenAI", assistant: "ChatGPT" });
+    expect(classifyReferral({ utmSource: "gemini" })).toEqual({ vendor: "Google", assistant: "Gemini" });
+    expect(classifyReferral({ referrer: "https://gemini.google.com/app" })).toMatchObject({ assistant: "Gemini" });
+    expect(classifyReferral({ referrer: "https://claude.ai/" })).toMatchObject({ assistant: "Claude" });
+  });
+  it("matches a perplexity.ai subdomain but not lookalike hosts", () => {
+    expect(classifyReferral({ referrer: "https://www.perplexity.ai/search" })).toMatchObject({ assistant: "Perplexity" });
+    expect(classifyReferral({ referrer: "https://notchatgpt.com/" })).toBeNull();
+    expect(classifyReferral({ referrer: "https://chatgpt.com.evil.example/" })).toBeNull();
+    expect(classifyReferral({ referrer: "https://google.com/" })).toBeNull();
+    expect(classifyReferral({ utmSource: "notchatgpt.com" })).toBeNull();
+  });
+});
+
 describe("classifyCrawler", () => {
   it("maps known user agents to vendor, bot and the stated purpose", () => {
     expect(classifyCrawler(UA.gpt)).toMatchObject({ vendor: "OpenAI", bot: "GPTBot", purpose: "training" });
