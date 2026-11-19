@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AiAccess } from "./ai-access";
 
 /** What the dashboard reads later. Types only here; no UI. */
 export const ISSUE_KINDS = [
@@ -7,6 +8,7 @@ export const ISSUE_KINDS = [
   "description_missing", "description_duplicate", "description_too_short", "description_too_long",
   "canonical_missing", "canonical_elsewhere", "h1_missing", "h1_multiple", "sitemap_missing",
   "x_robots_noindex", "x_robots_nofollow", "hreflang_invalid", "hreflang_no_return", "image_alt_missing",
+  "ai_search_bot_blocked", "llms_txt_missing",
 ] as const;
 export type IssueKind = (typeof ISSUE_KINDS)[number];
 export type Severity = "error" | "warning" | "info";
@@ -60,6 +62,8 @@ export type SiteCrawl = {
   pages: CrawledPage[];
   issues: CrawlIssue[];
   counts: Record<Severity, number>;
+  /** AI crawler audit (robots.txt per AI bot, llms.txt). Absent on crawls saved before it existed. */
+  aiAccess?: AiAccess;
 };
 
 export const MAX_PAGE_CAP = 200;

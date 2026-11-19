@@ -57,6 +57,15 @@ function crawlContract(name: string, make: () => CrawlStore) {
       const id = await s.save(p, crawl());
       expect(await s.latest(p)).toEqual({ id, projectId: p, crawl: crawl() });
     });
+    it("round-trips the AI access audit, and a crawl without one comes back without one", async () => {
+      const s = make(), p = fresh();
+      const aiAccess = { robots: "found" as const, llms: { state: "present" as const, bytes: 12, hasH1: true }, bots: [{ bot: "GPTBot", vendor: "OpenAI", purpose: "training" as const, state: "partial" as const, pagesBlocked: 1, pagesChecked: 3 }] };
+      await s.save(p, crawl({ aiAccess }));
+      expect((await s.latest(p))!.crawl.aiAccess).toEqual(aiAccess);
+      const q = fresh();
+      await s.save(q, crawl());
+      expect((await s.latest(q))!.crawl.aiAccess).toBeUndefined();
+    });
     it("latest is the newest finished run; list is newest first with page counts", async () => {
       const s = make(), p = fresh();
       await s.save(p, crawl({ finishedAt: "2026-11-17T10:00:05.000Z" }));

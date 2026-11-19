@@ -6,8 +6,10 @@ import { DEFAULT_GSC_SITE } from "./gsc/auth";
 import type { SearchRow } from "./gsc/client";
 import type { GscRunResult, RunGscInput } from "./gsc/run";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
+import type { CrawlerStore } from "../traffic/logs/store";
+import { crawlEvidence } from "./ai-access";
 import type { PromptResearchResult } from "./prompt-research";
-import type { CrawlStore, StoredCrawl } from "./store";
+import { CRAWL_RUN_ID_RE, type CrawlStore, type StoredCrawl } from "./store";
 import type { CrawlTriggerResult } from "./trigger";
 import type { CrawlIssue, Severity } from "./types";
 
@@ -26,6 +28,9 @@ export type SeoRouteDeps = {
   /** When set, POST /seo/crawl is registered. It crawls the project's own site only. */
   crawlProject?: (projectId: string) => Promise<CrawlTriggerResult>;
   /** When set, GET /seo/prompt-research is registered (read-only, no consent needed: it spends nothing and stores nothing). */
+  /** A14 log counts, read for the AI access evidence. Without it the evidence is null. */
+  crawlerLogs?: CrawlerStore;
+  now?: () => Date;
   rankPrompts?: (input: { projectId: string; days?: number }) => Promise<PromptResearchResult>;
 };
 
@@ -86,8 +91,34 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
     } }),
     ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE, deps.projectProperty)] : []),
     ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
+    aiAccessRoute(deps),
     ...(deps.rankPrompts ? [promptResearchRoute(deps.rankPrompts, deps.internalToken)] : []),
   ];
+}
+
+const EVIDENCE_DAYS = 28;
+const day = (d: Date) => d.toISOString().slice(0, 10);
+
+/** GET /seo/ai-access?run=: the project's latest crawl's AI bot table and llms.txt result, plus A14 log evidence over the last 28 days (computed on read). `run`, when given, must be that latest run. 404 when there is no crawl with the audit. */
+function aiAccessRoute(deps: SeoRouteDeps) {
+  return registerApiRoute("/seo/ai-access", { method: "GET", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), deps.internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    const run = new URL(c.req.url).searchParams.get("run");
+    if (run !== null && !CRAWL_RUN_ID_RE.test(run)) return c.json({ error: "Invalid request" }, 400);
+    try {
+      const latest = await deps.crawl.latest(id.projectId);
+      const access = latest?.crawl.aiAccess;
+      if (!latest || !access || (run !== null && run !== latest.id)) return c.json({ error: "Not found" }, 404);
+      let evidence = null;
+      if (deps.crawlerLogs) {
+        const end = (deps.now ?? (() => new Date()))();
+        const rows = await deps.crawlerLogs.list(id.projectId, day(new Date(end.getTime() - (EVIDENCE_DAYS - 1) * 86_400_000)), day(end));
+        evidence = crawlEvidence(rows, access.bots);
+      }
+      return c.json({ runId: latest.id, origin: latest.crawl.origin, finishedAt: latest.crawl.finishedAt, robots: access.robots, bots: access.bots, llms: access.llms, evidence });
+    } catch (e) { logFailure("seo.ai-access", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
 }
 
 const MAX_RESEARCH_ROWS = 200;

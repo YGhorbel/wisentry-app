@@ -1,4 +1,5 @@
 import type pg from "pg";
+import type { AiBotAccess } from "./ai-access";
 import { checkProjectId, newCrawlRunId, type CrawlStore, type StoredCrawl } from "./store";
 import type { CrawledPage, CrawlIssue, SiteCrawl } from "./types";
 
@@ -13,10 +14,13 @@ export function pgCrawlStore(pool: pg.Pool): CrawlStore {
       try {
         await client.query("BEGIN");
         await client.query(
-          `INSERT INTO app.crawl_runs (id, project_id, start_url, origin, page_cap, capped, robots_found, sitemap_urls, blocked_by_robots, errors, warnings, infos, started_at, finished_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-          [id, projectId, c.startUrl, c.origin, c.pageCap, c.capped, c.robotsFound, c.sitemapUrls, c.blockedByRobots, c.counts.error, c.counts.warning, c.counts.info, c.startedAt, c.finishedAt],
+          `INSERT INTO app.crawl_runs (id, project_id, start_url, origin, page_cap, capped, robots_found, sitemap_urls, blocked_by_robots, errors, warnings, infos, started_at, finished_at, robots_state, llms_state, llms_bytes, llms_has_h1)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+          [id, projectId, c.startUrl, c.origin, c.pageCap, c.capped, c.robotsFound, c.sitemapUrls, c.blockedByRobots, c.counts.error, c.counts.warning, c.counts.info, c.startedAt, c.finishedAt, c.aiAccess?.robots ?? null, c.aiAccess?.llms.state ?? null, c.aiAccess?.llms.bytes ?? null, c.aiAccess?.llms.hasH1 ?? null],
         );
+        for (const b of c.aiAccess?.bots ?? []) {
+          await client.query("INSERT INTO app.crawl_ai_access (project_id, run_id, bot, vendor, purpose, state, pages_blocked, pages_checked) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [projectId, id, b.bot, b.vendor, b.purpose, b.state, b.pagesBlocked, b.pagesChecked]);
+        }
         for (const p of c.pages) {
           await client.query(
             `INSERT INTO app.crawl_pages (project_id, run_id, url, status, failure, final_url, redirect_chain, title, description, canonical, h1_count, noindex, in_sitemap, link_count)
@@ -41,9 +45,10 @@ export function pgCrawlStore(pool: pg.Pool): CrawlStore {
       const r = await pool.query("SELECT * FROM app.crawl_runs WHERE project_id = $1 ORDER BY finished_at DESC, id DESC LIMIT 1", [projectId]);
       const run = r.rows[0];
       if (!run) return undefined;
-      const [pages, issues] = await Promise.all([
+      const [pages, issues, bots] = await Promise.all([
         pool.query("SELECT * FROM app.crawl_pages WHERE project_id = $1 AND run_id = $2 ORDER BY url", [projectId, run.id]),
         pool.query("SELECT * FROM app.crawl_issues WHERE project_id = $1 AND run_id = $2 ORDER BY seq", [projectId, run.id]),
+        pool.query("SELECT * FROM app.crawl_ai_access WHERE project_id = $1 AND run_id = $2 ORDER BY bot", [projectId, run.id]),
       ]);
       const crawl: SiteCrawl = {
         startUrl: run.start_url, origin: run.origin, startedAt: iso(run.started_at), finishedAt: iso(run.finished_at), pageCap: run.page_cap, capped: run.capped,
@@ -54,6 +59,10 @@ export function pgCrawlStore(pool: pg.Pool): CrawlStore {
         })),
         issues: issues.rows.map((x): CrawlIssue => ({ kind: x.kind, severity: x.severity, pageUrl: x.page_url, ...(x.detail ? { detail: x.detail } : {}) })),
         counts: { error: run.errors, warning: run.warnings, info: run.infos },
+        ...(run.llms_state && run.robots_state ? { aiAccess: {
+          robots: run.robots_state, llms: { state: run.llms_state, ...(run.llms_bytes !== null ? { bytes: run.llms_bytes } : {}), ...(run.llms_has_h1 !== null ? { hasH1: run.llms_has_h1 } : {}) },
+          bots: bots.rows.map((x): AiBotAccess => ({ bot: x.bot, vendor: x.vendor, purpose: x.purpose, state: x.state, pagesBlocked: x.pages_blocked, pagesChecked: x.pages_checked })),
+        } } : {}),
       };
       const stored: StoredCrawl = { id: run.id, projectId, crawl };
       return stored;
