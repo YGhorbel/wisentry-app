@@ -145,7 +145,7 @@ describe("runPageWatch", () => {
   });
 
   it("counts a change that only removes text as removed_only and raises no event", async () => {
-    const both = ok(page("<p>Pro plan costs 10 dollars a month.</p><p>Free shipping on every order above fifty dollars.</p>"));
+    const both = ok(page("<p>Pro plan costs 10 dollars a month. Free shipping on every order above fifty dollars.</p>"));
     const less = ok(page("<p>Pro plan costs 10 dollars a month.</p>"));
     const w = await setup([both, less]);
     await runPageWatch(w.deps, P); w.advance(w.DAY);
