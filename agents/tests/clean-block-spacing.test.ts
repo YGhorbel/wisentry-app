@@ -46,7 +46,7 @@ describe("page watch with block spacing", () => {
     now = new Date(now.getTime() + 86_400_000);
     const r = await runPageWatch(deps, "p-cb");
     expect(r.counts.changed).toBeUndefined();
-    expect(r.counts).toMatchObject({ no_evidence: 1 });
+    expect(r.counts).toMatchObject({ removed_only: 1 });
     expect(await deps.events.recent("p-cb", "2000-01-01")).toEqual([]);
   });
 });
