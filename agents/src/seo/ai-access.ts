@@ -9,15 +9,24 @@ import type { CrawlIssue } from "./types";
  * Google-Extended token (Google's crawlers page calls it a robots.txt token with no user agent of its own, so it never shows in a log).
  * No model, no network, no page text kept.
  */
-export type AiAccessBot = { bot: string; token: string; vendor: string; purpose: CrawlerPurpose };
+export type AiAccessBot = { bot: string; token: string; vendor: string; purpose: CrawlerPurpose; /** Help text for the owner: a fact to weigh, never a ranking claim. */ note?: string };
 
 export const AI_ACCESS_BOTS: readonly AiAccessBot[] = [
   ...AI_CRAWLERS.map((c) => ({ bot: c.bot, token: c.token, vendor: c.vendor, purpose: c.purpose })),
-  { bot: "Google-Extended", token: "google-extended", vendor: "Google", purpose: "training" },
+  { bot: "Google-Extended", token: "google-extended", vendor: "Google", purpose: "training", note: "Also controls grounding in Gemini Apps and Vertex AI." }, // class stays "training": Google says the token does not affect Google Search
 ];
 
+/** The help note for a bot, when it has one. Looked up by name so rows read back from storage get it too. */
+export const botNote = (bot: string): string | undefined => AI_ACCESS_BOTS.find((b) => b.bot === bot)?.note;
+
+/** Help text for robots_txt_unreachable (RFC 9309 section 2.3.1.4). */
+export const ROBOTS_UNREACHABLE_HELP = "Crawlers that follow RFC 9309 treat a 5xx robots.txt as blocking the whole site.";
+
 export type AiBotAccess = { bot: string; vendor: string; purpose: CrawlerPurpose; state: "allowed" | "blocked" | "partial"; pagesBlocked: number; pagesChecked: number };
-/** `error` means robots.txt could not be read (unknown): never reported as allowed, so no bot rows are made for it. */
+/**
+ * robots.txt state per RFC 9309: a 2xx is `found`; any 4xx except 429 is `missing` (the crawler may access everything, so every bot is allowed);
+ * a 429, a 5xx or a network failure is `error` (the crawler must assume complete disallow, and for us it is unknown): never reported as allowed, so no bot rows are made for it.
+ */
 export type RobotsState = "found" | "missing" | "error";
 export type LlmsResult = { state: "present" | "missing" | "blocked" | "error"; bytes?: number; hasH1?: boolean };
 export type AiAccess = { robots: RobotsState; bots: AiBotAccess[]; llms: LlmsResult };
@@ -41,11 +50,12 @@ export function llmsResult(res: FetchResult): LlmsResult {
 }
 
 /**
- * Issues from the audit. Blocking a training bot is the site owner's choice, so only search and user-fetch bots raise a warning.
+ * Issues from the audit. An unreadable robots.txt (429, 5xx, network failure) is a warning with the status or failure reason as detail: RFC 9309 crawlers then assume the site is fully disallowed. Blocking a training bot is the site owner's choice, so only search and user-fetch bots raise a warning.
  * llms.txt missing is info: no vendor has confirmed it reads the file, so it is never worded as a ranking factor.
  */
-export function aiAccessIssues(a: AiAccess, origin: string): CrawlIssue[] {
+export function aiAccessIssues(a: AiAccess, origin: string, robotsDetail?: string): CrawlIssue[] {
   const out: CrawlIssue[] = [];
+  if (a.robots === "error") out.push({ kind: "robots_txt_unreachable", severity: "warning", pageUrl: origin, ...(robotsDetail ? { detail: robotsDetail } : {}) });
   for (const b of a.bots) if ((b.purpose === "search" || b.purpose === "user-fetch") && b.state !== "allowed") out.push({ kind: "ai_search_bot_blocked", severity: "warning", pageUrl: origin, detail: b.bot });
   if (a.llms.state === "missing") out.push({ kind: "llms_txt_missing", severity: "info", pageUrl: origin });
   return out;

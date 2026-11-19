@@ -49,6 +49,16 @@ describe("GET /seo/ai-access", () => {
     await cr.save("dev-project", crawl());
     expect((await get("?run=crawl_aaaaaaaaaaaaaaaaaaaa")).status).toBe(404);
   });
+  it("adds the Google-Extended help note to its row only, and the RFC help text when robots.txt was unreadable", async () => {
+    await cr.save("dev-project", crawl());
+    const ok = await get();
+    expect(ok.body.bots.find((b: any) => b.bot === "Google-Extended")).toMatchObject({ purpose: "training", note: "Also controls grounding in Gemini Apps and Vertex AI." });
+    expect(ok.body.bots.find((b: any) => b.bot === "GPTBot")).not.toHaveProperty("note");
+    expect(ok.body).not.toHaveProperty("robotsHelp");
+    await cr.save("dev-project", { ...crawl(), finishedAt: "2026-11-18T10:00:00Z", aiAccess: { robots: "error", bots: [], llms: { state: "present" } } });
+    const err = await get();
+    expect(err.body).toMatchObject({ robots: "error", bots: [], robotsHelp: "Crawlers that follow RFC 9309 treat a 5xx robots.txt as blocking the whole site." });
+  });
   it("returns the bot table, the llms result and evidence; no_log_data without log rows", async () => {
     const id = await cr.save("dev-project", crawl());
     const r = await get(`?run=${id}`);

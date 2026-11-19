@@ -7,7 +7,7 @@ import type { SearchRow } from "./gsc/client";
 import type { GscRunResult, RunGscInput } from "./gsc/run";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
 import type { CrawlerStore } from "../traffic/logs/store";
-import { crawlEvidence } from "./ai-access";
+import { botNote, crawlEvidence, ROBOTS_UNREACHABLE_HELP } from "./ai-access";
 import type { PromptResearchResult } from "./prompt-research";
 import { CRAWL_RUN_ID_RE, type CrawlStore, type StoredCrawl } from "./store";
 import type { CrawlTriggerResult } from "./trigger";
@@ -116,7 +116,7 @@ function aiAccessRoute(deps: SeoRouteDeps) {
         const rows = await deps.crawlerLogs.list(id.projectId, day(new Date(end.getTime() - (EVIDENCE_DAYS - 1) * 86_400_000)), day(end));
         evidence = crawlEvidence(rows, access.bots);
       }
-      return c.json({ runId: latest.id, origin: latest.crawl.origin, finishedAt: latest.crawl.finishedAt, robots: access.robots, bots: access.bots, llms: access.llms, evidence });
+      return c.json({ runId: latest.id, origin: latest.crawl.origin, finishedAt: latest.crawl.finishedAt, robots: access.robots, ...(access.robots === "error" ? { robotsHelp: ROBOTS_UNREACHABLE_HELP } : {}), bots: access.bots.map((b) => { const note = botNote(b.bot); return note ? { ...b, note } : b; }), llms: access.llms, evidence });
     } catch (e) { logFailure("seo.ai-access", e); return c.json({ error: "Unavailable" }, 503); }
   } });
 }
