@@ -143,6 +143,34 @@ When the agents service is added:
 - Egress: Bedrock through an interface VPC endpoint (`com.amazonaws.us-east-1.bedrock-runtime`). The four engine APIs and public pages need a NAT gateway (about $32 a month): decide at the deploy step.
 - Verify after the first deploy: CloudTrail → Event history, event name `InvokeModel`, user name = the task role's session.
 
+## CloudFront access logs (stack `WisentryLogs`)
+
+The stack (`infra/lib/logs-stack.ts`) turns on CloudFront standard access logging (v2 delivery, W3C format) for the wisentry.us distribution. It feeds the A14 AI-crawler log upload, which only needs counts. It is standalone: it points at the distribution by ARN and does not change `WisentryWeb`. CI never deploys it. The founder deployed it on 2026-11-17 (`CREATE_COMPLETE`, us-east-1).
+
+**What it creates.** A private S3 bucket (all public access blocked, S3-managed encryption, TLS only, no ACLs, no versioning) where log files land under the `cloudfront/` prefix and expire after 30 days. Logged fields: timestamp, client IP, user agent, URI path, status, edge result type and edge location. No query string, cookie or referer. The bucket policy lets only the log delivery service write under that prefix. Outputs: `LogsBucketName`, `LogsBucketArn`.
+
+**Privacy.** Log lines contain client IPs. Read only counts from them (the A14 upload) and never copy lines, IPs or files anywhere else.
+
+**Deploy** (from `infra/`, on the founder's PC, after approval). Both context values are required:
+
+```bash
+npx cdk deploy WisentryLogs --exclusively -c distributionArn=<CloudFront distribution ARN> -c alertEmail=<alert email>
+```
+
+- Find the ARN in the CloudFront console (the distribution's General tab) or with `ListDistributions`. `WisentryWeb` has no output for it.
+- Without the two values, `cdk synth` uses a placeholder ARN and creates no budget; a placeholder ARN cannot deploy, and a real ARN without `alertEmail` fails at synth.
+- Never write the real email in the repo or the docs.
+
+**Budget.** The stack also creates a $5/month budget filtered to S3 cost only, so the Fargate and Aurora costs of other stacks do not trip it. It emails `alertEmail` when actual spend passes 80% and when forecast spend passes 100%. AWS may send a subscription confirmation email first: confirm it, or the alerts will not arrive.
+
+**Cost.** Small and bounded by the $5 alert: the logs are one small bucket that empties itself after 30 days. There is no estimate in the code or the docs, so no figure is given here.
+
+**Check it works.**
+1. CloudFormation → stack `WisentryLogs` → status `CREATE_COMPLETE` (or `UPDATE_COMPLETE`).
+2. S3 → the `LogsBucketName` bucket → objects under `cloudfront/`. They appear within about 15 minutes of traffic on wisentry.us.
+
+**Remove it** (from `infra/`): `npx cdk destroy WisentryLogs`. The bucket has the `RETAIN` removal policy, so destroy leaves the bucket and its logs in place: empty and delete it by hand in the S3 console afterwards if you no longer want them (the 30-day expiry clears the files either way). The delivery and the budget are deleted with the stack, and the CloudFront distribution is not touched.
+
 ## Evals on AWS (stack `WisentryEval`)
 
 Full AWS is the default (2026-11-11): the accuracy replays and paid runs execute as one-off Fargate tasks, not on the PC. The stack (`infra/lib/eval-stack.ts`) is standalone: its own VPC with public subnets and no NAT, a security group with no inbound rule, the private image repository `wisentry-agents-eval`, the log group `/wisentry/eval` (30 days), a private results bucket (files deleted after 30 days), the secret `wisentry/eval-engines` (the four engine keys, "set-me" until you fill them) and the task family `wisentry-eval` (1 vCPU, 2 GB). The task role may call only the Bedrock models listed above and write to the bucket. CI never deploys it, and an infra test proves the web and base stacks are identical with or without it.

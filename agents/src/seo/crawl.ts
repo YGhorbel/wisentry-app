@@ -1,4 +1,5 @@
 import { fetchPage, type FetchDeps, type TransportReply } from "../brief/fetch";
+import { aiAccessIssues, auditAiAccess, llmsResult, type AiAccess, type RobotsState } from "./ai-access";
 import { auditCrawl } from "./audit";
 import { parsePage, parseXRobots } from "./parse-page";
 import { parseSitemap, robotsSitemaps } from "./sitemap";
@@ -42,6 +43,7 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
 
   const robots = await fetchPage(`${origin}/robots.txt`, textDeps);
   const robotsFound = robots.ok;
+  const robotsState: RobotsState = robots.ok ? "found" : robots.reason === "http_error" && (robots.status === 404 || robots.status === 410) ? "missing" : "error";
   const named = robots.ok ? robotsSitemaps(robots.html) : [];
   const sitemapQueue = (named.length ? named : [`${origin}/sitemap.xml`]).map((u) => clean(u, origin)).filter((u): u is string => !!u);
   const sitemapLocs: string[] = [];
@@ -89,10 +91,15 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
   }
 
   const issues = auditCrawl({ origin, pages, links, sitemapFound });
+  // AI crawler audit: robots.txt per AI bot (skipped when robots.txt is unreadable: unknown is never "allowed"), then llms.txt.
+  const llms = llmsResult(await fetchPage(`${origin}/llms.txt`, { ...textDeps, extraContentTypes: [...TEXT_TYPES, "text/markdown"] }));
+  const paths = pages.map((p) => { const u = new URL(p.url); return u.pathname + u.search; });
+  const aiAccess: AiAccess = { robots: robotsState, bots: robots.ok ? auditAiAccess(robots.html, paths) : robotsState === "missing" ? auditAiAccess("", paths) : [], llms };
+  issues.push(...aiAccessIssues(aiAccess, origin));
   const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   for (const i of issues) counts[i.severity]++;
   return {
     startUrl: first, origin, startedAt, finishedAt: now().toISOString(), pageCap, capped: head < queue.length,
-    robotsFound, sitemapUrls: inSitemap.size, blockedByRobots, pages, issues, counts,
+    robotsFound, sitemapUrls: inSitemap.size, blockedByRobots, pages, issues, counts, aiAccess,
   };
 }

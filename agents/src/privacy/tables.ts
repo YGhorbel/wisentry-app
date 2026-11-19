@@ -10,10 +10,10 @@ export const PROJECT_TABLES = [
   "listener_signals", "listener_posts", "listener_jobs", "listener_runs", "classifier_cache",
   "claims", "evidence", "ledger_sources",
   "briefs", "onboardings", "inbox_items",
-  "crawl_issues", "crawl_pages", "crawl_runs",
+  "crawl_ai_access", "crawl_issues", "crawl_pages", "crawl_runs",
   "bing_links", "bing_sitemaps", "bing_rows", "bing_pulls",
   "gsc_prompt_matches", "gsc_inspections", "gsc_sitemaps", "gsc_rows", "gsc_pulls",
-  "ai_referral_daily", "ai_crawler_daily",
+  "ai_referral_pulls", "ai_referral_daily", "ai_crawler_daily",
   "spend_events", "spend_holds", "project_limits",
 ] as const;
 /** Large vector columns left out of an export. */
