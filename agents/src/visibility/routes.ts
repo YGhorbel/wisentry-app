@@ -4,10 +4,11 @@ import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
 import type { Brief } from "../brief/schema";
 import { citationRollup, windows } from "./citations";
+import { competitorKey } from "./competitor-key";
 import { ENGINES, findEngine, isSelectableEngine } from "./engines";
 import { fanoutRollup } from "./fanout";
 import { citationChanges, contentGaps, sourceGaps } from "./gaps";
-import { hostFrom, namesIn, promptHash, seedFromBrief, slug, type SuggestPrompts } from "./seed";
+import { hostFrom, namesIn, promptHash, seedFromBrief, type SuggestPrompts } from "./seed";
 import type { VisStore } from "./store";
 import { VisError, newEntityId, newPromptId, type Entity, type Prompt } from "./types";
 
@@ -227,7 +228,7 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
       method: "POST",
       handler: write(EntityCreate, "visibility.entity.create", async (c, id, body) => {
         const domains = [...new Set(body.domains ?? [])];
-        const entityKey = domains[0] ?? slug(body.name);
+        const entityKey = competitorKey({ name: body.name, domain: domains[0] });
         if ((await deps.store.listEntities(id.projectId)).some((e) => e.entityKey === entityKey)) return c.json({ error: "already_present" }, 409);
         const e: Entity = { id: newEntityId(), projectId: id.projectId, kind: "competitor", name: body.name, domains, aliases: [...new Set(body.aliases ?? [])], entityKey, source: "user", enabled: body.enabled ?? true };
         return c.json({ entity: await deps.store.saveEntity(e) });

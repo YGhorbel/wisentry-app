@@ -8,6 +8,7 @@ import { buildDossier, buildExplorer } from "./explorer";
 import { FeedbackSchema, REPORT_ID_RE, SECTION_IDS, type Report, type SectionResult } from "./schema";
 import type { ReportStore } from "./store";
 import type { LedgerStore } from "../ledger/store";
+import type { Entity } from "../visibility/types";
 
 /**
  * The report routes. Identity comes only from the gateway (bearer token plus user and project headers); a body never names a project. A start returns
@@ -28,6 +29,8 @@ export type ReportRouteDeps = {
   start: (a: { projectId: string; reportId: string; insightRunIds: string[] }) => Promise<void> | void;
   /** Money check before a run is created (P07). A refusal answers 409 with a plain message and no run, so nothing is spent. */
   admit?: (projectId: string) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
+  /** The project's visibility entities, so a dossier carries the same key as the entity. Without it the key comes from the name. */
+  entities?: (projectId: string) => Promise<Entity[]>;
   internalToken: string; now?: () => Date; pollMs?: number;
 };
 
@@ -100,7 +103,7 @@ export function createReportRoutes(deps: ReportRouteDeps) {
     }),
     registerApiRoute("/reports/:id/competitors", {
       method: "GET",
-      handler: read("report.competitors", async (c, id, r) => c.json({ competitors: buildDossier(await deps.briefs.latest(id.projectId), await buildExplorer(deps.ledger, id.projectId, r)) })),
+      handler: read("report.competitors", async (c, id, r) => c.json({ competitors: buildDossier(await deps.briefs.latest(id.projectId), await buildExplorer(deps.ledger, id.projectId, r), deps.entities ? await deps.entities(id.projectId) : undefined) })),
     }),
     registerApiRoute("/reports/:id/events", {
       method: "GET",
