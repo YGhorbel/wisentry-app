@@ -1,6 +1,7 @@
 import type { Brief } from "../brief/schema";
 import { sha256 } from "../listener/post";
 import type { VisStore } from "./store";
+import { competitorKey } from "./competitor-key";
 import { newEntityId, newPromptId, type Entity, type Prompt } from "./types";
 
 export const MAX_SEEDED_PROMPTS = 20;
@@ -61,11 +62,11 @@ export async function seedFromBrief(store: VisStore, brief: Brief, deps: { sugge
 
   const siteHost = brief.sourceUrl ? hostFrom(brief.sourceUrl) : undefined;
   const label = siteHost?.split(".")[0];
-  await addEntity({ kind: "brand", name: product, domains: siteHost ? [siteHost] : [], aliases: label && label.toLowerCase() !== product.toLowerCase() ? [label] : [], entityKey: siteHost ?? slug(product) });
+  await addEntity({ kind: "brand", name: product, domains: siteHost ? [siteHost] : [], aliases: label && label.toLowerCase() !== product.toLowerCase() ? [label] : [], entityKey: competitorKey({ name: product, domain: siteHost }) });
   const competitors = list(brief.competitors);
   for (const c of competitors) {
     const host = hostFrom(c);
-    await addEntity({ kind: "competitor", name: c.slice(0, 120), domains: host ? [host] : [], aliases: [], entityKey: host ?? slug(c) });
+    await addEntity({ kind: "competitor", name: c.slice(0, 120), domains: host ? [host] : [], aliases: [], entityKey: competitorKey(c) });
   }
 
   const brandNames = [product, ...(label ? [label] : [])];

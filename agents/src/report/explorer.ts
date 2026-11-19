@@ -1,5 +1,7 @@
 import type { Brief } from "../brief/schema";
 import type { LedgerStore } from "../ledger/store";
+import { competitorKey } from "../visibility/competitor-key";
+import type { Entity } from "../visibility/types";
 import type { Report } from "./schema";
 
 /**
@@ -11,7 +13,7 @@ export type ExplorerClaim = {
   claimId: string; text: string; claimType: string; strength: string; kind: string; status: string; caveats: string[];
   sentences: Array<{ sectionId: string; sentenceId: string }>; evidence: ExplorerEvidence[]; sourceCount: number;
 };
-export type Dossier = { competitor: string; claims: Array<{ claimId: string; text: string; claimType: string; sourceCount: number }>; evidenceQuotes: number };
+export type Dossier = { competitor: string; key: string; claims: Array<{ claimId: string; text: string; claimType: string; sourceCount: number }>; evidenceQuotes: number };
 
 export async function buildExplorer(ledger: LedgerStore, projectId: string, report: Report): Promise<ExplorerClaim[]> {
   const cites = new Map<string, Array<{ sectionId: string; sentenceId: string }>>();
@@ -46,10 +48,12 @@ export function competitorNames(brief: Brief | null | undefined): string[] {
 }
 
 /** Per Brief competitor: the report's claims that name it, and how many quotes stand behind them. */
-export function buildDossier(brief: Brief | null | undefined, claims: ExplorerClaim[]): Dossier[] {
+export function buildDossier(brief: Brief | null | undefined, claims: ExplorerClaim[], entities?: Entity[]): Dossier[] {
+  // The key is the stored entity's when the Brief name matches one (case-insensitive), so a competitor the user added with a domain keeps that key.
+  const keyOf = (name: string): string => entities?.find((e) => e.name.trim().toLowerCase() === name.toLowerCase())?.entityKey ?? competitorKey(name);
   return competitorNames(brief).map((name) => {
     const re = new RegExp(`(^|[^\\p{L}\\p{N}])${esc(name)}($|[^\\p{L}\\p{N}])`, "iu");
     const own = claims.filter((c) => re.test(c.text));
-    return { competitor: name, claims: own.map((c) => ({ claimId: c.claimId, text: c.text, claimType: c.claimType, sourceCount: c.sourceCount })), evidenceQuotes: new Set(own.flatMap((c) => c.evidence.map((e) => e.id))).size };
+    return { competitor: name, key: keyOf(name), claims: own.map((c) => ({ claimId: c.claimId, text: c.text, claimType: c.claimType, sourceCount: c.sourceCount })), evidenceQuotes: new Set(own.flatMap((c) => c.evidence.map((e) => e.id))).size };
   });
 }
