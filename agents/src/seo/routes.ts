@@ -6,6 +6,7 @@ import { DEFAULT_GSC_SITE } from "./gsc/auth";
 import type { SearchRow } from "./gsc/client";
 import type { GscRunResult, RunGscInput } from "./gsc/run";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
+import type { PromptResearchResult } from "./prompt-research";
 import type { CrawlStore, StoredCrawl } from "./store";
 import type { CrawlTriggerResult } from "./trigger";
 import type { CrawlIssue, Severity } from "./types";
@@ -24,6 +25,8 @@ export type SeoRouteDeps = {
   projectProperty?: (projectId: string) => Promise<string | undefined>;
   /** When set, POST /seo/crawl is registered. It crawls the project's own site only. */
   crawlProject?: (projectId: string) => Promise<CrawlTriggerResult>;
+  /** When set, GET /seo/prompt-research is registered (read-only, no consent needed: it spends nothing and stores nothing). */
+  rankPrompts?: (input: { projectId: string; days?: number }) => Promise<PromptResearchResult>;
 };
 
 const PullBody = z.object({ siteUrl: z.string().min(1).max(300).regex(/^(sc-domain:[a-z0-9.-]+|https?:\/\/\S+)$/i), days: z.number().int().min(1).max(480).default(28) });
@@ -83,7 +86,25 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
     } }),
     ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE, deps.projectProperty)] : []),
     ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
+    ...(deps.rankPrompts ? [promptResearchRoute(deps.rankPrompts, deps.internalToken)] : []),
   ];
+}
+
+const MAX_RESEARCH_ROWS = 200;
+const ResearchQuery = z.object({ days: z.coerce.number().int().min(1).max(480).optional() });
+
+/** GET /seo/prompt-research?days=: the caller's prompts ranked by Search Console impressions (at most 200 rows). Read-only. */
+function promptResearchRoute(rank: NonNullable<SeoRouteDeps["rankPrompts"]>, internalToken: string) {
+  return registerApiRoute("/seo/prompt-research", { method: "GET", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    const q = ResearchQuery.safeParse({ days: new URL(c.req.url).searchParams.get("days") ?? undefined });
+    if (!q.success) return c.json({ error: "Invalid request" }, 400);
+    try {
+      const out = await rank({ projectId: id.projectId, days: q.data.days });
+      return c.json({ ...out, ranked: out.ranked.slice(0, MAX_RESEARCH_ROWS) });
+    } catch (e) { logFailure("seo.prompt-research", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
 }
 
 /** POST /seo/crawl: one technical crawl of the caller's own project site (the URL comes from the project's brief, never the request; the body is not read). Busy or no site is 409, a failed crawl 502. The reply holds counts only. */
