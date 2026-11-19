@@ -55,3 +55,34 @@ export const SAMPLE_REPORT: ReportView & { sample: true } = {
     },
   ],
 };
+
+/**
+ * One competitor in `GET /api/report/:id/competitors` (response `{ competitors: CompetitorDossier[] }`). Read-only: every field is a stored claim or a count made by code.
+ * `key` is the competitor's visibility entity key. `entityId`, `domains`, `events` and `pageWatches` are left out when the server holds no entity or store for them;
+ * a competitor with no matching entity has no `entityId` and zero counts.
+ */
+export type CompetitorDossier = {
+  competitor: string; key: string;
+  claims: Array<{ claimId: string; text: string; claimType: string; sourceCount: number }>; evidenceQuotes: number;
+  entityId?: string; domains?: string[];
+  events?: { last30d: number; byKind: Record<string, number>; lastDay?: string };
+  pageWatches?: { total: number; active: number; lastCheckedAt?: string };
+};
+export type CompetitorsView = { competitors: CompetitorDossier[] };
+
+/** Illustrative sample, labelled as such. Not real findings. */
+export const SAMPLE_COMPETITORS: CompetitorsView & { sample: true } = {
+  sample: true,
+  competitors: [
+    {
+      competitor: "[SAMPLE] Example Competitor", key: "example-competitor.example", entityId: "ent_sample0000000000000", domains: ["example-competitor.example"],
+      claims: [{ claimId: "clm_sample0000000000000", text: "[SAMPLE] An example claim that names the competitor.", claimType: "objection", sourceCount: 2 }], evidenceQuotes: 2,
+      events: { last30d: 2, byKind: { page_change: 1, funding: 1 }, lastDay: "2026-01-01" },
+      pageWatches: { total: 2, active: 1, lastCheckedAt: "2026-01-01T00:00:00.000Z" },
+    },
+    {
+      competitor: "[SAMPLE] Unmatched Competitor", key: "unmatched-competitor", claims: [], evidenceQuotes: 0, domains: [],
+      events: { last30d: 0, byKind: {} }, pageWatches: { total: 0, active: 0 },
+    },
+  ],
+};
