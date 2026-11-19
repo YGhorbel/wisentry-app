@@ -4,7 +4,9 @@ import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
 import type { Brief } from "../brief/schema";
 import { INSIGHT_RUN_ID_RE } from "../insights/schema";
-import { buildDossier, buildExplorer } from "./explorer";
+import type { EventStore } from "../feeds/events";
+import type { PageWatchStore } from "../pagewatch/store";
+import { buildDossier, buildExplorer, type DossierContext } from "./explorer";
 import { FeedbackSchema, REPORT_ID_RE, SECTION_IDS, type Report, type SectionResult } from "./schema";
 import type { ReportStore } from "./store";
 import type { LedgerStore } from "../ledger/store";
@@ -31,6 +33,9 @@ export type ReportRouteDeps = {
   admit?: (projectId: string) => Promise<{ ok: true } | { ok: false; reason: string; message: string }>;
   /** The project's visibility entities, so a dossier carries the same key as the entity. Without it the key comes from the name. */
   entities?: (projectId: string) => Promise<Entity[]>;
+  /** Read-only views for the dossier (only `recent` and `list` are called). Without one, its fields are left out. */
+  events?: Pick<EventStore, "recent">;
+  watches?: Pick<PageWatchStore, "list">;
   internalToken: string; now?: () => Date; pollMs?: number;
 };
 
@@ -103,7 +108,18 @@ export function createReportRoutes(deps: ReportRouteDeps) {
     }),
     registerApiRoute("/reports/:id/competitors", {
       method: "GET",
-      handler: read("report.competitors", async (c, id, r) => c.json({ competitors: buildDossier(await deps.briefs.latest(id.projectId), await buildExplorer(deps.ledger, id.projectId, r), deps.entities ? await deps.entities(id.projectId) : undefined) })),
+      handler: read("report.competitors", async (c, id, r) => {
+        // Read-only: each dep is optional and a missing one leaves its fields out of the dossier.
+        const today = now().toISOString().slice(0, 10);
+        const since = new Date(now().getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
+        const ctx: DossierContext = {
+          today, projectId: id.projectId,
+          ...(deps.entities ? { entities: await deps.entities(id.projectId) } : {}),
+          ...(deps.events ? { events: await deps.events.recent(id.projectId, since) } : {}),
+          ...(deps.watches ? { watches: await deps.watches.list(id.projectId) } : {}),
+        };
+        return c.json({ competitors: buildDossier(await deps.briefs.latest(id.projectId), await buildExplorer(deps.ledger, id.projectId, r), ctx) });
+      }),
     }),
     registerApiRoute("/reports/:id/events", {
       method: "GET",
