@@ -14,6 +14,8 @@ import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "..
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
 import { pgLeases } from "../lease";
+import { createPageWatchDeps } from "../pagewatch/real";
+import { createPageWatchRoutes } from "../pagewatch/routes";
 import { createVisibilityRunRoute } from "../visibility/run-route";
 import { buildTargets, runnableTargets, type RunType } from "../visibility/targets";
 import { createVisibilityWorkflow } from "../visibility/workflow";
@@ -154,6 +156,7 @@ export const mastra = buildMastra({
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
+  pageWatch: { routes: createPageWatchRoutes({ deps: createPageWatchDeps(pool), internalToken: config.internalToken }) },
   access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot

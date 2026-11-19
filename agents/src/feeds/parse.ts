@@ -7,7 +7,7 @@
  * item carries a day (YYYY-MM-DD) rather than a Date.
  */
 export type FeedItem = { title: string; url: string; publishedDay?: string; text: string; categories: string[] };
-export type EventKind = "funding" | "launch" | "pricing" | "other";
+export type EventKind = "funding" | "launch" | "pricing" | "other" | "page_change";
 
 const compact = (s: string): string => s.replace(/\s+/g, " ").trim();
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
