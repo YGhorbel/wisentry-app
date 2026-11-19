@@ -6,6 +6,8 @@ const MIN_VISIBLE_CHARS = 300;
 export type CleanPage = { title: string; lang?: string; text: string; truncated: boolean; jsShell: boolean };
 
 const DROP_TAGS = ["script", "style", "noscript", "template", "svg", "iframe", "canvas", "nav", "head", "object", "embed"];
+// Block-level elements end a line for the reader, so their text must not run into the next block ("A.</p><p>B." is "A. B.", not "A.B.").
+const BLOCK_TAGS = ["p", "div", "li", "ul", "ol", "dl", "dt", "dd", "h1", "h2", "h3", "h4", "h5", "h6", "br", "hr", "section", "article", "aside", "header", "footer", "main", "blockquote", "pre", "figure", "figcaption", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption", "form", "fieldset", "address", "details", "summary", "legend", "option"];
 const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|font-size\s*:\s*0(?![.\d])|(?:left|right|top|bottom|text-indent)\s*:\s*-\d{3,}|(?:height|width|max-height|max-width)\s*:\s*0(?![.\d])|clip(?:-path)?\s*:\s*(?:rect\(0|inset\(50%|circle\(0)|transform\s*:[^;]*scale\(0\)|color\s*:\s*transparent/i;
 // Zero-width, bidi controls, BOM, and the Unicode tag block (used to smuggle invisible ASCII).
 const INVISIBLE = /[​-‏‪-‮⁠-⁤⁦-⁩﻿︀-️]|[\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/gu;
@@ -45,6 +47,7 @@ export function cleanHtml(html: string): CleanPage {
   for (const d of body.querySelectorAll("dialog:not([open])")) d.remove();
   for (const el of body.querySelectorAll("*")) if (isHidden(el as HTMLElement)) el.remove();
   const alts = body.querySelectorAll("img[alt]").map((i) => tidy(i.getAttribute("alt") ?? "")).filter((a) => a.length > 2);
+  for (const el of body.querySelectorAll(BLOCK_TAGS.join(","))) { el.insertAdjacentHTML("beforebegin", " "); el.insertAdjacentHTML("afterend", " "); }
   const visible = tidy(body.text);
 
   const parts = [title, ...head, ...alts, visible].filter(Boolean);
