@@ -62,8 +62,9 @@ export async function addWatch(deps: PageWatchDeps, projectId: string, input: { 
   if ((await deps.store.list(projectId)).some((w) => w.url === url)) return { ok: false, error: "duplicate" };
   if ((await deps.store.count(projectId)) >= MAX_WATCHES_PER_PROJECT) return { ok: false, error: "watch_cap" };
   const watch: PageWatch = { id: newWatchId(), projectId, entityId: entity.id, url, status: "active" };
-  const r = await deps.store.add({ ...watch, now: deps.clock() });
-  return r.created ? { ok: true, watch } : { ok: false, error: "duplicate" };
+  // The count above is a cheap early answer; the store repeats it atomically, so two concurrent adds cannot both take the last slot.
+  const r = await deps.store.add({ ...watch, now: deps.clock(), maxPerProject: MAX_WATCHES_PER_PROJECT });
+  return r.created ? { ok: true, watch } : { ok: false, error: r.capped ? "watch_cap" : "duplicate" };
 }
 
 const urlKey = (u: string): string => { const x = new URL(u); x.hash = ""; x.search = ""; return x.toString().toLowerCase(); };
