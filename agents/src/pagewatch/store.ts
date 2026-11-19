@@ -12,8 +12,11 @@ export const WATCH_ID_RE = /^pw_[a-z0-9]{20}$/;
 export const newWatchId = (): string => `pw_${randomSuffix()}`;
 
 export interface PageWatchStore {
-  /** Stores a watch. A second watch of the same (project, url) is refused (created = false). */
-  add(w: PageWatch & { now: Date }): Promise<{ created: boolean }>;
+  /**
+   * Stores a watch. A second watch of the same (project, url) is refused (created = false). With `maxPerProject`, the count check and the insert are
+   * one atomic step, so two concurrent adds cannot pass the cap: the one that would exceed it gets created = false and capped = true.
+   */
+  add(w: PageWatch & { now: Date; maxPerProject?: number }): Promise<{ created: boolean; capped?: boolean }>;
   list(projectId: string): Promise<PageWatch[]>;
   count(projectId: string): Promise<number>;
   /** True when a watch was removed. Other projects' ids are never touched. */
@@ -25,8 +28,9 @@ export interface PageWatchStore {
 export function memoryPageWatchStore(): PageWatchStore {
   const rows: PageWatch[] = [];
   return {
-    async add({ now: _n, ...w }) {
+    async add({ now: _n, maxPerProject, ...w }) {
       if (rows.some((x) => x.projectId === w.projectId && x.url === w.url)) return { created: false };
+      if (maxPerProject !== undefined && rows.filter((x) => x.projectId === w.projectId).length >= maxPerProject) return { created: false, capped: true };
       rows.push({ ...w }); return { created: true };
     },
     async list(p) { return rows.filter((x) => x.projectId === p).map((x) => ({ ...x })); },
@@ -50,11 +54,25 @@ export function pgPageWatchStore(pool: pg.Pool): PageWatchStore {
   });
   return {
     async add(w) {
-      const r = await pool.query(
-        "INSERT INTO app.page_watches (id, project_id, entity_id, url, status, created_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (project_id, url) DO NOTHING RETURNING id",
-        [w.id, w.projectId, w.entityId, w.url, w.status, w.now],
-      );
-      return { created: !!r.rows[0] };
+      const insert = "INSERT INTO app.page_watches (id, project_id, entity_id, url, status, created_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (project_id, url) DO NOTHING RETURNING id";
+      const args = [w.id, w.projectId, w.entityId, w.url, w.status, w.now];
+      if (w.maxPerProject === undefined) return { created: !!(await pool.query(insert, args)).rows[0] };
+      // One transaction under a per-project lock, so a count read here is still true when the row is inserted.
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`pagewatch:${w.projectId}`]);
+        const dup = await c.query("SELECT 1 FROM app.page_watches WHERE project_id = $1 AND url = $2", [w.projectId, w.url]);
+        if (dup.rowCount) { await c.query("COMMIT"); return { created: false }; }
+        const n = Number((await c.query("SELECT count(*)::int AS n FROM app.page_watches WHERE project_id = $1", [w.projectId])).rows[0].n);
+        if (n >= w.maxPerProject) { await c.query("COMMIT"); return { created: false, capped: true }; }
+        const r = await c.query(insert, args);
+        await c.query("COMMIT");
+        return { created: !!r.rows[0] };
+      } catch (e) {
+        await c.query("ROLLBACK").catch(() => undefined);
+        throw e;
+      } finally { c.release(); }
     },
     async list(p) { return (await pool.query("SELECT * FROM app.page_watches WHERE project_id = $1 ORDER BY created_at, id", [p])).rows.map(toWatch); },
     async count(p) { return Number((await pool.query("SELECT count(*)::int AS n FROM app.page_watches WHERE project_id = $1", [p])).rows[0].n); },
