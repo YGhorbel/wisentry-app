@@ -6,6 +6,7 @@ import { BRAND, MODELS, type ModelId, type PromptRow } from "@/lib/dashboard/dat
 import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/dashboard/source/types";
 import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
 import { buildSeo, seoAsOf } from "@/lib/dashboard/source/seo-compute";
+import { liveGtm } from "./live-gtm";
 import { SeoReply } from "./seo-schema";
 import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply } from "./visibility-schema";
 
@@ -175,5 +176,6 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       if (r.kind === "not_found" || (!r.data.gsc && !r.data.crawl)) return empty("no_data");
       return { status: "ok", mode: "live", isSample: false, asOf: seoAsOf(r.data), data: buildSeo(r.data) };
     },
+    ...liveGtm(deps),
   };
 }

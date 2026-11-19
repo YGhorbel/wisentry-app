@@ -6,6 +6,7 @@ import {
 } from "../content";
 import { BRAND, COMPETITORS, MODELS, PROMPTS, TAGS, snapshot } from "../data";
 import { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
+import { SAMPLE_AI_ACCESS, SAMPLE_PAGE_WATCHES, SAMPLE_PROMPT_RESEARCH } from "../gtm-data";
 import { shareOfVoiceEntries } from "../share-of-voice";
 import { promptVisibilityRows, visibilityTotals } from "../visibility";
 import type { CoreView, DashboardSource, Sourced } from "./types";
@@ -52,5 +53,14 @@ export const sampleSource: DashboardSource = {
   },
   async settings() {
     return ok({ ...core(), prompts: PROMPTS, tags: TAGS });
+  },
+  async aiAccess() {
+    return ok(SAMPLE_AI_ACCESS);
+  },
+  async promptResearch() {
+    return ok(SAMPLE_PROMPT_RESEARCH);
+  },
+  async pageWatches() {
+    return ok(SAMPLE_PAGE_WATCHES);
   },
 };
