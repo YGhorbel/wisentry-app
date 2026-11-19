@@ -11,6 +11,7 @@ const SEVERITY: Record<IssueKind, Severity> = {
   description_missing: "warning", description_duplicate: "warning", description_too_short: "info", description_too_long: "info",
   canonical_missing: "info", canonical_elsewhere: "warning", h1_missing: "warning", h1_multiple: "info", sitemap_missing: "warning",
   x_robots_noindex: "warning", x_robots_nofollow: "info", hreflang_invalid: "warning", hreflang_no_return: "warning", image_alt_missing: "warning",
+  ai_search_bot_blocked: "warning", llms_txt_missing: "info", // raised by aiAccessIssues (ai-access.ts), not by auditCrawl
 };
 const issue = (kind: IssueKind, pageUrl: string, detail?: string): CrawlIssue => (detail === undefined ? { kind, severity: SEVERITY[kind], pageUrl } : { kind, severity: SEVERITY[kind], pageUrl, detail });
 
