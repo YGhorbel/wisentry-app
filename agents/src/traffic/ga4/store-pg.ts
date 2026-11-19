@@ -4,6 +4,19 @@ import { checkProjectId, type Ga4Store } from "./store";
 
 export function pgGa4Store(pool: pg.Pool): Ga4Store {
   return {
+    async lastPull(projectId) {
+      checkProjectId(projectId);
+      const res = await pool.query("SELECT pulled_at, start_date::text AS s, end_date::text AS e FROM app.ai_referral_pulls WHERE project_id = $1", [projectId]);
+      const r = res.rows[0];
+      return r ? { pulledAt: new Date(r.pulled_at).toISOString(), startDate: String(r.s).slice(0, 10), endDate: String(r.e).slice(0, 10) } : undefined;
+    },
+    async recordPull(projectId, startDate, endDate, pulledAt) {
+      checkProjectId(projectId);
+      await pool.query(
+        "INSERT INTO app.ai_referral_pulls (project_id, pulled_at, start_date, end_date) VALUES ($1,$2,$3,$4) ON CONFLICT (project_id) DO UPDATE SET pulled_at = EXCLUDED.pulled_at, start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date",
+        [projectId, pulledAt, startDate, endDate],
+      );
+    },
     async replaceWindow(projectId, startDate, endDate, rows) {
       checkProjectId(projectId);
       const client = await pool.connect();
