@@ -1,4 +1,5 @@
 import type { MonitorWorkflow } from "../monitor/workflow";
+import type { PageWatchWorkflow } from "../pagewatch/workflow";
 import { Mastra } from "@mastra/core/mastra";
 import { SimpleAuth, registerApiRoute } from "@mastra/core/server";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
@@ -48,7 +49,7 @@ export type MastraDeps = {
   monitor?: { routes: ApiRoute[]; workflow: MonitorWorkflow };
   seo?: { routes: ApiRoute[] };
   /** Competitor page watch routes (GTM D3). */
-  pageWatch?: { routes: ApiRoute[] };
+  pageWatch?: { routes: ApiRoute[]; workflow?: PageWatchWorkflow };
   traffic?: { routes: ApiRoute[] };
 };
 
@@ -56,7 +57,7 @@ export type MastraDeps = {
 export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, seo, traffic, pageWatch }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(monitor ? { monitorRun: monitor.workflow } : {}), ...(insights?.workflows ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(monitor ? { monitorRun: monitor.workflow } : {}), ...(pageWatch?.workflow ? { pageWatchRun: pageWatch.workflow } : {}), ...(insights?.workflows ?? {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),

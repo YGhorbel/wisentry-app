@@ -1,4 +1,4 @@
-import { fetchPage, type FetchDeps, type TransportReply } from "../brief/fetch";
+import { fetchPage, type FetchDeps, type FetchResult, type TransportReply } from "../brief/fetch";
 import { aiAccessIssues, auditAiAccess, llmsResult, type AiAccess, type RobotsState } from "./ai-access";
 import { auditCrawl } from "./audit";
 import { parsePage, parseXRobots } from "./parse-page";
@@ -12,6 +12,11 @@ export type CrawlDeps = Omit<FetchDeps, "extraContentTypes"> & {
 
 const MAX_SITEMAP_FILES = 5;
 const TEXT_TYPES = ["text/plain", "xml"];
+/** RFC 9309: any 4xx except 429 means "no robots.txt" (everything allowed); 429, 5xx and a failed fetch are unreadable. */
+function robotsStateOf(r: FetchResult): RobotsState {
+  if (r.ok) return "found";
+  return r.reason === "http_error" && r.status !== undefined && r.status >= 400 && r.status < 500 && r.status !== 429 ? "missing" : "error";
+}
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function clean(raw: string, origin: string): string | undefined {
@@ -43,7 +48,7 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
 
   const robots = await fetchPage(`${origin}/robots.txt`, textDeps);
   const robotsFound = robots.ok;
-  const robotsState: RobotsState = robots.ok ? "found" : robots.reason === "http_error" && (robots.status === 404 || robots.status === 410) ? "missing" : "error";
+  const robotsState = robotsStateOf(robots);
   const named = robots.ok ? robotsSitemaps(robots.html) : [];
   const sitemapQueue = (named.length ? named : [`${origin}/sitemap.xml`]).map((u) => clean(u, origin)).filter((u): u is string => !!u);
   const sitemapLocs: string[] = [];
@@ -95,7 +100,7 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
   const llms = llmsResult(await fetchPage(`${origin}/llms.txt`, { ...textDeps, extraContentTypes: [...TEXT_TYPES, "text/markdown"] }));
   const paths = pages.map((p) => { const u = new URL(p.url); return u.pathname + u.search; });
   const aiAccess: AiAccess = { robots: robotsState, bots: robots.ok ? auditAiAccess(robots.html, paths) : robotsState === "missing" ? auditAiAccess("", paths) : [], llms };
-  issues.push(...aiAccessIssues(aiAccess, origin));
+  issues.push(...aiAccessIssues(aiAccess, origin, robots.ok ? undefined : robots.status !== undefined ? String(robots.status) : robots.reason));
   const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   for (const i of issues) counts[i.severity]++;
   return {

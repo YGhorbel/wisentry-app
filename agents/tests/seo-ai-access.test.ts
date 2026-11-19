@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Transport } from "../src/brief/fetch";
 import { AI_CRAWLERS } from "../src/traffic/sources";
 import type { CrawlerRow } from "../src/traffic/classify";
-import { AI_ACCESS_BOTS, aiAccessIssues, auditAiAccess, crawlEvidence, type AiAccess } from "../src/seo/ai-access";
+import { AI_ACCESS_BOTS, aiAccessIssues, auditAiAccess, botNote, crawlEvidence, ROBOTS_UNREACHABLE_HELP, type AiAccess } from "../src/seo/ai-access";
 import { crawlSite } from "../src/seo/crawl";
 
 const state = (rows: ReturnType<typeof auditAiAccess>, bot: string) => rows.find((r) => r.bot === bot)!;
@@ -61,6 +61,31 @@ describe("aiAccessIssues", () => {
   });
 });
 
+describe("Google-Extended note", () => {
+  it("keeps the training class and adds a note that it also controls grounding in Gemini Apps and Vertex AI", () => {
+    expect(AI_ACCESS_BOTS.find((b) => b.bot === "Google-Extended")).toMatchObject({ purpose: "training", note: "Also controls grounding in Gemini Apps and Vertex AI." });
+    expect(botNote("Google-Extended")).toBe("Also controls grounding in Gemini Apps and Vertex AI.");
+    expect(botNote("GPTBot")).toBeUndefined();
+  });
+  it("raises no issue when Google-Extended is blocked, and never mentions ranking or Search", () => {
+    const bots = auditAiAccess("User-agent: Google-Extended\nDisallow: /\n", ["/"]);
+    expect(aiAccessIssues({ robots: "found", bots, llms: { state: "present" } }, "https://a.test")).toEqual([]);
+    expect(botNote("Google-Extended")).not.toMatch(/rank|search/i);
+  });
+});
+
+describe("aiAccessIssues robots_txt_unreachable", () => {
+  const unreachable: AiAccess = { robots: "error", bots: [], llms: { state: "present" } };
+  it("is a warning with the detail, only when robots.txt was unreadable", () => {
+    expect(aiAccessIssues(unreachable, "https://a.test", "503")).toEqual([{ kind: "robots_txt_unreachable", severity: "warning", pageUrl: "https://a.test", detail: "503" }]);
+    expect(aiAccessIssues(unreachable, "https://a.test")).toEqual([{ kind: "robots_txt_unreachable", severity: "warning", pageUrl: "https://a.test" }]);
+    for (const r of ["found", "missing"] as const) expect(aiAccessIssues({ ...unreachable, robots: r }, "https://a.test", "503")).toEqual([]);
+  });
+  it("carries the RFC 9309 help text", () => {
+    expect(ROBOTS_UNREACHABLE_HELP).toBe("Crawlers that follow RFC 9309 treat a 5xx robots.txt as blocking the whole site.");
+  });
+});
+
 describe("crawlEvidence", () => {
   const access = auditAiAccess("User-agent: GPTBot\nDisallow: /\n\nUser-agent: ClaudeBot\nDisallow: /\n", ["/"]);
   const row = (name: string, day: string, claimed: number, verified: number, path = "/"): CrawlerRow => ({ day, path, kind: "crawler", vendor: "x", name, purpose: "training", claimed, verified });
@@ -84,13 +109,14 @@ describe("crawlEvidence", () => {
 });
 
 // ---- inside the crawl, on the fake transport ----
-type Reply = { status: number; headers?: Record<string, string>; body?: string };
+type Reply = { status: number; headers?: Record<string, string>; body?: string; throws?: boolean };
 const HTML = { "content-type": "text/html" };
 const home = `<html><head><title>${"t".repeat(40)}</title></head><body><h1>H</h1><a href="/blog">b</a></body></html>`;
 function run(routes: Record<string, Reply>) {
   const transport: Transport = async ({ url }) => {
     const r = routes[url.pathname];
     if (!r) return { status: 404, headers: HTML, body: "", truncated: false };
+    if (r.throws) throw new Error("socket hang up");
     return { status: r.status, headers: r.headers ?? HTML, body: r.body ?? "", truncated: false };
   };
   return crawlSite({ startUrl: "https://a.test/", pageCap: 5, throttleMs: 0 }, { lookup: async () => ["93.184.216.34"], transport, userAgent: "WisentryBot/0.1", sleep: async () => undefined, now: () => new Date("2026-11-17T10:00:00Z") });
@@ -110,10 +136,30 @@ describe("crawlSite AI access", () => {
     expect(c.aiAccess?.robots).toBe("missing");
     expect(c.aiAccess?.bots.every((b) => b.state === "allowed")).toBe(true);
   });
-  it("on a 5xx robots.txt reports unknown and never says allowed", async () => {
+  it("on a 5xx robots.txt reports unknown, never says allowed, and raises robots_txt_unreachable", async () => {
     const c = await run({ ...base, "/robots.txt": { status: 503 } });
     expect(c.aiAccess?.robots).toBe("error");
     expect(c.aiAccess?.bots).toEqual([]);
+    expect(c.issues.filter((i) => i.kind === "robots_txt_unreachable")).toEqual([{ kind: "robots_txt_unreachable", severity: "warning", pageUrl: "https://a.test", detail: "503" }]);
+  });
+  it.each([401, 403, 400, 451])("treats a %i robots.txt as missing: every bot allowed, no unreachable issue (RFC 9309 2.3.1.3)", async (status) => {
+    const c = await run({ ...base, "/robots.txt": { status } });
+    expect(c.aiAccess?.robots).toBe("missing");
+    expect(c.aiAccess?.bots.length).toBeGreaterThan(0);
+    expect(c.aiAccess?.bots.every((b) => b.state === "allowed")).toBe(true);
+    expect(c.issues.some((i) => i.kind === "robots_txt_unreachable")).toBe(false);
+  });
+  it("keeps 429 as error, with no bot rows and the unreachable warning", async () => {
+    const c = await run({ ...base, "/robots.txt": { status: 429 } });
+    expect(c.aiAccess?.robots).toBe("error");
+    expect(c.aiAccess?.bots).toEqual([]);
+    expect(c.issues.filter((i) => i.kind === "robots_txt_unreachable")).toMatchObject([{ severity: "warning", detail: "429" }]);
+  });
+  it("a network failure on robots.txt is error with the failure reason as the detail", async () => {
+    const c = await run({ ...base, "/robots.txt": { status: 0, throws: true } });
+    expect(c.aiAccess?.robots).toBe("error");
+    expect(c.aiAccess?.bots).toEqual([]);
+    expect(c.issues.filter((i) => i.kind === "robots_txt_unreachable")).toMatchObject([{ severity: "warning", detail: "network_error" }]);
   });
   it("reports llms.txt with bytes and whether it has an H1, accepting text/markdown", async () => {
     const md = { "content-type": "text/markdown; charset=utf-8" };

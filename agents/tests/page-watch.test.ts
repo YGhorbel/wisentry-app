@@ -144,6 +144,22 @@ describe("runPageWatch", () => {
     expect(await w.deps.events.recent(P, "2000-01-01")).toEqual([]);
   });
 
+  it("counts a change that only removes text as removed_only and raises no event", async () => {
+    const both = ok(page("<p>Pro plan costs 10 dollars a month. Free shipping on every order above fifty dollars.</p>"));
+    const less = ok(page("<p>Pro plan costs 10 dollars a month.</p>"));
+    const w = await setup([both, less]);
+    await runPageWatch(w.deps, P); w.advance(w.DAY);
+    const r = await runPageWatch(w.deps, P);
+    expect(r.counts).toMatchObject({ removed_only: 1 });
+    expect(r.counts.no_evidence).toBeUndefined();
+    expect(r.counts.changed).toBeUndefined();
+    expect(await w.deps.events.recent(P, "2000-01-01")).toEqual([]);
+    const [watch] = await w.deps.store.list(P);
+    expect(watch!.lastCheckedAt).toBe("2026-11-21T09:00:00.000Z"); // baseline moved, so the next day is "unchanged"
+    w.advance(w.DAY);
+    expect((await runPageWatch(w.deps, P)).counts).not.toHaveProperty("removed_only");
+  });
+
   it("marks a JS shell and raises no event", async () => {
     const w = await setup([ok("<html><body><div id=root></div><script>x()</script></body></html>")]);
     const r = await runPageWatch(w.deps, P);
