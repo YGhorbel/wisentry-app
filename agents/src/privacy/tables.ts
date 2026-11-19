@@ -5,7 +5,7 @@
  */
 export const PROJECT_TABLES = [
   "claim_evidence", "report_feedback", "report_sections", "reports",
-  "insights", "insight_themes", "insight_runs", "market_events", "monitor_alerts", "monitor_runs", "theme_observations", "monitor_theme_members", "monitor_themes",
+  "insights", "insight_themes", "insight_runs", "market_events", "page_watches", "monitor_alerts", "monitor_runs", "theme_observations", "monitor_theme_members", "monitor_themes",
   "vis_mentions", "vis_daily", "vis_answers", "vis_runs", "vis_prompts", "vis_entities", "vis_settings", "project_leases",
   "listener_signals", "listener_posts", "listener_jobs", "listener_runs", "classifier_cache",
   "claims", "evidence", "ledger_sources",

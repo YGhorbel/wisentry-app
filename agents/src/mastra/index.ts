@@ -14,6 +14,8 @@ import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "..
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
 import { pgLeases } from "../lease";
+import { createPageWatchDeps } from "../pagewatch/real";
+import { createPageWatchRoutes } from "../pagewatch/routes";
 import { createVisibilityRunRoute } from "../visibility/run-route";
 import { buildTargets, runnableTargets, type RunType } from "../visibility/targets";
 import { createVisibilityWorkflow } from "../visibility/workflow";
@@ -146,6 +148,7 @@ export const mastra = buildMastra({
   // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
   seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), pullGsc: (i) => runGscPull({ config: loadGscConfig(process.env, (p) => readFileSync(p, "utf8")), transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), checkAccessible: true }, i), crawlProject: (projectId) => runCrawlForProject({ store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500 }, projectId) }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
+  pageWatch: { routes: createPageWatchRoutes({ deps: createPageWatchDeps(pool), internalToken: config.internalToken }) },
   access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
