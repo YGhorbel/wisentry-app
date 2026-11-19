@@ -26,6 +26,11 @@ describe("engines", () => {
     expect(isSelectableEngine("google-ai-overview")).toBe(false);
     expect(isSelectableEngine("nope")).toBe(false);
   });
+  it("H34a: Gemini is blocked, so a project cannot switch it on; the other three API engines stay selectable", () => {
+    expect(ENGINES.find((e) => e.id === "gemini")?.terms).toBe("blocked");
+    expect(isSelectableEngine("gemini")).toBe(false);
+    for (const id of ["chatgpt", "claude", "perplexity"]) expect(isSelectableEngine(id), id).toBe(true);
+  });
 });
 
 describe("seedFromBrief", () => {

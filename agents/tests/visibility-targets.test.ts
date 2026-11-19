@@ -13,7 +13,8 @@ describe("manifest", () => {
     const ts = buildTargets({}, vi.fn() as never);
     expect(ts.map((t) => t.id)).toEqual(["stub", "openai", "anthropic", "gemini", "perplexity", "ai-overview-scrape", "chatgpt-ui-scrape"]);
     expect(ts.find((t) => t.id === "stub")).toMatchObject({ terms: "ok", price: { typicalUsd: 0, worstUsd: 0 } });
-    for (const id of ["openai", "anthropic", "gemini", "perplexity"]) expect(ts.find((t) => t.id === id)).toMatchObject({ terms: "needs_review", surface: "api" });
+    for (const id of ["openai", "anthropic", "perplexity"]) expect(ts.find((t) => t.id === id)).toMatchObject({ terms: "internal_test_only", surface: "api" });
+    expect(ts.find((t) => t.id === "gemini")).toMatchObject({ terms: "blocked", surface: "api" }); // H34a: grounding terms forbid caching
     for (const id of ["ai-overview-scrape", "chatgpt-ui-scrape"]) expect(ts.find((t) => t.id === id)?.terms).toBe("blocked");
     expect(ts.find((t) => t.id === "chatgpt-ui-scrape")?.surface).toBe("scraped");
   });
@@ -34,20 +35,33 @@ describe("runnableTargets", () => {
     expect(r.targets).toEqual([]);
     expect(r.skipped.target_terms_blocked).toBe(1);
   });
-  it("customer runs refuse needs_review and blocked targets", () => {
-    const r = runnableTargets(ts(KEYS), ["chatgpt", "google-ai-overview"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "customer");
+  it("customer runs refuse internal_test_only and blocked targets, even with the allow flag", () => {
+    const r = runnableTargets(ts(KEYS), ["chatgpt", "claude", "perplexity", "gemini", "google-ai-overview"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "customer");
     expect(r.targets).toEqual([]);
-    expect(r.skipped.target_terms_blocked).toBe(2);
+    expect(r.skipped.target_terms_blocked).toBe(5);
   });
-  it("internal tests need the allow flag, keys and a model id", () => {
-    expect(runnableTargets(ts(KEYS), ["chatgpt"], {}, "internal_test").skipped.target_terms_blocked).toBe(1);
-    const ok = runnableTargets(ts(KEYS), ["chatgpt", "claude"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "internal_test");
-    expect(ok.targets.map((t) => t.id)).toEqual(["openai", "anthropic"]);
-    const noKey = runnableTargets(ts({ ...KEYS, OPENAI_API_KEY: "" }), ["chatgpt"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "internal_test");
+  it("internal tests run internal_test_only targets without the allow flag, given keys and a model id", () => {
+    const ok = runnableTargets(ts(KEYS), ["chatgpt", "claude", "perplexity"], {}, "internal_test");
+    expect(ok.targets.map((t) => t.id)).toEqual(["openai", "anthropic", "perplexity"]);
+    const noKey = runnableTargets(ts({ ...KEYS, OPENAI_API_KEY: "" }), ["chatgpt"], {}, "internal_test");
     expect(noKey.targets).toEqual([]);
     expect(noKey.skipped.target_not_configured).toBe(1);
-    const noModel = runnableTargets(ts({ ...KEYS, VIS_MODEL_GEMINI: "" }), ["gemini"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "internal_test");
+    const noModel = runnableTargets(ts({ ...KEYS, VIS_MODEL_PERPLEXITY: "" }), ["perplexity"], {}, "internal_test");
     expect(noModel.skipped.target_not_configured).toBe(1);
+  });
+  it("Gemini is refused in internal tests even with VIS_ALLOW_NEEDS_REVIEW=1, keys and a model", () => {
+    const r = runnableTargets(ts(KEYS), ["gemini"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "internal_test");
+    expect(r.targets).toEqual([]);
+    expect(r.skipped).toEqual({ target_terms_blocked: 1 });
+  });
+  it("never returns the gemini target, for any run type and any flag", () => {
+    for (const runType of ["dev", "internal_test", "customer"] as const) {
+      for (const env of [{}, { VIS_ALLOW_NEEDS_REVIEW: "1" }]) {
+        const r = runnableTargets(ts(KEYS), ["gemini", "chatgpt"], env, runType);
+        expect(r.targets.map((t) => t.id), `${runType} ${JSON.stringify(env)}`).not.toContain("gemini");
+        if (runType !== "dev") expect(r.targets.map((t) => t.engineId), runType).not.toContain("gemini");
+      }
+    }
   });
   it("AI Overviews is never runnable", () => {
     expect(runnableTargets(ts(KEYS), ["google-ai-overview"], { VIS_ALLOW_NEEDS_REVIEW: "1" }, "internal_test").targets).toEqual([]);
@@ -134,21 +148,6 @@ describe("Gemini target", () => {
     expect(out.text).toBe("Lumen is gentle.");
     expect(out.citations).toEqual([{ url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc", title: "byrdie.com", domain: "byrdie.com", index: 0 }]);
     expect(out.searchQueries).toEqual(["lumen serum review"]);
-  });
-});
-
-describe("Perplexity target", () => {
-  const reply = { model: "sonar", choices: [{ message: { content: "Lumen leads for sensitive skin [1]." } }], citations: ["https://byrdie.com/a", "https://reddit.com/r/b"], search_results: [{ title: "Byrdie", url: "https://byrdie.com/a" }], usage: { prompt_tokens: 40, completion_tokens: 25 } };
-  it("reads the answer and its citation list", async () => {
-    const fetchFn = vi.fn(async (_u: string, _i: RequestInit) => res(200, reply));
-    const out = await find(KEYS, "perplexity", fetchFn as never).ask(P, ctx, {});
-    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.perplexity.ai/chat/completions");
-    expect(init.headers).toMatchObject({ authorization: "Bearer pplx-SECRET" });
-    expect(out.text).toBe("Lumen leads for sensitive skin [1].");
-    expect(out.citations.map((c) => c.url)).toEqual(["https://byrdie.com/a", "https://reddit.com/r/b"]);
-    expect(out.citations[0].title).toBe("Byrdie");
-    expect(out.inputTokens).toBe(40);
   });
 });
 

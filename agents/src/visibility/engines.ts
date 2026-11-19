@@ -5,7 +5,7 @@ export type EngineDef = { id: string; label: string; terms: Terms };
 export const ENGINES: readonly EngineDef[] = [
   { id: "chatgpt", label: "ChatGPT", terms: "needs_review" },
   { id: "claude", label: "Claude", terms: "needs_review" },
-  { id: "gemini", label: "Gemini", terms: "needs_review" },
+  { id: "gemini", label: "Gemini", terms: "blocked" }, // H34a: grounding terms forbid caching or analysing grounded results (#170)
   { id: "perplexity", label: "Perplexity", terms: "needs_review" },
   { id: "google-ai-overview", label: "AI Overviews", terms: "blocked" }, // scraping vendors: terms check pending
 ];
