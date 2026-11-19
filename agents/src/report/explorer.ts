@@ -2,6 +2,8 @@ import type { Brief } from "../brief/schema";
 import type { LedgerStore } from "../ledger/store";
 import { competitorKey } from "../visibility/competitor-key";
 import type { Entity } from "../visibility/types";
+import type { MarketEvent } from "../feeds/events";
+import type { PageWatch } from "../pagewatch/store";
 import type { Report } from "./schema";
 
 /**
@@ -47,13 +49,39 @@ export function competitorNames(brief: Brief | null | undefined): string[] {
   return [...new Set(f.value.map((n) => n.trim()).filter(Boolean))].slice(0, 10);
 }
 
-/** Per Brief competitor: the report's claims that name it, and how many quotes stand behind them. */
-export function buildDossier(brief: Brief | null | undefined, claims: ExplorerClaim[], entities?: Entity[]): Dossier[] {
-  // The key is the stored entity's when the Brief name matches one (case-insensitive), so a competitor the user added with a domain keeps that key.
-  const keyOf = (name: string): string => entities?.find((e) => e.name.trim().toLowerCase() === name.toLowerCase())?.entityKey ?? competitorKey(name);
+export type DossierEvents = { last30d: number; byKind: Record<string, number>; lastDay?: string };
+export type DossierWatches = { total: number; active: number; lastCheckedAt?: string };
+/** What a dossier joins on. Each part is optional: a missing one leaves its fields out. `projectId`, when given, drops rows of any other project. */
+export type DossierContext = { entities?: Entity[]; events?: MarketEvent[]; watches?: PageWatch[]; today: string; projectId?: string };
+export type DossierEntry = Dossier & { entityId?: string; domains?: string[]; events?: DossierEvents; pageWatches?: DossierWatches };
+
+const WINDOW_DAYS = 30;
+const dayBefore = (today: string, days: number): string => new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+
+/** Per Brief competitor: the report's claims that name it, how many quotes stand behind them, and (read-only) the events and page watches held for its entity. */
+export function buildDossier(brief: Brief | null | undefined, claims: ExplorerClaim[], ctx?: DossierContext): DossierEntry[] {
+  const mine = <T extends { projectId: string }>(rows: T[] | undefined): T[] | undefined => rows && (ctx?.projectId ? rows.filter((r) => r.projectId === ctx.projectId) : rows);
+  const entities = mine(ctx?.entities), events = mine(ctx?.events), watches = mine(ctx?.watches);
+  const since = ctx ? dayBefore(ctx.today, WINDOW_DAYS) : "";
   return competitorNames(brief).map((name) => {
     const re = new RegExp(`(^|[^\\p{L}\\p{N}])${esc(name)}($|[^\\p{L}\\p{N}])`, "iu");
     const own = claims.filter((c) => re.test(c.text));
-    return { competitor: name, key: keyOf(name), claims: own.map((c) => ({ claimId: c.claimId, text: c.text, claimType: c.claimType, sourceCount: c.sourceCount })), evidenceQuotes: new Set(own.flatMap((c) => c.evidence.map((e) => e.id))).size };
+    // The entity is the stored one when the Brief name matches (case-insensitive), so a competitor the user added with a domain keeps its key; else the key is made from the name.
+    const entity = entities?.find((e) => e.name.trim().toLowerCase() === name.toLowerCase()) ?? entities?.find((e) => e.entityKey === competitorKey(name));
+    const out: DossierEntry = { competitor: name, key: entity?.entityKey ?? competitorKey(name), claims: own.map((c) => ({ claimId: c.claimId, text: c.text, claimType: c.claimType, sourceCount: c.sourceCount })), evidenceQuotes: new Set(own.flatMap((c) => c.evidence.map((e) => e.id))).size };
+    if (entities) { out.domains = entity ? [...entity.domains] : []; if (entity) out.entityId = entity.id; }
+    if (events) {
+      const mineEv = entity ? events.filter((e) => e.entityId === entity.id && e.day >= since) : [];
+      const byKind: Record<string, number> = {};
+      for (const e of mineEv) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
+      const lastDay = mineEv.map((e) => e.day).sort().at(-1);
+      out.events = { last30d: mineEv.length, byKind, ...(lastDay ? { lastDay } : {}) };
+    }
+    if (watches) {
+      const mineW = entity ? watches.filter((w) => w.entityId === entity.id) : [];
+      const last = mineW.map((w) => w.lastCheckedAt).filter((x): x is string => !!x).sort().at(-1);
+      out.pageWatches = { total: mineW.length, active: mineW.filter((w) => w.status === "active").length, ...(last ? { lastCheckedAt: last } : {}) };
+    }
+    return out;
   });
 }

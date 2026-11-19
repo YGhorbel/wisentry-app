@@ -16,6 +16,8 @@ import { createClaimMaker } from "./gapfill";
 import { createExperimentAgent, createExperimentWriter } from "./experiments";
 import { createReadThrough, createReadThroughAgent } from "./readthrough";
 import { pgVisStore } from "../visibility/store-pg";
+import { pgEventStore } from "../feeds/events";
+import { pgPageWatchStore } from "../pagewatch/store";
 import { createReportRoutes } from "./routes";
 import { runReport, type ReportDeps } from "./run";
 import { pgReportStore } from "./store";
@@ -77,6 +79,7 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
   const inbox = pgInboxStore(opts.pool);
   return createReportRoutes({
     reports, ledger, briefs, internalToken: opts.internalToken, entities: (projectId) => pgVisStore(opts.pool).listEntities(projectId),
+    events: pgEventStore(opts.pool), watches: pgPageWatchStore(opts.pool),
     admit: async (projectId) => {
       const probe = await openProjectBudget(spend, { projectId, runKind: "report", runId: `probe-${projectId}-${Date.now()}`, holdUsd });
       if (!probe.ok) { // one inbox item per project and month, so a founder can raise the limit or wait (P10)

@@ -61,18 +61,18 @@ describe("dossier key", () => {
   const ent = (name: string, entityKey: string) => ({ id: "ent_1", projectId: "p", kind: "competitor", name, domains: [], aliases: [], entityKey, source: "user", enabled: true }) as never;
 
   it("equals the entity's key by case-insensitive name, else competitorKey(name)", () => {
-    const d = buildDossier(brief, [], [ent("lumen", "lumen.example")]);
+    const d = buildDossier(brief, [], { entities: [ent("lumen", "lumen.example")], today: "2026-11-17" });
     expect(d.map((x) => x.key)).toEqual(["halo-labs", "lumen.example"]);
   });
   it("without entities every key is competitorKey(name)", () => {
-    expect(buildDossier(brief, []).map((x) => x.key)).toEqual(["halo-labs", "lumen"]);
+    expect(buildDossier(brief, [], { today: "2026-11-17" }).map((x) => x.key)).toEqual(["halo-labs", "lumen"]);
   });
   it("for a competitor seeded from the Brief, key equals the stored entityKey", async () => {
     const store = memoryVisStore();
     const b = { ...emptyBrief({ projectId: "p", sourceUrl: "https://penny.example", createdBy: "site" }), version: 1, product: f("Penny"), competitors: f(["Halo Labs", "fieldnote.example"]) };
     await seedFromBrief(store, b, {});
     const ents = await store.listEntities("p");
-    const d = buildDossier(b as never, [], ents);
+    const d = buildDossier(b as never, [], { entities: ents, today: "2026-11-17" });
     for (const x of d) expect(ents.find((e) => e.name === x.competitor)?.entityKey).toBe(x.key);
   });
 });
