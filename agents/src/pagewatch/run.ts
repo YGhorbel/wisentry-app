@@ -130,6 +130,11 @@ async function checkOne(deps: PageWatchDeps, w: PageWatch, now: Date, created: s
     await deps.store.setState(w.projectId, w.id, next(a.sourceId));
     return "below_noise_floor";
   }
+  if (diff.added.length === 0) { // only text went away: no quote can come from the new page, so no event in v1. Counted to learn how often it happens.
+    const a = await admit([]);
+    await deps.store.setState(w.projectId, w.id, next(a.sourceId));
+    return a.skipped.injection_blocked ? "injection_blocked" : "removed_only";
+  }
   const picked = new Set([...diff.added].filter((s) => s.length >= MIN_QUOTE_CHARS).sort((a, b) => b.length - a.length).slice(0, MAX_QUOTES));
   const quotes = diff.added.filter((s) => picked.has(s)).map((s) => ({ quote: s.length > MAX_QUOTE_CHARS ? s.slice(0, MAX_QUOTE_CHARS).trimEnd() : s, kind: "observed" as const, confidence: 0.6 }));
   const a = await admit(quotes);

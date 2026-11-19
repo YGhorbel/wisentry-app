@@ -8,7 +8,7 @@ export const ISSUE_KINDS = [
   "description_missing", "description_duplicate", "description_too_short", "description_too_long",
   "canonical_missing", "canonical_elsewhere", "h1_missing", "h1_multiple", "sitemap_missing",
   "x_robots_noindex", "x_robots_nofollow", "hreflang_invalid", "hreflang_no_return", "image_alt_missing",
-  "ai_search_bot_blocked", "llms_txt_missing",
+  "ai_search_bot_blocked", "llms_txt_missing", "robots_txt_unreachable",
 ] as const;
 export type IssueKind = (typeof ISSUE_KINDS)[number];
 export type Severity = "error" | "warning" | "info";

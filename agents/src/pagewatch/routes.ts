@@ -11,7 +11,7 @@ export type PageWatchRouteDeps = { deps: PageWatchDeps; internalToken: string };
 /** The list shows ids, status and times: never page text. The address is the user's own input and is returned to them only. */
 const view = (w: PageWatch) => ({ id: w.id, entityId: w.entityId, url: w.url, status: w.status, ...(w.lastCheckedAt ? { lastCheckedAt: w.lastCheckedAt } : {}), ...(w.lastTruncated !== undefined ? { truncated: w.lastTruncated } : {}) });
 
-/** POST, GET and DELETE /page-watches. No schedule yet: the run is a manual or script call (`runPageWatch`). */
+/** POST, GET and DELETE /page-watches. The daily run is the `pageWatchRun` schedule (08:00 UTC, only where the monitor is on, because without it `page_change` events raise no alerts); a manual run is the script `npm run page-watch:run`. */
 export function createPageWatchRoutes({ deps, internalToken }: PageWatchRouteDeps) {
   const identity = (c: { req: { header(n: string): string | undefined } }) => resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
   return [
