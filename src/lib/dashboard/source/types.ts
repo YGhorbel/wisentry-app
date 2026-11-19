@@ -7,6 +7,9 @@ import type { Answer, CitationCategoryKey, CitationPageTypeKey, CITATION_GOOGLE_
 import type { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
 import type { PromptVisibilityRow, VisibilityTotals } from "../visibility";
 import type { ShareEntry } from "../share-of-voice";
+import type { AiAccessView, PageWatchView, PromptResearchView } from "./gtm-types";
+
+export type * from "./gtm-types";
 
 export type SourceMode = "sample" | "live";
 export type DashboardQuery = { projectId: string; range: RangeDays; model: ModelFilter };
@@ -103,5 +106,9 @@ export interface DashboardSource {
   searches(q: DashboardQuery): Promise<Sourced<SearchesView>>;
   seo(q: DashboardQuery): Promise<Sourced<SeoView>>;
   settings(projectId: string): Promise<Sourced<SettingsView>>;
+  /** GTM features (DC1). */
+  aiAccess(q: DashboardQuery): Promise<Sourced<AiAccessView>>;
+  promptResearch(q: DashboardQuery): Promise<Sourced<PromptResearchView>>;
+  pageWatches(q: DashboardQuery): Promise<Sourced<PageWatchView>>;
 }
 
