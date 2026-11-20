@@ -1,6 +1,9 @@
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+import { ModelRouterLanguageModel } from "@mastra/core/llm";
+import { FREE_CHAINS, freeChain, isAllowedFreeModel, isFreeMode, type FreeSlot } from "./free-models";
+import { createFallbackModel } from "./fallback-model";
 
 /**
  * `bedrock/<model id>` names a text model on Amazon Bedrock, e.g. `bedrock/amazon.nova-pro-v1:0` (or an inference-profile id such as
@@ -13,10 +16,22 @@ export const isBedrockModel = (id: string): boolean => id.startsWith(BEDROCK_PRE
 
 type Env = Record<string, string | undefined>;
 type Factory = typeof createAmazonBedrock;
+type RouterFactory = (id: string) => MastraModelConfig;
+const routerModel: RouterFactory = (id) => new ModelRouterLanguageModel(id as never) as unknown as MastraModelConfig;
 
-export function resolveModel(id: MastraModelConfig, env: Env = process.env, factory: Factory = createAmazonBedrock): MastraModelConfig {
+/** MR1 free mode: an id that is the head of a slot's chain becomes that whole chain; any other allowlisted id is a single model. */
+function resolveFree(id: string, env: Env, makeRouter: RouterFactory): MastraModelConfig {
+  if (!isAllowedFreeModel(id)) throw new Error(`"${id}" is not in the free-model allowlist (src/free-models.ts)`);
+  const slot = (Object.keys(FREE_CHAINS) as FreeSlot[]).find((s) => freeChain(s, env)[0] === id && freeChain(s, env).length > 1);
+  const chain = slot ? freeChain(slot, env) : [id];
+  if (chain.length === 1) return makeRouter(chain[0]);
+  return createFallbackModel(chain.map((m) => ({ id: m, model: makeRouter(m) as never })));
+}
+
+export function resolveModel(id: MastraModelConfig, env: Env = process.env, factory: Factory = createAmazonBedrock, makeRouter: RouterFactory = routerModel): MastraModelConfig {
   // A model object a test or caller already built is returned as it is; any other provider string is refused.
   if (typeof id !== "string") return id;
+  if (isFreeMode(env) && !isBedrockModel(id)) return resolveFree(id, env, makeRouter);
   if (!isBedrockModel(id)) throw new Error(`Models run on Amazon Bedrock only: "${id}" is not a bedrock/<model id>`);
   const modelId = id.slice(BEDROCK_PREFIX.length).trim();
   if (!modelId) throw new Error('A Bedrock model needs a model id after "bedrock/"');

@@ -1,3 +1,4 @@
+import { isAllowedFreeModel } from "../free-models";
 import { BEDROCK_PRICES, type Price } from "../visibility/eval/prices";
 
 export type { Price };
@@ -10,6 +11,7 @@ const DEAREST: Price = Object.values(BEDROCK_PRICES).reduce((m, p) => ({ inPerM:
  */
 export function priceModel(modelId: string | undefined): Price {
   if (!modelId) return DEAREST;
+  if (isAllowedFreeModel(modelId)) return { inPerM: 0, outPerM: 0 }; // MR1: free-tier models (allowlisted ids, OpenRouter :free) cost nothing; the cap logic is unchanged
   const id = modelId.replace(/^bedrock\//, "").replace(/^(us|eu|apac|global)\./, "");
   return BEDROCK_PRICES[id] ?? DEAREST;
 }
