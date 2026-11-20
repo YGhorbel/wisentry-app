@@ -1,0 +1,30 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/shadcn/sidebar";
+import { TooltipProvider } from "@/components/shadcn/tooltip";
+import { SampleBadge } from "./SampleBadge";
+import { StudioSidebar } from "./StudioSidebar";
+import "./studio.css";
+
+export function StudioShell({ children }: { children: ReactNode }) {
+  return (
+    <TooltipProvider delay={0}>
+      <div className="studio">
+        <a href="#studio-prompt" className="studio-skip">
+          Skip to prompt
+        </a>
+        <SidebarProvider className="h-svh! min-h-0!">
+          <StudioSidebar />
+          <SidebarInset id="studio-main" className="min-w-0 bg-white md:m-2 md:rounded-xl md:border md:border-[#d9e6fa]">
+            <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-3">
+              <SidebarTrigger className="size-11 cursor-pointer md:size-9" aria-label="Toggle sidebar" />
+              <SampleBadge />
+            </header>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">{children}</div>
+          </SidebarInset>
+        </SidebarProvider>
+      </div>
+    </TooltipProvider>
+  );
+}

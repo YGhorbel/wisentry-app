@@ -26,7 +26,7 @@ Labels used below: **[V]** checked today in the repo, the installed Mastra docs 
   - ask before any AWS call, spend, push or PR
   - never read `.env`
   - deploying the agents is the **last** step
-  - the founder builds the dashboard UI (do not restyle it)
+  - the team now owns the UI (founder order 2026-11-18); eng builds it from approved proposals
   - no Reddit/X scraping (R5)
 - [V] **Blocker:** since 2026-11-16 every Bedrock model call on the account fails (`Error 002`, AWS case 179484095200959). Nothing that calls a model can be tested live until AWS lifts it.
 - [V] Before the block, the account could call Claude Sonnet 4.6, Haiku 4.5, Opus 4.5 and Opus 4.6. Every Claude 5.x model was **refused**.
