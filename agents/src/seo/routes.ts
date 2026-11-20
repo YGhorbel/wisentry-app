@@ -25,6 +25,8 @@ export type SeoRouteDeps = {
   refreshPrompts?: RefreshFn;
   /** The only property the pull route accepts (the service-account key is server-wide). Defaults to DEFAULT_GSC_SITE until a per-project mapping exists. */
   allowedSiteUrl?: string;
+  /** Production: the pull route accepts only the project's own stored property and never falls back to allowedSiteUrl (403 property_not_set when none). */
+  production?: boolean;
   /** The project's stored gsc_property. When set it is the only property the pull route accepts for that project; unset keeps allowedSiteUrl. */
   projectProperty?: (projectId: string) => Promise<string | undefined>;
   /** When set, POST /seo/crawl is registered. It crawls the project's own site only. */
@@ -91,7 +93,7 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
         return c.json({ gsc: pull ? gscView(pull) : null, crawl: crawl ? crawlView(crawl) : null });
       } catch (e) { logFailure("seo.view", e); return c.json({ error: "Unavailable" }, 503); }
     } }),
-    ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE, deps.projectProperty)] : []),
+    ...(deps.pullGsc ? [pullRoute(deps.pullGsc, deps.internalToken, deps.allowedSiteUrl ?? DEFAULT_GSC_SITE, deps.projectProperty, deps.production)] : []),
     ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
     aiAccessRoute(deps),
     ...(deps.rankPrompts ? [promptResearchRoute(deps.rankPrompts, deps.internalToken)] : []),
@@ -167,18 +169,20 @@ function crawlRoute(run: NonNullable<SeoRouteDeps["crawlProject"]>, internalToke
   } });
 }
 
-/** POST /seo/gsc/pull {siteUrl, days?}: one pull for the caller's own project (never a project id from the body). Only the one allowed property is accepted (403 otherwise, before any run). Not configured is 200, busy 409, a Google failure 502. */
-function pullRoute(run: NonNullable<SeoRouteDeps["pullGsc"]>, internalToken: string, allowedSite: string, projectProperty?: SeoRouteDeps["projectProperty"]) {
+/** POST /seo/gsc/pull {siteUrl, days?}: one pull for the caller's own project (never a project id from the body). Only the one allowed property is accepted (403 otherwise, before any run). In production the project's own stored property is the only one (403 property_not_set when none). Not configured is 200, busy 409, a Google failure 502, a property the service account cannot see 422. */
+function pullRoute(run: NonNullable<SeoRouteDeps["pullGsc"]>, internalToken: string, allowedSite: string, projectProperty?: SeoRouteDeps["projectProperty"], production = false) {
   return registerApiRoute("/seo/gsc/pull", { method: "POST", handler: async (c) => {
     const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
     if (!id) return c.json({ error: "Forbidden" }, 403);
     const body = PullBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "Invalid request" }, 400);
     try {
-      const allowed = (await projectProperty?.(id.projectId)) ?? allowedSite;
+      const own = await projectProperty?.(id.projectId);
+      if (production && !own) return c.json({ error: "property_not_set" }, 403);
+      const allowed = own ?? allowedSite;
       if (body.data.siteUrl !== allowed) return c.json({ error: "Property not allowed" }, 403);
       const out = await run({ projectId: id.projectId, siteUrl: body.data.siteUrl, days: body.data.days });
-      return c.json(out, out.status === "busy" ? 409 : out.status === "error" ? 502 : out.status === "property_not_accessible" ? 403 : 200);
+      return c.json(out, out.status === "busy" ? 409 : out.status === "error" ? 502 : out.status === "property_not_accessible" ? 422 : 200);
     } catch (e) { logFailure("seo.gsc.pull", e); return c.json({ error: "Unavailable" }, 503); }
   } });
 }

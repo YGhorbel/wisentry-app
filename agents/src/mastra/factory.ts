@@ -11,6 +11,8 @@ import { MastraStorageExporter, Observability, SensitiveDataFilter } from "@mast
 import { hasValidToken, resolveTrustedUser } from "../auth";
 import { RedactSpanText, keepTraceText } from "./redact-spans";
 import { createAccessMiddleware, createConsentRoutes, createProjectRoutes } from "../projects/access";
+import { createProjectSiteRoutes } from "../projects/site-routes";
+import type { ProjectSiteService } from "../projects/site";
 import type { ProjectStore } from "../projects/store";
 import { createHelloAgent } from "./agents/hello";
 import { answerShapeScorer } from "./scorers/answer-shape";
@@ -33,7 +35,7 @@ export type MastraDeps = {
   privacy?: { routes: ApiRoute[] };
   /** The approval inbox and the explore start route (brick 8d). */
   inbox?: { routes: ApiRoute[] };
-  access?: { store: ProjectStore; autoCreate: boolean; devConsentUser?: string; onConsented?: (projectId: string) => Promise<void> };
+  access?: { store: ProjectStore; autoCreate: boolean; devConsentUser?: string; onConsented?: (projectId: string) => Promise<void>; /** GET and PUT /projects/site. */ siteService?: ProjectSiteService };
   /** Brief pipeline dependencies; `agents` are registered so Studio can show them. */
   brief?: { deps: BriefDeps; agents?: Record<string, Agent> };
   /** Onboarding Guide: its routes and the agents to show in Studio. */
@@ -91,7 +93,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken })] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? []), ...(seo?.routes ?? []), ...(traffic?.routes ?? []), ...(pageWatch?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken }), ...(access.siteService ? createProjectSiteRoutes({ service: access.siteService, internalToken }) : [])] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? []), ...(seo?.routes ?? []), ...(traffic?.routes ?? []), ...(pageWatch?.routes ?? [])],
     },
   });
 }

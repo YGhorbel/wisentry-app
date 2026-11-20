@@ -13,9 +13,9 @@ function ctx(body: unknown, headers: Record<string, string>) {
   const h = new Headers(headers);
   return { req: { header: (n: string) => h.get(n) ?? undefined, url: "http://agents/seo/gsc/pull", json: async () => { if (body === undefined) throw new Error("no body"); return body; } }, json: (b: unknown, status = 200) => Response.json(b, { status }) };
 }
-function setup(result: GscRunResult = { status: "not_configured", reason: "GSC_KEY_FILE is not set" }, allowedSiteUrl?: string) {
+function setup(result: GscRunResult = { status: "not_configured", reason: "GSC_KEY_FILE is not set" }, allowedSiteUrl?: string, extra: { production?: boolean; projectProperty?: (p: string) => Promise<string | undefined> } = {}) {
   const calls: unknown[] = [];
-  const routes = createSeoRoutes({ gsc: memGscStore(), crawl: memCrawlStore(), internalToken: token, allowedSiteUrl, pullGsc: async (i) => { calls.push(i); return result; } }) as unknown as Route[];
+  const routes = createSeoRoutes({ gsc: memGscStore(), crawl: memCrawlStore(), internalToken: token, allowedSiteUrl, ...extra, pullGsc: async (i) => { calls.push(i); return result; } }) as unknown as Route[];
   const post = async (body: unknown, headers: Record<string, string> = good) => {
     const res = await routes.find((r) => r.method === "POST" && r.path === "/seo/gsc/pull")!.handler(ctx(body, headers));
     return { status: res.status, body: (await res.json()) as any };
@@ -75,5 +75,25 @@ describe("POST /seo/gsc/pull", () => {
     expect(r.status).toBe(200);
     expect(r.body.refresh).toEqual({ match: "ok", matched: 1, unmatched: 1, candidates: "off" });
     expect(JSON.stringify(r.body)).not.toMatch(/best crm|invoice tool/);
+  });
+  it("in production a project with no stored property gets 403 property_not_set, never the wisentry.us fallback", async () => {
+    const { post, calls } = setup(undefined, undefined, { production: true, projectProperty: async () => undefined });
+    expect(await post({ siteUrl: DEFAULT_GSC_SITE })).toEqual({ status: 403, body: { error: "property_not_set" } });
+    expect(calls).toEqual([]);
+  });
+  it("in production only the project's own property is accepted", async () => {
+    const { post, calls } = setup(undefined, undefined, { production: true, projectProperty: async () => "sc-domain:own.example" });
+    expect((await post({ siteUrl: DEFAULT_GSC_SITE })).status).toBe(403);
+    expect((await post({ siteUrl: "sc-domain:own.example" })).status).toBe(200);
+    expect(calls).toHaveLength(1);
+  });
+  it("in production with no projectProperty wired nothing falls back either", async () => {
+    expect((await setup(undefined, undefined, { production: true }).post({ siteUrl: DEFAULT_GSC_SITE })).status).toBe(403);
+  });
+  it("in dev the fallback still works when the project has no property", async () => {
+    expect((await setup(undefined, undefined, { projectProperty: async () => undefined }).post({ siteUrl: DEFAULT_GSC_SITE })).status).toBe(200);
+  });
+  it("a property the service account cannot see is 422, not 403", async () => {
+    expect((await setup({ status: "property_not_accessible" }).post({ siteUrl: DEFAULT_GSC_SITE })).status).toBe(422);
   });
 });

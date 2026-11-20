@@ -18,6 +18,7 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/seo\/gsc\/pull$/ }, // a lease, a Google call and a write
   { method: "POST", path: /^\/seo\/prompt-research\/refresh$/ }, // writes match rows (and candidates when enabled) for the project
   { method: "POST", path: /^\/seo\/crawl$/ }, // a lease and live requests to the project's own site
+  { method: "PUT", path: /^\/projects\/site$/ }, // writes the site settings; a property is checked against Google
   { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
 
