@@ -62,7 +62,7 @@ export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const LASTING_RENDER_FAILURES = new Set(["still_shell", "robots_disallowed", "blocked_address", "invalid_url", "bad_content_type", "too_large", "http_error"]);
 
 const Reason = z.enum([
-  "invalid_url", "blocked_address", "robots_disallowed", "too_many_redirects", "too_large", "timeout", "bad_content_type",
+  "invalid_url", "blocked_address", "robots_disallowed", "robots_unreachable", "too_many_redirects", "too_large", "timeout", "bad_content_type",
   "http_error", "network_error", "dns_error", "js_shell", "empty_page", "injection_suspected", "extraction_failed", "nothing_found",
 ]);
 export type NeedsDescriptionReason = z.infer<typeof Reason>;

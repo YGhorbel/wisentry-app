@@ -155,11 +155,11 @@ describe("crawlSite AI access", () => {
     expect(c.aiAccess?.bots).toEqual([]);
     expect(c.issues.filter((i) => i.kind === "robots_txt_unreachable")).toMatchObject([{ severity: "warning", detail: "429" }]);
   });
-  it("a network failure on robots.txt is error with the failure reason as the detail", async () => {
+  it("a network failure on robots.txt is error with the failure reason as the detail (robots_unreachable)", async () => {
     const c = await run({ ...base, "/robots.txt": { status: 0, throws: true } });
     expect(c.aiAccess?.robots).toBe("error");
     expect(c.aiAccess?.bots).toEqual([]);
-    expect(c.issues.filter((i) => i.kind === "robots_txt_unreachable")).toMatchObject([{ severity: "warning", detail: "network_error" }]);
+    expect(c.issues.filter((i) => i.kind === "robots_txt_unreachable")).toMatchObject([{ severity: "warning", detail: "robots_unreachable" }]);
   });
   it("reports llms.txt with bytes and whether it has an H1, accepting text/markdown", async () => {
     const md = { "content-type": "text/markdown; charset=utf-8" };

@@ -187,7 +187,7 @@ describe("crawlSite robots.txt cache", () => {
     expect(f.hits.filter((h) => h === "/robots.txt")).toHaveLength(1);
   });
 
-  it("treats an unreadable robots.txt as no restriction, fetched once", async () => {
+  it("an unreadable robots.txt means do not fetch: nothing crawled, fetched once", async () => {
     const hits: string[] = [];
     const transport: Transport = async ({ url }) => {
       hits.push(url.pathname);
@@ -195,9 +195,21 @@ describe("crawlSite robots.txt cache", () => {
       return { status: 200, headers: HTML, body: url.pathname === "/" ? page(T, D, ["/a"]) : page(T + "a", D + "a", []), truncated: false };
     };
     const r = await crawlSite({ startUrl: "https://example.com/", throttleMs: 0 }, { lookup: async () => ["93.184.216.34"], transport, userAgent: "WisentryBot/0.1", sleep: async () => {} });
-    expect(r.pages.map((p) => p.status)).toEqual([200, 200]);
+    expect(r.pages).toEqual([]);
     expect(r.robotsFound).toBe(false);
-    expect(hits.filter((h) => h === "/robots.txt")).toHaveLength(1);
+    expect(hits).toEqual(["/robots.txt"]);
+  });
+
+  it("a robots.txt that answers 503: every page tried is blockedByRobots and none is fetched", async () => {
+    const f = fake({
+      "example.com/robots.txt": { status: 503, headers: text },
+      "example.com/": { status: 200, body: page(T, D, ["/a"]) },
+      "example.com/a": { status: 200, body: page(T + "a", D + "a", []) },
+    });
+    const r = await f.run("https://example.com/", { throttleMs: 0 });
+    expect(r.pages).toEqual([]);
+    expect(r.blockedByRobots).toBeGreaterThanOrEqual(1);
+    expect(f.hits).toEqual(["/robots.txt"]);
   });
 
   it("audits X-Robots-Tag, hreflang and image alt text from real fetched pages", async () => {
