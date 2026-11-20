@@ -48,6 +48,8 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
 
   const robots = await fetchPage(`${origin}/robots.txt`, textDeps);
   const robotsFound = robots.ok;
+  // fetchPage reports an unreadable robots.txt as robots_unreachable; the audit detail keeps the 5xx/429 status from the cached reply.
+  const robotsStatus = !robots.ok && robots.reason === "robots_unreachable" ? (await robotsCache.get(origin)?.catch(() => undefined))?.status : robots.ok ? undefined : robots.status;
   const robotsState = robotsStateOf(robots);
   const named = robots.ok ? robotsSitemaps(robots.html) : [];
   const sitemapQueue = (named.length ? named : [`${origin}/sitemap.xml`]).map((u) => clean(u, origin)).filter((u): u is string => !!u);
@@ -74,7 +76,7 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
     const url = queue[head++]!;
     const res = await fetchPage(url, pageDeps);
     if (!res.ok) {
-      if (res.reason === "robots_disallowed") { blockedByRobots++; continue; }
+      if (res.reason === "robots_disallowed" || res.reason === "robots_unreachable") { blockedByRobots++; continue; }
       pages.push({ url, status: res.status ?? 0, failure: res.reason, redirectChain: [], title: "", description: "", h1Count: 0, noindex: false, inSitemap: inSitemap.has(url), linkCount: 0 });
       continue;
     }
@@ -100,7 +102,7 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
   const llms = llmsResult(await fetchPage(`${origin}/llms.txt`, { ...textDeps, extraContentTypes: [...TEXT_TYPES, "text/markdown"] }));
   const paths = pages.map((p) => { const u = new URL(p.url); return u.pathname + u.search; });
   const aiAccess: AiAccess = { robots: robotsState, bots: robots.ok ? auditAiAccess(robots.html, paths) : robotsState === "missing" ? auditAiAccess("", paths) : [], llms };
-  issues.push(...aiAccessIssues(aiAccess, origin, robots.ok ? undefined : robots.status !== undefined ? String(robots.status) : robots.reason));
+  issues.push(...aiAccessIssues(aiAccess, origin, robots.ok ? undefined : robotsStatus !== undefined ? String(robotsStatus) : robots.reason));
   const counts: Record<Severity, number> = { error: 0, warning: 0, info: 0 };
   for (const i of issues) counts[i.severity]++;
   return {
