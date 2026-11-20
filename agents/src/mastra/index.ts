@@ -48,6 +48,7 @@ import { pgGscStore } from "../seo/gsc/store-pg";
 import { pgCrawlStore } from "../seo/store-pg";
 import { pgMatchStore } from "../seo/match-store-pg";
 import { rankPrompts } from "../seo/prompt-research";
+import { promptCandidatesAuto, refreshPromptResearch, withRefresh, type RefreshFn } from "../seo/prompt-refresh";
 import { runCrawlForProject, type CrawlTriggerDeps } from "../seo/trigger";
 import { createGscPullWorkflow, createSeoCrawlWorkflow, seoSchedulesEnabled } from "../seo/workflow";
 import { dnsLookup, nodeTransport, USER_AGENT } from "../brief/transport";
@@ -134,6 +135,9 @@ const seoSchedules = seoSchedulesEnabled(process.env);
 const seoCrawlDeps: CrawlTriggerDeps = { store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500 };
 // The key is read per run through the getter, never at boot; with GSC_KEY_FILE unset a run answers "not_configured" and calls nothing.
 const seoGscDeps: GscRunDeps = { get config() { return loadGscConfig(process.env, (p) => readFileSync(p, "utf8")); }, transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty) };
+// After a pull (route and schedule) the A6 match runs on it; A13 candidates only when PROMPT_CANDIDATES_AUTO is 1 or true. No model, no network.
+const candidatesAuto = promptCandidatesAuto(process.env);
+const refreshPrompts: RefreshFn = (i) => refreshPromptResearch({ gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool), candidatesAuto }, i);
 const pageWatchDeps = createPageWatchDeps(pool);
 
 export const mastra = buildMastra({
@@ -161,7 +165,7 @@ export const mastra = buildMastra({
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
-  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), pullGsc: (i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps) } } : {}) },
+  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts) } } : {}) },
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,

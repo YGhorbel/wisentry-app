@@ -109,4 +109,12 @@ describe("seoCrawlRun and gscPullRun", () => {
     const gr = await (await createGscPullWorkflow(g.gscDeps).createRun()).start({ inputData: { projectId: P } });
     expect(JSON.stringify((gr as { result: unknown }).result)).not.toMatch(/secret|path\.json/);
   });
+
+  it("gscPullRun takes an optional refresh; a no-key run calls it never and the output stays status-only", async () => {
+    const f = fakes();
+    const refresh = vi.fn(async () => ({ match: "ok" as const, candidates: "off" as const }));
+    const r = await (await createGscPullWorkflow(f.gscDeps, refresh).createRun()).start({ inputData: { projectId: P } });
+    expect(Object.keys((r as { result: Record<string, unknown> }).result)).toEqual(["status"]);
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

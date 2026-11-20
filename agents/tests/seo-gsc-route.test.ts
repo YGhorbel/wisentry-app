@@ -69,4 +69,11 @@ describe("POST /seo/gsc/pull", () => {
     const e = await setup({ status: "error", message: "Search Console request failed (status 500)" }).post({ siteUrl: "sc-domain:wisentry.us" });
     expect(e.status).toBe(502);
   });
+  it("passes through the refresh counts of an ok pull, status unchanged, counts only", async () => {
+    const ok: GscRunResult & { refresh?: unknown } = { status: "ok", id: "g1", queries: 2, pages: 0, sitemaps: 0, inspections: 0, inspectionErrors: 0, refresh: { match: "ok", matched: 1, unmatched: 1, candidates: "off" } };
+    const r = await setup(ok).post({ siteUrl: "sc-domain:wisentry.us" });
+    expect(r.status).toBe(200);
+    expect(r.body.refresh).toEqual({ match: "ok", matched: 1, unmatched: 1, candidates: "off" });
+    expect(JSON.stringify(r.body)).not.toMatch(/best crm|invoice tool/);
+  });
 });
