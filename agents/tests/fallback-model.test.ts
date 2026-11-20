@@ -60,7 +60,7 @@ describe("resolveModel in free mode", () => {
     const made: string[] = [];
     const bedrock = () => { throw new Error("bedrock must not be called"); };
     const { GROQ_API_KEY: _g, ...noGroq } = env;
-    const m = resolveModel(modelFor("mid", noGroq), noGroq, bedrock as never, (id: string) => { made.push(id); return { modelId: id } as never; });
+    const m = resolveModel(modelFor("cheap", noGroq), noGroq, bedrock as never, (id: string) => { made.push(id); return { modelId: id } as never; });
     expect(made.length).toBeGreaterThan(0);
     expect(made.some((id) => id.startsWith("groq/"))).toBe(false);
     expect(m).toBeDefined();

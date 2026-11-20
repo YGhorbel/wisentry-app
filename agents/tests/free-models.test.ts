@@ -28,11 +28,11 @@ describe("MR1 provider mode", () => {
 
 describe("MR1 chains and missing keys", () => {
   it("skips a provider whose key is unset, in order", () => {
-    const all = freeChain("mid", FREE).map((m) => m.split("/")[0]);
-    expect(all.length).toBeGreaterThan(1);
+    const all = freeChain("cheap", FREE).map((m) => m.split("/")[0]);
+    expect(all).toEqual(["groq", "openrouter"]);
     const { GROQ_API_KEY: _g, ...noGroq } = FREE;
-    expect(freeChain("mid", noGroq).some((m) => m.startsWith("groq/"))).toBe(false);
-    expect(freeChain("mid", noGroq).length).toBe(all.filter((p) => p !== "groq").length);
+    expect(freeChain("cheap", noGroq).some((m) => m.startsWith("groq/"))).toBe(false);
+    expect(freeChain("cheap", noGroq).length).toBe(1);
   });
   it("accepts GOOGLE_API_KEY as an alias for the Gemini key", () => {
     const env = { MODEL_PROVIDER_MODE: "free", GOOGLE_API_KEY: "k" };
@@ -73,7 +73,7 @@ describe("MR1 independence across chains", () => {
     expect(() => assertJudgeIndependent(FREE)).not.toThrow();
   });
   it("fails when the judge is overridden into a generator's family", () => {
-    const env = { ...FREE, MODEL_JUDGE: "groq/llama-3.1-8b-instant" }; // cheap is Llama too
+    const env = { ...FREE, MODEL_JUDGE: "groq/openai/gpt-oss-120b" }; // cheap is gpt-oss too
     expect(() => assertJudgeIndependent(env)).toThrow(/different model family/);
     expect(() => assertFreeChainsIndependent(env)).toThrow(/family/);
   });
@@ -82,7 +82,7 @@ describe("MR1 independence across chains", () => {
     expect(() => assertFreeChainsIndependent(env)).toThrow(/family/);
   });
   it("familyOf knows the new prefixes", () => {
-    expect(familyOf("groq/llama-3.3-70b-versatile")).toBe("meta-llama");
+    expect(familyOf("groq/openai/gpt-oss-20b")).toBe("openai-oss");
     expect(familyOf("huggingface/Qwen/Qwen3.6-27B")).toBe("alibaba-qwen");
     expect(familyOf("openrouter/nvidia/nemotron-3-ultra-550b-a55b:free")).toBe("nvidia-nemotron");
     expect(familyOf("google/gemini-2.5-flash")).toBe("google-gemini");
@@ -91,9 +91,42 @@ describe("MR1 independence across chains", () => {
   });
 });
 
+describe("MR1 free-plan defaults (research #136)", () => {
+  const providers = (id: string): string => id.split("/")[0];
+  it("no default chain uses Hugging Face or Ollama Cloud, but both stay recognised for an explicit override", () => {
+    for (const chain of Object.values(FREE_CHAINS)) for (const id of chain) expect(["huggingface", "ollama-cloud"]).not.toContain(providers(id));
+    expect(isAllowedFreeModel("huggingface/Qwen/Qwen3.6-27B")).toBe(true);
+    expect(isAllowedFreeModel("ollama-cloud/gpt-oss:120b")).toBe(true);
+    expect(() => assertFreeOnly({ ...FREE, MODEL_MID: "ollama-cloud/gpt-oss:120b" })).not.toThrow();
+    expect(Object.keys(FREE_KEY_ENV)).toEqual(expect.arrayContaining(["huggingface", "ollama-cloud"]));
+  });
+  it("Gemini (free plan trains on prompts) is never a first choice and appears only as the last link of a chain", () => {
+    for (const [slot, chain] of Object.entries(FREE_CHAINS)) {
+      expect(providers(chain[0]), `${slot} first choice`).not.toBe("google");
+      chain.slice(0, -1).forEach((id) => expect(providers(id), `${slot} middle link`).not.toBe("google"));
+    }
+    expect(FREE_CHAINS.strong.at(-1)).toMatch(/^google\/gemini/);
+  });
+  it("uses the picks from #136 for cheap, mid, judge and Verifier", () => {
+    expect(FREE_CHAINS.cheap[0]).toBe("groq/openai/gpt-oss-20b");
+    expect(FREE_CHAINS.mid[0]).toBe("groq/qwen/qwen3.8-27b");
+    expect(FREE_CHAINS.judge[0]).toBe("openrouter/nvidia/nemotron-3.5-lightning:free");
+    expect(FREE_CHAINS.verifier[0]).toBe("openrouter/google/gemma-4-31b-it:free");
+    expect(providers(FREE_CHAINS.strong[0])).toMatch(/^(groq|openrouter)$/);
+  });
+  it("default chains hold no model the registry marks deprecated", () => {
+    const dep = ["groq/llama-3.1-8b-instant", "groq/llama-3.3-70b-versatile", "groq/qwen/qwen3.6-27b"];
+    for (const chain of Object.values(FREE_CHAINS)) for (const id of chain) expect(dep).not.toContain(id);
+  });
+  it("Gemma and Gemini are separate families, as in familyOf (both Google, so independence between them is nominal)", () => {
+    expect(familyOf("openrouter/google/gemma-4-31b-it:free")).toBe("google-gemma");
+    expect(familyOf("google/gemini-3.8-flash")).toBe("google-gemini");
+  });
+});
+
 describe("MR1 spend", () => {
   it("free models cost 0, Bedrock and unknown ids keep their prices", () => {
-    expect(priceModel("groq/llama-3.3-70b-versatile")).toEqual({ inPerM: 0, outPerM: 0 });
+    expect(priceModel("groq/openai/gpt-oss-20b")).toEqual({ inPerM: 0, outPerM: 0 });
     expect(usdOf("openrouter/google/gemma-4-31b-it:free", 1e6, 1e6)).toBe(0);
     expect(usdOf("bedrock/amazon.nova-lite-v1:0", 1e6, 0)).toBeGreaterThan(0);
     expect(usdOf("openrouter/some/paid-model", 1e6, 0)).toBeGreaterThan(0);
