@@ -79,13 +79,31 @@ async function get(url: URL, deps: FetchDeps, signal: AbortSignal, headers: Reco
   }
 }
 
+const MAX_ROBOTS_REDIRECTS = 5; // RFC 9309 section 2.3.1.2
+
+/** One robots.txt request, following up to 5 redirects (each hop resolved and checked). More hops, or a 3xx with no usable Location, means "unavailable": a synthetic 404, like any 4xx. */
+async function followRobots(start: URL, deps: FetchDeps, signal: AbortSignal, headers: Record<string, string>): Promise<TransportReply> {
+  let url = start;
+  for (let hop = 0; hop <= MAX_ROBOTS_REDIRECTS; hop++) {
+    const res = await get(url, deps, signal, headers);
+    if (res.status < 300 || res.status >= 400) return res;
+    if (!res.headers.location) break;
+    try {
+      url = parse(new URL(res.headers.location, url).toString(), deps.unsafeAllowLocalForTests === true);
+    } catch {
+      break;
+    }
+  }
+  return { status: 404, headers: {}, body: "", truncated: false };
+}
+
 /** robots.txt reply for the origin of `url`, from the run's cache when there is one. A failure is cached too (the host stays unreadable for the run), except a timeout, which is retried. */
 function robotsReply(url: URL, deps: FetchDeps, signal: AbortSignal, headers: Record<string, string>): Promise<TransportReply> {
   const cache = deps.robotsCache;
-  if (!cache) return get(url, deps, signal, headers);
+  if (!cache) return followRobots(url, deps, signal, headers);
   const hit = cache.get(url.origin);
   if (hit) return hit;
-  const p = get(url, deps, signal, headers);
+  const p = followRobots(url, deps, signal, headers);
   cache.set(url.origin, p);
   p.catch((e) => {
     if (e instanceof Fail && e.reason === "timeout" && cache.get(url.origin) === p) cache.delete(url.origin);
@@ -112,7 +130,7 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
         if (e instanceof Fail && (e.reason === "blocked_address" || e.reason === "timeout")) throw e;
         throw new Fail("robots_unreachable"); // a network or DNS error on robots.txt: unreadable means do not fetch (RFC 9309)
       });
-      if (robots && (robots.status >= 500 || robots.status === 429)) throw new Fail("robots_unreachable"); // 5xx and 429 are unreadable; other 4xx mean no robots.txt. A 3xx is left as before.
+      if (robots && (robots.status >= 500 || robots.status === 429)) throw new Fail("robots_unreachable"); // 5xx and 429 are unreadable; other 4xx mean no robots.txt.
       if (robots && robots.status === 200 && !robotsAllows(robots.body, deps.userAgent, url.pathname + url.search)) throw new Fail("robots_disallowed");
       const res = deps.robotsCache && url.pathname === "/robots.txt" && !url.search ? await robotsReply(url, deps, ctrl.signal, headers) : await get(url, deps, ctrl.signal, headers);
       if (res.status >= 300 && res.status < 400 && res.headers.location) {
