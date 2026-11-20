@@ -17,6 +17,7 @@
     "gsc:pull": "tsx scripts/gsc-pull.ts",
     "ga4:pull": "tsx scripts/ga4-pull.ts",
     "bing:pull": "tsx scripts/bing-pull.ts",
+    "logs:ingest": "tsx scripts/log-ingest.ts",
     "crawl:run": "tsx scripts/crawl-run.ts",
     "page-watch:run": "tsx scripts/page-watch-run.ts",
     "gate": "vitest run tests/gate",
