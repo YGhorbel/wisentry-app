@@ -93,6 +93,25 @@ export function freeChain(slot: FreeSlot, env: Env = process.env): string[] {
 /** The head of the chain: what modelFor() returns and what the independence checks look at. With no key at all it is the first default (boot fails separately). */
 export const freePrimary = (slot: FreeSlot, env: Env = process.env): string => freeChain(slot, env)[0] ?? FREE_CHAINS[slot][0];
 
+/** Providers whose free plan trains on prompts (MR1b). Their key alone must never silently carry a default chain. */
+export const TRAINING_PROVIDERS = ["google"];
+export const ALLOW_TRAINING_ENV = "FREE_MODE_ALLOW_TRAINING_PROVIDERS";
+
+/**
+ * MR1b: a default chain (no MODEL_* override) whose usable members all train on prompts fails at boot unless FREE_MODE_ALLOW_TRAINING_PROVIDERS=true.
+ * The message names providers and key variable names only, never values.
+ */
+function assertNoSilentTraining(env: Env): void {
+  if (env[ALLOW_TRAINING_ENV]?.trim() === "true") return;
+  for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
+    if (env[SLOT_SETTING[slot]]?.trim()) continue; // an explicit override is the founder's choice
+    const chain = freeChain(slot, env);
+    if (chain.length === 0 || !chain.every((id) => TRAINING_PROVIDERS.includes(providerOfFree(id)))) continue;
+    const missing = [...new Set(FREE_CHAINS[slot].filter((id) => !TRAINING_PROVIDERS.includes(providerOfFree(id))).flatMap((id) => FREE_KEY_ENV[providerOfFree(id)]))];
+    throw new Error(`Free mode: the ${slot} chain would run only on ${[...new Set(chain.map(providerOfFree))].join(", ")}, whose free plan trains on prompts. Set one of ${missing.join(", ")}, or set ${ALLOW_TRAINING_ENV}=true to accept it`);
+  }
+}
+
 /** Free mode boot check: every MODEL_* names an allowlisted free model, and every slot has at least one provider with a key. */
 export function assertFreeOnly(env: Env = process.env): void {
   for (const name of [...Object.values(SLOT_SETTING), "MODEL_INSIGHT"]) {
@@ -104,4 +123,5 @@ export function assertFreeOnly(env: Env = process.env): void {
   for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
     if (freeChain(slot, env).length === 0) throw new Error(`MODEL_PROVIDER_MODE=free but no free provider key is set for ${slot} (one of: ${[...new Set(FREE_CHAINS[slot].map((m) => FREE_KEY_ENV[providerOfFree(m)].join(" or ")))].join(", ")})`);
   }
+  assertNoSilentTraining(env);
 }
