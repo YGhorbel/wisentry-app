@@ -53,6 +53,7 @@ import { promptCandidatesAuto, refreshPromptResearch, withRefresh, type RefreshF
 import { runCrawlForProject, type CrawlTriggerDeps } from "../seo/trigger";
 import { createGscPullWorkflow, createSeoCrawlWorkflow, seoSchedulesEnabled } from "../seo/workflow";
 import { dnsLookup, nodeTransport, USER_AGENT } from "../brief/transport";
+import { createStudioRoutes } from "../studio/routes";
 import { createMonitorRoutes } from "../monitor/routes";
 import { createRealMonitorDeps } from "../monitor/real";
 import { runMonitor } from "../monitor/run";
@@ -170,6 +171,7 @@ export const mastra = buildMastra({
   seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), production: process.env.DEPLOY_ENV === "production", pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts) } } : {}) },
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
+  studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8") }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps) } : {}) },
