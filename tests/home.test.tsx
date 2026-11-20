@@ -22,7 +22,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("landing page", () => {
+// Each test renders the full landing page (~0.5-1s idle); under a loaded full run the 5s default flaked.
+describe("landing page", { timeout: 15000 }, () => {
   it("renders exactly one h1", () => {
     render(<Home />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
