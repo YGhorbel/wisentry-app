@@ -9,7 +9,7 @@ import { createInsightWorkflows } from "../insights/workflows";
 import { createRealListenerDeps } from "../listener/real";
 import { createListenerWorkflow } from "../listener/workflow";
 import { createBriefService, pgBriefStore } from "../brief/service";
-import { assertBedrockOnly, assertJudgeIndependent, modelFor } from "../models";
+import { assertBedrockOnly, assertFreeChainsIndependent, assertJudgeIndependent, modelFor } from "../models";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
@@ -69,6 +69,7 @@ installModelCallProfiler(); // no-op unless PROFILE_STAGES=1 outside production
 const config = readAgentsConfig(process.env);
 assertBedrockOnly(); // full AWS: a non-Bedrock model setting stops the server here
 assertJudgeIndependent();
+assertFreeChainsIndependent(); // MR1: no-op unless MODEL_PROVIDER_MODE=free
 
 // Every call is time-boxed (src/db.ts); the Mastra store gets its own pool so its memory reads obey the same limits.
 const pool = createPool(config.databaseUrl);

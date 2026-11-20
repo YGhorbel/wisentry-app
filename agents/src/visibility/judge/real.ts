@@ -1,4 +1,5 @@
 import { isBedrockModel, resolveModel } from "../../bedrock-model";
+import { freePrimary, isFreeMode } from "../../free-models";
 import { familyOf, providerOf } from "../../models";
 import type { VisStore } from "../store";
 import { createVisJudgeAgent, makeLlmJudge, type MentionJudge } from "./llm";
@@ -16,7 +17,7 @@ export const JUDGE_PROMPT_VERSION = "v1";
 export const DEFAULT_VIS_JUDGE_MODEL = "bedrock/mistral.mistral-large-3-675b-instruct";
 
 /** The mention judge model. */
-export const visJudgeModel = (env: Env = process.env): string => env.MODEL_VIS_JUDGE?.trim() || DEFAULT_VIS_JUDGE_MODEL;
+export const visJudgeModel = (env: Env = process.env): string => env.MODEL_VIS_JUDGE?.trim() || (isFreeMode(env) ? freePrimary("visJudge", env) : DEFAULT_VIS_JUDGE_MODEL);
 
 /** Who trained the model, as far as the four answer engines go. Gemma is Google's, gpt-oss is OpenAI's. */
 function engineVendor(modelId: string): string | undefined {

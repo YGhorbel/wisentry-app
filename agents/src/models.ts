@@ -3,6 +3,8 @@
  * Ids checked against @mastra/core provider-registry.json on 2026-11-05. Judge must use a different
  * provider than every generator tier (01-architecture.md 6.4).
  */
+import { FREE_CHAINS, assertFreeOnly, freeChain, freePrimary, isFreeMode, type FreeSlot } from "./free-models";
+
 export type Tier = "cheap" | "mid" | "strong" | "judge";
 type Env = Record<string, string | undefined>;
 
@@ -25,6 +27,8 @@ const MODEL_SETTINGS = ["MODEL_CHEAP", "MODEL_MID", "MODEL_STRONG", "MODEL_JUDGE
 
 /** Full AWS (decided 2026-11-11): every model call goes through Amazon Bedrock. A setting that names another provider stops the process at boot, before any call. */
 export function assertBedrockOnly(env: Env = process.env): void {
+  // MR1: MODEL_PROVIDER_MODE=free swaps the Bedrock-only rule for the free-model allowlist (free-models.ts). The default stays bedrock.
+  if (isFreeMode(env)) return assertFreeOnly(env);
   for (const name of MODEL_SETTINGS) {
     const v = env[name]?.trim();
     if (v && !v.startsWith("bedrock/")) throw new Error(`${name} must be a bedrock/<model id>: models run on Amazon Bedrock only (got "${v}")`);
@@ -35,10 +39,10 @@ export function assertBedrockOnly(env: Env = process.env): void {
 export const DEFAULT_EVAL_JUDGE = "bedrock/qwen.qwen3-next-80b-a3b";
 
 export function modelFor(tier: Tier, env: Env = process.env): string {
-  return env[`MODEL_${tier.toUpperCase()}`]?.trim() || DEFAULTS[tier];
+  return env[`MODEL_${tier.toUpperCase()}`]?.trim() || (isFreeMode(env) ? freePrimary(tier, env) : DEFAULTS[tier]);
 }
 
-export const evalJudgeModel = (env: Env = process.env): string => env.MODEL_EVAL_JUDGE?.trim() || DEFAULT_EVAL_JUDGE;
+export const evalJudgeModel = (env: Env = process.env): string => env.MODEL_EVAL_JUDGE?.trim() || (isFreeMode(env) ? freePrimary("evalJudge", env) : DEFAULT_EVAL_JUDGE);
 
 export const providerOf = (modelId: string): string => modelId.split("/")[0];
 
@@ -67,6 +71,7 @@ export function familyOf(modelId: string): string {
     [/^gpt-oss/, "openai-oss"], [/^gemma/, "google-gemma"], [/^gemini/, "google-gemini"], [/^nemotron/, "nvidia-nemotron"],
     [/^deepseek/, "deepseek"], [/^kimi/, "moonshot-kimi"], [/^glm/, "zhipu-glm"], [/^mistral/, "mistral"], [/^minimax/, "minimax"],
     [/^beam/, "beam-unknown"], [/^claude/, "anthropic"], [/^llama/, "meta-llama"], [/^qwen/, "alibaba-qwen"],
+    [/^mimo/, "xiaomi-mimo"], [/^lfm/, "liquid-lfm"], [/^muse/, "meta-muse"], [/^cohere|^command|^north/, "cohere"], [/^grok/, "xai"],
   ];
   for (const [re, fam] of known) if (re.test(name)) return fam;
   return `${providerOf(modelId)}:${name.split(/[-:]/)[0]}`;
@@ -96,7 +101,7 @@ export const embedModelId = (env: Env = process.env): string => env.EMBED_MODEL?
 
 /** The Verifier's support judge (P02). Backup judge from 6.4.1: fast and clean JSON; the slower Ultra stays the eval judge. */
 export const DEFAULT_VERIFIER_MODEL = "bedrock/mistral.mistral-large-3-675b-instruct"; // step Q (item 124): 1 of 121 verified claims judged unsupported over three insights runs, against 13 of 168 for deepseek.v3.2; a family no writer uses
-export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIFIER?.trim() || DEFAULT_VERIFIER_MODEL;
+export const verifierModel = (env: Env = process.env): string => env.MODEL_VERIFIER?.trim() || (isFreeMode(env) ? freePrimary("verifier", env) : DEFAULT_VERIFIER_MODEL);
 
 /**
  * The model of the insight mode agents (segments, objections, explore). Defaults to MODEL_MID; the Brief extractor keeps MODEL_MID.
@@ -128,3 +133,24 @@ export function assertReadthroughIndependent(env: Env = process.env): void {
     if (familyOf(id) === fam) throw new Error(`The read-through model must use a different family than the ${name} model ("${fam}")`);
   }
 }
+
+/**
+ * MR1: in free mode every role has a chain, and any member may answer, so every member's family is checked, not only the head.
+ * Same rules as the asserts above: judge vs cheap/mid/strong/insight; Verifier vs cheap/mid/insight; read-through vs cheap/mid/insight/Verifier;
+ * eval judge vs every other role. A MODEL_* override is a one-entry chain. No-op in bedrock mode.
+ */
+export function assertFreeChainsIndependent(env: Env = process.env): void {
+  if (!isFreeMode(env)) return;
+  const fams = (slot: FreeSlot): Set<string> => new Set(freeChain(slot, env).map(familyOf));
+  const insight = env.MODEL_INSIGHT?.trim() ? new Set([familyOf(env.MODEL_INSIGHT.trim())]) : fams("mid");
+  const roles: Record<string, Set<string>> = { cheap: fams("cheap"), mid: fams("mid"), insight, strong: fams("strong"), judge: fams("judge"), verifier: fams("verifier"), evalJudge: fams("evalJudge") };
+  const rules: Array<[string, string[]]> = [
+    ["judge", ["cheap", "mid", "strong", "insight"]], ["verifier", ["cheap", "mid", "insight"]],
+    ["strong", ["cheap", "mid", "insight", "verifier"]], ["evalJudge", ["cheap", "mid", "insight", "judge", "strong", "verifier"]],
+  ];
+  for (const [role, others] of rules) for (const other of others) for (const f of roles[role]) {
+    if (roles[other].has(f)) throw new Error(`Free mode: the ${role} chain shares the model family "${f}" with the ${other} chain; they must be different families`);
+  }
+}
+
+export { FREE_CHAINS };
