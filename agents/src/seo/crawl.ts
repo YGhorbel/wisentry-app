@@ -99,7 +99,9 @@ export async function crawlSite(rawInput: CrawlInput, deps: CrawlDeps): Promise<
 
   const issues = auditCrawl({ origin, pages, links, sitemapFound });
   // AI crawler audit: robots.txt per AI bot (skipped when robots.txt is unreadable: unknown is never "allowed"), then llms.txt.
-  const llms = llmsResult(await fetchPage(`${origin}/llms.txt`, { ...textDeps, extraContentTypes: [...TEXT_TYPES, "text/markdown"] }));
+  let llmsType = ""; // fetchPage does not return the content-type, so read it off the llms.txt reply
+  const llmsTransport: FetchDeps["transport"] = async (req) => { const r = await textDeps.transport(req); llmsType = r.headers["content-type"] ?? ""; return r; };
+  const llms = llmsResult(await fetchPage(`${origin}/llms.txt`, { ...textDeps, transport: llmsTransport, extraContentTypes: [...TEXT_TYPES, "text/markdown"] }), llmsType);
   const paths = pages.map((p) => { const u = new URL(p.url); return u.pathname + u.search; });
   const aiAccess: AiAccess = { robots: robotsState, bots: robots.ok ? auditAiAccess(robots.html, paths) : robotsState === "missing" ? auditAiAccess("", paths) : [], llms };
   issues.push(...aiAccessIssues(aiAccess, origin, robots.ok ? undefined : robotsStatus !== undefined ? String(robotsStatus) : robots.reason));

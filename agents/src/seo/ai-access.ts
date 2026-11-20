@@ -28,7 +28,7 @@ export type AiBotAccess = { bot: string; vendor: string; purpose: CrawlerPurpose
  * a 429, a 5xx or a network failure is `error` (the crawler must assume complete disallow, and for us it is unknown): never reported as allowed, so no bot rows are made for it.
  */
 export type RobotsState = "found" | "missing" | "error";
-export type LlmsResult = { state: "present" | "missing" | "blocked" | "error"; bytes?: number; hasH1?: boolean };
+export type LlmsResult = { state: "present" | "missing" | "blocked" | "error"; bytes?: number; hasH1?: boolean; /** Set with state "missing" when a 200 answer was an HTML page, not a file. */ reason?: "soft_404" };
 export type AiAccess = { robots: RobotsState; bots: AiBotAccess[]; llms: LlmsResult };
 
 /** Runs robotsAllows for every bot on "/" and on each path (de-duplicated). An empty robots text allows everything. */
@@ -42,7 +42,9 @@ export function auditAiAccess(robotsTxt: string, paths: readonly string[], bots:
 }
 
 /** llms.txt per llmstxt.org: the H1 is the only required section. Only the size and the H1 flag are kept, never the text. */
-export function llmsResult(res: FetchResult): LlmsResult {
+export function llmsResult(res: FetchResult, contentType = ""): LlmsResult {
+  // Many sites answer 200 with an HTML "not found" page: that is no llms.txt.
+  if (res.ok && (contentType.toLowerCase().includes("text/html") || /^(<!doctype|<html)/i.test(res.html.trim()))) return { state: "missing", reason: "soft_404" };
   if (res.ok) return { state: "present", bytes: Buffer.byteLength(res.html), hasH1: /^# \S/m.test(res.html) };
   if (res.reason === "robots_disallowed") return { state: "blocked" };
   if (res.reason === "http_error" && (res.status === 404 || res.status === 410)) return { state: "missing" };

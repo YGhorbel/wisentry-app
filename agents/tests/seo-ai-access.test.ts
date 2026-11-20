@@ -171,6 +171,16 @@ describe("crawlSite AI access", () => {
     expect(none.aiAccess?.llms).toEqual({ state: "missing" });
     expect(none.issues.some((i) => i.kind === "llms_txt_missing" && i.severity === "info")).toBe(true);
   });
+  it("llms.txt answering 200 with an HTML page (soft 404) counts as missing with reason soft_404", async () => {
+    const html = { "content-type": "text/html; charset=utf-8" };
+    const byType = await run({ ...base, "/llms.txt": { status: 200, headers: html, body: "# Not found" } });
+    expect(byType.aiAccess?.llms).toEqual({ state: "missing", reason: "soft_404" });
+    expect(byType.issues.some((i) => i.kind === "llms_txt_missing")).toBe(true);
+    const byBody = await run({ ...base, "/llms.txt": { status: 200, headers: text, body: "  \n<!DOCTYPE html><html></html>" } });
+    expect(byBody.aiAccess?.llms).toEqual({ state: "missing", reason: "soft_404" });
+    const byTag = await run({ ...base, "/llms.txt": { status: 200, headers: text, body: "<HTML><body>x</body></HTML>" } });
+    expect(byTag.aiAccess?.llms).toEqual({ state: "missing", reason: "soft_404" });
+  });
   it("llms.txt is blocked when robots.txt keeps our crawler out, error on a server failure", async () => {
     const blocked = await run({ ...base, "/robots.txt": { status: 200, headers: text, body: "User-agent: WisentryBot\nDisallow: /llms.txt\n" }, "/llms.txt": { status: 200, headers: text, body: "# x" } });
     expect(blocked.aiAccess?.llms).toEqual({ state: "blocked" });
