@@ -39,7 +39,7 @@ import { createPrivacyRoutes } from "../privacy/routes";
 import { startSweeper } from "../privacy/retention";
 import { createSeoRoutes } from "../seo/routes";
 import { fetchTransport, loadGscConfig } from "../seo/gsc/auth";
-import { runGscPull } from "../seo/gsc/run";
+import { runGscPull, type GscRunDeps } from "../seo/gsc/run";
 import { runGa4Pull } from "../traffic/ga4/run";
 import { pgGa4Store } from "../traffic/ga4/store-pg";
 import { pgCrawlerStore } from "../traffic/logs/store-pg";
@@ -48,7 +48,8 @@ import { pgGscStore } from "../seo/gsc/store-pg";
 import { pgCrawlStore } from "../seo/store-pg";
 import { pgMatchStore } from "../seo/match-store-pg";
 import { rankPrompts } from "../seo/prompt-research";
-import { runCrawlForProject } from "../seo/trigger";
+import { runCrawlForProject, type CrawlTriggerDeps } from "../seo/trigger";
+import { createGscPullWorkflow, createSeoCrawlWorkflow, seoSchedulesEnabled } from "../seo/workflow";
 import { dnsLookup, nodeTransport, USER_AGENT } from "../brief/transport";
 import { createMonitorRoutes } from "../monitor/routes";
 import { createRealMonitorDeps } from "../monitor/real";
@@ -128,6 +129,11 @@ const monitorRoutes = monitorDeps
     })
   : [];
 
+// SEO crawl and Search Console schedules: off unless SEO_SCHEDULES_ENABLED is 1 or true. Nothing fires until the agents server is deployed.
+const seoSchedules = seoSchedulesEnabled(process.env);
+const seoCrawlDeps: CrawlTriggerDeps = { store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500 };
+// The key is read per run through the getter, never at boot; with GSC_KEY_FILE unset a run answers "not_configured" and calls nothing.
+const seoGscDeps: GscRunDeps = { get config() { return loadGscConfig(process.env, (p) => readFileSync(p, "utf8")); }, transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty) };
 const pageWatchDeps = createPageWatchDeps(pool);
 
 export const mastra = buildMastra({
@@ -155,13 +161,13 @@ export const mastra = buildMastra({
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
-  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), pullGsc: (i) => runGscPull({ config: loadGscConfig(process.env, (p) => readFileSync(p, "utf8")), transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), checkAccessible: true }, i), crawlProject: (projectId) => runCrawlForProject({ store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500 }, projectId) }) },
+  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), pullGsc: (i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps) } } : {}) },
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps) } : {}) },
-  access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
+  access: { store: projectStore, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
 mastraRef = mastra;
