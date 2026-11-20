@@ -36,6 +36,51 @@ describe("fetchPage", () => {
     expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "robots_disallowed" });
     expect(d.calls.some((c) => c.startsWith("example.com/@"))).toBe(false);
   });
+  describe("robots.txt that cannot be read", () => {
+    const pageRoute = { "example.com/": html };
+    it.each([503, 500, 429])("robots.txt %i: the page is not requested, robots_unreachable", async (status) => {
+      const d = deps({ ...pageRoute, "example.com/robots.txt": { status } });
+      expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "robots_unreachable" });
+      expect(d.calls.some((c) => c.startsWith("example.com/@"))).toBe(false);
+    });
+    it("robots.txt network error: robots_unreachable, page not requested", async () => {
+      const d = deps(pageRoute);
+      const inner = d.transport;
+      d.transport = async (req) => { if (req.url.pathname === "/robots.txt") throw new Error("reset"); return inner(req); };
+      expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "robots_unreachable" });
+      expect(d.calls.some((c) => c.startsWith("example.com/@"))).toBe(false);
+    });
+    it("robots.txt DNS error: robots_unreachable, page not requested", async () => {
+      const d = deps(pageRoute);
+      d.lookup = async () => { throw new Error("nxdomain"); };
+      expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "robots_unreachable" });
+      expect(d.calls).toEqual([]);
+    });
+    it.each([404, 410, 403, 401])("robots.txt %i means no restriction: the page is fetched", async (status) => {
+      const d = deps({ ...pageRoute, "example.com/robots.txt": { status } });
+      expect(await fetchPage("https://example.com/", d)).toMatchObject({ ok: true, status: 200 });
+    });
+    it("a 200 that disallows us gives robots_disallowed, and a 200 that allows fetches the page", async () => {
+      const text = { "content-type": "text/plain" };
+      const no = deps({ ...pageRoute, "example.com/robots.txt": { status: 200, headers: text, body: "User-agent: WisentryBot\nDisallow: /" } });
+      expect(await fetchPage("https://example.com/", no)).toEqual({ ok: false, reason: "robots_disallowed" });
+      const yes = deps({ ...pageRoute, "example.com/robots.txt": { status: 200, headers: text, body: "User-agent: *\nAllow: /" } });
+      expect(await fetchPage("https://example.com/", yes)).toMatchObject({ ok: true });
+    });
+    it("a robots.txt timeout stays a timeout (unchanged)", async () => {
+      const d = deps({ ...pageRoute, "example.com/robots.txt": () => new Promise<never>(() => {}) });
+      d.transport = (req) => new Promise((_, rej) => req.signal.addEventListener("abort", () => rej(new Error("aborted"))));
+      d.timeoutMs = 30;
+      expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "timeout" });
+    });
+    it("a cached 503 gives one robots request and two robots_unreachable results", async () => {
+      const d = deps({ ...pageRoute, "example.com/a": html, "example.com/robots.txt": { status: 503 } });
+      d.robotsCache = new Map();
+      expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "robots_unreachable" });
+      expect(await fetchPage("https://example.com/a", d)).toEqual({ ok: false, reason: "robots_unreachable" });
+      expect(d.calls.filter((c) => c.includes("/robots.txt"))).toHaveLength(1);
+    });
+  });
   it.each([
     ["ftp://example.com/", "invalid_url"], ["file:///etc/passwd", "invalid_url"], ["javascript:alert(1)", "invalid_url"], ["not a url", "invalid_url"],
     ["https://user:pw@example.com/", "invalid_url"], ["https://example.com:8080/", "invalid_url"],
@@ -74,11 +119,12 @@ describe("fetchPage", () => {
     d.timeoutMs = 80;
     expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "timeout" });
   });
-  it("maps transport and DNS errors to typed reasons, never throws", async () => {
-    const d = deps({}); d.transport = async () => { throw new Error("ECONNRESET with secret detail"); };
+  it("maps page transport errors to a typed reason, never throws; a DNS error on the host is seen first as an unreadable robots.txt", async () => {
+    const d = deps({}); const inner = d.transport;
+    d.transport = async (req) => { if (req.url.pathname === "/robots.txt") return inner(req); throw new Error("ECONNRESET with secret detail"); };
     expect(await fetchPage("https://example.com/", d)).toEqual({ ok: false, reason: "network_error" });
     const e = deps({}); e.lookup = async () => { throw new Error("ENOTFOUND"); };
-    expect(await fetchPage("https://example.com/", e)).toEqual({ ok: false, reason: "dns_error" });
+    expect(await fetchPage("https://example.com/", e)).toEqual({ ok: false, reason: "robots_unreachable" });
   });
   it("connects to the vetted IP it resolved (pinning)", async () => {
     const d = deps({ "example.com/": html }, { "example.com": ["93.184.216.34"] });

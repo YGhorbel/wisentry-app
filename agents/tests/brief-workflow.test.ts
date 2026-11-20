@@ -146,6 +146,13 @@ describe("briefFromSite", () => {
       void result.catch(() => {});
     });
   });
+  it("a robots.txt that cannot be read -> needs_description with reason robots_unreachable, no extraction", async () => {
+    const { run, calls } = setup({ fetchPage: async () => ({ ok: false, reason: "robots_unreachable" }) });
+    const r = await run();
+    expect(r).toMatchObject({ status: "needs_description", reason: "robots_unreachable" });
+    expect(r.metrics.fetchFailure).toBe("robots_unreachable");
+    expect(calls.extract).toBe(0);
+  });
   it("invalid URL -> needs_description, nothing called", async () => {
     const { run, calls } = setup();
     const r = await run("ftp://x");

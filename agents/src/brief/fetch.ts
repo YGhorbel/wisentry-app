@@ -4,7 +4,7 @@ import { robotsAllows } from "./robots";
 import { isPublicAddress } from "./ssrf";
 
 export type FetchFailure =
-  | "invalid_url" | "blocked_address" | "robots_disallowed" | "too_many_redirects" | "too_large"
+  | "invalid_url" | "blocked_address" | "robots_disallowed" | "robots_unreachable" | "too_many_redirects" | "too_large"
   | "timeout" | "bad_content_type" | "http_error" | "network_error" | "dns_error";
 export type FetchResult =
   | { ok: true; finalUrl: string; status: number; html: string; /** Addresses requested before the final one, in order (empty when there was no redirect). */ chain?: string[]; /** The X-Robots-Tag response header of the final response, when it sent one. */ xRobotsTag?: string }
@@ -110,8 +110,9 @@ export async function fetchPage(rawUrl: string, deps: FetchDeps): Promise<FetchR
       const robotsUrl = new URL("/robots.txt", url);
       const robots = await robotsReply(robotsUrl, deps, ctrl.signal, headers).catch((e) => {
         if (e instanceof Fail && (e.reason === "blocked_address" || e.reason === "timeout")) throw e;
-        return null; // robots.txt missing or unreadable: no restriction
+        throw new Fail("robots_unreachable"); // a network or DNS error on robots.txt: unreadable means do not fetch (RFC 9309)
       });
+      if (robots && (robots.status >= 500 || robots.status === 429)) throw new Fail("robots_unreachable"); // 5xx and 429 are unreadable; other 4xx mean no robots.txt. A 3xx is left as before.
       if (robots && robots.status === 200 && !robotsAllows(robots.body, deps.userAgent, url.pathname + url.search)) throw new Fail("robots_disallowed");
       const res = deps.robotsCache && url.pathname === "/robots.txt" && !url.search ? await robotsReply(url, deps, ctrl.signal, headers) : await get(url, deps, ctrl.signal, headers);
       if (res.status >= 300 && res.status < 400 && res.headers.location) {
