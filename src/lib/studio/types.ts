@@ -1,5 +1,5 @@
 /**
- * Data contract for Wisentry Studio (brick ST1, issue #129). The founder builds every screen (ST5); this file is only the shapes the
+ * Data contract for Wisentry Studio (brick ST1, issue #129). The team builds every screen (UI bricks); this file is only the shapes the
  * agents server will return (playground threads, result cards, panel items, schedule rows, plugin rows, library items).
  * Same pattern as `src/lib/dashboard/report.ts`: types, zod schemas for boundaries, and labelled SAMPLE data in `sample.ts`.
  * The agent never invents layout: it picks a `widgetId` from `src/lib/dashboard/widget-registry.ts` and fills `data`.
