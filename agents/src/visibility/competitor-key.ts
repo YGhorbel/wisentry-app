@@ -1,4 +1,4 @@
-import { hostFrom, slug } from "./seed";
+import { hostFrom, slug } from "./names";
 
 /**
  * The one place that decides a competitor's identity: its host (lowercased, no "www.") when it has one, else the slug of its name.

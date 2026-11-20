@@ -1,4 +1,4 @@
-import { hostFrom } from "./seed";
+import { hostFrom } from "./names";
 import { TargetError, type AnswerTarget, type AskOpts, type AskResult } from "./targets";
 import type { Citation } from "./types";
 

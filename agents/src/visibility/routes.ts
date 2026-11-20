@@ -8,7 +8,8 @@ import { competitorKey } from "./competitor-key";
 import { ENGINES, findEngine, isSelectableEngine } from "./engines";
 import { fanoutRollup } from "./fanout";
 import { citationChanges, contentGaps, sourceGaps } from "./gaps";
-import { hostFrom, namesIn, promptHash, seedFromBrief, type SuggestPrompts } from "./seed";
+import { hostFrom } from "./names";
+import { namesIn, promptHash, seedFromBrief, type SuggestPrompts } from "./seed";
 import type { VisStore } from "./store";
 import { VisError, newEntityId, newPromptId, type Entity, type Prompt } from "./types";
 
