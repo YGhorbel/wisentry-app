@@ -1,0 +1,111 @@
+/**
+ * Visualise service (brick ST2, issue #129). Code only, no model: given a widget id from the dashboard registry and a project, it
+ * reads the existing V1 dashboard contract (`DashboardSource`, sample today and live later) and returns a typed Studio panel item.
+ * Covers three widgets: share of voice, visibility, sentiment. Unknown ids are rejected before any read. Empty and error states pass
+ * through; numbers are never invented. Logs: this file does not log, and error codes carry no message text.
+ */
+import { z } from "zod";
+import { isWidgetId } from "@/lib/dashboard/widget-registry";
+import { shareSlices } from "@/lib/dashboard/share-of-voice";
+import type { DashboardSource, MentionsView, Sourced } from "@/lib/dashboard/source/types";
+import type { ModelFilter, RangeDays } from "@/lib/dashboard/data";
+import { MODELS } from "@/lib/dashboard/data";
+import { PanelItemSchema, type PanelItem } from "./types";
+
+export const VISUALISE_WIDGETS = ["share", "visibility", "sentiment"] as const;
+export type VisualiseWidget = (typeof VISUALISE_WIDGETS)[number];
+
+const unit = z.number().min(0).max(1);
+const common = { range: z.union([z.literal(7), z.literal(30), z.literal(90)]), model: z.string().min(1) };
+
+/** `data` for the share widget: brand plus the top competitors, the long tail folded into "Others". `value` is mentions, `share` is 0 to 1. */
+export const ShareDataSchema = z.object({
+  ...common, total: z.number().int().min(0),
+  slices: z.array(z.object({ name: z.string().min(1), value: z.number().int().min(0), share: unit, isBrand: z.boolean() })),
+});
+/** `data` for the visibility widget: the share of answers that named each company, 0 to 1, best first. */
+export const VisibilityDataSchema = z.object({
+  ...common, rows: z.array(z.object({ name: z.string().min(1), domain: z.string(), isBrand: z.boolean(), visibility: unit })),
+});
+/** `data` for the sentiment widget: the brand's score now, its change over the range, and the daily series. Scores are 0 to 1. */
+export const SentimentDataSchema = z.object({
+  ...common, brandScore: unit, change: z.number(),
+  series: z.array(z.object({ date: z.string().min(1), value: unit })),
+  rows: z.array(z.object({ name: z.string().min(1), isBrand: z.boolean(), score: unit })),
+});
+export type ShareData = z.infer<typeof ShareDataSchema>;
+export type VisibilityData = z.infer<typeof VisibilityDataSchema>;
+export type SentimentData = z.infer<typeof SentimentDataSchema>;
+
+const InputSchema = z.object({
+  projectId: z.string().min(1), range: z.union([z.literal(7), z.literal(30), z.literal(90)]),
+  model: z.enum(["all", ...MODELS.map((m) => m.id)] as [string, ...string[]]),
+});
+
+export type VisualiseInput = { projectId: string; widgetId: string; range?: RangeDays; model?: ModelFilter };
+export type VisualiseResult =
+  | { status: "ok"; item: PanelItem }
+  | { status: "empty"; reason: "no_brand" | "no_runs" | "no_data" }
+  | { status: "error"; code: "unknown_widget" | "unsupported_widget" | "bad_input" | "unavailable" | "rate_limited" | "bad_data" };
+
+const clamp = (n: number) => Math.min(1, Math.max(0, n));
+const round = (n: number) => Math.round(n * 10000) / 10000;
+
+function build(widget: VisualiseWidget, m: MentionsView, range: RangeDays, model: string): { title: string; data: unknown } {
+  const ctx = { range, model };
+  if (widget === "share") {
+    const slices = shareSlices(m.share.entries);
+    const total = slices.reduce((s, x) => s + x.value, 0);
+    return {
+      title: `Share of voice, ${range} days`,
+      data: { ...ctx, total, slices: slices.map((s) => ({ name: s.name, value: s.value, share: total === 0 ? 0 : round(s.value / total), isBrand: s.emphasis })) },
+    };
+  }
+  if (widget === "visibility") {
+    const rows = m.snapshot.companies.map((c) => ({ name: c.name, domain: c.domain, isBrand: c.isBrand, visibility: round(clamp(c.totals.visibility)) }));
+    rows.sort((a, b) => b.visibility - a.visibility || a.name.localeCompare(b.name));
+    return { title: `Visibility by brand, ${range} days`, data: { ...ctx, rows } };
+  }
+  const card = m.snapshot.cards.sentiment;
+  return {
+    title: `Sentiment, ${range} days`,
+    data: {
+      ...ctx, brandScore: round(clamp(card.value)), change: round(card.change),
+      series: card.series.map((p) => ({ date: p.date, value: round(clamp(p.value)) })),
+      rows: m.snapshot.companies.map((c) => ({ name: c.name, isBrand: c.isBrand, score: round(clamp(c.totals.sentiment)) })),
+    },
+  };
+}
+
+const SCHEMAS = { share: ShareDataSchema, visibility: VisibilityDataSchema, sentiment: SentimentDataSchema } as const;
+
+export async function visualise(source: DashboardSource, input: VisualiseInput): Promise<VisualiseResult> {
+  if (!isWidgetId(input.widgetId)) return { status: "error", code: "unknown_widget" };
+  const widget = (VISUALISE_WIDGETS as readonly string[]).includes(input.widgetId) ? (input.widgetId as VisualiseWidget) : null;
+  if (!widget) return { status: "error", code: "unsupported_widget" };
+  const parsed = InputSchema.safeParse({ projectId: input.projectId, range: input.range ?? 30, model: input.model ?? "all" });
+  if (!parsed.success) return { status: "error", code: "bad_input" };
+  const { projectId, range, model } = parsed.data;
+
+  let res: Sourced<MentionsView>;
+  try {
+    res = await source.mentions({ projectId, range, model: model as ModelFilter });
+  } catch {
+    return { status: "error", code: "unavailable" };
+  }
+  if (res.status === "empty") return { status: "empty", reason: res.reason };
+  if (res.status === "error") return { status: "error", code: res.code };
+
+  const { title, data } = build(widget, res.data, range, model);
+  const checked = SCHEMAS[widget].safeParse(data);
+  if (!checked.success) return { status: "error", code: "bad_data" };
+  const item = PanelItemSchema.safeParse({
+    id: `pnl_${widget}_${range}_${model}`,
+    widgetId: widget,
+    title: res.isSample ? `[SAMPLE] ${title}` : title,
+    data: checked.data,
+    source: res.isSample ? { kind: "sample", label: "[SAMPLE] example visibility runs" } : { kind: "visibility_runs", label: "Visibility runs" },
+    refreshedAt: res.asOf, sample: res.isSample,
+  });
+  return item.success ? { status: "ok", item: item.data } : { status: "error", code: "bad_data" };
+}
