@@ -7,6 +7,7 @@ import type { SearchRow } from "./gsc/client";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
 import type { CrawlerStore } from "../traffic/logs/store";
 import { botNote, crawlEvidence, ROBOTS_UNREACHABLE_HELP } from "./ai-access";
+import { createRunnerRoutes, type RunnerDeps } from "./runner-routes";
 import type { PromptResearchResult } from "./prompt-research";
 import type { PullWithRefresh, RefreshFn } from "./prompt-refresh";
 import { CRAWL_RUN_ID_RE, type CrawlStore, type StoredCrawl } from "./store";
@@ -34,6 +35,8 @@ export type SeoRouteDeps = {
   /** When set, GET /seo/prompt-research is registered (read-only, no consent needed: it spends nothing and stores nothing). */
   /** A14 log counts, read for the AI access evidence. Without it the evidence is null. */
   crawlerLogs?: CrawlerStore;
+  /** When set, POST /seo/gsc/match (A6) and POST /seo/prompt-candidates (A13) are registered, behind a per-project lease. */
+  runners?: RunnerDeps;
   now?: () => Date;
   rankPrompts?: (input: { projectId: string; days?: number }) => Promise<PromptResearchResult>;
 };
@@ -98,6 +101,7 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
     aiAccessRoute(deps),
     ...(deps.rankPrompts ? [promptResearchRoute(deps.rankPrompts, deps.internalToken)] : []),
     ...(deps.refreshPrompts ? [refreshRoute(deps.refreshPrompts, deps.internalToken)] : []),
+    ...(deps.runners ? createRunnerRoutes(deps.runners, deps.internalToken) : []),
   ];
 }
 
