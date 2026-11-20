@@ -1,8 +1,10 @@
 import type { Mastra } from "@mastra/core/mastra";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { logFailure } from "../brief/log";
 import { sha256 } from "../listener/post";
 import { runGscPull, type GscRunDeps } from "./gsc/run";
+import type { RefreshFn } from "./prompt-refresh";
 import { runCrawlForProject, type CrawlTriggerDeps } from "./trigger";
 
 /**
@@ -21,7 +23,8 @@ export const seoSchedulesEnabled = (env: Record<string, string | undefined>): bo
 const Input = z.object({ projectId: z.string().min(1).max(200) });
 const num = z.number();
 const CrawlOut = z.object({ status: z.string(), runId: z.string().optional(), pages: num.optional(), capped: z.boolean().optional(), blockedByRobots: num.optional(), counts: z.record(z.string(), num).optional() });
-const GscOut = z.object({ status: z.string(), id: z.string().optional(), queries: num.optional(), pages: num.optional(), sitemaps: num.optional(), inspections: num.optional(), inspectionErrors: num.optional() });
+const RefreshOut = z.object({ match: z.string(), pullId: z.string().optional(), matched: num.optional(), unmatched: num.optional(), candidates: z.string(), created: num.optional(), skipped: z.record(z.string(), num).optional() });
+const GscOut = z.object({ status: z.string(), id: z.string().optional(), queries: num.optional(), pages: num.optional(), sitemaps: num.optional(), inspections: num.optional(), inspectionErrors: num.optional(), refresh: RefreshOut.optional() });
 
 export function createSeoCrawlWorkflow(deps: CrawlTriggerDeps) {
   const run = createStep({
@@ -34,12 +37,16 @@ export function createSeoCrawlWorkflow(deps: CrawlTriggerDeps) {
   return createWorkflow({ id: SEO_CRAWL_WORKFLOW, inputSchema: Input, outputSchema: CrawlOut }).then(run).commit();
 }
 
-export function createGscPullWorkflow(deps: GscRunDeps) {
+/** `refresh`, when given, runs after an `ok` pull only (A6 match, then A13 candidates if enabled). It adds counts to the output and never changes the pull result. */
+export function createGscPullWorkflow(deps: GscRunDeps, refresh?: RefreshFn) {
   const run = createStep({
     id: "run", inputSchema: Input, outputSchema: GscOut,
     execute: async ({ inputData }) => {
       const r = await runGscPull(deps, { projectId: inputData.projectId });
-      return r.status === "ok" ? { status: r.status, id: r.id, queries: r.queries, pages: r.pages, sitemaps: r.sitemaps, inspections: r.inspections, inspectionErrors: r.inspectionErrors } : { status: r.status };
+      if (r.status !== "ok") return { status: r.status };
+      const pulled = { status: r.status, id: r.id, queries: r.queries, pages: r.pages, sitemaps: r.sitemaps, inspections: r.inspections, inspectionErrors: r.inspectionErrors };
+      if (!refresh) return pulled;
+      try { return { ...pulled, refresh: await refresh({ projectId: inputData.projectId }) }; } catch (e) { logFailure("seo.gsc.refresh", e); return pulled; }
     },
   });
   return createWorkflow({ id: GSC_PULL_WORKFLOW, inputSchema: Input, outputSchema: GscOut }).then(run).commit();

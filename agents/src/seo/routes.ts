@@ -4,11 +4,11 @@ import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
 import { DEFAULT_GSC_SITE } from "./gsc/auth";
 import type { SearchRow } from "./gsc/client";
-import type { GscRunResult, RunGscInput } from "./gsc/run";
 import { windowDays, type GscStore, type StoredGscPull } from "./gsc/store";
 import type { CrawlerStore } from "../traffic/logs/store";
 import { botNote, crawlEvidence, ROBOTS_UNREACHABLE_HELP } from "./ai-access";
 import type { PromptResearchResult } from "./prompt-research";
+import type { PullWithRefresh, RefreshFn } from "./prompt-refresh";
 import { CRAWL_RUN_ID_RE, type CrawlStore, type StoredCrawl } from "./store";
 import type { CrawlTriggerResult } from "./trigger";
 import type { CrawlIssue, Severity } from "./types";
@@ -20,7 +20,9 @@ const EXAMPLE_PAGES = 5;
 export type SeoRouteDeps = {
   gsc: GscStore; crawl: CrawlStore; internalToken: string;
   /** When set, POST /seo/gsc/pull is registered. Left out, the route does not exist. */
-  pullGsc?: (input: RunGscInput) => Promise<GscRunResult>;
+  pullGsc?: PullWithRefresh;
+  /** When set, POST /seo/prompt-research/refresh is registered: it re-runs the A6 match (and A13 when enabled) on the stored pull, with no Google call. */
+  refreshPrompts?: RefreshFn;
   /** The only property the pull route accepts (the service-account key is server-wide). Defaults to DEFAULT_GSC_SITE until a per-project mapping exists. */
   allowedSiteUrl?: string;
   /** The project's stored gsc_property. When set it is the only property the pull route accepts for that project; unset keeps allowedSiteUrl. */
@@ -93,6 +95,7 @@ export function createSeoRoutes(deps: SeoRouteDeps) {
     ...(deps.crawlProject ? [crawlRoute(deps.crawlProject, deps.internalToken)] : []),
     aiAccessRoute(deps),
     ...(deps.rankPrompts ? [promptResearchRoute(deps.rankPrompts, deps.internalToken)] : []),
+    ...(deps.refreshPrompts ? [refreshRoute(deps.refreshPrompts, deps.internalToken)] : []),
   ];
 }
 
@@ -135,6 +138,20 @@ function promptResearchRoute(rank: NonNullable<SeoRouteDeps["rankPrompts"]>, int
       const out = await rank({ projectId: id.projectId, days: q.data.days });
       return c.json({ ...out, ranked: out.ranked.slice(0, MAX_RESEARCH_ROWS) });
     } catch (e) { logFailure("seo.prompt-research", e); return c.json({ error: "Unavailable" }, 503); }
+  } });
+}
+
+const RefreshBody = z.object({ days: z.number().int().min(1).max(480).optional() });
+
+/** POST /seo/prompt-research/refresh {days?}: re-run the match on the caller's stored pull (never a project id from the body). No Google call and no lease: the match replaces one pull's rows, so a repeat is harmless. The reply holds counts only. */
+function refreshRoute(refresh: RefreshFn, internalToken: string) {
+  return registerApiRoute("/seo/prompt-research/refresh", { method: "POST", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    const raw = await c.req.json().catch(() => ({}));
+    const body = RefreshBody.safeParse(raw ?? {});
+    if (!body.success) return c.json({ error: "Invalid request" }, 400);
+    try { return c.json(await refresh({ projectId: id.projectId, days: body.data.days })); } catch (e) { logFailure("seo.prompt-research.refresh", e); return c.json({ error: "Unavailable" }, 503); }
   } });
 }
 
