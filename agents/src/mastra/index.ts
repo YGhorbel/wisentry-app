@@ -37,6 +37,9 @@ import { spendCapsFromEnv } from "../spend/config";
 import { deleteProjectData, exportProjectData } from "../privacy/delete";
 import { createPrivacyRoutes } from "../privacy/routes";
 import { startSweeper } from "../privacy/retention";
+import { fetchTransport as fetchBingTransport, loadBingConfig } from "../seo/bing/auth";
+import { pgBingStore } from "../seo/bing/store-pg";
+import type { BingRunDeps } from "../seo/bing/run";
 import { createSeoRoutes } from "../seo/routes";
 import { fetchTransport, loadGscConfig } from "../seo/gsc/auth";
 import { createProjectSiteService } from "../projects/site";
@@ -48,10 +51,12 @@ import { createTrafficRoutes } from "../traffic/routes";
 import { pgGscStore } from "../seo/gsc/store-pg";
 import { pgCrawlStore } from "../seo/store-pg";
 import { pgMatchStore } from "../seo/match-store-pg";
+import { runPromptMatch } from "../seo/match-run";
+import { runPromptCandidates } from "../seo/prompt-candidates";
 import { rankPrompts } from "../seo/prompt-research";
 import { promptCandidatesAuto, refreshPromptResearch, withRefresh, type RefreshFn } from "../seo/prompt-refresh";
 import { runCrawlForProject, type CrawlTriggerDeps } from "../seo/trigger";
-import { createGscPullWorkflow, createSeoCrawlWorkflow, seoSchedulesEnabled } from "../seo/workflow";
+import { createBingPullWorkflow, createGscPullWorkflow, createSeoCrawlWorkflow, seoSchedulesEnabled } from "../seo/workflow";
 import { dnsLookup, nodeTransport, USER_AGENT } from "../brief/transport";
 import { createStudioRoutes } from "../studio/routes";
 import { createMonitorRoutes } from "../monitor/routes";
@@ -141,6 +146,8 @@ const seoGscDeps: GscRunDeps = { get config() { return loadGscConfig(process.env
 // After a pull (route and schedule) the A6 match runs on it; A13 candidates only when PROMPT_CANDIDATES_AUTO is 1 or true. No model, no network.
 const candidatesAuto = promptCandidatesAuto(process.env);
 const refreshPrompts: RefreshFn = (i) => refreshPromptResearch({ gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool), candidatesAuto }, i);
+// The Bing key is read per run through the getter, never at boot; with BING_WEBMASTER_KEY unset a run answers "not_configured" and calls nothing.
+const seoBingDeps: BingRunDeps = { get config() { return loadBingConfig(process.env); }, transport: fetchBingTransport, store: pgBingStore(pool), leases: pgLeases(pool), siteUrl: seoCrawlDeps.siteUrl };
 const pageWatchDeps = createPageWatchDeps(pool);
 
 export const mastra = buildMastra({
@@ -168,14 +175,14 @@ export const mastra = buildMastra({
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
-  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), production: process.env.DEPLOY_ENV === "production", pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts) } } : {}) },
+  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), production: process.env.DEPLOY_ENV === "production", pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, runners: { match: (i) => runPromptMatch({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), candidates: (i) => runPromptCandidates({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), leases: pgLeases(pool) }, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts), bingPullRun: createBingPullWorkflow(seoBingDeps) } } : {}) },
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8") }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps) } : {}) },
-  access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
+  access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
 mastraRef = mastra;
