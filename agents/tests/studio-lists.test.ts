@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { createStudioRoutes } from "../src/studio/routes";
 import { listPlugins, listSchedules, SCHEDULE_JOBS, PLUGIN_IDS } from "../src/studio/lists";
 import { ensureProjectSchedules } from "../src/mastra/schedules";
+import { bingPullScheduleIdFor } from "../src/seo/workflow";
 import { createMonitorWorkflow } from "../src/monitor/workflow";
 import { makeWorld } from "./helpers/monitor-fakes";
 
@@ -11,10 +12,10 @@ const token = "t".repeat(32);
 const noFile = (): string => { throw new Error("no file"); };
 
 describe("studio schedules list", () => {
-  it("lists the six system jobs, all off with no next run, when nothing is scheduled", async () => {
+  it("lists the seven system jobs, all off with no next run, when nothing is scheduled", async () => {
     const rows = await listSchedules({ get: async () => null }, "proj-a");
     expect(rows.map((r) => r.job)).toEqual([...SCHEDULE_JOBS]);
-    expect(SCHEDULE_JOBS).toEqual(["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull"]);
+    expect(SCHEDULE_JOBS).toEqual(["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull", "bing_pull"]);
     for (const r of rows) expect(r).toMatchObject({ kind: "system", status: "off", nextRunAt: null });
     expect(rows.every((r) => r.label.length > 0)).toBe(true);
   });
@@ -22,9 +23,11 @@ describe("studio schedules list", () => {
   it("reads status and next run from the project's own schedule ids", async () => {
     const asked: string[] = [];
     const rows = await listSchedules({ get: async (id) => { asked.push(id); return id.startsWith("schedule_monitor-") ? { status: "active", nextFireAt: Date.parse("2026-11-19T09:00:00Z") } : id.startsWith("schedule_gscpull-") ? { status: "paused", nextFireAt: 5 } : null; } }, "proj-a");
-    expect(asked).toHaveLength(6);
+    expect(asked).toHaveLength(7);
     expect(rows.find((r) => r.job === "monitor")).toMatchObject({ status: "on", nextRunAt: "2026-11-19T09:00:00.000Z" });
     expect(rows.find((r) => r.job === "gsc_pull")).toMatchObject({ status: "off", nextRunAt: null });
+    expect(asked).toContain(`schedule_${bingPullScheduleIdFor("proj-a")}`);
+    expect(rows.find((r) => r.job === "bing_pull")).toMatchObject({ label: "Bing Webmaster pull", status: "off", nextRunAt: null });
   });
 
   it("sees a real Mastra schedule created by ensureProjectSchedules", async () => {
@@ -88,7 +91,7 @@ describe("studio routes", () => {
   it("returns rows for a trusted caller", async () => {
     const s = await call(routes, "/studio/schedules", ok);
     expect(s.status).toBe(200);
-    expect(s.body.rows).toHaveLength(6);
+    expect(s.body.rows).toHaveLength(7);
     const p = await call(routes, "/studio/plugins", ok);
     expect(p.body.rows.find((r: { id: string }) => r.id === "linkup").status).toBe("configured");
   });

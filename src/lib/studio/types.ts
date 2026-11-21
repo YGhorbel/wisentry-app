@@ -44,8 +44,8 @@ export const PlaygroundViewSchema = PlaygroundSummarySchema.extend({
 });
 export type PlaygroundView = z.infer<typeof PlaygroundViewSchema>;
 
-/** The six system jobs of `agents/src/mastra/schedules.ts`. User-defined prompts are a later brick, so `kind` is only "system" for now. */
-export const SCHEDULE_JOBS = ["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull"] as const;
+/** The seven system jobs of `agents/src/mastra/schedules.ts`. User-defined prompts are a later brick, so `kind` is only "system" for now. */
+export const SCHEDULE_JOBS = ["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull", "bing_pull"] as const;
 export type ScheduleJob = (typeof SCHEDULE_JOBS)[number];
 export const ScheduleRowSchema = z.object({
   job: z.enum(SCHEDULE_JOBS), kind: z.literal("system"), label: z.string().min(1),

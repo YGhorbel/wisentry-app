@@ -32,11 +32,11 @@ describe("studio lists (UI2)", () => {
     expect(screen.getByText(/Sample data/)).toBeTruthy();
   });
 
-  it("shows six sample schedules, off rows say Not scheduled", () => {
+  it("shows seven sample schedules, off rows say Not scheduled", () => {
     render(<StudioListPage kind="scheduled" live={false} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Scheduled");
     expect(screen.getAllByRole("listitem")).toHaveLength(SAMPLE_SCHEDULES.rows.length);
-    expect(screen.getAllByText("Not scheduled")).toHaveLength(2);
+    expect(screen.getAllByText("Not scheduled")).toHaveLength(3);
     expect(screen.getAllByText("On")).toHaveLength(4);
     expect(document.querySelectorAll("time[datetime]")).toHaveLength(4);
   });

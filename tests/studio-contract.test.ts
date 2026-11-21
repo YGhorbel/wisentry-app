@@ -30,8 +30,8 @@ describe("studio contract", () => {
     expect(PanelItemSchema.safeParse({ ...ok, source: undefined }).success).toBe(false);
     expect(PanelItemSchema.safeParse({ ...ok, refreshedAt: "yesterday" }).success).toBe(false);
   });
-  it("schedules cover the six system jobs once each, none user-defined", () => {
-    expect(SCHEDULE_JOBS).toEqual(["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull"]);
+  it("schedules cover the seven system jobs once each, none user-defined", () => {
+    expect(SCHEDULE_JOBS).toEqual(["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull", "bing_pull"]);
     expect(SAMPLE_SCHEDULES.rows.map((r) => r.job).sort()).toEqual([...SCHEDULE_JOBS].sort());
     for (const r of SAMPLE_SCHEDULES.rows) expect(r.kind).toBe("system");
   });
