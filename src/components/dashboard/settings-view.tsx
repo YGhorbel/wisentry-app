@@ -73,6 +73,7 @@ export function PromptsSettings() {
                 type="button"
                 role="switch"
                 aria-checked={enabled[prompt.id]}
+                aria-label={`Track prompt: ${prompt.text}`}
                 onClick={() => setEnabled((current) => ({ ...current, [prompt.id]: !current[prompt.id] }))}
                 className={`relative h-5 w-9 rounded-full ${enabled[prompt.id] ? "bg-azure" : "bg-line"}`}
               >
@@ -109,6 +110,7 @@ export function LlmsSettings() {
                 type="button"
                 role="switch"
                 aria-checked={on[model.id]}
+                aria-label={`Include ${model.label}`}
                 onClick={() => setOn((current) => ({ ...current, [model.id]: !current[model.id] }))}
                 className={`relative h-5 w-9 rounded-full ${on[model.id] ? "bg-azure" : "bg-line"}`}
               >
