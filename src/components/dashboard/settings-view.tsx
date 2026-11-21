@@ -56,6 +56,15 @@ export function PromptsSettings() {
     <>
       <PageHeader title="Prompts" subtitle="Questions the sample run evaluates." />
       <Note />
+      <p className="mb-3 text-sm">
+        <Link
+          href={sectionHref("searches", "prompt-research")}
+          className="inline-flex min-h-11 items-center underline hover:text-foreground"
+        >
+          Suggested by research
+        </Link>{" "}
+        <span className="text-muted-foreground">Questions ranked by Search Console signal, in Searches.</span>
+      </p>
       <Panel>
         <ul className="divide-y divide-line">
           {PROMPTS.map((prompt) => (

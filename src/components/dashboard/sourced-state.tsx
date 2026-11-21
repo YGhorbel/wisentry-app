@@ -83,14 +83,16 @@ type Props<T> = {
   onRetry?: () => void;
   /** Override the single action shown for an empty reason. */
   emptyActions?: Partial<Record<EmptyReason, EmptyAction>>;
+  /** Override the title and hint shown for an empty reason. */
+  emptyTitles?: Partial<Record<EmptyReason, { title: string; hint: string }>>;
 };
 
 /** One wrapper for every list or widget: loading, empty, error, or data plus a SAMPLE or Live badge. */
-export function SourcedState<T>({ value, children, onRetry, emptyActions }: Props<T>) {
+export function SourcedState<T>({ value, children, onRetry, emptyActions, emptyTitles }: Props<T>) {
   if (!value) return <StateSkeleton />;
   if (value.status === "error") return <ErrorState code={value.code} onRetry={onRetry} />;
   if (value.status === "empty") {
-    const e = EMPTY[value.reason];
+    const e = { ...EMPTY[value.reason], ...emptyTitles?.[value.reason] };
     const action = emptyActions?.[value.reason] ?? e.action;
     return (
       <div className="min-w-0 max-w-full">
