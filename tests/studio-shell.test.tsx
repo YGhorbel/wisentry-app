@@ -10,6 +10,7 @@ import { SAMPLE_PLAYGROUNDS, STARTER_PROMPTS } from "@/lib/studio";
 let pathname = "/studio";
 vi.mock("next/navigation", () => ({
   usePathname: () => pathname,
+  useSearchParams: () => new URLSearchParams(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
