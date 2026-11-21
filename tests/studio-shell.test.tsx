@@ -95,11 +95,12 @@ describe("studio shell and home (UI1)", () => {
     expect(screen.getByText(/Connect real data in Plugins/)).toBeTruthy();
   });
 
-  it("has a skip link to the prompt and a main landmark", () => {
+  it("has a skip link to a focusable main landmark", () => {
     renderHome();
-    expect(screen.getByRole("link", { name: "Skip to prompt" }).getAttribute("href")).toBe("#studio-prompt");
-    expect(screen.getByRole("main")).toBeTruthy();
-    expect(document.getElementById("studio-prompt")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe("#studio-main");
+    const main = screen.getByRole("main");
+    expect(main.id).toBe("studio-main");
+    expect(main.getAttribute("tabindex")).toBe("-1");
   });
 
   it("Ctrl+K focuses the New playground link", () => {

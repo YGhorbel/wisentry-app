@@ -121,7 +121,7 @@ function DemoPill() {
     <Tooltip>
       <TooltipTrigger
         render={
-          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-medium tracking-wider text-amber-700 uppercase" />
+          <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium tracking-wider text-amber-700 uppercase" />
         }
       >
         <IconInfoCircle className="size-3" />
@@ -412,9 +412,19 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       <OpenTabsContext.Provider value={openTabsApi}>
         <TooltipProvider delay={0}>
           <div className="dash">
+            <a
+              href="#dashboard-main"
+              className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:bg-background focus:px-4 focus:py-3 focus:text-foreground"
+            >
+              Skip to content
+            </a>
             <SidebarProvider className="h-svh! min-h-0!">
               <AppSidebar />
-              <SidebarInset className="md:overflow-clip md:border md:border-border/60 md:rounded-xl">
+              <SidebarInset
+                id="dashboard-main"
+                tabIndex={-1}
+                className="outline-none md:overflow-clip md:border md:border-border/60 md:rounded-xl"
+              >
                 <SiteHeader title={title} />
                 <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
                   <div className="@container/main flex min-w-0 flex-1 flex-col gap-2">
