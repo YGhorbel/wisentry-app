@@ -5,6 +5,7 @@ import { useState } from "react";
 import { BRAND, COMPETITORS, MODELS, PROMPTS } from "@/lib/dashboard/data";
 import { sectionHref } from "@/lib/dashboard/sections";
 import { PageHeader, Panel } from "./chrome";
+import { WatchedPages } from "./watched-pages";
 
 export function BrandSettings() {
   const [name, setName] = useState(BRAND.name);
@@ -44,6 +45,7 @@ export function CompetitorsSettings() {
           ))}
         </ul>
       </Panel>
+      <WatchedPages />
     </>
   );
 }

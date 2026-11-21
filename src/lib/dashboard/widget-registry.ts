@@ -94,6 +94,15 @@ export const WIDGET_REGISTRY = {
     availableFilters: [],
     ...sizes({ w: 4, h: 3 }, { w: 4, h: 4 }, { w: 6, h: 5 }, "list"),
   }),
+  "competitor-changes": def({
+    id: "competitor-changes",
+    title: "Competitor changes",
+    description: "Latest changes on the competitor pages you watch.",
+    category: "overview",
+    dataRequirements: ["monitor-alerts", "page-watches"],
+    availableFilters: [],
+    ...sizes({ w: 4, h: 3 }, { w: 4, h: 4 }, { w: 6, h: 6 }, "list"),
+  }),
   landscape: def({
     id: "landscape",
     title: "Competitive landscape",
