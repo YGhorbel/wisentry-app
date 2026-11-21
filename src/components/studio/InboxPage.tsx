@@ -3,7 +3,8 @@
 import { Badge } from "@/components/shadcn/badge";
 import { SourcedState } from "@/components/dashboard/sourced-state";
 import type { Sourced } from "@/lib/dashboard/source/types";
-import { INBOX_GATE_LABEL, SAMPLE_INBOX, type InboxItem, type InboxList } from "@/lib/studio";
+import { INBOX_DETAIL_LABEL, INBOX_DETAIL_MONEY } from "@/lib/dashboard/inbox";
+import { INBOX_GATE_LABEL, SAMPLE_INBOX, formatRunCost, type InboxItem, type InboxList } from "@/lib/studio";
 import { useInbox } from "./useInbox";
 
 const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
@@ -28,8 +29,8 @@ function Row({ item }: { item: InboxItem }) {
         <dl className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#4a5878]">
           {detail.map(([k, v]) => (
             <div key={k} className="flex min-w-0 gap-1">
-              <dt>{k}:</dt>
-              <dd className="m-0 min-w-0 break-words font-mono">{String(v)}</dd>
+              <dt>{Object.hasOwn(INBOX_DETAIL_LABEL, k) ? INBOX_DETAIL_LABEL[k] : k}:</dt>
+              <dd className="m-0 min-w-0 break-words font-mono">{typeof v === "number" && INBOX_DETAIL_MONEY.includes(k) ? formatRunCost(v) : String(v)}</dd>
             </div>
           ))}
         </dl>
