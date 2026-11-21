@@ -3,6 +3,7 @@
 import { FANOUT } from "@/lib/dashboard/content";
 import { FanoutView } from "./fanout-view";
 import { Panel } from "./chrome";
+import { PromptResearchTab } from "./prompt-research-tab";
 import { SectionFrame } from "./section-frame";
 
 function WebQueries({ promptId }: { promptId: string }) {
@@ -35,6 +36,7 @@ export function SearchesSection() {
   return (
     <SectionFrame section="searches" showFilterBar>
       {({ tab, promptId }) => {
+        if (tab === "prompt-research") return <PromptResearchTab />;
         if (tab === "web-queries" && promptId) return <WebQueries promptId={promptId} />;
         return <FanoutView embedded={true} promptId={promptId} />;
       }}

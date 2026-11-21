@@ -68,6 +68,7 @@ export const SECTIONS: Record<SectionId, SectionDef> = {
     tabs: [
       { value: "fanout", label: "Query Fan-Out" },
       { value: "web-queries", label: "Web Queries", promptOnly: true },
+      { value: "prompt-research", label: "Prompt research" },
     ],
   },
   seo: {
