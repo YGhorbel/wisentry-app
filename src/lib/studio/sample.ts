@@ -39,6 +39,7 @@ export const SAMPLE_SCHEDULES: StudioSchedules = {
     { job: "monitor", kind: "system", label: "Monitor", status: "on", nextRunAt: "2026-11-18T09:00:00.000Z" },
     { job: "seo_crawl", kind: "system", label: "SEO crawl", status: "off", nextRunAt: null },
     { job: "gsc_pull", kind: "system", label: "Search Console pull", status: "off", nextRunAt: null },
+    { job: "bing_pull", kind: "system", label: "Bing Webmaster pull", status: "off", nextRunAt: null },
   ],
 };
 

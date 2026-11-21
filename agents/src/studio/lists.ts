@@ -4,12 +4,12 @@ import { loadBingConfig } from "../seo/bing/auth";
 import { loadGscConfig } from "../seo/gsc/auth";
 import { monitorScheduleIdFor } from "../monitor/workflow";
 import { pageWatchScheduleIdFor } from "../pagewatch/workflow";
-import { gscPullScheduleIdFor, seoCrawlScheduleIdFor } from "../seo/workflow";
+import { bingPullScheduleIdFor, gscPullScheduleIdFor, seoCrawlScheduleIdFor } from "../seo/workflow";
 import { loadGa4Config } from "../traffic/ga4/config";
 import { visScheduleIdFor } from "../visibility/workflow";
 
 /** Studio read-only lists (brick ST3). Shapes match `ScheduleRow` and `PluginRow` in `src/lib/studio/types.ts`. Nothing here writes, and no row carries a key, path, token or env value. */
-export const SCHEDULE_JOBS = ["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull"] as const;
+export const SCHEDULE_JOBS = ["listener", "visibility", "page_watch", "monitor", "seo_crawl", "gsc_pull", "bing_pull"] as const;
 export type ScheduleJob = (typeof SCHEDULE_JOBS)[number];
 export type ScheduleRow = { job: ScheduleJob; kind: "system"; label: string; status: "on" | "off"; nextRunAt: string | null };
 
@@ -23,9 +23,10 @@ const JOBS: Record<ScheduleJob, { label: string; id: (projectId: string) => stri
   monitor: { label: "Monitor and alerts", id: monitorScheduleIdFor },
   seo_crawl: { label: "SEO crawl", id: seoCrawlScheduleIdFor },
   gsc_pull: { label: "Search Console pull", id: gscPullScheduleIdFor },
+  bing_pull: { label: "Bing Webmaster pull", id: bingPullScheduleIdFor },
 };
 
-/** The project's six system jobs: on when its Mastra schedule exists and is active, with the next fire time. Workflow schedule ids are looked up as `schedule_<id>`. */
+/** The project's seven system jobs: on when its Mastra schedule exists and is active, with the next fire time. Workflow schedule ids are looked up as `schedule_<id>`. */
 export async function listSchedules(reader: ScheduleReader, projectId: string): Promise<ScheduleRow[]> {
   return Promise.all(SCHEDULE_JOBS.map(async (job) => {
     const s = await reader.get(`schedule_${JOBS[job].id(projectId)}`);
