@@ -7,8 +7,8 @@ import { z } from "zod";
  *
  * All five providers stay recognised (key env, allowlist) but only groq, openrouter and google are in default chains. They are native router prefixes in @mastra/core provider-registry.json (checked 2026-11-18): openrouter, groq, google,
  * huggingface, ollama-cloud. Plain `ollama` (a local server) is not in the registry and is not used.
- * Every id below exists in that registry. TODO(research): that an id is on the provider's FREE plan is NOT confirmed by the registry; the
- * research job must confirm it, and any id it rejects is removed here. OpenRouter ids are only accepted when they end in `:free`.
+ * Every id below exists in that registry. TODO(verify #152): that an id is on the provider's FREE plan is NOT confirmed by the registry; #152 confirmed
+ * only 4 Gemini ids, and any id a human check rejects is removed here. OpenRouter ids are only accepted when they end in `:free`.
  */
 export type FreeSlot = "cheap" | "mid" | "strong" | "judge" | "verifier" | "evalJudge" | "visJudge";
 type Env = Record<string, string | undefined>;
@@ -48,27 +48,32 @@ export const FREE_CHAINS: Record<FreeSlot, string[]> = {
   // google/gemini-3.8-flash: verified free (#136) but last link only (it trains on prompts); public extracted evidence only, never founder idea text.
   strong: ["openrouter/thinkingmachines/inkling-2-small:free", "google/gemini-3.8-flash"],
   // Injection detector, runs on every page. nemotron-3.5-lightning:free and nemotron-3-ultra-550b-a55b:free: verified (#136). OpenRouter caps free models
-  // at 50 requests a day, so this will hit its cap first. TODO(research): a high-limit Groq pick outside the openai-oss and qwen families (none in the registry).
+  // at 50 requests a day, so this will hit its cap first. TODO(verify #152): a high-limit Groq pick outside the openai-oss and qwen families (none in the registry); #152 found no Groq free-plan numbers (console only).
   judge: ["openrouter/nvidia/nemotron-3.5-lightning:free", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"],
   // gemma-4-31b-it:free and gemma-4-26b-a4b-it:free: verified (#136). No gemini fallback: it would share a family with strong's last link.
   verifier: ["openrouter/google/gemma-4-31b-it:free", "openrouter/google/gemma-4-26b-a4b-it:free"],
-  // Offline, low volume. xing4.0-29b-a4b:free and flint-v1.0:free: registry ids with :free suffix, unverified. #136's gemma pick would collide with the Verifier.
+  // Offline, low volume. #136's gemma pick would collide with the Verifier.
+  // TODO(verify #152): xing4.0-29b-a4b:free gave 404 on its OpenRouter page; flint-v1.0 has "no public standard endpoint". Kept only so the chain is not empty
+  // (assertFreeOnly throws on an empty chain). Remove each once a replacement is confirmed.
   evalJudge: ["openrouter/xingchen-agi/xing4.0-29b-a4b:free", "openrouter/recursive/flint-v1.0:free"],
-  // Not part of the independence rules. nemotron-3-nano-omni-30b-a3b-reasoning:free: registry id with :free suffix, unverified.
+  // Not part of the independence rules.
+  // TODO(verify #152): nemotron-3-nano-omni-30b-a3b-reasoning has "no public standard endpoint" on OpenRouter. Kept only so the chain is not empty;
+  // remove it once a replacement is confirmed.
   visJudge: ["openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"],
 };
 
 /**
  * Free-mode MODEL_* overrides must be one of these (or an OpenRouter `:free` id). Status per id: groq gpt-oss-120b, gpt-oss-20b, qwen3.8-27b verified (#136);
- * gpt-oss-safeguard-20b verified but 3 RPM; google gemini-3.8-flash, 3.6-flash, 3.5-flash-lite, 2.5-pro, 2.5-flash, 2.5-flash-lite verified free (#136), gemma-4-31b-it
- * unverified; huggingface and ollama-cloud ids are override-only (no free credits, plan unconfirmed), registry ids, free status unverified.
- * TODO(research): confirm every unverified id on the provider's own free plan.
+ * gpt-oss-safeguard-20b verified but 3 RPM; google gemini-3.8-flash, 3.6-flash, 3.5-flash-lite, 2.5-flash-lite verified free (#152; 2.5-pro and 2.5-flash are deprecated and removed), gemma-4-31b-it
+ * unverified; huggingface ids are override-only (no free inference credits shown), registry ids, free status unverified. ollama-cloud is empty:
+ * #152 found no free plan (pay as you go, billed per token), so no id is allowed.
+ * TODO(verify #152): confirm every unverified id (Groq free limits, gemma-4-31b-it, Hugging Face) on the provider's own free plan.
  */
 export const FREE_ALLOWLIST: Record<string, string[]> = {
   groq: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "openai/gpt-oss-safeguard-20b", "qwen/qwen3.8-27b"],
-  google: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemma-4-31b-it"],
+  google: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemma-4-31b-it"],
   huggingface: ["meta-llama/Llama-3.1-8B-Instruct", "Qwen/Qwen3.6-27B", "Qwen/Qwen3.5-27B", "deepseek-ai/DeepSeek-V3.2", "google/gemma-4-31B-it"],
-  "ollama-cloud": ["gpt-oss:20b", "gpt-oss:120b", "gemma4:31b", "deepseek-v4.1-flash", "nemotron-3-super", "nemotron-3-nano:30b", "mistral-large-3:675b"],
+  "ollama-cloud": [], // #152: no free plan, every cloud model is billed per token, so nothing is allowed in free mode
   openrouter: [], // any `:free` id is accepted (see isAllowedFreeModel); chain members are listed in FREE_CHAINS
 };
 
