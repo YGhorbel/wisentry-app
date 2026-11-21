@@ -78,7 +78,7 @@ describe("MR1 independence across chains", () => {
     expect(() => assertFreeChainsIndependent(env)).toThrow(/family/);
   });
   it("fails when the eval judge shares a family with the detector chain", () => {
-    const env = { ...FREE, MODEL_EVAL_JUDGE: "ollama-cloud/gpt-oss:120b" };
+    const env = { ...FREE, MODEL_EVAL_JUDGE: "groq/openai/gpt-oss-120b" };
     expect(() => assertFreeChainsIndependent(env)).toThrow(/family/);
   });
   it("familyOf knows the new prefixes", () => {
@@ -96,9 +96,19 @@ describe("MR1 free-plan defaults (research #136)", () => {
   it("no default chain uses Hugging Face or Ollama Cloud, but both stay recognised for an explicit override", () => {
     for (const chain of Object.values(FREE_CHAINS)) for (const id of chain) expect(["huggingface", "ollama-cloud"]).not.toContain(providers(id));
     expect(isAllowedFreeModel("huggingface/Qwen/Qwen3.6-27B")).toBe(true);
-    expect(isAllowedFreeModel("ollama-cloud/gpt-oss:120b")).toBe(true);
-    expect(() => assertFreeOnly({ ...FREE, MODEL_MID: "ollama-cloud/gpt-oss:120b" })).not.toThrow();
+    expect(() => assertFreeOnly({ ...FREE, MODEL_MID: "huggingface/Qwen/Qwen3.6-27B" })).not.toThrow();
     expect(Object.keys(FREE_KEY_ENV)).toEqual(expect.arrayContaining(["huggingface", "ollama-cloud"]));
+  });
+  it("rejects the Gemini ids #152 marks deprecated and every Ollama Cloud id (no free plan, billed per token)", () => {
+    for (const id of ["google/gemini-2.5-pro", "google/gemini-2.5-flash"]) {
+      expect(isAllowedFreeModel(id), id).toBe(false);
+      expect(() => assertFreeOnly({ ...FREE, MODEL_MID: id }), id).toThrow(/allowlist/);
+    }
+    for (const id of ["gpt-oss:20b", "gpt-oss:120b", "gemma4:31b", "deepseek-v4.1-flash", "nemotron-3-super", "nemotron-3-nano:30b", "mistral-large-3:675b"]) {
+      expect(isAllowedFreeModel(`ollama-cloud/${id}`), id).toBe(false);
+      expect(() => assertFreeOnly({ ...FREE, MODEL_MID: `ollama-cloud/${id}` }), id).toThrow(/allowlist/);
+    }
+    for (const id of ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]) expect(isAllowedFreeModel(`google/${id}`), id).toBe(true);
   });
   it("Gemini (free plan trains on prompts) is never a first choice and appears only as the last link of a chain", () => {
     for (const [slot, chain] of Object.entries(FREE_CHAINS)) {
