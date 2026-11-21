@@ -24,6 +24,7 @@ import {
 import { formatWhen, snapshot } from "@/lib/dashboard/data";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { PageHeader } from "./chrome";
+import { DigestCard } from "./digest-card";
 import { useDashFilters } from "./shell";
 
 const SAVE_DEBOUNCE_MS = 300;
@@ -178,6 +179,8 @@ export function OverviewView() {
           )}
         </div>
       </PageHeader>
+
+      <DigestCard />
 
       {ready && lgItems.length === 0 ? (
         <Empty className="border border-dashed py-16">
