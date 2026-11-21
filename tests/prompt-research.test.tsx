@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { PageHeader } from "@/components/dashboard/chrome";
 import { afterEach, describe, expect, it } from "vitest";
 import { PromptResearchTab } from "@/components/dashboard/prompt-research-tab";
 import { PromptsSettings } from "@/components/dashboard/settings-view";
@@ -22,6 +23,19 @@ describe("Searches tab registry", () => {
     expect(tab?.promptOnly).toBeUndefined();
     expect(parseSectionTab("searches", "prompt-research")).toBe("prompt-research");
     expect(sectionHref("searches", "prompt-research")).toBe("/dashboard/searches?tab=prompt-research");
+  });
+});
+
+describe("Prompt research page heading", () => {
+  it("renders exactly one h1 (the page header) with the tab adding only h2 headings", () => {
+    render(
+      <>
+        <PageHeader title="Searches" subtitle="Sample subtitle" />
+        <PromptResearchTab value={ok(SAMPLE_PROMPT_RESEARCH)} />
+      </>,
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(0);
   });
 });
 

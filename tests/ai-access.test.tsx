@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { PageHeader } from "@/components/dashboard/chrome";
 import { afterEach, describe, expect, it } from "vitest";
 import { AiAccessTab } from "@/components/dashboard/ai-access-tab";
 import { SAMPLE_AI_ACCESS } from "@/lib/dashboard/gtm-data";
@@ -19,6 +20,19 @@ describe("SEO tab registry", () => {
     expect(values.indexOf("ai-access")).toBeLessThan(values.indexOf("backlinks"));
     expect(SECTIONS.seo.tabs.find((t) => t.value === "ai-access")?.label).toBe("AI access");
     expect(parseSectionTab("seo", "ai-access")).toBe("ai-access");
+  });
+});
+
+describe("AI access page heading", () => {
+  it("renders exactly one h1 (the page header) with the tab adding only h2 headings", () => {
+    render(
+      <>
+        <PageHeader title="SEO" subtitle="Sample subtitle" />
+        <AiAccessTab value={ok(SAMPLE_AI_ACCESS)} />
+      </>,
+    );
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole("heading", { level: 2 }).length).toBeGreaterThan(0);
   });
 });
 

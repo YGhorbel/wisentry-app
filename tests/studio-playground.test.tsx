@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import PlaygroundPage, { generateStaticParams } from "@/app/studio/p/[id]/page";
+import PlaygroundPage, { generateStaticParams, metadata } from "@/app/studio/p/[id]/page";
 import { PlaygroundView } from "@/components/studio/PlaygroundView";
 import { StudioShell } from "@/components/studio/StudioShell";
 import { SAMPLE_PLAYGROUND } from "@/lib/studio";
@@ -47,6 +47,10 @@ const view = () =>
 const card = () => screen.getByRole("button", { name: /Share of voice, 30 days/ });
 
 describe("studio playground (UI3)", () => {
+  it("keeps the playground route out of search indexes", () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
   it("renders the sample messages, one result card and exactly one h1 with the title", () => {
     view();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
