@@ -228,6 +228,10 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 | UI-S1 Studio boundaries | Merged to integration/overnight, not on main yet (merge `1ccbb30`) | Studio error, loading and not-found boundaries. |
 | UI10-L Live watch count | Merged to integration/overnight, not on main yet (merge `20ee84e`) | Settings usage shows the live watch count through a read-only page-watches gateway. |
 | T1 Test gaps | Merged to integration/overnight, not on main yet (merge `848d1da`) | Tests for playground noindex and one h1 on the AI access and Prompt research tabs. |
+| A11Y2 Skip links | Merged to integration/overnight, not on main yet (merge `a1a1807`) | "Skip to content" links in the Studio and dashboard shells jump to `#studio-main` and `#dashboard-main`; the Sample pill is now `text-xs`. |
+| A11Y4 Ring chart text | Merged to integration/overnight, not on main yet (merge `789ff15`) | The ring chart has a screen-reader list of name: percent for each segment; the visual chart and legend are aria-hidden. |
+| A11Y3 Board loading and outline | Merged to integration/overnight, not on main yet (merge `dc59207`) | The board loading box is a status labelled "Loading board"; the edit-mode `ring-dashed` is replaced with `outline-dashed` for Tailwind 4. |
+| UI6-D Inbox detail labels | Merged to integration/overnight, not on main yet (merge `05cca22`) | Inbox detail shows readable labels (raw key fallback) and money through `formatRunCost`; still read-only. |
 
 AWS credentials for the agents container (2026-11-11): compose mounts `~/.aws` read-only with `AWS_PROFILE` (default `wisentry-bedrock`, a Bedrock-only role) and `AWS_REGION`, and reads `agents/.env` as an env file (closes finding 67(g)). ECS is docs only (`docs/runbook-aws.md`, "Agents service: Bedrock access"): there is no agents service in `infra/` yet.
 
