@@ -1,9 +1,9 @@
 "use client";
 
 import { Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import { MEMORY_KIND_LABEL, SAMPLE_MEMORY, SAMPLE_USAGE } from "@/lib/studio";
+import { MEMORY_KIND_LABEL, SAMPLE_MEMORY, SAMPLE_USAGE, WatchCountSchema } from "@/lib/studio";
 import { SampleBadge } from "./SampleBadge";
 
 const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-[#d9e6fa] bg-white p-4";
@@ -49,13 +49,36 @@ function MemorySection() {
   );
 }
 
+/** Live watch count (UI10-L). null means loading or failed: the caller shows the labelled sample value. */
+function useWatchCount() {
+  const [count, setCount] = useState<number | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch("/api/studio/page-watches", { signal: ctl.signal, headers: { accept: "application/json" } });
+        if (!res.ok) return;
+        const parsed = WatchCountSchema.safeParse(await res.json().catch(() => null));
+        if (parsed.success) setCount(parsed.data.count);
+      } catch {
+        /* keep the sample value */
+      }
+    })();
+    return () => ctl.abort();
+  }, []);
+  return count;
+}
+
+const CAP_NOTE = "[PLACEHOLDER: watch cap, founder decision]";
+
 function UsageSection() {
   const u = SAMPLE_USAGE.usage;
+  const live = useWatchCount();
   const stats: [string, string][] = [
     ["Runs this month", String(u.runs)],
     ["Sources read", String(u.sourcesRead)],
     ["Questions asked", String(u.questionsAsked)],
-    ["Competitor watches", `${u.watchesUsed} of ${u.watchesCap}`],
+    ["Competitor watches", live === null ? `${u.watchesUsed} of ${u.watchesCap} (sample)` : `${live} watches`],
   ];
   return (
     <section aria-labelledby="use-h" className={card}>
@@ -63,7 +86,7 @@ function UsageSection() {
         <h2 id="use-h" className="text-xl">Usage</h2>
         <SampleBadge />
       </div>
-      <p className={note}>[PLACEHOLDER: usage upstream route] These counts are examples, not your usage.</p>
+      <p className={note}>[PLACEHOLDER: usage upstream route] These counts are examples, not your usage, except the watch count, which is read live when available. {CAP_NOTE}</p>
       <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {stats.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-lg border border-[#d9e6fa] p-3">

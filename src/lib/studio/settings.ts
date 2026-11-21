@@ -23,6 +23,9 @@ export const UsageSchema = z.strictObject({
 });
 export type Usage = z.infer<typeof UsageSchema>;
 
+/** UI10-L: gateway GET /api/studio/page-watches returns the count only, never a URL. */
+export const WatchCountSchema = z.strictObject({ count: z.number().int().min(0) });
+
 export const MEMORY_KIND_LABEL = { decision: "Decision", preference: "Preference", fact: "Fact" } as const;
 
 export const SAMPLE_MEMORY: { sample: true; items: MemoryItem[] } = {

@@ -64,4 +64,40 @@ describe("studio gateway", () => {
     const all = bodies.join("\n");
     for (const s of ["sk-LEAK", "/etc", "/home", "LINKUP_API_KEY", config.token, "http://agents"]) expect(all).not.toContain(s);
   });
+
+  describe("page-watches count (UI10-L)", () => {
+    const watch = (n: number, extra: object = {}) => ({ id: `w${n}`, entityId: `e${n}`, url: `https://secret-${n}.example/pricing`, status: "active", ...extra });
+    const up = (watches: unknown[]) => vi.fn(async () => Response.json({ watches }));
+    const d = (f: unknown) => ({ env: dev, config, fetchFn: f as typeof fetch, limiter: noLimit });
+    it("returns the count only, never a URL or id, and sends a GET", async () => {
+      const f = up([watch(1), watch(2, { lastCheckedAt: "2026-11-17T08:00:00.000Z", truncated: false }), watch(3, { status: "paused" })]);
+      const r = await handleStudio(req("GET", "http://web/api/studio/page-watches"), ["page-watches"], d(f));
+      expect(r.status).toBe(200);
+      const text = await r.text();
+      expect(JSON.parse(text)).toEqual({ count: 3 });
+      expect(text).not.toMatch(/secret|example|w1|e1/);
+      const call = (f.mock.calls as unknown as Array<[string, { method: string }]>)[0]!;
+      expect(call[0]).toBe("http://agents/page-watches");
+      expect(call[1].method).toBe("GET");
+    });
+    it("counts zero for an empty list", async () => {
+      const r = await handleStudio(req("GET"), ["page-watches"], d(up([])));
+      expect(await r.json()).toEqual({ count: 0 });
+    });
+    it("refuses writes, honours the gate, 503 and 429", async () => {
+      const f = up([]);
+      for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect((await handleStudio(req(m), ["page-watches"], d(f))).status).toBe(404);
+      expect((await handleStudio(req("GET"), ["page-watches"], { env: { DEPLOY_ENV: "production" }, config })).status).toBe(404);
+      expect((await handleStudio(req("GET"), ["page-watches"], { env: dev, config: null, limiter: noLimit })).status).toBe(503);
+      expect((await handleStudio(req("GET"), ["page-watches"], { env: dev, config, fetchFn: f, limiter: { hit: () => false } as never })).status).toBe(429);
+      expect(f).not.toHaveBeenCalled();
+    });
+    it("returns 502 on a bad body or failure, and logs no URL", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const bad = [up([{ ...watch(1), apiKey: "sk-LEAK" }]), up([{ id: "w1" }]), vi.fn(async () => Response.json({}, { status: 500 })), vi.fn(async () => { throw new Error("https://secret-1.example/pricing"); })];
+      for (const f of bad) expect((await handleStudio(req("GET"), ["page-watches"], d(f))).status).toBe(502);
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/secret|example|sk-LEAK/);
+      spy.mockRestore();
+    });
+  });
 });
