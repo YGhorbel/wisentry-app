@@ -103,6 +103,15 @@ export const WIDGET_REGISTRY = {
     availableFilters: [],
     ...sizes({ w: 4, h: 3 }, { w: 4, h: 4 }, { w: 6, h: 6 }, "list"),
   }),
+  "persona-cards": def({
+    id: "persona-cards",
+    title: "Persona cards",
+    description: "Illustrative audience personas, with a link to ask about each in Studio.",
+    category: "overview",
+    dataRequirements: ["personas"],
+    availableFilters: [],
+    ...sizes({ w: 4, h: 3 }, { w: 4, h: 5 }, { w: 6, h: 7 }, "list"),
+  }),
   landscape: def({
     id: "landscape",
     title: "Competitive landscape",
