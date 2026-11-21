@@ -7,7 +7,7 @@ import { SampleBadge } from "./SampleBadge";
 import { StudioSidebar } from "./StudioSidebar";
 import "./studio.css";
 
-export function StudioShell({ children }: { children: ReactNode }) {
+export function StudioShell({ children, inboxBadge }: { children: ReactNode; inboxBadge?: ReactNode }) {
   return (
     <TooltipProvider delay={0}>
       <div className="studio">
@@ -15,7 +15,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
           Skip to prompt
         </a>
         <SidebarProvider className="h-svh! min-h-0!">
-          <StudioSidebar />
+          <StudioSidebar inboxBadge={inboxBadge} />
           <SidebarInset id="studio-main" className="min-w-0 bg-white md:m-2 md:rounded-xl md:border md:border-[#d9e6fa]">
             <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-3">
               <SidebarTrigger className="size-11 cursor-pointer md:size-9" aria-label="Toggle sidebar" />

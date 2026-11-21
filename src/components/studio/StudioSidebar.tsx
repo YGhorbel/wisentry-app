@@ -1,6 +1,7 @@
 "use client";
 
-import { CalendarClockIcon, PlugIcon, SquarePenIcon } from "lucide-react";
+import { CalendarClockIcon, InboxIcon, PlugIcon, SquarePenIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -19,11 +20,12 @@ import {
 import { SAMPLE_PLAYGROUNDS } from "@/lib/studio";
 
 const NAV = [
+  { href: "/studio/inbox", label: "Inbox", icon: InboxIcon },
   { href: "/studio/plugins", label: "Plugins", icon: PlugIcon },
   { href: "/studio/scheduled", label: "Scheduled", icon: CalendarClockIcon },
 ] as const;
 
-export function StudioSidebar() {
+export function StudioSidebar({ inboxBadge }: { inboxBadge?: ReactNode } = {}) {
   const pathname = usePathname();
   const { setOpenMobile, isMobile } = useSidebar();
   const newRef = useRef<HTMLAnchorElement>(null);
@@ -75,6 +77,7 @@ export function StudioSidebar() {
                       <Icon aria-hidden />
                       <span>{label}</span>
                     </SidebarMenuButton>
+                    {href === "/studio/inbox" ? inboxBadge : null}
                   </SidebarMenuItem>
                 );
               })}

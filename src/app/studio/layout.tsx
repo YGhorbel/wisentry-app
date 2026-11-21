@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+import { InboxBadgeLoader } from "@/components/studio/InboxLoader";
 import { StudioShell } from "@/components/studio/StudioShell";
 
 export const metadata: Metadata = {
@@ -8,5 +9,15 @@ export const metadata: Metadata = {
 };
 
 export default function StudioLayout({ children }: { children: ReactNode }) {
-  return <StudioShell>{children}</StudioShell>;
+  return (
+    <StudioShell
+      inboxBadge={
+        <Suspense fallback={null}>
+          <InboxBadgeLoader />
+        </Suspense>
+      }
+    >
+      {children}
+    </StudioShell>
+  );
 }
