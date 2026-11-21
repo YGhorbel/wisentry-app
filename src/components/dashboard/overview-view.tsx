@@ -25,6 +25,7 @@ import { formatWhen, snapshot } from "@/lib/dashboard/data";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { PageHeader } from "./chrome";
 import { DigestCard } from "./digest-card";
+import { StateSkeleton } from "./state-skeleton";
 import { useDashFilters } from "./shell";
 
 const SAVE_DEBOUNCE_MS = 300;
@@ -194,7 +195,7 @@ export function OverviewView() {
           </Button>
         </Empty>
       ) : ready ? (
-        <div className={editing ? "rounded-xl ring-1 ring-dashed ring-border p-1" : undefined}>
+        <div className={editing ? "rounded-xl outline-dashed outline-1 outline-border p-1" : undefined}>
           <BoardGrid
             layouts={layouts}
             editing={editing}
@@ -203,7 +204,15 @@ export function OverviewView() {
           />
         </div>
       ) : (
-        <div className="min-h-[320px] rounded-xl border border-dashed border-border" />
+        <div
+          role="status"
+          aria-label="Loading board"
+          className="min-h-[320px] rounded-xl border border-dashed border-border p-3"
+        >
+          <div aria-hidden="true">
+            <StateSkeleton rows={4} />
+          </div>
+        </div>
       )}
 
       <WidgetLibrary
