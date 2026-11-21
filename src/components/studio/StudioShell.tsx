@@ -11,12 +11,12 @@ export function StudioShell({ children, inboxBadge }: { children: ReactNode; inb
   return (
     <TooltipProvider delay={0}>
       <div className="studio">
-        <a href="#studio-prompt" className="studio-skip">
-          Skip to prompt
+        <a href="#studio-main" className="studio-skip">
+          Skip to content
         </a>
         <SidebarProvider className="h-svh! min-h-0!">
           <StudioSidebar inboxBadge={inboxBadge} />
-          <SidebarInset id="studio-main" className="min-w-0 bg-white md:m-2 md:rounded-xl md:border md:border-[#d9e6fa]">
+          <SidebarInset id="studio-main" tabIndex={-1} className="min-w-0 bg-white outline-none md:m-2 md:rounded-xl md:border md:border-[#d9e6fa]">
             <header className="flex h-14 shrink-0 items-center justify-between gap-2 px-3">
               <SidebarTrigger className="size-11 cursor-pointer md:size-9" aria-label="Toggle sidebar" />
               <SampleBadge />
