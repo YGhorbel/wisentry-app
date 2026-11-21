@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClockIcon, InboxIcon, PlugIcon, SquarePenIcon } from "lucide-react";
+import { ActivityIcon, CalendarClockIcon, InboxIcon, PlugIcon, SquarePenIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -21,6 +21,7 @@ import { SAMPLE_PLAYGROUNDS } from "@/lib/studio";
 
 const NAV = [
   { href: "/studio/inbox", label: "Inbox", icon: InboxIcon },
+  { href: "/studio/runs", label: "Runs", icon: ActivityIcon },
   { href: "/studio/plugins", label: "Plugins", icon: PlugIcon },
   { href: "/studio/scheduled", label: "Scheduled", icon: CalendarClockIcon },
 ] as const;

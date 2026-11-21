@@ -1,16 +1,19 @@
 "use client";
 
-import type { PlaygroundMessage } from "@/lib/studio";
+import type { PlaygroundMessage, RunRow } from "@/lib/studio";
 import { ResultCardButton } from "./ResultCardButton";
+import { RunFooter } from "./RunFooter";
 
 type Props = {
   messages: PlaygroundMessage[];
   openPanelItemId: string | null;
   onToggleCard: (panelItemId: string, opener: HTMLButtonElement) => void;
+  /** Run summary per agent message id, shown as a footer. */
+  runs?: Record<string, RunRow>;
 };
 
 /** Messages as a polite live log. Agent messages carry their result cards. */
-export function ChatThread({ messages, openPanelItemId, onToggleCard }: Props) {
+export function ChatThread({ messages, openPanelItemId, onToggleCard, runs }: Props) {
   return (
     <div role="log" aria-live="polite" aria-label="Conversation" className="flex min-w-0 flex-col gap-4 px-4 py-4">
       {messages.map((m) => (
@@ -29,6 +32,7 @@ export function ChatThread({ messages, openPanelItemId, onToggleCard }: Props) {
                 onToggle={(opener) => onToggleCard(c.panelItemId, opener)}
               />
             ))}
+            {runs?.[m.id] ? <RunFooter run={runs[m.id]!} /> : null}
           </div>
         </div>
       ))}
