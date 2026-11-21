@@ -17,6 +17,7 @@ import {
 } from "@/lib/dashboard/seo-data";
 import { cn } from "@/lib/utils";
 import { Panel } from "./chrome";
+import { AiAccessTab } from "./ai-access-tab";
 import { SectionFrame } from "./section-frame";
 
 const trafficConfig = {
@@ -277,6 +278,7 @@ export function SeoSection() {
         if (tab === "keywords") return <KeywordsTab />;
         if (tab === "pages") return <PagesTab />;
         if (tab === "technical") return <TechnicalTab />;
+        if (tab === "ai-access") return <AiAccessTab />;
         if (tab === "backlinks") return <BacklinksTab />;
         return <PerformanceTab />;
       }}

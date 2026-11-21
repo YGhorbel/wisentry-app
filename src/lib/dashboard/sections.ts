@@ -82,6 +82,7 @@ export const SECTIONS: Record<SectionId, SectionDef> = {
       { value: "keywords", label: "Keywords" },
       { value: "pages", label: "Pages" },
       { value: "technical", label: "Technical SEO" },
+      { value: "ai-access", label: "AI access" },
       { value: "backlinks", label: "Backlinks" },
     ],
   },
