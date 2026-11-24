@@ -2,6 +2,7 @@ import type { Brief } from "../brief/schema";
 import { PATCH_FIELDS } from "./schema";
 import { questionFor } from "./fallback";
 import type { Plan } from "./planner";
+import { STOPWORDS } from "../listener/normalise";
 
 export type Turn = { role: "user" | "assistant"; text: string };
 
@@ -48,10 +49,25 @@ const GIST: Record<Plan["action"], string> = {
   confirmClass: "Ask whether they sell to consumers, to businesses, or to businesses that serve consumers. They answer with the buttons below.",
 };
 
+const LANGUAGE_NAME: Record<string, string> = { en: "English", fr: "French", de: "German", es: "Spanish" };
+
+/**
+ * The language the founder wrote in, from its function words only, so a market it names ("in France") never sets it.
+ * One clear lead is enough (Guide messages are short); none, or a tie, is undefined and the model decides.
+ */
+export function replyLanguage(text: string): string | undefined {
+  const words = text.toLowerCase().normalize("NFKC").match(/\p{L}+/gu) ?? [];
+  const hits = Object.entries(STOPWORDS).map(([code, list]) => ({ code, n: words.filter((w) => list.includes(w)).length })).sort((a, b) => b.n - a.n);
+  const [top, next] = hits;
+  return top && top.n > 0 && top.n > (next?.n ?? 0) ? LANGUAGE_NAME[top.code] : undefined;
+}
+
 export function respondContext(b: Brief, p: Plan, turns: Turn[], latest?: string): string {
   const gist = p.action === "ask" ? `Ask exactly this, in your own natural words: "${questionFor(p.field!)}"` : GIST[p.action];
   const lead = p.preface === "redirect" ? "First say, briefly and politely, that you can only help with setting up the project here. " : p.preface === "question" ? "First say briefly that you cannot answer that here and the workspace covers it. " : "";
-  const last = latest ? `\n\nThe founder's latest message (reply in its language): ${clip(latest, 300)}` : "";
+  const lang = latest ? replyLanguage(latest) : undefined;
+  const rule = lang ? `Reply in ${lang}.` : "Reply in the language this message is written in, not the language of a country it names.";
+  const last = latest ? `\n\nThe founder's latest message: ${clip(latest, 300)}\n${rule}` : "";
   return `What to say now: ${lead}${gist}\n\nBrief so far:\n${snapshot(b)}\n\nRecent messages:\n${recent(turns)}${last}`;
 }
 

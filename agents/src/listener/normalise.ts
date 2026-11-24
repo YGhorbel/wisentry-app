@@ -13,7 +13,8 @@ export function normalisePostText(raw: string, cap = 8000): string {
     .slice(0, cap);
 }
 
-const STOP: Record<string, string[]> = {
+/** Short function words per language. Shared with the onboarding Guide, which names the reply language from them. */
+export const STOPWORDS: Record<string, string[]> = {
   en: ["the", "and", "is", "to", "of", "that", "for", "with", "my", "are", "this", "have", "not", "than", "one", "use", "am", "an"],
   fr: ["le", "la", "les", "des", "une", "pour", "avec", "mon", "pas", "est", "que", "dans", "sur", "et", "je", "un", "du"],
   de: ["der", "die", "das", "und", "ich", "ein", "eine", "nicht", "für", "mit", "auf", "ist", "so", "auch", "dem", "mein"],
@@ -24,7 +25,7 @@ export function detectLanguage(text: string): "en" | "fr" | "de" | "es" | "und" 
   const words = text.toLowerCase().normalize("NFKC").match(/[\p{L}]+/gu) ?? [];
   let best: "en" | "fr" | "de" | "es" | "und" = "und";
   let top = 2; // fewer than 3 stopword hits is not a language
-  for (const [lang, list] of Object.entries(STOP)) {
+  for (const [lang, list] of Object.entries(STOPWORDS)) {
     const set = new Set(list);
     const hits = words.filter((w) => set.has(w)).length;
     if (hits > top) { top = hits; best = lang as "en" | "fr" | "de" | "es"; }
