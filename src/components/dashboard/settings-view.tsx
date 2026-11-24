@@ -5,6 +5,7 @@ import { useState } from "react";
 import { BRAND, COMPETITORS, MODELS, PROMPTS } from "@/lib/dashboard/data";
 import { sectionHref } from "@/lib/dashboard/sections";
 import { PageHeader, Panel } from "./chrome";
+import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
 import { WatchedPages } from "./watched-pages";
 
 export function BrandSettings() {
@@ -30,7 +31,7 @@ export function BrandSettings() {
   );
 }
 
-export function CompetitorsSettings() {
+export function CompetitorsSettings({ pageWatches }: { pageWatches?: Sourced<PageWatchView> } = {}) {
   return (
     <>
       <PageHeader title="Competitors" subtitle="Companies counted against you in share of voice and the landscape." />
@@ -45,7 +46,7 @@ export function CompetitorsSettings() {
           ))}
         </ul>
       </Panel>
-      <WatchedPages />
+      <WatchedPages value={pageWatches} />
     </>
   );
 }
