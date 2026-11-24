@@ -6,6 +6,7 @@ import { TargetError, type AnswerTarget, type AskContext, type RunType } from ".
 import { newAnswerId, type Entity, type Prompt, type Settings } from "./types";
 import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
 import { keepAllowed, type RunClassResolver } from "../registry/classes/run-class";
+import { planFingerprint } from "./quote";
 
 /**
  * One visibility run: ask every enabled prompt on every engine a project switched on, store the answers, judge them, rebuild the daily counts.
@@ -33,8 +34,11 @@ export type VisRunDeps = {
   /** C3 (ADR #179): the project's class pack decides which targets may be asked. Left out (tests, scripts) every resolved target runs. */
   classes?: RunClassResolver;
 };
-/** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow (runVisibility). */
-export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal; wfRunId?: string };
+/**
+ * `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow (runVisibility).
+ * `quoteFingerprint` (A7 "Run now"): the confirmed quote's fingerprint; the run stops as `quote_changed`, asking nothing, if its own plan differs.
+ */
+export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal; wfRunId?: string; quoteFingerprint?: string };
 export type RunStatus = "duplicate" | "locked" | "capped" | "done" | "failed" | "cancelled";
 export type RunResult = { runId?: string; status: RunStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null; quoteUsd: number };
 
@@ -97,6 +101,10 @@ export async function prepareRun(deps: VisRunDeps, input: RunInput): Promise<Pre
   try {
     const plan = await planRun(deps, input.projectId);
     if (plan.refusal) { await release(); return { kind: "skip", result: skipResult("capped", plan.refusal, plan) }; }
+    if (input.quoteFingerprint !== undefined && planFingerprint(plan, deps.runType) !== input.quoteFingerprint) {
+      await release();
+      return { kind: "skip", result: skipResult("capped", "quote_changed", plan) };
+    }
     const claim = await deps.store.claimRun({ projectId: input.projectId, runKey: sha256(`${input.projectId}|${utcDay(now)}|${input.trigger}`), triggeredBy: input.trigger, now });
     if (claim.kind === "duplicate") { await release(); return { kind: "skip", result: skipResult("duplicate", undefined, plan, claim.runId) }; }
     const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId: input.projectId, runKind: "visibility", runId: claim.runId, holdUsd: plan.quoteUsd, ...(input.wfRunId ? { wfRunId: input.wfRunId } : {}) }) : undefined;
