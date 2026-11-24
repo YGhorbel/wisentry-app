@@ -105,3 +105,32 @@ describe("board start and reset (H27 AF2)", BOARD, () => {
     expect(await screen.findByText("Empty board")).toBeTruthy();
   });
 });
+
+// The layout is saved 300 ms after the last change. Leaving the board inside that window must not lose the change, and
+// the save must not land later, after unmount, where it would overwrite the next board's own layout.
+describe("the layout save on unmount", BOARD, () => {
+  it("saves a pending change at once on unmount, and writes nothing afterwards", async () => {
+    const view = renderBoard();
+    await openReset();
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter set" }));
+    view.unmount();
+    expect(stored()?.items.map((i) => i.i)).toEqual(DEFAULT_WIDGET_IDS);
+    localStorage.clear();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(localStorage.getItem(BOARD_STORAGE_KEY)).toBeNull();
+  });
+
+  it("a stale save from the last board never overwrites the next board's layout", async () => {
+    const first = renderBoard();
+    await openReset();
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter set" }));
+    first.unmount();
+    localStorage.clear();
+    localStorage.setItem(LEGACY_BOARD_V3, JSON.stringify({ version: 3, items: packWidgets(["kpis"], COLS.lg) }));
+    renderBoard();
+    await waitFor(() => expect(screen.getAllByText(WIDGET_REGISTRY.kpis.title).length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    // The next board may save its own layout, but never the last board's.
+    expect(stored()?.items.map((i) => i.i) ?? ["kpis"]).toEqual(["kpis"]);
+  });
+});
