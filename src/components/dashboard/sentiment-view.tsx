@@ -5,7 +5,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { Answer } from "@/lib/dashboard/content";
 import { snapshot } from "@/lib/dashboard/data";
 import { FilterBar, ModelGrid, PageHeader, Panel } from "./chrome";
-import { deriveSentiment } from "./sentiment-derive";
+import { deriveSentiment, deriveSentimentByModel } from "./sentiment-derive";
 import { useDashFilters } from "./shell";
 
 const SIDES = ["positive", "mixed", "neutral", "negative"] as const;
@@ -33,6 +33,7 @@ export function SentimentView({
   const data = snapshot(range, model);
   const scopedAnswers = answers.filter((a) => !promptId || a.promptId === promptId);
   const { counts, total, score, byPrompt } = deriveSentiment(scopedAnswers);
+  const byModel = deriveSentimentByModel(scopedAnswers);
 
   if (total === 0) {
     return (
@@ -98,7 +99,27 @@ export function SentimentView({
           </div>
         </Panel>
         <Panel title="Sentiment by model">
-          <ModelGrid companies={data.companies} metric="sentiment" />
+          {isSample ? (
+            <ModelGrid companies={data.companies} metric="sentiment" />
+          ) : (
+            <table className="w-full text-sm" data-testid="sentiment-by-model">
+              <tbody>
+                {byModel.map((row) => (
+                  <tr key={row.model} data-testid={`sbm-${row.model}`} className="border-t border-border first:border-t-0">
+                    <td className="py-2">{row.label}</td>
+                    {row.score === null ? (
+                      <td className="py-2 text-right text-muted-foreground">No answers yet</td>
+                    ) : (
+                      <>
+                        <td className="py-2 text-right tabular-nums">{row.score}</td>
+                        <td className="w-20 py-2 text-right tabular-nums text-muted-foreground">{row.total} answers</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </Panel>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
