@@ -38,8 +38,8 @@ function respond(searches: unknown) {
     section === "searches" ? searches : { status: "empty", mode: "sample", reason: "no_data" });
 }
 
-async function renderPage() {
-  const tree = SearchesPage() as ReactElement<{ children: ReactElement }>;
+async function renderPage(searchParams: Record<string, string> = {}) {
+  const tree = SearchesPage({ searchParams: Promise.resolve(searchParams) }) as ReactElement<{ children: ReactElement }>;
   expect(tree.type).toBe(Suspense);
   const child = tree.props.children;
   expect(isValidElement(child)).toBe(true);
@@ -55,6 +55,15 @@ describe("Searches page, Fan-out tab", () => {
   it("loads the searches section with the range", async () => {
     respond(ok(true, SAMPLE_VIEW));
     await renderPage();
+    expect(loadSection).toHaveBeenCalledWith("searches", { range: 30 });
+  });
+
+  it("passes range 7 from the URL, and falls back to 30 on junk", async () => {
+    respond(ok(true, SAMPLE_VIEW));
+    await renderPage({ range: "7" });
+    expect(loadSection).toHaveBeenCalledWith("searches", { range: 7 });
+    loadSection.mockClear();
+    await renderPage({ range: "junk" });
     expect(loadSection).toHaveBeenCalledWith("searches", { range: 30 });
   });
 

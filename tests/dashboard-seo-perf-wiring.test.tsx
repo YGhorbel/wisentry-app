@@ -23,8 +23,8 @@ beforeAll(() => {
 });
 afterEach(() => { cleanup(); loadSection.mockReset(); tab = ""; });
 
-async function renderPage() {
-  const tree = SeoPage() as ReactElement<{ children: ReactElement }>;
+async function renderPage(searchParams: Record<string, string> = {}) {
+  const tree = SeoPage({ searchParams: Promise.resolve(searchParams) }) as ReactElement<{ children: ReactElement }>;
   expect(tree.type).toBe(Suspense);
   const child = tree.props.children;
   expect(isValidElement(child)).toBe(true);
@@ -53,6 +53,15 @@ describe("SEO page, performance tabs wired to loadSection", () => {
   it("calls loadSection with seo and the range", async () => {
     mockSeo(ok(true));
     await renderPage();
+    expect(loadSection).toHaveBeenCalledWith("seo", { range: 30 });
+  });
+
+  it("passes range 7 from the URL, and falls back to 30 on junk", async () => {
+    mockSeo(ok(true));
+    await renderPage({ range: "7" });
+    expect(loadSection).toHaveBeenCalledWith("seo", { range: 7 });
+    loadSection.mockClear();
+    await renderPage({ range: "junk" });
     expect(loadSection).toHaveBeenCalledWith("seo", { range: 30 });
   });
 
