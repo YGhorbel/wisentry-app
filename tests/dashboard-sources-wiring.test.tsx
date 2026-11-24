@@ -41,8 +41,8 @@ function respond(sources: unknown) {
     section === "sources" ? sources : { status: "empty", mode: "sample", reason: "no_data" });
 }
 
-async function renderPage() {
-  const tree = SourcesPage() as ReactElement<{ children: ReactElement }>;
+async function renderPage(searchParams: Record<string, string> = {}) {
+  const tree = SourcesPage({ searchParams: Promise.resolve(searchParams) }) as ReactElement<{ children: ReactElement }>;
   expect(tree.type).toBe(Suspense);
   const child = tree.props.children;
   expect(isValidElement(child)).toBe(true);
@@ -54,6 +54,15 @@ describe("Sources page, Citations tab", () => {
   it("loads the sources section with the range", async () => {
     respond(ok(true, await sampleView()));
     await renderPage();
+    expect(loadSection).toHaveBeenCalledWith("sources", { range: 30 });
+  });
+
+  it("passes range 7 from the URL, and falls back to 30 on junk", async () => {
+    respond(ok(true, await sampleView()));
+    await renderPage({ range: "7" });
+    expect(loadSection).toHaveBeenCalledWith("sources", { range: 7 });
+    loadSection.mockClear();
+    await renderPage({ range: "junk" });
     expect(loadSection).toHaveBeenCalledWith("sources", { range: 30 });
   });
 
