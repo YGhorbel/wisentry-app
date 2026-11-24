@@ -8,9 +8,9 @@ import { getWidget, isWidgetId } from "@/lib/dashboard/widget-registry";
 import { SAMPLE_PAGE_WATCHES } from "@/lib/dashboard/gtm-data";
 import { sampleMonitorAlerts } from "@/lib/dashboard/monitor-view";
 import type { MonitorAlertList } from "@/lib/dashboard/monitor";
+import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
 
 afterEach(cleanup);
 
