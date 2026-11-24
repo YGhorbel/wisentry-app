@@ -8,7 +8,7 @@ import { readMagicConfig } from "../auth/mode";
 /**
  * A8: the digest email. The agents server builds it (POST /digest/build) for the signed-in founder's own project and names the recipient:
  * the verified account email (app.users), never an address typed into a project. This sends it through the one sender (`senderFor`:
- * Mailpit in development; SES stays off until step Z) with an opt-out link. An empty digest is not sent. Logs carry the outcome only:
+ * Mailpit in development; SES stays off until step Z) with an opt-out link, also given as List-Unsubscribe (RFC 8058 one-click). An empty digest is not sent. Logs carry the outcome only:
  * never an email, a user id or idea text.
  */
 export type DigestSendDeps = { env: Record<string, string | undefined>; agents: AgentsClientConfig | null; fetchFn?: typeof fetch; mailer?: MailSender };
@@ -76,7 +76,10 @@ export async function sendDigest(session: Session, d: DigestSendDeps): Promise<D
   if (built.counts.waiting + built.counts.alerts === 0) { log("not sent (empty)"); return { sent: false, reason: "empty" }; }
   const mailer = d.mailer ?? senderFor(d.env, d.fetchFn);
   try {
-    await mailer.send({ to: built.to, subject: built.subject, text: built.text + footer(magic.siteOrigin, optOutUrl(magic.siteOrigin, magic.secret, session.userId)) });
+    const optOut = optOutUrl(magic.siteOrigin, magic.secret, session.userId);
+    // RFC 8058 one-click: the mail client POSTs "List-Unsubscribe=One-Click" to the same link, which the opt-out route accepts.
+    const headers = { "List-Unsubscribe": `<${optOut}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
+    await mailer.send({ to: built.to, subject: built.subject, text: built.text + footer(magic.siteOrigin, optOut), headers });
   } catch (e) {
     log(`not sent (mail failed: ${e instanceof Error ? e.name : "unknown"})`);
     return { sent: false, reason: "mail_failed" };

@@ -6,8 +6,8 @@ import { verifyOptOutToken } from "./send";
 /**
  * A8: the digest's opt-out link, /api/digest/opt-out?u=<user id>&t=<expiry>.<hmac>. The token signs the user id and an expiry 90 days out,
  * so the link works without a session (from any mail client), only for that user and only until it expires; an expired or tampered token
- * gets the same answer as a forged one. GET shows a confirm button and changes nothing, because mail scanners open links; POST opts the
- * user's own project `proj-<user id>` out on the agents server. Logs carry the outcome only.
+ * gets the same answer as a forged one. GET shows a confirm button and changes nothing, because mail scanners open links; POST (the confirm
+ * button, or a mail client's RFC 8058 one-click POST of "List-Unsubscribe=One-Click" to the List-Unsubscribe address) opts the user's own project `proj-<user id>` out on the agents server. Logs carry the outcome only.
  */
 export type OptOutDeps = { env: Record<string, string | undefined>; agents: AgentsClientConfig | null; fetchFn?: typeof fetch };
 

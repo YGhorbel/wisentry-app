@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE } from "@/server/auth/oidc";
 import { signSession } from "@/server/auth/session-token";
+import { mailpitSender } from "@/server/auth/mailer";
 import { handleDigestOptOut } from "@/server/digest/opt-out";
 import { optOutToken, sendDigest, verifyOptOutToken } from "@/server/digest/send";
 import { handleDigestSend } from "@/server/digest/trigger";
@@ -67,6 +68,16 @@ describe("sendDigest", () => {
     expect(verifyOptOutToken(SECRET, USER, link![2])).toBe(true);
     expect(verifyOptOutToken(SECRET, "u_BBBBBBBBBBBBBBBBBBBBBB", link![2])).toBe(false);
     expect(verifyOptOutToken("x".repeat(40), USER, link![2])).toBe(false);
+  });
+
+  it("carries List-Unsubscribe and List-Unsubscribe-Post (RFC 8058) for the same opt-out link", async () => {
+    const f = fakeFetch(ready);
+    spyLogs();
+    await sendDigest(session, { env, agents, fetchFn: f.fn });
+    const m = f.mails()[0];
+    const inText = /(http:\/\/localhost:3000\/api\/digest\/opt-out\?\S+)/.exec(m.Text)![1];
+    expect(m.Headers["List-Unsubscribe"]).toBe(`<${inText}>`);
+    expect(m.Headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
   });
 
   it("has no promo content", async () => {
@@ -171,9 +182,42 @@ describe("opt-out link", () => {
     expect(f.calls).toHaveLength(0);
   });
 
+  it("accepts the RFC 8058 one-click POST at the mail's List-Unsubscribe address", async () => {
+    const f = fakeFetch(ready);
+    spyLogs();
+    await sendDigest(session, { env, agents, fetchFn: f.fn });
+    const target = /^<(.+)>$/.exec(f.mails()[0].Headers["List-Unsubscribe"])![1];
+    const res = await handleDigestOptOut(new Request(target, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "List-Unsubscribe=One-Click",
+    }), { env, agents, fetchFn: f.fn });
+    expect(res.status).toBe(200);
+    expect(f.calls.filter((c) => c.url === "http://agents:4111/digest/opt-out")).toHaveLength(1);
+  });
+
   it("is not there without the magic-link settings", async () => {
     const f = fakeFetch(ready);
     expect((await handleDigestOptOut(new Request(url(), { method: "POST" }), { env: { DEPLOY_ENV: "production" }, agents, fetchFn: f.fn })).status).toBe(404);
+  });
+});
+
+describe("mail headers through the sender", () => {
+  it("Mailpit gets the extra headers; a mail without any sends none", async () => {
+    const f = fakeFetch(ready);
+    const sender = mailpitSender({ baseUrl: "http://mailpit:8025", from: "Wisentry <signin@wisentry.local>", fetchFn: f.fn });
+    await sender.send({ to: ACCOUNT, subject: "s", text: "t", headers: { "List-Unsubscribe": "<http://localhost:3000/x>" } });
+    await sender.send({ to: ACCOUNT, subject: "s", text: "t" });
+    const [a, b] = f.mails();
+    expect(a.Headers).toEqual({ "List-Unsubscribe": "<http://localhost:3000/x>" });
+    expect(b.Headers).toBeUndefined();
+  });
+
+  it("refuses a header that could inject another header", async () => {
+    const f = fakeFetch(ready);
+    const sender = mailpitSender({ baseUrl: "http://mailpit:8025", from: "Wisentry <signin@wisentry.local>", fetchFn: f.fn });
+    for (const headers of [{ "List-Unsubscribe": "<x>\r\nBcc: a@b.test" }, { "Bad:Name": "v" }, { "": "v" }]) {
+      await expect(sender.send({ to: ACCOUNT, subject: "s", text: "t", headers })).rejects.toThrow();
+    }
+    expect(f.mails()).toHaveLength(0);
   });
 });
 
