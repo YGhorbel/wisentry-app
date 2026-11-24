@@ -3,8 +3,9 @@
 import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
 import type { Answer } from "@/lib/dashboard/content";
-import { PROMPTS, snapshot } from "@/lib/dashboard/data";
+import { snapshot } from "@/lib/dashboard/data";
 import { FilterBar, ModelGrid, PageHeader, Panel } from "./chrome";
+import { deriveSentiment } from "./sentiment-derive";
 import { useDashFilters } from "./shell";
 
 const SIDES = ["positive", "mixed", "neutral", "negative"] as const;
@@ -27,12 +28,16 @@ export function SentimentView({
 }) {
   const { model, range } = useDashFilters();
   const data = snapshot(range, model);
-  const brand = data.companies.find((company) => company.isBrand);
-  const score = Math.round((brand?.totals.sentiment ?? 0) * 100);
-  const counts = { positive: 248, neutral: 96, mixed: 71, negative: 40 };
-  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const scopedAnswers = answers.filter((a) => !promptId || a.promptId === promptId);
-  const scopedPrompts = PROMPTS.filter((p) => p.enabled && (!promptId || p.id === promptId));
+  const { counts, total, score, byPrompt } = deriveSentiment(scopedAnswers);
+
+  if (total === 0) {
+    return (
+      <Panel title="Sentiment">
+        <p className="text-sm text-muted-foreground">No answers to score yet</p>
+      </Panel>
+    );
+  }
 
   return (
     <>
@@ -121,10 +126,10 @@ export function SentimentView({
             </tr>
           </thead>
           <tbody>
-            {scopedPrompts.map((prompt) => (
-              <tr key={prompt.id} className="border-t border-border">
-                <td className="py-2">{prompt.text}</td>
-                <td className="py-2 text-right tabular-nums">{Math.round(prompt.sentiment * 100)}</td>
+            {byPrompt.map((prompt) => (
+              <tr key={prompt.promptId} className="border-t border-border">
+                <td className="py-2">{prompt.prompt}</td>
+                <td className="py-2 text-right tabular-nums">{prompt.score}</td>
                 <td className="py-2 text-right tabular-nums text-muted-foreground">{prompt.mentions}</td>
               </tr>
             ))}
