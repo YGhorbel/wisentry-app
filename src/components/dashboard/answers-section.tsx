@@ -16,7 +16,7 @@ export function AnswersSection({ answers }: { answers: Sourced<AnswersView> }) {
             tab === "responses" ? (
               <ResponsesView embedded={true} promptId={promptId} answers={data.answers} />
             ) : (
-              <SentimentView embedded={true} promptId={promptId} answers={data.answers} />
+              <SentimentView embedded={true} promptId={promptId} answers={data.answers} isSample={answers.status === "ok" && answers.isSample} />
             )
           }
         </SourcedState>
