@@ -21,10 +21,13 @@ export function SentimentView({
   embedded = false,
   promptId = null,
   answers,
+  isSample = true,
 }: {
   embedded?: boolean;
   promptId?: string | null;
   answers: Answer[];
+  /** True for the SAMPLE fallback (the default, so the label is never lost); false for live answers. */
+  isSample?: boolean;
 }) {
   const { model, range } = useDashFilters();
   const data = snapshot(range, model);
@@ -45,7 +48,7 @@ export function SentimentView({
         <PageHeader
           title="Sentiment"
           subtitle="How AI answers describe your brand when they mention it."
-          info="Positive counts as 100, neutral and mixed as 50, negative as 0. Sample data."
+          info={`Positive counts as 100, neutral and mixed as 50, negative as 0.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar />
         </PageHeader>
