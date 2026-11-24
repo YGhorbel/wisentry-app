@@ -1,4 +1,5 @@
 import type { Answer } from "@/lib/dashboard/content";
+import { MODELS, type ModelId } from "@/lib/dashboard/data";
 
 export type Side = Answer["sentiment"];
 const WEIGHT: Record<Side, number> = { positive: 100, neutral: 50, mixed: 50, negative: 0 };
@@ -10,6 +11,17 @@ export type SentimentDerived = {
   score: number | null;
   byPrompt: { promptId: string; prompt: string; score: number; mentions: number }[];
 };
+
+export type ModelSentiment = { model: ModelId; label: string; total: number; score: number | null };
+
+/** One row per known model, same scoring as deriveSentiment. Score is null when the model has no answers. */
+export function deriveSentimentByModel(answers: Answer[]): ModelSentiment[] {
+  return MODELS.map(({ id, label }) => {
+    const own = answers.filter((a) => a.model === id);
+    const sum = own.reduce((s, a) => s + WEIGHT[a.sentiment], 0);
+    return { model: id, label, total: own.length, score: own.length ? Math.round(sum / own.length) : null };
+  });
+}
 
 /** Counts, score and per-prompt rows from the answers passed in. Positive 100, neutral and mixed 50, negative 0. */
 export function deriveSentiment(answers: Answer[]): SentimentDerived {
