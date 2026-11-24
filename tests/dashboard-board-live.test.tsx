@@ -113,11 +113,7 @@ async function renderBoard(ids: WidgetId[], live?: BoardData) {
   return view;
 }
 
-// Each test here also renders the whole board (react-grid-layout and up to 9 widgets): CPU work, not a timer. Alone a
-// test takes well under 1 s, but with the whole suite in parallel on a loaded host it can pass 5 s, so these get 15 s.
-const BOARD = { timeout: 15_000 };
-
-describe("live board widgets (A2b)", BOARD, () => {
+describe("live board widgets (A2b)", () => {
   it("before the first run: pending states, no sample numbers, a live footer", async () => {
     const { container } = await renderBoard(["kpis", "landscape", "responses", "citations", "fanout", "seo", "emerging", "persona-cards", "competitor-changes"], allEmpty);
     const text = container.textContent ?? "";

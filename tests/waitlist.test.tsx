@@ -81,11 +81,6 @@ async function fillIdea() {
 }
 const send = () => fireEvent.click(screen.getByRole("button", { name: "Join the waitlist" }));
 
-// fillIdea opens two Base UI selects (about 80 countries); that render work, not a
-// timer, is the cost. Alone a test takes 0.3 s, but with the whole suite in parallel
-// on a loaded host it takes 3 to 5+ s, so tests that call fillIdea get 15 s.
-const FILL = { timeout: 15_000 };
-
 describe("WaitlistDialog submit", () => {
   beforeEach(() => {
     submit.mockReset();
@@ -93,7 +88,7 @@ describe("WaitlistDialog submit", () => {
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it("sends the values with the Turnstile token and an empty honeypot, then confirms", FILL, async () => {
+  it("sends the values with the Turnstile token and an empty honeypot, then confirms", async () => {
     submit.mockResolvedValue({ ok: true });
     await fillIdea();
     send();
@@ -103,21 +98,21 @@ describe("WaitlistDialog submit", () => {
     );
   });
 
-  it("explains a rate limit", FILL, async () => {
+  it("explains a rate limit", async () => {
     submit.mockResolvedValue({ ok: false, reason: "rate_limited" });
     await fillIdea();
     send();
     expect(await screen.findByText("Too many tries. Please wait a few minutes and try again.")).toBeTruthy();
   });
 
-  it("explains a failed human check", FILL, async () => {
+  it("explains a failed human check", async () => {
     submit.mockResolvedValue({ ok: false, reason: "verify" });
     await fillIdea();
     send();
     expect(await screen.findByText("We could not confirm you are human. Please try again.")).toBeTruthy();
   });
 
-  it("recovers from a thrown error such as a stale deploy", FILL, async () => {
+  it("recovers from a thrown error such as a stale deploy", async () => {
     submit.mockRejectedValue(new Error("Failed to find Server Action"));
     await fillIdea();
     send();
@@ -125,7 +120,7 @@ describe("WaitlistDialog submit", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Join the waitlist" }).hasAttribute("disabled")).toBe(false));
   });
 
-  it("shows server field errors under the field", FILL, async () => {
+  it("shows server field errors under the field", async () => {
     submit.mockResolvedValue({ ok: false, reason: "invalid", fieldErrors: { email: "Use a different email." } });
     await fillIdea();
     send();

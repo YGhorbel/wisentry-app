@@ -50,12 +50,7 @@ async function openReset() {
   fireEvent.click(screen.getByRole("button", { name: /^Reset$/ }));
 }
 
-// Each test renders the whole board (react-grid-layout and up to 7 widgets); that render work, not a timer, is the
-// cost. Alone a test takes 0.05 to 0.6 s, but with the whole suite in parallel on a loaded host it takes 2.5 to 5+ s,
-// so these tests get 15 s.
-const BOARD = { timeout: 15_000 };
-
-describe("board start and reset (H27 AF2)", BOARD, () => {
+describe("board start and reset (H27 AF2)", () => {
   it("starts a fresh browser on an empty board", async () => {
     renderBoard();
     expect(await screen.findByText("Empty board")).toBeTruthy();
@@ -108,7 +103,7 @@ describe("board start and reset (H27 AF2)", BOARD, () => {
 
 // The layout is saved 300 ms after the last change. Leaving the board inside that window must not lose the change, and
 // the save must not land later, after unmount, where it would overwrite the next board's own layout.
-describe("the layout save on unmount", BOARD, () => {
+describe("the layout save on unmount", () => {
   it("saves a pending change at once on unmount, and writes nothing afterwards", async () => {
     const view = renderBoard();
     await openReset();
