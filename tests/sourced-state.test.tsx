@@ -94,6 +94,13 @@ describe("SourcedState", () => {
     const clone = container.cloneNode(true) as HTMLElement;
     clone.querySelectorAll("button").forEach((b) => b.remove());
     expect(clone.innerHTML).not.toMatch(/red|destructive/i);
+    // The buttons themselves: only the shadcn aria-invalid: variants may mention destructive.
+    const buttons = container.querySelectorAll("button");
+    expect(buttons.length).toBeGreaterThan(0);
+    buttons.forEach((b) => {
+      const tokens = b.className.split(/\s+/).filter((t) => t && !t.split(":").includes("aria-invalid"));
+      expect(tokens.filter((t) => /red|destructive/i.test(t))).toEqual([]);
+    });
     expect(container.querySelector("h1")).toBeNull();
   });
 });
