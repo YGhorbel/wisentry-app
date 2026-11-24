@@ -75,7 +75,7 @@ export function PromptsSettings() {
                 aria-checked={enabled[prompt.id]}
                 aria-label={`Track prompt: ${prompt.text}`}
                 onClick={() => setEnabled((current) => ({ ...current, [prompt.id]: !current[prompt.id] }))}
-                className={`relative h-5 w-9 rounded-full ${enabled[prompt.id] ? "bg-azure" : "bg-line"}`}
+                className={`relative h-5 w-9 rounded-full after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${enabled[prompt.id] ? "bg-azure" : "bg-line"}`}
               >
                 <span className={`absolute top-0.5 size-4 rounded-full bg-white ${enabled[prompt.id] ? "left-4" : "left-0.5"}`} />
               </button>
@@ -112,7 +112,7 @@ export function LlmsSettings() {
                 aria-checked={on[model.id]}
                 aria-label={`Include ${model.label}`}
                 onClick={() => setOn((current) => ({ ...current, [model.id]: !current[model.id] }))}
-                className={`relative h-5 w-9 rounded-full ${on[model.id] ? "bg-azure" : "bg-line"}`}
+                className={`relative h-5 w-9 rounded-full after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${on[model.id] ? "bg-azure" : "bg-line"}`}
               >
                 <span className={`absolute top-0.5 size-4 rounded-full bg-white ${on[model.id] ? "left-4" : "left-0.5"}`} />
               </button>
