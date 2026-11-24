@@ -1,5 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CompetitorChangesWidget } from "@/components/dashboard/competitor-changes";
 import { DigestCard } from "@/components/dashboard/digest-card";
 import { WatchedPages } from "@/components/dashboard/watched-pages";
@@ -8,6 +8,8 @@ import { getWidget, isWidgetId } from "@/lib/dashboard/widget-registry";
 import { SAMPLE_PAGE_WATCHES } from "@/lib/dashboard/gtm-data";
 import { sampleMonitorAlerts } from "@/lib/dashboard/monitor-view";
 import type { MonitorAlertList } from "@/lib/dashboard/monitor";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
 
 afterEach(cleanup);

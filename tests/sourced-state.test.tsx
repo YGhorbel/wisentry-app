@@ -6,6 +6,8 @@ import DashboardError from "@/app/dashboard/error";
 import DashboardLoading from "@/app/dashboard/loading";
 import type { Sourced } from "@/lib/dashboard/source/types";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 afterEach(cleanup);
 
 const ok = (isSample: boolean, asOf = "2026-11-10"): Sourced<string[]> => ({
@@ -88,7 +90,10 @@ describe("SourcedState", () => {
     const { container } = render(
       <SourcedState value={{ status: "error", mode: "live", code: "unavailable" }}>{list}</SourcedState>,
     );
-    expect(container.innerHTML).not.toMatch(/red|destructive/i);
+    // The shared Button carries aria-invalid:destructive utilities; check everything else.
+    const clone = container.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll("button").forEach((b) => b.remove());
+    expect(clone.innerHTML).not.toMatch(/red|destructive/i);
     expect(container.querySelector("h1")).toBeNull();
   });
 });
