@@ -9,31 +9,48 @@ const GROUPS = ["Creation", "Existing content", "Outreach", "Social"] as const;
 
 export function OpportunitiesView({
   embedded = false,
+  opportunities = OPPORTUNITIES,
+  isSample = true,
 }: {
   embedded?: boolean;
   promptId?: string | null;
+  opportunities?: typeof OPPORTUNITIES;
+  isSample?: boolean;
 }) {
+  const empty = !isSample && opportunities.items.length === 0;
   return (
     <>
       {!embedded ? (
         <PageHeader
           title="Opportunities"
           subtitle="What to create, pitch, and seed so more AI answers cite you."
-          info="Written from the sample citation picture. Not generated live."
+          info={isSample ? "Sample data. Written from the sample citation picture. Not generated live." : "Written from your live citation picture."}
         />
       ) : null}
-      <p className="text-sm text-muted-foreground">
-        Last evaluated November 9, 2026 · grounded in {OPPORTUNITIES.citationTotal.toLocaleString()} citations
-      </p>
-      <Panel title="Summary">
-        <div className="space-y-2 text-sm">
-          {OPPORTUNITIES.summary.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
-        </div>
-      </Panel>
+      {empty ? (
+        <Panel>
+          <p className="text-sm text-muted-foreground">
+            No opportunities yet. They appear once groundedness checks pass.
+          </p>
+        </Panel>
+      ) : (
+        <>
+          {isSample ? (
+            <p className="text-sm text-muted-foreground">
+              Last evaluated November 9, 2026 · grounded in {opportunities.citationTotal.toLocaleString()} citations
+            </p>
+          ) : null}
+          <Panel title="Summary">
+            <div className="space-y-2 text-sm">
+              {opportunities.summary.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          </Panel>
+        </>
+      )}
       {GROUPS.map((group) => {
-        const items = OPPORTUNITIES.items.filter((item) => item.category === group);
+        const items = opportunities.items.filter((item) => item.category === group);
         if (items.length === 0) return null;
         return (
           <section key={group} className="space-y-3">
