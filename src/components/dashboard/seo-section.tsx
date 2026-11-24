@@ -15,6 +15,7 @@ import {
   SEO_TECHNICAL,
   SEO_TRAFFIC_SERIES,
 } from "@/lib/dashboard/seo-data";
+import type { AiAccessView, Sourced } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { Panel } from "./chrome";
 import { AiAccessTab } from "./ai-access-tab";
@@ -282,14 +283,15 @@ function BacklinksTab() {
   );
 }
 
-export function SeoSection() {
+/** `aiAccess` comes from the server load. Without it the tab shows its built-in sample. */
+export function SeoSection({ aiAccess }: { aiAccess?: Sourced<AiAccessView> } = {}) {
   return (
     <SectionFrame section="seo" showFilterBar={false}>
       {({ tab }) => {
         if (tab === "keywords") return <KeywordsTab />;
         if (tab === "pages") return <PagesTab />;
         if (tab === "technical") return <TechnicalTab />;
-        if (tab === "ai-access") return <AiAccessTab />;
+        if (tab === "ai-access") return aiAccess ? <AiAccessTab value={aiAccess} /> : <AiAccessTab />;
         if (tab === "backlinks") return <BacklinksTab />;
         return <PerformanceTab />;
       }}

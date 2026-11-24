@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
 import { Suspense, isValidElement, type ReactElement } from "react";
 import { StateSkeleton } from "@/components/dashboard/state-skeleton";
 import AnswersPage from "@/app/dashboard/answers/page";
