@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CircleAlertIcon, ClockIcon, RadioIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/shadcn/badge";
@@ -48,6 +49,20 @@ export function LiveBadge({ asOf }: { asOf: string }) {
   );
 }
 
+/** Server-rendered sections cannot pass a callback, so Retry re-requests the route (router.refresh). */
+function RefreshRetryButton() {
+  const router = useRouter();
+  return <RetryButton onClick={() => router.refresh()} />;
+}
+
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button type="button" variant="outline" className="min-h-11" onClick={onClick}>
+      Retry
+    </Button>
+  );
+}
+
 function ErrorState({ code, onRetry }: { code: "unavailable" | "rate_limited" | "bad_data"; onRetry?: () => void }) {
   const limited = code === "rate_limited";
   const Icon = limited ? ClockIcon : CircleAlertIcon;
@@ -65,11 +80,9 @@ function ErrorState({ code, onRetry }: { code: "unavailable" | "rate_limited" | 
         <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-[#4a5878]" />
         <p className="min-w-0 break-words font-medium">{title}</p>
       </div>
-      {!limited && onRetry ? (
+      {!limited ? (
         <div>
-          <Button type="button" variant="outline" className="min-h-11" onClick={onRetry}>
-            Retry
-          </Button>
+          {onRetry ? <RetryButton onClick={onRetry} /> : <RefreshRetryButton />}
         </div>
       ) : null}
     </div>
