@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Searches" };
 /** Reads the prompt research view (sample by default; live only in dev). Runs inside the Suspense below, so the data load never blocks the shell. */
 async function SearchesLoaded() {
   await connection(); // request-time data: load.ts reads the clock, which cannot be prerendered
-  const promptResearch = await loadSection("promptResearch");
-  return <SearchesSection promptResearch={promptResearch} />;
+  const [promptResearch, searches] = await Promise.all([loadSection("promptResearch"), loadSection("searches", { range: 30 })]);
+  return <SearchesSection promptResearch={promptResearch} searches={searches} />;
 }
 
 export default function Page() {

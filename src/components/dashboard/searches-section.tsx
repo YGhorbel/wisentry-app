@@ -1,7 +1,7 @@
 "use client";
 
-import { FANOUT } from "@/lib/dashboard/content";
-import type { PromptResearchView, Sourced } from "@/lib/dashboard/source/types";
+import { FANOUT, FANOUT_STATS, FANOUT_TERMS, FANOUT_TOP_QUERIES, FANOUT_WORD_CHANGES } from "@/lib/dashboard/content";
+import type { PromptResearchView, SearchesView, Sourced } from "@/lib/dashboard/source/types";
 import { FanoutView } from "./fanout-view";
 import { Panel } from "./chrome";
 import { PromptResearchTab } from "./prompt-research-tab";
@@ -33,14 +33,23 @@ function WebQueries({ promptId }: { promptId: string }) {
   );
 }
 
-/** `promptResearch` comes from the server load. Without it the tab shows its built-in sample. */
-export function SearchesSection({ promptResearch }: { promptResearch?: Sourced<PromptResearchView> } = {}) {
+/** Shown when the page passes no `searches` (no server load): the built-in sample, labelled SAMPLE. */
+const SAMPLE_SEARCHES: Sourced<SearchesView> = {
+  status: "ok",
+  mode: "sample",
+  isSample: true,
+  asOf: new Date(0).toISOString(),
+  data: { stats: FANOUT_STATS, prompts: FANOUT, topQueries: FANOUT_TOP_QUERIES, terms: FANOUT_TERMS, wordChanges: FANOUT_WORD_CHANGES },
+};
+
+/** `promptResearch` and `searches` come from the server load. Without it the tab shows its built-in sample. */
+export function SearchesSection({ promptResearch, searches = SAMPLE_SEARCHES }: { promptResearch?: Sourced<PromptResearchView>; searches?: Sourced<SearchesView> } = {}) {
   return (
     <SectionFrame section="searches" showFilterBar>
       {({ tab, promptId }) => {
         if (tab === "prompt-research") return promptResearch ? <PromptResearchTab value={promptResearch} /> : <PromptResearchTab />;
         if (tab === "web-queries" && promptId) return <WebQueries promptId={promptId} />;
-        return <FanoutView embedded={true} promptId={promptId} />;
+        return <FanoutView value={searches} embedded={true} promptId={promptId} />;
       }}
     </SectionFrame>
   );

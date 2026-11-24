@@ -12,18 +12,20 @@ import {
 import { Input } from "@/components/shadcn/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
-import {
-  FANOUT,
-  FANOUT_STATS,
-  FANOUT_TERMS,
-  FANOUT_TOP_QUERIES,
-  FANOUT_WORD_CHANGES,
-  type FanoutTopQuery,
-  type FanoutVariation,
-  type FanoutWordChange,
-} from "@/lib/dashboard/content";
+import type {
+  FanoutPromptView,
+  FanoutTopQueryView,
+  FanoutWordView,
+  SearchesView,
+  Sourced,
+} from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { FilterBar, PageHeader } from "./chrome";
+import { SourcedState } from "./sourced-state";
+
+type FanoutVariation = FanoutPromptView["variations"][number];
+type FanoutTopQuery = FanoutTopQueryView;
+type FanoutWordChange = FanoutWordView;
 
 type SortKey = "queries" | "avg";
 type TopSort = "prompts" | "runs";
@@ -190,16 +192,16 @@ function ProgressBars({ items }: { items: { label: string; count: number; suffix
   );
 }
 
-function Prompts({ promptId }: { promptId?: string | null }) {
+function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts: FanoutPromptView[] }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => {
-    const seed = promptId ? FANOUT.filter((p) => p.id === promptId) : FANOUT;
+    const seed = promptId ? all.filter((p) => p.id === promptId) : all;
     return new Set(seed[0]?.id ? [seed[0].id] : []);
   });
   const [sort, setSort] = useState<SortKey>("queries");
   const [search, setSearch] = useState("");
 
   const rows = useMemo(() => {
-    const base = promptId ? FANOUT.filter((p) => p.id === promptId) : FANOUT;
+    const base = promptId ? all.filter((p) => p.id === promptId) : all;
     const s = search.trim().toLowerCase();
     const list = s
       ? base.filter(
@@ -213,7 +215,7 @@ function Prompts({ promptId }: { promptId?: string | null }) {
         ? b.avg - a.avg || b.queries - a.queries
         : b.queries - a.queries,
     );
-  }, [promptId, search, sort]);
+  }, [all, promptId, search, sort]);
 
   const toggle = (id: string) =>
     setExpanded((prev) => {
@@ -304,14 +306,14 @@ function Prompts({ promptId }: { promptId?: string | null }) {
   );
 }
 
-function TopQueries() {
+function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
   const [sort, setSort] = useState<TopSort>("prompts");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const rows: FanoutTopQuery[] =
     sort === "prompts"
-      ? [...FANOUT_TOP_QUERIES].sort((a, b) => b.prompts - a.prompts || b.runs - a.runs)
-      : [...FANOUT_TOP_QUERIES].sort((a, b) => b.runs - a.runs || b.prompts - a.prompts);
+      ? [...topQueries].sort((a, b) => b.prompts - a.prompts || b.runs - a.runs)
+      : [...topQueries].sort((a, b) => b.runs - a.runs || b.prompts - a.prompts);
 
   const toggle = (query: string) =>
     setExpanded((prev) => {
@@ -394,10 +396,10 @@ const WORD_TAB_HELP: Record<WordTab, string> = {
   dropped: "Words from your prompt engines leave out of their searches.",
 };
 
-function QueryWords() {
+function QueryWords({ terms, wordChanges }: { terms: SearchesView["terms"]; wordChanges: SearchesView["wordChanges"] }) {
   const [tab, setTab] = useState<WordTab>("added");
   const [hideStop, setHideStop] = useState(true);
-  const words: FanoutWordChange[] = FANOUT_WORD_CHANGES[tab];
+  const words: FanoutWordChange[] = wordChanges[tab];
   const shown = hideStop ? words.filter((w) => !w.isStop) : words;
   const items = shown.slice(0, 18).map((w) => ({
     label: w.word,
@@ -409,7 +411,7 @@ function QueryWords() {
     <div className="space-y-6">
       <Card className="border-slate-200 bg-slate-50/70 py-4 shadow-none">
         <CardContent>
-          <WordCloud terms={FANOUT_TERMS} />
+          <WordCloud terms={terms} />
         </CardContent>
       </Card>
       <Card className="gap-4 border-slate-200 bg-slate-50/70 shadow-none">
@@ -464,15 +466,105 @@ function QueryWords() {
   );
 }
 
+function FanoutBody({ data, promptId }: { data: SearchesView; promptId: string | null }) {
+  const stats = data.stats;
+  const unknownRuns = stats.totalRuns - stats.fanoutRuns;
+
+  return (
+    <>
+      <div className="space-y-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard
+            label="Search Prompt Runs"
+            value={stats.totalRuns.toLocaleString()}
+            tip="How many times your prompts were run against engines configured with web search. An engine may still choose not to execute a search on a given run."
+          />
+          <StatCard
+            label="Prompt Runs w/ Unknown Queries"
+            value={unknownRuns.toLocaleString()}
+            tip={
+              <>
+                <p>
+                  Search-enabled runs without known queries. The engine may have chosen not to search at all, searched
+                  with just the prompt itself, or searched without revealing its queries.
+                </p>
+                <div className="mt-2 space-y-0.5 border-t border-border/60 pt-2">
+                  {stats.byModel.map((m) => (
+                    <div key={m.model} className="flex items-center justify-between gap-3">
+                      <span>{m.model}</span>
+                      <span className="tabular-nums">{m.unknown.toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            }
+          />
+          <StatCard
+            label="Prompt Runs w/ Known Queries"
+            value={stats.fanoutRuns.toLocaleString()}
+            tip={
+              <>
+                <p>
+                  Prompt runs that produced at least one web search. Some engines do not expose web searches, so this
+                  number may be lower than expected.
+                </p>
+                <div className="mt-2 space-y-0.5 border-t border-border/60 pt-2">
+                  {stats.byModel.map((m) => (
+                    <div key={m.model} className="flex items-center justify-between gap-3">
+                      <span>{m.model}</span>
+                      <span className="tabular-nums">{m.fanoutRuns.toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            }
+          />
+          <StatCard
+            label="Average Fan-Out"
+            value={stats.avgQueriesPerFanoutRun.toLocaleString()}
+            tip="Average queries per run that had at least one web query."
+          />
+        </div>
+
+        <Tabs defaultValue="fanout" className="gap-4">
+          <TabsList className="max-w-full">
+            <TabsTrigger value="fanout" className="max-[380px]:text-xs">
+              Prompt Fan-Out
+            </TabsTrigger>
+            <TabsTrigger value="top-queries" className="max-[380px]:text-xs">
+              Top Queries
+            </TabsTrigger>
+            <TabsTrigger value="words" className="max-[380px]:text-xs">
+              Query Words
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="fanout">
+            <Prompts promptId={promptId} prompts={data.prompts} />
+          </TabsContent>
+          <TabsContent value="top-queries">
+            <TopQueries topQueries={data.topQueries} />
+          </TabsContent>
+          <TabsContent value="words">
+            <QueryWords terms={data.terms} wordChanges={data.wordChanges} />
+          </TabsContent>
+        </Tabs>
+      </div>
+    </>
+  );
+}
+
+/** `value` comes from the server load: undefined means loading, and the state wrapper shows empty, error or SAMPLE/Live. */
 export function FanoutView({
+  value,
   embedded = false,
   promptId = null,
+  onRetry,
 }: {
+  value: Sourced<SearchesView> | undefined;
   embedded?: boolean;
   promptId?: string | null;
+  onRetry?: () => void;
 }) {
-  const unknownRuns = FANOUT_STATS.totalRuns - FANOUT_STATS.fanoutRuns;
-
   return (
     <>
       {!embedded ? (
@@ -491,83 +583,9 @@ export function FanoutView({
         </PageHeader>
       ) : null}
 
-      <div className="space-y-6">
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <StatCard
-            label="Search Prompt Runs"
-            value={FANOUT_STATS.totalRuns.toLocaleString()}
-            tip="How many times your prompts were run against engines configured with web search. An engine may still choose not to execute a search on a given run."
-          />
-          <StatCard
-            label="Prompt Runs w/ Unknown Queries"
-            value={unknownRuns.toLocaleString()}
-            tip={
-              <>
-                <p>
-                  Search-enabled runs without known queries. The engine may have chosen not to search at all, searched
-                  with just the prompt itself, or searched without revealing its queries.
-                </p>
-                <div className="mt-2 space-y-0.5 border-t border-border/60 pt-2">
-                  {FANOUT_STATS.byModel.map((m) => (
-                    <div key={m.model} className="flex items-center justify-between gap-3">
-                      <span>{m.model}</span>
-                      <span className="tabular-nums">{m.unknown.toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            }
-          />
-          <StatCard
-            label="Prompt Runs w/ Known Queries"
-            value={FANOUT_STATS.fanoutRuns.toLocaleString()}
-            tip={
-              <>
-                <p>
-                  Prompt runs that produced at least one web search. Some engines do not expose web searches, so this
-                  number may be lower than expected.
-                </p>
-                <div className="mt-2 space-y-0.5 border-t border-border/60 pt-2">
-                  {FANOUT_STATS.byModel.map((m) => (
-                    <div key={m.model} className="flex items-center justify-between gap-3">
-                      <span>{m.model}</span>
-                      <span className="tabular-nums">{m.fanoutRuns.toLocaleString()}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            }
-          />
-          <StatCard
-            label="Average Fan-Out"
-            value={FANOUT_STATS.avgQueriesPerFanoutRun.toLocaleString()}
-            tip="Average queries per run that had at least one web query."
-          />
-        </div>
-
-        <Tabs defaultValue="fanout" className="gap-4">
-          <TabsList className="max-w-full">
-            <TabsTrigger value="fanout" className="max-[380px]:text-xs">
-              Prompt Fan-Out
-            </TabsTrigger>
-            <TabsTrigger value="top-queries" className="max-[380px]:text-xs">
-              Top Queries
-            </TabsTrigger>
-            <TabsTrigger value="words" className="max-[380px]:text-xs">
-              Query Words
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="fanout">
-            <Prompts promptId={promptId} />
-          </TabsContent>
-          <TabsContent value="top-queries">
-            <TopQueries />
-          </TabsContent>
-          <TabsContent value="words">
-            <QueryWords />
-          </TabsContent>
-        </Tabs>
-      </div>
+      <SourcedState value={value} onRetry={onRetry}>
+        {(data) => <FanoutBody data={data} promptId={promptId} />}
+      </SourcedState>
     </>
   );
 }
