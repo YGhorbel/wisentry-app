@@ -49,7 +49,7 @@ export function SourcesSection({ sources = SAMPLE_SOURCES }: { sources?: Sourced
         tab === "opportunities" ? (
           <OpportunitiesView embedded={true} promptId={promptId} />
         ) : (
-          <CitationsView value={sources} embedded={true} promptId={promptId} />
+          <CitationsView value={sources} embedded={true} promptId={promptId} isSample={sources.status === "ok" && sources.isSample} />
         )
       }
     </SectionFrame>

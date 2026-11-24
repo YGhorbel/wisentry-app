@@ -32,8 +32,11 @@ function ColHead({ label, tip, right }: { label: string; tip: string; right?: bo
 
 export function ShareView({
   embedded = false,
+  isSample = true,
 }: {
   embedded?: boolean;
+  /** Defaults to true so the SAMPLE label is never lost. */
+  isSample?: boolean;
   promptId?: string | null;
 }) {
   const { model, range } = useDashFilters();
@@ -49,7 +52,7 @@ export function ShareView({
         <PageHeader
           title="Share of Voice"
           subtitle="How often AI engines mention you versus your competitors."
-          info="Share of voice is each company's share of mentions of the tracked set, counted per run. Sample data."
+          info={`Share of voice is each company's share of mentions of the tracked set, counted per run.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar />
         </PageHeader>
