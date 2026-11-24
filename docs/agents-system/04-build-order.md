@@ -232,6 +232,10 @@ A signed-in founder pastes a URL, chats briefly (or not at all), continues, and 
 | A11Y4 Ring chart text | Merged to integration/overnight, not on main yet (merge `789ff15`) | The ring chart has a screen-reader list of name: percent for each segment; the visual chart and legend are aria-hidden. |
 | A11Y3 Board loading and outline | Merged to integration/overnight, not on main yet (merge `dc59207`) | The board loading box is a status labelled "Loading board"; the edit-mode `ring-dashed` is replaced with `outline-dashed` for Tailwind 4. |
 | UI6-D Inbox detail labels | Merged to integration/overnight, not on main yet (merge `05cca22`) | Inbox detail shows readable labels (raw key fallback) and money through `formatRunCost`; still read-only. |
+| A11Y5 Visibility chart text | Merged to integration/overnight, not on main yet (merge `1d24865`) | The visibility chart has a screen-reader data list; an empty series reads "no data yet". |
+| A11Y7 Loading fallbacks | Merged to integration/overnight, not on main yet (merge `ea2cfb6`) | `Suspense fallback={null}` is replaced by `StateSkeleton` on 5 dashboard pages. |
+| A11Y6 SEO chart text | Merged to integration/overnight, not on main yet (merge `3450e42`) | The SEO traffic and device charts have screen-reader text. |
+| A11Y8 Settings switch target | Merged to integration/overnight, not on main yet (merge `4be4208`) | Settings switches have a 44px hit area and a focus-visible ring. |
 
 AWS credentials for the agents container (2026-11-11): compose mounts `~/.aws` read-only with `AWS_PROFILE` (default `wisentry-bedrock`, a Bedrock-only role) and `AWS_REGION`, and reads `agents/.env` as an env file (closes finding 67(g)). ECS is docs only (`docs/runbook-aws.md`, "Agents service: Bedrock access"): there is no agents service in `infra/` yet.
 
