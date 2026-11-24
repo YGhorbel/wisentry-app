@@ -42,7 +42,8 @@ import { REPORT_BUDGET } from "../src/report/workflow";
 import { runReport } from "../src/report/run";
 import { memoryReportStore } from "../src/report/store";
 import { createReportAgent, createSectionWriter } from "../src/report/writer";
-import { BEDROCK_PRICES, type Price } from "../src/visibility/eval/prices";
+import { evalPriceOf } from "../src/report/eval-price";
+import type { Price } from "../src/visibility/eval/prices";
 
 const argv = process.argv.slice(2);
 const arg = (n: string): string | undefined => { const i = argv.indexOf(`--${n}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -58,13 +59,9 @@ const maxUsd = Number(arg("max-usd") ?? 3);
 const mid = insightModel(), cheap = modelFor("cheap"), verifierId = verifierModel(), strongId = readthroughModel(), groundId = evalJudgeModel();
 
 /** Upper-bound prices: every token is priced at the most expensive model in play, so the cost bar can only be pessimistic. */
+/** OpenRouter `:free` ids are priced at $0; an unknown paid id stops the script (src/report/eval-price.ts). */
 function priceOf(id: string): Price {
-  const bare = id.replace(/^bedrock\//, "").replace(/^(us|eu|apac|global)\./, "");
-  const own = BEDROCK_PRICES[bare];
-  if (own) return own;
-  const i = Number(process.env.REPORT_READTHROUGH_PRICE_IN_PER_M), o = Number(process.env.REPORT_READTHROUGH_PRICE_OUT_PER_M);
-  if (id === strongId && Number.isFinite(i) && Number.isFinite(o) && i > 0 && o > 0) return { inPerM: i, outPerM: o };
-  return fail(`no price for ${id}: add it to BEDROCK_PRICES, or set REPORT_READTHROUGH_PRICE_IN_PER_M and REPORT_READTHROUGH_PRICE_OUT_PER_M (dollars per million tokens) for the read-through model`);
+  try { return evalPriceOf(id, { strongId, env: process.env }); } catch (e) { return fail(e instanceof Error ? e.message : `no price for ${id}`); }
 }
 const prices = [mid, cheap, verifierId, strongId, groundId].map(priceOf);
 const worst: Price = { inPerM: Math.max(...prices.map((p) => p.inPerM)), outPerM: Math.max(...prices.map((p) => p.outPerM)) };
