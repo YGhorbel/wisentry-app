@@ -13,6 +13,36 @@ export const CHANGES_MAX = 5;
 /** The watch cap per project is not confirmed. Never show a number for it. */
 export const WATCH_CAP_PLACEHOLDER = "[PLACEHOLDER: watch cap]";
 
+/** Pages one project may watch while the monitor is in development. Mirrors MAX_WATCHES_PER_PROJECT in agents/src/pagewatch/run.ts (provisional); the live list shows this number, the sample keeps the placeholder. */
+export const WATCH_CAP = 5;
+
+/** What the add and remove actions return, as far as the list needs to know. */
+export type WatchWriteResult = { ok: true } | { ok: false; code: string; error?: string };
+
+const WATCH_ERRORS: Record<string, string> = {
+  duplicate: "You already watch this page.",
+  watch_cap: `You can watch up to ${WATCH_CAP} pages. Remove one to add another.`,
+  invalid_url: "That does not look like a page address. Check it and try again.",
+  https_only: "Use an address that starts with https://.",
+  query_not_allowed: "Remove everything after the ? in the address.",
+  banned_host: "We cannot watch pages on that site.",
+  not_a_competitor: "Choose one of your competitors.",
+  host_not_competitor: "The page must be on this competitor's own website.",
+};
+const WATCH_CODES: Record<string, string> = {
+  invalid: "Check the address and try again.",
+  rate_limited: "Too many changes in a short time. Wait a minute and try again.",
+  unavailable: "We could not reach the server. Try again in a moment.",
+  bad_data: "The server sent an unexpected answer. Try again in a moment.",
+  sample: "Sample data cannot be changed.",
+  rejected: "That change was not accepted. Check it and try again.",
+};
+
+/** A plain sentence for a failed add or remove. Never echoes the address. */
+export function watchErrorMessage(r: Extract<WatchWriteResult, { ok: false }>): string {
+  return (r.error ? WATCH_ERRORS[r.error] : undefined) ?? WATCH_CODES[r.code] ?? WATCH_CODES.rejected;
+}
+
 export type DigestLine = {
   id: string;
   rule: MonitorAlert["rule"];
