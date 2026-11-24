@@ -99,7 +99,7 @@ describe("live settings from the agents server", () => {
     expect(r.isSample).toBe(false);
     expect(r.mode).toBe("live");
     expect(r.data.brand).toMatchObject({ name: "Lumen", domain: "lumen.example", website: "https://lumen.example" });
-    expect(r.data.competitors).toEqual([{ name: "Halo", domain: "" }]);
+    expect(r.data.competitors).toEqual([{ id: "ent_bbbbbbbbbb0123456789", name: "Halo", domain: "" }]);
     expect(r.data.prompts).toEqual([expect.objectContaining({ id: PRM, text: "best vitamin c serum", enabled: true, tags: ["serum"], visibility: 0, series: [] })]);
     expect(r.data.tags).toEqual(["serum"]);
   });

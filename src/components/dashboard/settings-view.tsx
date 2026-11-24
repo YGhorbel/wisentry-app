@@ -6,7 +6,7 @@ import { BRAND, COMPETITORS, MODELS, PROMPTS } from "@/lib/dashboard/data";
 import { sectionHref } from "@/lib/dashboard/sections";
 import { PageHeader, Panel } from "./chrome";
 import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
-import { WatchedPages } from "./watched-pages";
+import { WatchedPages, type WatchActions } from "./watched-pages";
 
 export function BrandSettings() {
   const [name, setName] = useState(BRAND.name);
@@ -31,7 +31,15 @@ export function BrandSettings() {
   );
 }
 
-export function CompetitorsSettings({ pageWatches }: { pageWatches?: Sourced<PageWatchView> } = {}) {
+type CompetitorsProps = {
+  pageWatches?: Sourced<PageWatchView>;
+  /** Competitors with their entity ids (live only). Feeds the Add dialog and the names on each watch. */
+  competitors?: { id: string; name: string }[];
+  /** The page-watch writes. Left out, the list is read-only. */
+  watchActions?: WatchActions;
+};
+
+export function CompetitorsSettings({ pageWatches, competitors, watchActions }: CompetitorsProps = {}) {
   return (
     <>
       <PageHeader title="Competitors" subtitle="Companies counted against you in share of voice and the landscape." />
@@ -46,7 +54,11 @@ export function CompetitorsSettings({ pageWatches }: { pageWatches?: Sourced<Pag
           ))}
         </ul>
       </Panel>
-      <WatchedPages value={pageWatches} />
+      <WatchedPages
+        value={pageWatches}
+        {...(competitors ? { competitors, names: Object.fromEntries(competitors.map((c) => [c.id, c.name])) } : {})}
+        {...(watchActions ? { actions: watchActions } : {})}
+      />
     </>
   );
 }

@@ -23,7 +23,7 @@ export type Sourced<T> =
 export type CoreView = {
   brand: typeof BRAND;
   models: { id: ModelId; label: string }[];
-  competitors: { name: string; domain: string }[];
+  competitors: { name: string; domain: string; /** Set by the live source: the entity id the page-watch writes need. */ id?: string }[];
 };
 
 export type MentionsView = {
