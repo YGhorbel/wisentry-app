@@ -1,14 +1,17 @@
-import { RunNowAnswerSchema, RunNowRefusalSchema, type RunNowQuote } from "@/lib/studio/run-now";
+import { QuoteFingerprintSchema, RunNowAnswerSchema, RunNowRefusalSchema, type RunNowQuote } from "@/lib/studio/run-now";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { currentIdentity, type IdentityFn } from "./identity";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
 
 /**
- * Gateway for "Run now" on /studio/runs (A7): only POST /api/visibility/run, with no query (the quote) or `?confirm=1` (start the run).
+ * Gateway for "Run now" on /studio/runs (A7): only POST /api/visibility/run, with no query (the quote) or `?confirm=1&quote=<fingerprint>`
+ * (start the run the browser was quoted).
  * Development only: any other DEPLOY_ENV answers 404 before the session is read. No session is 401. The agents route plans the run; its
  * quote passes only when it is a dev run on the stub engines (runType `dev`, every target `stub`), else the gateway answers 409 `not_dev`,
- * so this button can never start a paid engine call. A confirm asks for a fresh quote first and sends `?confirm=1` only when that quote passes.
+ * so this button can never start a paid engine call. A confirm asks for a fresh quote first: it answers 409 `quote_changed` when that quote's
+ * fingerprint is not the one the browser confirmed, and otherwise sends the confirm bound to it, so the agents route also refuses
+ * (`quote_changed`, nothing started) if the plan moves between the two calls.
  * Refusals (monthly cap, over quote, paused and the rest) pass as 409 with the quote. Bodies are checked, so no prompt or answer text reaches
  * the browser. Logs hold status codes only.
  */
@@ -21,15 +24,16 @@ const isDevStub = (q: RunNowQuote) => q.runType === "dev" && q.targets.every((t)
 
 type Upstream = { kind: "answer"; started: boolean; quote: RunNowQuote; status: number } | { kind: "final"; response: Response };
 
-async function callUpstream(d: VisibilityRunGatewayDeps & { config: AgentsClientConfig }, ids: { userId: string; projectId: string }, confirm: boolean): Promise<Upstream> {
-  const res = await (d.fetchFn ?? fetch)(`${d.config.baseUrl}/visibility/run${confirm ? "?confirm=1" : ""}`, {
+/** `confirm` is the fingerprint of the quote to start, or null for a quote only. */
+async function callUpstream(d: VisibilityRunGatewayDeps & { config: AgentsClientConfig }, ids: { userId: string; projectId: string }, confirm: string | null): Promise<Upstream> {
+  const res = await (d.fetchFn ?? fetch)(`${d.config.baseUrl}/visibility/run${confirm ? `?confirm=1&quote=${confirm}` : ""}`, {
     method: "POST", signal: AbortSignal.timeout(30_000),
     headers: { authorization: `Bearer ${d.config.token}`, "x-wisentry-user": ids.userId, "x-wisentry-project": ids.projectId },
   });
   const payload = await res.json().catch(() => null);
   if (res.status === 200 || res.status === 202) {
     const answer = RunNowAnswerSchema.safeParse(payload);
-    if (answer.success && answer.data.started === (res.status === 202)) {
+    if (answer.success && answer.data.started === (res.status === 202) && (!confirm || answer.data.quote.fingerprint === confirm)) {
       if (!isDevStub(answer.data.quote)) return { kind: "final", response: json({ error: "not_dev", quote: answer.data.quote }, 409) };
       return { kind: "answer", ...answer.data, status: res.status };
     }
@@ -50,17 +54,20 @@ export async function handleVisibilityRun(request: Request, d: VisibilityRunGate
   if (request.method !== "POST") return json({ error: "Not found" }, 404);
   const session = await (d.identity ?? currentIdentity)(request, d.env).catch(() => null);
   if (!session) return json({ error: "Sign in required" }, 401);
-  const params = [...new URL(request.url).searchParams];
-  const confirm = params.length === 1 && params[0]![0] === "confirm" && params[0]![1] === "1";
-  if (params.length > 0 && !confirm) return json({ error: "invalid_request" }, 400);
+  const params = new URL(request.url).searchParams;
+  const keys = [...params.keys()];
+  const bound = QuoteFingerprintSchema.safeParse(params.get("quote"));
+  const confirm = keys.length === 2 && params.get("confirm") === "1" && bound.success ? bound.data : null;
+  if (keys.length > 0 && !confirm) return json({ error: "invalid_request" }, 400);
   if (!d.config) return json({ error: "Agents server is not configured" }, 503);
   if (!(d.limiter ?? defaultLimiter).hit(`${session.userId}:${hashIp(clientIp(request.headers), "visibility-run")}`)) return json({ error: "Too many requests. Wait a moment." }, 429);
   const deps = { ...d, config: d.config };
   try {
-    const quoted = await callUpstream(deps, session, false);
+    const quoted = await callUpstream(deps, session, null);
     if (quoted.kind === "final") return quoted.response;
     if (!confirm) return json({ started: false, quote: quoted.quote }, 200);
-    const started = await callUpstream(deps, session, true);
+    if (quoted.quote.fingerprint !== confirm) return json({ error: "quote_changed", quote: quoted.quote }, 409);
+    const started = await callUpstream(deps, session, confirm);
     if (started.kind === "final") return started.response;
     return json({ started: started.started, quote: started.quote }, started.status);
   } catch (e) {
