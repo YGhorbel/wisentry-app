@@ -14,6 +14,7 @@ const session = { userId: USER, projectId: `proj-${USER}` };
 const ACCOUNT = "founder@account.test";
 const IDEA = "a vegan dog food subscription for busy parents";
 const PROMO = ["upgrade", "offer", "discount", "deal", "free", "trial", "pricing", "premium", "limited time", "sale", "subscribe", "promo", "buy", "$"];
+const DAY = 86_400_000;
 const ready = { status: "ready", to: ACCOUNT, subject: "Your Wisentry digest: 1 waiting, 0 alerts", text: "Here is what changed in your Wisentry project.\n\nWaiting for your answer (1)\n- A run waits for you to approve its quote (since 2026-11-23)", counts: { waiting: 1, alerts: 0 } };
 
 type Call = { url: string; init?: RequestInit };
@@ -60,7 +61,7 @@ describe("sendDigest", () => {
     spyLogs();
     await sendDigest(session, { env, agents, fetchFn: f.fn });
     const text: string = f.mails()[0].Text;
-    const link = /http:\/\/localhost:3000\/api\/digest\/opt-out\?u=([^&\s]+)&t=([A-Za-z0-9_-]+)/.exec(text);
+    const link = /http:\/\/localhost:3000\/api\/digest\/opt-out\?u=([^&\s]+)&t=([0-9]+\.[A-Za-z0-9_-]{43})/.exec(text);
     expect(link).not.toBeNull();
     expect(link![1]).toBe(USER);
     expect(verifyOptOutToken(SECRET, USER, link![2])).toBe(true);
@@ -134,6 +135,38 @@ describe("opt-out link", () => {
     const f = fakeFetch(ready);
     for (const u of [url("A".repeat(43)), url(optOutToken(SECRET, "u_BBBBBBBBBBBBBBBBBBBBBB")), url(optOutToken(SECRET, "dev-user"), "dev-user")]) {
       expect((await handleDigestOptOut(new Request(u, { method: "POST" }), { env, agents, fetchFn: f.fn })).status).toBe(400);
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("a token is valid for 90 days from when it was issued, then not", async () => {
+    const issued = Date.UTC(2026, 10, 24);
+    const t = optOutToken(SECRET, USER, issued);
+    expect(verifyOptOutToken(SECRET, USER, t, issued)).toBe(true);
+    expect(verifyOptOutToken(SECRET, USER, t, issued + 89 * DAY)).toBe(true);
+    expect(verifyOptOutToken(SECRET, USER, t, issued + 90 * DAY + 1000)).toBe(false);
+  });
+
+  it("refuses an expired token with the same neutral answer as a forged one, and calls nothing", async () => {
+    const f = fakeFetch(ready);
+    const expired = await handleDigestOptOut(new Request(url(optOutToken(SECRET, USER, Date.now() - 91 * DAY)), { method: "POST" }), { env, agents, fetchFn: f.fn });
+    const forged = await handleDigestOptOut(new Request(url("A".repeat(43)), { method: "POST" }), { env, agents, fetchFn: f.fn });
+    expect(expired.status).toBe(400);
+    expect(await expired.text()).toBe(await forged.text());
+    const get = await handleDigestOptOut(new Request(url(optOutToken(SECRET, USER, Date.now() - 91 * DAY))), { env, agents, fetchFn: f.fn });
+    expect(get.status).toBe(400);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("refuses a tampered token: a pushed-out expiry or a changed signature", async () => {
+    const f = fakeFetch(ready);
+    const t = optOutToken(SECRET, USER, Date.now() - 91 * DAY);
+    const [exp, mac] = t.split(".");
+    const later = `${Number(exp) + 365 * 86_400}.${mac}`;
+    const flipped = `${optOutToken(SECRET, USER).split(".")[0]}.${(mac[0] === "A" ? "B" : "A") + mac.slice(1)}`;
+    for (const bad of [later, flipped, mac, `${exp}.${mac}x`]) {
+      expect(verifyOptOutToken(SECRET, USER, bad)).toBe(false);
+      expect((await handleDigestOptOut(new Request(url(bad), { method: "POST" }), { env, agents, fetchFn: f.fn })).status).toBe(400);
     }
     expect(f.calls).toHaveLength(0);
   });
