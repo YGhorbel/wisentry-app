@@ -70,6 +70,35 @@ describe("Answers page wiring", () => {
     expect(screen.getByText(/^Live/)).toBeTruthy();
   });
 
+  it("sentiment shows counts and score from the answers, not constants", async () => {
+    tab = "sentiment";
+    const loaded = [
+      { ...ANSWERS[0], id: "x1", sentiment: "positive" as const },
+      { ...ANSWERS[0], id: "x2", sentiment: "negative" as const },
+      { ...ANSWERS[0], id: "x3", sentiment: "positive" as const },
+    ];
+    loadSection.mockResolvedValue(ok(false, { answers: loaded }));
+    await renderPage();
+    expect(screen.getAllByText("67").length).toBeGreaterThan(0);
+    expect(screen.getByText("out of 100").previousElementSibling?.textContent).toBe("67");
+    expect(screen.queryByText("248")).toBeNull();
+    expect(screen.queryByText("SAMPLE")).toBeNull();
+  });
+
+  it("sentiment shows an empty state for an empty list", async () => {
+    tab = "sentiment";
+    loadSection.mockResolvedValue(ok(false, { answers: [] }));
+    await renderPage();
+    expect(screen.getByText("No answers to score yet")).toBeTruthy();
+  });
+
+  it("sentiment keeps the SAMPLE badge on the fallback", async () => {
+    tab = "sentiment";
+    loadSection.mockResolvedValue(ok(true));
+    await renderPage();
+    expect(screen.getByText("SAMPLE")).toBeTruthy();
+  });
+
   it("shows the empty state", async () => {
     loadSection.mockResolvedValue({ status: "empty", mode: "live", reason: "no_data" });
     await renderPage();
