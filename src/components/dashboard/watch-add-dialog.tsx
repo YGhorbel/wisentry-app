@@ -102,7 +102,7 @@ export function WatchAddDialog({ competitors, count, add }: Props) {
                 className="h-11"
               />
             </div>
-            {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+            {error ? <p role="alert" className="rounded-lg border border-[#d9e6fa] bg-[#f8fbff] px-3 py-2 text-sm text-[#1b2540]">{error}</p> : null}
             <DialogFooter>
               <Button type="submit" className="min-h-11" disabled={busy}>
                 {busy ? "Adding" : "Add"}

@@ -91,7 +91,7 @@ export function WatchedPages({ value = SAMPLE_VALUE, names = SAMPLE_ENTITY_NAMES
             {value.mode === "sample" ? "Sample pages are read-only." : "Adding and removing pages is not available here."}
           </p>
         )}
-        {removeError ? <p role="alert" className="mb-3 text-sm text-destructive">{removeError}</p> : null}
+        {removeError ? <p role="alert" className="mb-3 text-sm text-[#1b2540]">{removeError}</p> : null}
         <SourcedState value={value}>
           {(data) => (
             <>

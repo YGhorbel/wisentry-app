@@ -142,3 +142,21 @@ describe("WatchedPages writes", () => {
     expect(screen.queryByRole("button", { name: "Add page" })).toBeNull();
   });
 });
+
+describe("write errors are not styled red", () => {
+  const notRed = (el: HTMLElement) => expect(el.className).not.toMatch(/destructive|red-|rose-/i);
+  it("the add dialog error carries no red or destructive class", async () => {
+    setup([row(1)], { add: async () => ({ ok: false, code: "unavailable" }) });
+    const dialog = await submitUrl("https://rival.example.com/new");
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert.textContent).toMatch(/try again/i);
+    notRed(alert);
+  });
+  it("the remove error carries no red or destructive class", async () => {
+    setup([row(1)], { remove: async () => ({ ok: false, code: "unavailable" }) });
+    openMenu(screen.getByRole("button", { name: /More actions/ }));
+    await act(async () => { fireEvent.click(await screen.findByRole("menuitem", { name: "Remove" })); });
+    notRed(await screen.findByRole("alert"));
+  });
+});
+
