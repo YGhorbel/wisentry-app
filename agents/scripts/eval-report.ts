@@ -59,7 +59,7 @@ const maxUsd = Number(arg("max-usd") ?? 3);
 const mid = insightModel(), cheap = modelFor("cheap"), verifierId = verifierModel(), strongId = readthroughModel(), groundId = evalJudgeModel();
 
 /** Upper-bound prices: every token is priced at the most expensive model in play, so the cost bar can only be pessimistic. */
-/** OpenRouter `:free` ids are priced at $0; an unknown paid id stops the script (src/report/eval-price.ts). */
+/** Allowlisted free ids (isAllowedFreeModel: live OpenRouter `:free`, Groq) are priced at $0; any other unknown id, `:free` or not, stops the script (src/report/eval-price.ts). */
 function priceOf(id: string): Price {
   try { return evalPriceOf(id, { strongId, env: process.env }); } catch (e) { return fail(e instanceof Error ? e.message : `no price for ${id}`); }
 }
