@@ -11,11 +11,14 @@ export function OpportunitiesView({
   embedded = false,
   opportunities = OPPORTUNITIES,
   isSample = true,
+  unavailable,
 }: {
   embedded?: boolean;
   promptId?: string | null;
   opportunities?: typeof OPPORTUNITIES;
   isSample?: boolean;
+  /** Live source is not ready: show a short note, never the sample items. */
+  unavailable?: "loading" | "error";
 }) {
   const empty = !isSample && opportunities.items.length === 0;
   return (
@@ -24,10 +27,22 @@ export function OpportunitiesView({
         <PageHeader
           title="Opportunities"
           subtitle="What to create, pitch, and seed so more AI answers cite you."
-          info={isSample ? "Sample data. Written from the sample citation picture. Not generated live." : "Written from your live citation picture."}
+          info={
+            unavailable
+              ? undefined
+              : isSample
+                ? "Sample data. Written from the sample citation picture. Not generated live."
+                : "Written from your live citation picture."
+          }
         />
       ) : null}
-      {empty ? (
+      {unavailable ? (
+        <Panel>
+          <p data-testid="unavailable-note" className="text-sm text-muted-foreground">
+            {unavailable === "loading" ? "Loading opportunities." : "Opportunities are unavailable right now."}
+          </p>
+        </Panel>
+      ) : empty ? (
         <Panel>
           <p className="text-sm text-muted-foreground">
             No opportunities yet. They appear once groundedness checks pass.
@@ -49,7 +64,7 @@ export function OpportunitiesView({
           </Panel>
         </>
       )}
-      {GROUPS.map((group) => {
+      {(unavailable ? [] : GROUPS).map((group) => {
         const items = opportunities.items.filter((item) => item.category === group);
         if (items.length === 0) return null;
         return (

@@ -51,6 +51,8 @@ export function SourcesSection({ sources = SAMPLE_SOURCES }: { sources?: Sourced
             embedded={true}
             promptId={promptId}
             {...(sources.status === "ok" ? { opportunities: sources.data.opportunities } : {})}
+            {...(sources.status === "error" ? { unavailable: "error" as const } : {})}
+            {...(sources.status === "empty" ? { opportunities: { citationTotal: 0, summary: [], items: [] } } : {})}
             isSample={sources.status === "ok" && sources.isSample}
           />
         ) : (
