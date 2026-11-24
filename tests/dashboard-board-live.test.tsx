@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Suspense, isValidElement, type ReactElement } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
@@ -103,16 +103,8 @@ beforeAll(() => {
   window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
   window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
 });
-// The board saves its layout on a 300 ms timer that outlives unmount. On a loaded host that save can land after the
-// next test's beforeEach, so the next board loads the previous test's layout (the v4 key wins over the seeded v3 key).
-// Cancel the timers a test leaves behind once its board is unmounted.
-let timeouts: MockInstance<typeof setTimeout>;
-beforeEach(() => { sessionStorage.clear(); localStorage.clear(); timeouts = vi.spyOn(globalThis, "setTimeout"); });
-afterEach(() => {
-  cleanup();
-  for (const r of timeouts.mock.results) if (r.type === "return") clearTimeout(r.value);
-  timeouts.mockRestore();
-});
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
+afterEach(() => cleanup());
 
 async function renderBoard(ids: WidgetId[], live?: BoardData) {
   localStorage.setItem(LEGACY_BOARD_V3, JSON.stringify({ version: 3, items: packWidgets(ids, COLS.lg) }));
