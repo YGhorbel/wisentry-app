@@ -51,15 +51,25 @@ const GIST: Record<Plan["action"], string> = {
 
 const LANGUAGE_NAME: Record<string, string> = { en: "English", fr: "French", de: "German", es: "Spanish" };
 
+/** Stopwords that cannot name a language alone: shared by two lists ("la", "que", "un"), or ordinary English ("so", "die"). */
+const AMBIGUOUS = new Set([
+  ...Object.values(STOPWORDS).flat().filter((w, _, all) => all.indexOf(w) !== all.lastIndexOf(w)),
+  ...["so", "die"],
+]);
+
 /**
  * The language the founder wrote in, from its function words only, so a market it names ("in France") never sets it.
- * One clear lead is enough (Guide messages are short); none, or a tie, is undefined and the model decides.
+ * One clear lead is enough (Guide messages are short), if the leader has at least one word that is not ambiguous;
+ * none, a tie, or a lead of ambiguous words only is undefined and the model decides.
  */
 export function replyLanguage(text: string): string | undefined {
   const words = text.toLowerCase().normalize("NFKC").match(/\p{L}+/gu) ?? [];
-  const hits = Object.entries(STOPWORDS).map(([code, list]) => ({ code, n: words.filter((w) => list.includes(w)).length })).sort((a, b) => b.n - a.n);
+  const hits = Object.entries(STOPWORDS).map(([code, list]) => {
+    const found = words.filter((w) => list.includes(w));
+    return { code, n: found.length, clear: found.some((w) => !AMBIGUOUS.has(w)) };
+  }).sort((a, b) => b.n - a.n);
   const [top, next] = hits;
-  return top && top.n > 0 && top.n > (next?.n ?? 0) ? LANGUAGE_NAME[top.code] : undefined;
+  return top && top.clear && top.n > (next?.n ?? 0) ? LANGUAGE_NAME[top.code] : undefined;
 }
 
 export function respondContext(b: Brief, p: Plan, turns: Turn[], latest?: string): string {

@@ -19,6 +19,14 @@ describe("replyLanguage", () => {
     expect(replyLanguage("Continue")).toBeUndefined();
     expect(replyLanguage("for la")).toBeUndefined(); // one English and one French or Spanish word: not decided
   });
+  it("German words that are also ordinary English never decide German alone", () => {
+    expect(replyLanguage("So cool")).not.toBe("German");
+    expect(replyLanguage("Plants die when you forget them")).not.toBe("German");
+    expect(replyLanguage("So the plants die")).not.toBe("German"); // two ambiguous hits still lose to nothing distinctive
+  });
+  it("a clear German sentence is German, even with die and so in it", () => {
+    expect(replyLanguage("Die App ist so einfach und schnell")).toBe("German");
+  });
 });
 
 describe("respondContext names the reply language from the founder's words", () => {
