@@ -16,7 +16,7 @@ export const PROJECT_TABLES = [
   "ai_referral_pulls", "ai_referral_daily", "ai_crawler_daily",
   "run_steps", "runs",
   "spend_events", "spend_holds", "project_limits",
-  "project_class_events",
+  "project_class_events", "digest_prefs",
 ] as const;
 /** Large vector columns left out of an export. */
 export const EXPORT_SKIP_COLUMNS = ["embedding", "embedding_768", "centroid", "centroid_768"] as const;

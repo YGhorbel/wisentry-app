@@ -45,6 +45,9 @@ function contract(name: string, make: () => { store: SigninStore; email: string 
       expect(await store.userFor(email, a)).toBe(a);
       expect(await store.userFor(email, uid())).toBe(a);
       expect(await store.userFor(`other-${email}`, uid())).not.toBe(a);
+      // A8: the digest reads the verified account email back by user id, never from the project
+      expect(await store.emailOf(a)).toBe(email);
+      expect(await store.emailOf(uid())).toBeUndefined();
     });
   });
 }
