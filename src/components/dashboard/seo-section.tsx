@@ -25,6 +25,10 @@ const trafficConfig = {
   impressions: { label: "Impressions", color: "var(--chart-2)" },
 } satisfies ChartConfig;
 
+function pointText(p: (typeof SEO_TRAFFIC_SERIES)[number]) {
+  return `${p.date}: ${p.clicks.toLocaleString()} clicks, ${p.impressions.toLocaleString()} impressions`;
+}
+
 const deviceConfig = {
   clicks: { label: "Clicks", color: "var(--chart-1)" },
 } satisfies ChartConfig;
@@ -44,7 +48,7 @@ function Delta({ value, invert = false }: { value: number; invert?: boolean }) {
   );
 }
 
-function PerformanceTab() {
+export function PerformanceTab() {
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -69,6 +73,10 @@ function PerformanceTab() {
         ))}
       </div>
       <Panel title="Clicks & impressions">
+        <p data-testid="traffic-chart-text" className="sr-only">
+          Clicks and impressions over time. First point, {pointText(SEO_TRAFFIC_SERIES[0])}. Last point,{" "}
+          {pointText(SEO_TRAFFIC_SERIES[SEO_TRAFFIC_SERIES.length - 1])}.
+        </p>
         <div className="h-[280px] min-w-0">
           <ChartContainer config={trafficConfig} className="aspect-auto h-full w-full">
             <AreaChart data={SEO_TRAFFIC_SERIES} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -96,6 +104,9 @@ function PerformanceTab() {
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="By device">
+          <p data-testid="device-chart-text" className="sr-only">
+            Clicks by device: {SEO_DEVICES.map((d) => `${d.device} ${d.clicks.toLocaleString()}`).join(", ")}.
+          </p>
           <div className="h-[220px]">
             <ChartContainer config={deviceConfig} className="aspect-auto h-full w-full">
               <BarChart data={SEO_DEVICES} layout="vertical" margin={{ left: 8, right: 8 }}>
