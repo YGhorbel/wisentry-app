@@ -152,6 +152,17 @@ export function VisibilityChart({
           ))}
         </LineChart>
       </ChartContainer>
+      <ul aria-label="Visibility by series" className="sr-only">
+        {series.map((item) => {
+          if (item.values.length === 0) return <li key={item.id}>{item.name}: no data yet</li>;
+          const latest = item.values[item.values.length - 1];
+          return (
+            <li key={item.id}>
+              {item.name}: latest {latest}%, range {Math.min(...item.values)}% to {Math.max(...item.values)}%
+            </li>
+          );
+        })}
+      </ul>
       {compact ? null : (
         <SeriesLegend series={series} active={active} pinned={pinned} onHover={setHovered} onPin={setPinned} />
       )}
