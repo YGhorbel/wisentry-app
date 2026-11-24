@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 
 import { agentsGetJson, createLiveSource } from "@/server/dashboard/live";
 import { readDashboardConfig } from "@/server/dashboard/config";
-import { NotCached, loadWith, settle, type LoadDeps } from "@/server/dashboard/load-core";
+import { NotCached, cacheLifeFor, callSection, loadWith, settle, type LoadDeps } from "@/server/dashboard/load-core";
 import { ALLOWED_LOG_KEYS, logDash } from "@/server/dashboard/log";
 import { createRateLimiter } from "@/server/agents/rate-limit";
 import { assertBuildEnv } from "@/lib/build-env";
@@ -131,6 +131,28 @@ describe("settle (errors are never cached)", () => {
   it("returns an ok result unchanged", async () => {
     const ok: Sourced<unknown> = { status: "ok", mode: "sample", isSample: true, asOf: "a", data: 1 };
     expect(await settle("sample", async () => ok)).toBe(ok);
+  });
+});
+
+describe("a non-ok result must not be stored, and must still reach the page", () => {
+  const empty: Sourced<unknown> = { status: "empty", mode: "live", reason: "no_brand" };
+  it("lives for no time when the result is empty or an error", () => {
+    expect(cacheLifeFor(empty)).toMatchObject({ revalidate: 0 });
+    expect(cacheLifeFor({ status: "error", mode: "live", code: "unavailable" })).toMatchObject({ revalidate: 0 });
+  });
+  it("keeps the normal lifetime for an ok result", () => {
+    expect(cacheLifeFor({ status: "ok", mode: "live", isSample: false, asOf: "a", data: 1 })).toMatchObject({ revalidate: 900 });
+  });
+  it("a settings reply with no brand is the no_brand empty state and survives settle", async () => {
+    const reply = {
+      settings: { engines: [], cadence: "daily", timezone: "UTC", paused: false, maxUsdRun: 1, maxUsdMonth: 10, seededBriefVersion: null },
+      entities: [{ id: "ent_abcdefghij0123456789", kind: "competitor", name: "Rival", domains: ["rival.example.com"], aliases: [], entityKey: "rival", source: "user", enabled: true }],
+      prompts: [],
+    };
+    const source = createLiveSource({ cfg, session: SESSION, fetchFn: (async () => res(200, reply)) as unknown as typeof fetch });
+    const r = await callSection(source, "settings", "dev-project", { range: 30, model: "all", limit: 10 });
+    expect(r).toEqual({ status: "empty", mode: "live", reason: "no_brand" });
+    expect(await settle("live", async () => r)).toEqual(r);
   });
 });
 

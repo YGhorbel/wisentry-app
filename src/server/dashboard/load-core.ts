@@ -31,6 +31,14 @@ export class NotCached extends Error {
   constructor(readonly result: Sourced<unknown>) { super("not cached"); }
 }
 
+/**
+ * How long the cached read may live. Only an "ok" result is stored. Anything else (empty, error) gets a zero lifetime and is returned as a normal value:
+ * throwing it out of the "use cache" scope loses the NotCached class on the way, so the page saw "unavailable" instead of the real empty state.
+ */
+export function cacheLifeFor(r: Sourced<unknown>): { stale: number; revalidate: number; expire: number } {
+  return r.status === "ok" ? { stale: 300, revalidate: 900, expire: 3600 } : { stale: 0, revalidate: 0, expire: 1 };
+}
+
 export async function settle<T>(mode: SourceMode, fn: () => Promise<Sourced<T>>): Promise<Sourced<T>> {
   try { return await fn(); } catch (e) {
     if (e instanceof NotCached) return e.result as Sourced<T>;
