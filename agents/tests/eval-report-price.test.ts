@@ -38,6 +38,14 @@ describe("eval-report quote prices", () => {
     expect(() => evalPriceOf(UNKNOWN_PAID, { strongId: STRONG, env })).toThrow(/^no price for /);
   });
 
+  it("prices an allowlisted free Groq id (the free-mode writer) at $0, like src/spend/prices.ts", () => {
+    expect(evalPriceOf("groq/qwen/qwen3.8-27b", { strongId: STRONG, env: {} })).toEqual({ inPerM: 0, outPerM: 0 });
+  });
+
+  it("a Groq id that is not on the free allowlist still fails closed", () => {
+    expect(() => evalPriceOf("groq/vendor/not-allowlisted", { strongId: STRONG, env: {} })).toThrow(/^no price for /);
+  });
+
   it("an explicit REPORT_READTHROUGH_PRICE_* override wins over the $0 free price for the read-through model", () => {
     const env = { REPORT_READTHROUGH_PRICE_IN_PER_M: "2", REPORT_READTHROUGH_PRICE_OUT_PER_M: "8" };
     expect(evalPriceOf(FREE, { strongId: FREE, env })).toEqual({ inPerM: 2, outPerM: 8 });
