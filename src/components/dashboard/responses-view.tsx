@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ANSWERS, type Answer } from "@/lib/dashboard/content";
+import type { Answer } from "@/lib/dashboard/content";
 import { cn } from "@/lib/utils";
 import { FilterBar, PageHeader, Panel, modelName } from "./chrome";
 import { useDashFilters } from "./shell";
@@ -11,14 +11,16 @@ const FILTERS = ["all", "positive", "neutral", "mixed", "negative"] as const;
 export function ResponsesView({
   embedded = false,
   promptId = null,
+  answers,
 }: {
   embedded?: boolean;
   promptId?: string | null;
+  answers: Answer[];
 }) {
   const { model } = useDashFilters();
   const [query, setQuery] = useState("");
   const [side, setSide] = useState<(typeof FILTERS)[number]>("all");
-  const rows = ANSWERS.filter((answer) => !promptId || answer.promptId === promptId)
+  const rows = answers.filter((answer) => !promptId || answer.promptId === promptId)
     .filter((answer) => model === "all" || answer.model === model)
     .filter((answer) => side === "all" || answer.sentiment === side)
     .filter((answer) => `${answer.prompt} ${answer.text}`.toLowerCase().includes(query.toLowerCase()));
@@ -52,7 +54,7 @@ export function ResponsesView({
           >
             {item}
             <span className="ml-1 opacity-70">
-              {item === "all" ? ANSWERS.length : ANSWERS.filter((answer) => answer.sentiment === item).length}
+              {item === "all" ? answers.length : answers.filter((answer) => answer.sentiment === item).length}
             </span>
           </button>
         ))}
