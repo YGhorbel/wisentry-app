@@ -6,9 +6,10 @@ import { FanoutView } from "./fanout-view";
 import { Panel } from "./chrome";
 import { PromptResearchTab } from "./prompt-research-tab";
 import { SectionFrame } from "./section-frame";
+import { SourcedState } from "./sourced-state";
 
-function WebQueries({ promptId }: { promptId: string }) {
-  const row = FANOUT.find((item) => item.id === promptId);
+function WebQueriesBody({ data, promptId }: { data: SearchesView; promptId: string }) {
+  const row = data.prompts.find((item) => item.id === promptId);
   if (!row) {
     return <p className="py-8 text-center text-sm text-muted-foreground">No web queries for this prompt.</p>;
   }
@@ -33,6 +34,10 @@ function WebQueries({ promptId }: { promptId: string }) {
   );
 }
 
+function WebQueries({ value, promptId }: { value: Sourced<SearchesView>; promptId: string }) {
+  return <SourcedState value={value}>{(data) => <WebQueriesBody data={data} promptId={promptId} />}</SourcedState>;
+}
+
 /** Shown when the page passes no `searches` (no server load): the built-in sample, labelled SAMPLE. */
 const SAMPLE_SEARCHES: Sourced<SearchesView> = {
   status: "ok",
@@ -48,7 +53,7 @@ export function SearchesSection({ promptResearch, searches = SAMPLE_SEARCHES }: 
     <SectionFrame section="searches" showFilterBar>
       {({ tab, promptId }) => {
         if (tab === "prompt-research") return promptResearch ? <PromptResearchTab value={promptResearch} /> : <PromptResearchTab />;
-        if (tab === "web-queries" && promptId) return <WebQueries promptId={promptId} />;
+        if (tab === "web-queries" && promptId) return <WebQueries value={searches} promptId={promptId} />;
         return <FanoutView value={searches} embedded={true} promptId={promptId} />;
       }}
     </SectionFrame>
