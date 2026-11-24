@@ -13,7 +13,7 @@ The alpha path has seven steps (issue #203):
 4. The board shows real data.
 5. Studio gives evidence-backed views.
 6. Inbox Approve and Decline work.
-7. The digest arrives in Mailpit. **This step is blocked** (see "Known gaps").
+7. The digest arrives in Mailpit (A8, development trigger only).
 
 Several alpha bricks are still open PRs, so some steps cannot pass yet on a given branch. Read "Known gaps" before you start, then run the stack from a branch that holds the bricks you want to check.
 
@@ -176,11 +176,14 @@ PR #213 (A6) adds Listener mentions and monitor alerts to the live board. Mentio
 
 **Verify:** the first item's status changes to "Approved" and the second to "Declined", and no error alert appears. Reload the page: both statuses stay. In free mode the class change (step 3) is the only producer of items that reliably appears; monitor alerts need insights and an embedder.
 
-### Step 7. The digest arrives in Mailpit (blocked)
+### Step 7. The digest arrives in Mailpit
 
-No digest sender exists on any branch. `docs/agents-system/04-build-order.md:192` (GTM item 4) says the digest goes only to the verified account email, carries an opt-out link, and ships after 8g and Z. An alpha digest needs a founder decision first (A8). [PLACEHOLDER: how to trigger the digest, once A8 is decided and built]
+A8 builds the digest from the open inbox items and the routed monitor alerts of the last 7 days. It is sent only to the signed-in account email (never to an address typed into a project) and only through the Mailpit sender. There is no schedule yet. The trigger is a development-only page, and it does not exist outside development.
 
-**Verify, once built:** Mailpit at http://localhost:8025 shows one digest message to the signed-in address, with an opt-out link.
+1. **Browser**, signed in (step 1), with at least one open inbox item (step 3 makes one): open http://localhost:3000/api/digest/send.
+2. **Browser:** click "Send now". The page answers `{"sent":true}`. `{"sent":false,"reason":"empty"}` means nothing is waiting, so no mail is sent. `opted_out` means you used the opt-out link.
+
+**Verify:** Mailpit at http://localhost:8025 shows exactly one new message, "Your Wisentry digest: ...", to the signed-in address. It ends with an "Opt out of these digests" link. Opening the link shows a confirm button, and clicking it stops later digests for this account.
 
 ## 6. Run the e2e alpha test (PC terminal)
 
@@ -215,7 +218,7 @@ Optional env vars for the test run (names and defaults from `e2e/README.md`):
 | --- | --- | --- |
 | Free mode has no embeddings | Insight, monitor and listener runs finish without embeddings and say so (`embeddings: off_free_mode`). Only exact-match monitor alerts fire. Before #207 merges, free mode can still try Bedrock embeddings, which are blocked. Choosing a free embedding provider is a founder pick | PR #207 (A5) |
 | Some board widgets show "Not live yet" | Widgets with no live source for the project show an honest pending card instead of sample rows | PR #209 (A2b, live overview), branch `feat/a2b-overview-live` |
-| Step 7 is blocked | No digest sender exists. `04-build-order.md:192` orders it after 8g and Z | A8, founder decision (#203, open question 1) |
+| The digest has no schedule | Step 7 sends only from the development "Send now" page; SES stays off until Z | A8, branch `feat/a8-digest` |
 | No consent after magic-link sign-in | The first Guide turn answers "The Guide could not answer. Try again." (`consent_required`) | PR #204 (A1) |
 | The Guide does not yet offer class chips on this base | Step 3 cannot pass | PR #196 (C4), on the C stack |
 | Inbox Approve and Decline end to end | Step 6 needs the decide flow and items to decide | PR #183, then #197 |
