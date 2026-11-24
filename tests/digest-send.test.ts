@@ -214,7 +214,8 @@ describe("mail headers through the sender", () => {
   it("refuses a header that could inject another header", async () => {
     const f = fakeFetch(ready);
     const sender = mailpitSender({ baseUrl: "http://mailpit:8025", from: "Wisentry <signin@wisentry.local>", fetchFn: f.fn });
-    for (const headers of [{ "List-Unsubscribe": "<x>\r\nBcc: a@b.test" }, { "Bad:Name": "v" }, { "": "v" }]) {
+    const bad: Record<string, string>[] = [{ "List-Unsubscribe": "<x>\r\nBcc: a@b.test" }, { "Bad:Name": "v" }, { "": "v" }];
+    for (const headers of bad) {
       await expect(sender.send({ to: ACCOUNT, subject: "s", text: "t", headers })).rejects.toThrow();
     }
     expect(f.mails()).toHaveLength(0);
