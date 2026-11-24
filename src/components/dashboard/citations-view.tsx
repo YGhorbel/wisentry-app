@@ -32,10 +32,13 @@ const CHANGE_TABS: { key: ChangeTab; label: string }[] = [
 export function CitationsView({
   value,
   embedded = false,
+  isSample = true,
   onRetry,
 }: {
   value: Sourced<SourcesView> | undefined;
   embedded?: boolean;
+  /** Defaults to true so the SAMPLE label is never lost. */
+  isSample?: boolean;
   promptId?: string | null;
   onRetry?: () => void;
 }) {
@@ -45,7 +48,7 @@ export function CitationsView({
         <PageHeader
           title="Citations"
           subtitle="See which sources LLMs cite when responding to your prompts."
-          info="Competitor domains are the ones in settings. Sample data."
+          info={`Competitor domains are the ones in settings.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar />
         </PageHeader>
