@@ -1,6 +1,7 @@
 "use client";
 
 import { FANOUT } from "@/lib/dashboard/content";
+import type { PromptResearchView, Sourced } from "@/lib/dashboard/source/types";
 import { FanoutView } from "./fanout-view";
 import { Panel } from "./chrome";
 import { PromptResearchTab } from "./prompt-research-tab";
@@ -32,11 +33,12 @@ function WebQueries({ promptId }: { promptId: string }) {
   );
 }
 
-export function SearchesSection() {
+/** `promptResearch` comes from the server load. Without it the tab shows its built-in sample. */
+export function SearchesSection({ promptResearch }: { promptResearch?: Sourced<PromptResearchView> } = {}) {
   return (
     <SectionFrame section="searches" showFilterBar>
       {({ tab, promptId }) => {
-        if (tab === "prompt-research") return <PromptResearchTab />;
+        if (tab === "prompt-research") return promptResearch ? <PromptResearchTab value={promptResearch} /> : <PromptResearchTab />;
         if (tab === "web-queries" && promptId) return <WebQueries promptId={promptId} />;
         return <FanoutView embedded={true} promptId={promptId} />;
       }}
