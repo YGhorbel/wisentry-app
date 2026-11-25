@@ -47,15 +47,19 @@ export function createRouterAgent(model: MastraModelConfig): Agent {
     instructions: INSTRUCTIONS,
     model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }), new RunBudgetGuard(ROUTER_OUTPUT_CAP)],
-    // stepMs caps each model call and lets a fallback chain move to its next link; totalMs would end the run without trying it.
-    // No totalMs: one step, no tools, so the run is already capped at links x stepMs.
-    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: ROUTER_OUTPUT_CAP, timeout: { stepMs: 10_000 } } },
+    // stepMs caps the one model call. Mastra sees a free chain as one model, so inside it each link gets ROUTER_GENERATE_MS (routerAgentModel)
+    // and a hanging head falls through to the next link before stepMs ends the call. No totalMs: one step, no tools.
+    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: ROUTER_OUTPUT_CAP, timeout: { stepMs: ROUTER_STEP_MS } } },
   });
 }
 
+/** The router's whole model call (stepMs), and one free-chain link's generate inside it: two links fit in one step (fallback-model GENERATE_MS stays 20 s). */
+export const ROUTER_STEP_MS = 10_000;
+export const ROUTER_GENERATE_MS = 4_000;
+
 /** The router's model: its own free chain in free mode (never cheap's, #262), otherwise MODEL_ROUTER or the Bedrock cheap default. Nothing is called here. */
-export const routerAgentModel = (env: Record<string, string | undefined> = process.env): MastraModelConfig =>
-  isFreeMode(env) ? resolveSlot("router", env) : routerModel(env);
+export const routerAgentModel = (env: Record<string, string | undefined> = process.env, makeRouter?: Parameters<typeof resolveSlot>[2]): MastraModelConfig =>
+  isFreeMode(env) ? resolveSlot("router", env, makeRouter, { generateMs: ROUTER_GENERATE_MS }) : routerModel(env);
 
 /** One model call per ask, at most (the default budget allows one small call). */
 const oneCall = (): Budget => createBudget({ ...DEFAULT_BUDGET, maxModelCalls: 1, maxInputTokens: 4_000, maxOutputTokens: ROUTER_OUTPUT_CAP });

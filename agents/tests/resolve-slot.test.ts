@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { resolveSlot } from "../src/bedrock-model";
-import { FREE_CHAINS, assertFreeOnly, freeChain } from "../src/free-models";
-import { assertFreeChainsIndependent, routerModel } from "../src/models";
+import { ROUTER_GENERATE_MS, routerAgentModel } from "../src/ask-router/choose";
+import { GENERATE_MS } from "../src/fallback-model";
+import { FREE_CHAINS, assertFreeOnly, assertNoSilentTraining, freeChain, trainingVendors } from "../src/free-models";
+import { assertFreeChainsIndependent, familyOf, routerModel } from "../src/models";
 import { freeChainsSummary } from "../src/models-check";
 
 const KEYS = { OPENROUTER_API_KEY: "k", GROQ_API_KEY: "k", GOOGLE_GENERATIVE_AI_API_KEY: "k" };
@@ -66,5 +68,79 @@ describe("resolveSlot", () => {
   });
   it("refuses an override outside the allowlist", () => {
     expect(() => resolveSlot("router", { ...FREE, MODEL_ROUTER: "groq/not-a-model" }, recorder().make)).toThrow(/allowlist/);
+  });
+});
+
+describe("the router chain passes step 10a's guards", () => {
+  // Every slot but cheap, mid and router pinned to a model that does not train, so only those default chains are judged (as in free-training-mixed).
+  const PINNED = { MODEL_PROVIDER_MODE: "free", ...KEYS, MODEL_STRONG: "groq/openai/gpt-oss-120b", MODEL_JUDGE: "groq/openai/gpt-oss-20b",
+    MODEL_VERIFIER: "openrouter/google/gemma-4-31b-it:free", MODEL_EVAL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VIS_JUDGE: "groq/openai/gpt-oss-20b" };
+  it("F11: no router link trains on prompts, so its default chain passes outside development without the opt-in", () => {
+    expect(trainingVendors(FREE_CHAINS.router, { DEPLOY_ENV: "production" })).toEqual([]);
+    expect(trainingVendors(FREE_CHAINS.router, { DEPLOY_ENV: "development" })).toEqual([]);
+    for (const DEPLOY_ENV of ["production", "staging", "development"]) expect(() => assertNoSilentTraining({ ...PINNED, DEPLOY_ENV })).not.toThrow();
+  });
+  it("the Verifier's chain shares no id or family with the router chain", () => {
+    const fams = new Set(FREE_CHAINS.verifier.map(familyOf));
+    for (const id of FREE_CHAINS.router) {
+      expect(FREE_CHAINS.verifier).not.toContain(id);
+      expect(fams.has(familyOf(id)), `router member ${id}`).toBe(false);
+    }
+  });
+  it("the router rule itself fires: a Verifier on the router's gpt-oss family fails, naming router and verifier", () => {
+    // Writers on Qwen so only the router rule can clash with a gpt-oss Verifier.
+    const env = { ...FREE, MODEL_CHEAP: "groq/qwen/qwen3.8-27b", MODEL_MID: "groq/qwen/qwen3.8-27b", MODEL_VERIFIER: "groq/openai/gpt-oss-120b" };
+    expect(() => assertFreeChainsIndependent(env)).toThrow(/router chain shares the model family "openai-oss" with the verifier chain/);
+  });
+});
+
+/** A fake factory whose head's generate hangs until aborted; every later link answers at once with its own id. Never calls a provider. */
+function hangingHead(head: string) {
+  const answered: string[] = [];
+  const make = (id: string): MastraModelConfig => {
+    const doGenerate = (o: { abortSignal?: AbortSignal }) => id === head
+      ? new Promise((_, reject) => o.abortSignal?.addEventListener("abort", () => reject(o.abortSignal?.reason)))
+      : (answered.push(id), Promise.resolve({ content: [{ type: "text", text: id }] }));
+    return { specificationVersion: "v2", provider: "fake", modelId: id, supportedUrls: {}, doGenerate, doStream: doGenerate } as unknown as MastraModelConfig;
+  };
+  return { answered, make };
+}
+type Gen = { doGenerate: (o: unknown) => Promise<unknown> };
+
+describe("resolveSlot: the per-link generate timeout", () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  const start = () => { vi.useFakeTimers(); vi.spyOn(console, "warn").mockImplementation(() => {}); return hangingHead(FREE_CHAINS.router[0]); };
+  const second = { content: [{ text: FREE_CHAINS.router[1] }] };
+
+  it("a generateMs option moves a hanging head to the next link after that many ms", async () => {
+    const f = start();
+    const out = (resolveSlot("router", FREE, f.make, { generateMs: 4_000 }) as unknown as Gen).doGenerate({});
+    await vi.advanceTimersByTimeAsync(3_999);
+    expect(f.answered).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(out).resolves.toMatchObject(second);
+  });
+  it("without the option the default stays 20 s (GENERATE_MS)", async () => {
+    const f = start();
+    const out = (resolveSlot("router", FREE, f.make) as unknown as Gen).doGenerate({});
+    await vi.advanceTimersByTimeAsync(GENERATE_MS - 1);
+    expect(f.answered).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(out).resolves.toMatchObject(second);
+  });
+  it("without the option FALLBACK_GENERATE_TIMEOUT_MS in the given env sets it", async () => {
+    const f = start();
+    const out = (resolveSlot("router", { ...FREE, FALLBACK_GENERATE_TIMEOUT_MS: "1500" }, f.make) as unknown as Gen).doGenerate({});
+    await vi.advanceTimersByTimeAsync(1_500);
+    await expect(out).resolves.toMatchObject(second);
+  });
+  it("the router agent's model uses ROUTER_GENERATE_MS (about 4 s, so two links fit its 10 s step)", async () => {
+    expect(ROUTER_GENERATE_MS).toBe(4_000);
+    const f = start();
+    const out = (routerAgentModel(FREE, f.make) as unknown as Gen).doGenerate({});
+    await vi.advanceTimersByTimeAsync(ROUTER_GENERATE_MS - 1);
+    expect(f.answered).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(out).resolves.toMatchObject(second);
   });
 });
