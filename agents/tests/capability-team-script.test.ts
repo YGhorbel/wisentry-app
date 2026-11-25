@@ -9,7 +9,7 @@ import { createMemoryCapabilityMissStore } from "../src/capability/store-memory"
 import { createPgCapabilityMissStore } from "../src/capability/store-pg";
 import type { CapabilityMissStore } from "../src/capability/store";
 import type { GatePayload } from "../src/inbox/schema";
-import { memoryInboxStore, pgInboxStore, type OutcomeStore } from "../src/inbox/store";
+import { memoryInboxStore, pgInboxStore } from "../src/inbox/store";
 
 const NOW = new Date("2026-11-20T12:00:00Z");
 const DAY = new Date("2026-11-18T09:00:00Z");
@@ -100,6 +100,73 @@ describe("capability-team list", () => {
   });
 });
 
+describe("capability-team list --topics", () => {
+  /** Five owners ask for `revenue`, four for `why` (one of them three times): only `revenue` may show. */
+  async function seedTopics(m: ReturnType<typeof memory>) {
+    let runs = 0;
+    for (let i = 0; i < CROSS_PROJECT_MIN; i++) {
+      const p = `${PROJECT}-${i}`;
+      m.owners.set(p, `${OWNER}-${i}`);
+      await m.inbox.open({ projectId: p, runKind: "chat_capability", runId: `r-${++runs}`, now: DAY, ...request() });
+      if (i > 0) for (let k = 0; k < (i === 1 ? 3 : 1); k++) await m.inbox.open({ projectId: p, runKind: "chat_capability", runId: `r-${++runs}`, now: DAY, ...request("why") });
+    }
+  }
+
+  it("prints the gap type, the topic id and the owner count of each topic bucket at the threshold, and nothing else", async () => {
+    const m = memory();
+    await seedTopics(m);
+    const r = await run(["list", "--topics"], { misses: m.misses, outcomes: m.inbox });
+    expect(r.code).toBe(0);
+    expect(r.out).toBe("gap=not_known_yet topic=revenue owners=5");
+    for (const s of ["why", "owners=4", "n=", "day=", OWNER, PROJECT, "inb_"]) expect(r.text).not.toContain(s);
+    expect(r.closed).toBe(1);
+  });
+
+  it("drops a store's below-threshold, free-text or out-of-enum bucket", async () => {
+    const leaky = {
+      ...memory().inbox,
+      topicBuckets: async () => [
+        { topicId: "why", gapType: "not_known_yet", owners: CROSS_PROJECT_MIN - 1 },
+        { topicId: "CANARY-topic", gapType: "not_known_yet", owners: 9 },
+        { topicId: "traffic", gapType: "CANARY-gap", owners: 9 },
+        { topicId: "traffic", gapType: "not_known_yet", owners: 5.5 },
+        { topicId: "revenue", gapType: "not_known_yet", owners: 6 },
+      ],
+    };
+    const r = await run(["list", "--topics"], { misses: createMemoryCapabilityMissStore(), outcomes: leaky });
+    expect(r.code).toBe(0);
+    expect(r.out).toBe("gap=not_known_yet topic=revenue owners=6");
+    for (const s of ["CANARY", "why", "traffic", "owners=4", "5.5"]) expect(r.text).not.toContain(s);
+  });
+
+  it("asks the store for the --days whole UTC days before today at the shared threshold, and says so when nothing is there", async () => {
+    const calls: unknown[][] = [];
+    const spy = { ...memory().inbox, topicBuckets: async (...a: unknown[]) => { calls.push(a); return []; } };
+    const r = await run(["list", "--topics", "--days", "3"], { misses: createMemoryCapabilityMissStore(), outcomes: spy });
+    expect(r.code).toBe(0);
+    expect(calls).toEqual([[{ since: new Date("2026-11-17T00:00:00Z"), now: NOW }, CROSS_PROJECT_MIN]]);
+    expect(r.out).toBe("capability-team: no bucket at the owner threshold");
+  });
+
+  it("a store failure prints the fixed line and exits 1", async () => {
+    const broken = { ...memory().inbox, topicBuckets: async () => { throw new Error(`boom ${OWNER}`); } };
+    const r = await run(["list", "--topics"], { misses: createMemoryCapabilityMissStore(), outcomes: broken });
+    expect(r.code).toBe(1);
+    expect(r.err).toBe("capability-team: failed (could not read or write the capability tables)");
+    expect(r.text).not.toContain(OWNER);
+  });
+
+  it("rejects --topics with a value or on outcome, without echo and before opening the database", async () => {
+    for (const argv of [["list", "--topics=CANARY-x"], ["outcome", "--topics", "--topic", "revenue", "--outcome", "seen"], ["list", "--topics", "--days", "CANARY-9"]]) {
+      const r = await run(argv, null);
+      expect(r.code).toBe(2);
+      expect(r.err).toMatch(/^usage: capability-team list \[--days 1-90\] \[--topics\]/);
+      expect(r.text).not.toContain("CANARY");
+      expect(r.opened).toEqual([]);
+    }
+  });
+});
+
 describe("capability-team outcome", () => {
   it("sets the outcome on a bucket of five owners and prints the fixed result only", async () => {
     const m = memory();
@@ -130,7 +197,7 @@ describe("capability-team outcome", () => {
 
   it("rejects an outcome outside the enum, a free topic and a bad gap type before opening the database, without echoing them", async () => {
     const writes: unknown[] = [];
-    const outcomes: OutcomeStore = { setOutcomeForBucket: async (...a) => { writes.push(a); return "applied"; } };
+    const outcomes: TeamStores["outcomes"] = { setOutcomeForBucket: async (...a) => { writes.push(a); return "applied"; }, topicBuckets: async () => [] };
     for (const argv of [
       ["outcome", "--topic", "revenue", "--outcome", "done"],
       ["outcome", "--topic", "revenue", "--outcome", "CANARY-free-text"],
@@ -203,6 +270,9 @@ describe.skipIf(!pool)("capability-team on Postgres (needs DATABASE_URL and the 
     const deps: Deps = { openStores: () => ({ misses, outcomes: inbox, close: async () => {} }), out: (s) => out.push(s), err: (s) => out.push(s), now: () => OLD_NOW };
     expect(await main(["list", "--days", "2"], { DATABASE_URL: url }, deps)).toBe(0);
     expect(out).toEqual(["day=2001-04-09 group=cited widget=citations reason=no_match owners=5 n=5"]);
+    out.length = 0;
+    expect(await main(["list", "--topics", "--days", "2"], { DATABASE_URL: url }, deps)).toBe(0);
+    expect(out).toEqual(["gap=not_known_yet topic=why owners=5"]);
     out.length = 0;
     expect(await main(["outcome", "--topic", "why", "--outcome", "seen"], { DATABASE_URL: url }, deps)).toBe(0);
     expect(out).toEqual(["capability-team: outcome result=applied"]);

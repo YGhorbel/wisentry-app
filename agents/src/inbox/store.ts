@@ -1,4 +1,6 @@
 import type pg from "pg";
+import { z } from "zod";
+import { CROSS_PROJECT_MIN, MinOwners } from "../capability/schema";
 import { GatePayload, isPastTime, ITEM_TTL_MS, newInboxId, NO_EXPIRY_GATES, OUTCOME_MIN_OWNERS, outcomeCutoff, type CapabilityOutcome, type InboxItem, type InboxStatus } from "./schema";
 
 export type OpenItem = GatePayload & { projectId: string; runKind: string; runId: string; now: Date };
@@ -25,6 +27,26 @@ export interface OutcomeStore {
    */
   setOutcomeForBucket(bucket: CapabilityBucket, outcome: CapabilityOutcome, now: Date): Promise<"applied" | "too_few">;
 }
+/** A topic bucket with its count of distinct counted owners: ids, an enum and one number, never a project, an owner or an item. */
+export type TopicBucket = CapabilityBucket & { owners: number };
+/** `since` bounds the requests' creation time from below; the top is always 00:00 UTC of `now`'s day (outcomeCutoff). */
+export const TopicWindow = z.strictObject({ since: z.date(), now: z.date() });
+export type TopicWindow = z.infer<typeof TopicWindow>;
+/** Q3 (`capability-team list --topics`): Wisentry's read of which topics recur across projects. Admin only, no route. */
+export interface OutcomeTopicStore {
+  /**
+   * The buckets of OPEN capability requests made in [since, 00:00 UTC of now), held by counted owners (countsAsOwner), kept only
+   * with at least max(minOwners, CROSS_PROJECT_MIN) distinct owners: the items an outcome would count. Ordered by topic, then gap type.
+   */
+  topicBuckets(window: TopicWindow, minOwners?: number): Promise<TopicBucket[]>;
+}
+const topicArgs = (window: TopicWindow, minOwners: number) => {
+  const w = TopicWindow.parse(window);
+  return { since: w.since, cutoff: outcomeCutoff(w.now), min: Math.max(MinOwners.parse(minOwners), CROSS_PROJECT_MIN) };
+};
+/** Topic id, then gap type, in plain code-unit order: the same as Postgres `COLLATE "C"`. */
+const byTopic = (a: CapabilityBucket, b: CapabilityBucket) =>
+  a.topicId !== b.topicId ? (a.topicId < b.topicId ? -1 : 1) : a.gapType === b.gapType ? 0 : a.gapType < b.gapType ? -1 : 1;
 /**
  * Q3b (#265, arch F5): owners the team itself holds (staff, test accounts) never count toward the threshold and are never written.
  * [PLACEHOLDER: internal owner rule] The founder has not set the rule yet, so the default calls nobody internal.
@@ -47,7 +69,7 @@ export type MemoryOwnerOptions = {
   isInternalOwner?: IsInternalOwner;
 };
 
-export function memoryInboxStore(opts: MemoryOwnerOptions = {}): InboxStore & OutcomeStore {
+export function memoryInboxStore(opts: MemoryOwnerOptions = {}): InboxStore & OutcomeStore & OutcomeTopicStore {
   const ownerOf = opts.ownerOf ?? (() => null);
   const isInternal = opts.isInternalOwner ?? isInternalOwnerDefault;
   const items = new Map<string, InboxItem>();
@@ -94,6 +116,21 @@ export function memoryInboxStore(opts: MemoryOwnerOptions = {}): InboxStore & Ou
       }
       return "applied";
     },
+    async topicBuckets(window, minOwners = CROSS_PROJECT_MIN) {
+      const { since, cutoff, min } = topicArgs(window, minOwners);
+      const owners = new Map<string, { bucket: CapabilityBucket; owners: Set<string> }>();
+      for (const x of items.values()) {
+        if (x.gate !== "capability_request" || x.status !== "open") continue;
+        if (x.createdAt.getTime() < since.getTime() || x.createdAt.getTime() >= cutoff.getTime()) continue;
+        const owner = ownerOf(x.projectId);
+        if (!countsAsOwner(owner, isInternal)) continue;
+        const bucket = { topicId: String(x.detail.topic_id), gapType: String(x.detail.gap_type) };
+        const k = `${bucket.topicId}\0${bucket.gapType}`;
+        const b = owners.get(k) ?? owners.set(k, { bucket, owners: new Set() }).get(k)!;
+        b.owners.add(owner);
+      }
+      return [...owners.values()].filter((b) => b.owners.size >= min).map((b) => ({ ...b.bucket, owners: b.owners.size })).sort(byTopic);
+    },
   };
 }
 
@@ -104,7 +141,11 @@ const NO_EXPIRY = [...NO_EXPIRY_GATES];
 const BUCKET_ITEMS = `FROM app.inbox_items i JOIN app.projects p ON p.id = i.project_id
   WHERE i.gate = 'capability_request' AND i.status = 'open' AND i.detail->>'topic_id' = $1 AND i.detail->>'gap_type' = $2 AND i.created_at < $3`;
 
-export function pgInboxStore(pool: pg.Pool, opts: { isInternalOwner?: IsInternalOwner } = {}): InboxStore & OutcomeStore {
+/** The open requests made in [since, cut-off) in a project that has an owner (the inner join), any topic. */
+const TOPIC_ITEMS = `FROM app.inbox_items i JOIN app.projects p ON p.id = i.project_id
+  WHERE i.gate = 'capability_request' AND i.status = 'open' AND i.created_at >= $1 AND i.created_at < $2`;
+
+export function pgInboxStore(pool: pg.Pool, opts: { isInternalOwner?: IsInternalOwner } = {}): InboxStore & OutcomeStore & OutcomeTopicStore {
   const isInternal = opts.isInternalOwner ?? isInternalOwnerDefault;
   return {
     async open(i) {
@@ -134,6 +175,22 @@ export function pgInboxStore(pool: pg.Pool, opts: { isInternalOwner?: IsInternal
         [b.topicId, b.gapType, cutoff, owners, outcome, now, OUTCOME_STATUS[outcome], OUTCOME_MIN_OWNERS],
       );
       return (r.rowCount ?? 0) > 0 ? "applied" : "too_few";
+    },
+    async topicBuckets(window, minOwners = CROSS_PROJECT_MIN) {
+      const { since, cutoff, min } = topicArgs(window, minOwners);
+      // The internal-owner rule is code, so the counted owners are found first (as in setOutcomeForBucket and the miss store's
+      // crossProject); the grouped read then counts those owners only and applies the threshold again in SQL.
+      const found = await pool.query(`SELECT DISTINCT p.owner_user_id AS owner ${TOPIC_ITEMS}`, [since, cutoff]);
+      const owners = found.rows.map((r) => r.owner as string | null).filter((o) => countsAsOwner(o, isInternal));
+      if (owners.length < min) return [];
+      const q = await pool.query(
+        `SELECT topic_id, gap_type, owners FROM (
+           SELECT i.detail->>'topic_id' AS topic_id, i.detail->>'gap_type' AS gap_type, count(DISTINCT p.owner_user_id) AS owners
+           ${TOPIC_ITEMS} AND p.owner_user_id = ANY($3::text[]) GROUP BY 1, 2 HAVING count(DISTINCT p.owner_user_id) >= $4
+         ) t ORDER BY topic_id COLLATE "C", gap_type COLLATE "C"`,
+        [since, cutoff, owners, min],
+      );
+      return q.rows.map((r): TopicBucket => ({ topicId: r.topic_id, gapType: r.gap_type, owners: Number(r.owners) }));
     },
   };
 }
