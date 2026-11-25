@@ -93,6 +93,7 @@ const CORE: Reason[] = [
   r("no_competitors", "gap", "No competitors tracked", "no enabled competitor, so no feed item can be matched"),
   r("no_url", "drop", "No address", "a feed item has no usable web address"),
   r("baseline_run", "gap", "Baseline run", "the first monitor run only records the starting state and raises no alerts"),
+  r("abandoned_no_heartbeat", "stop", "Abandoned", "the run showed no progress for longer than the abandon threshold, so its process is taken as dead (H19 sweep)"),
   r("unknown", "stop", "Unknown", "a run stopped with a reason that is not in this list; the raw value is never stored (H2 run record)"),
 ];
 
