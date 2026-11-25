@@ -50,7 +50,12 @@ async function openReset() {
   fireEvent.click(screen.getByRole("button", { name: /^Reset$/ }));
 }
 
-describe("board start and reset (H27 AF2)", () => {
+// Each test renders the whole board (react-grid-layout and up to 7 widgets); that render work, not a timer, is the
+// cost. Alone a test takes 0.05 to 0.6 s, but with the whole suite in parallel on a loaded host it takes 2.5 to 5+ s,
+// so these tests get 15 s.
+const BOARD = { timeout: 15_000 };
+
+describe("board start and reset (H27 AF2)", BOARD, () => {
   it("starts a fresh browser on an empty board", async () => {
     renderBoard();
     expect(await screen.findByText("Empty board")).toBeTruthy();

@@ -56,7 +56,12 @@ async function renderEditing() {
   await screen.findByRole("button", { name: "Move and resize KPI cards" });
 }
 
-describe("board keyboard editing: the live region", () => {
+// Each test renders the whole board (react-grid-layout and the 7 starter widgets) in edit mode; that render work, not
+// a timer, is the cost. Alone a test takes 0.1 to 0.8 s, but with the whole suite in parallel on a loaded host it
+// takes 2 to 5+ s, so these tests get 15 s.
+const BOARD = { timeout: 15_000 };
+
+describe("board keyboard editing: the live region", BOARD, () => {
   it("is one polite, atomic region, empty until something changes", async () => {
     await renderEditing();
     const region = announcer();
@@ -67,7 +72,7 @@ describe("board keyboard editing: the live region", () => {
   });
 });
 
-describe("board keyboard editing: the Move and resize menu", () => {
+describe("board keyboard editing: the Move and resize menu", BOARD, () => {
   it("is offered only in edit mode, once per widget", async () => {
     render(
       <DashboardShell>
@@ -114,7 +119,7 @@ describe("board keyboard editing: the Move and resize menu", () => {
   });
 });
 
-describe("board keyboard editing: the handle", () => {
+describe("board keyboard editing: the handle", BOARD, () => {
   const handle = (title: string) => screen.getByRole("button", { name: `Drag ${title}` });
 
   it("tells keyboard users which keys it takes", async () => {
@@ -174,7 +179,7 @@ describe("board keyboard editing: the handle", () => {
   });
 });
 
-describe("board keyboard editing: the remove button", () => {
+describe("board keyboard editing: the remove button", BOARD, () => {
   it("is 44px below md and 32px from md, with a name", async () => {
     await renderEditing();
     const remove = screen.getByRole("button", { name: "Remove KPI cards" });

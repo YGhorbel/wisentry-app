@@ -1,6 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Suspense, isValidElement, type ReactElement } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({
@@ -103,8 +103,16 @@ beforeAll(() => {
   window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
   window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
 });
-beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
-afterEach(cleanup);
+// The board saves its layout on a 300 ms timer that outlives unmount. On a loaded host that save can land after the
+// next test's beforeEach, so the next board loads the previous test's layout (the v4 key wins over the seeded v3 key).
+// Cancel the timers a test leaves behind once its board is unmounted.
+let timeouts: MockInstance<typeof setTimeout>;
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); timeouts = vi.spyOn(globalThis, "setTimeout"); });
+afterEach(() => {
+  cleanup();
+  for (const r of timeouts.mock.results) if (r.type === "return") clearTimeout(r.value);
+  timeouts.mockRestore();
+});
 
 async function renderBoard(ids: WidgetId[], live?: BoardData) {
   localStorage.setItem(LEGACY_BOARD_V3, JSON.stringify({ version: 3, items: packWidgets(ids, COLS.lg) }));
@@ -113,7 +121,11 @@ async function renderBoard(ids: WidgetId[], live?: BoardData) {
   return view;
 }
 
-describe("live board widgets (A2b)", () => {
+// Each test here also renders the whole board (react-grid-layout and up to 9 widgets): CPU work, not a timer. Alone a
+// test takes well under 1 s, but with the whole suite in parallel on a loaded host it can pass 5 s, so these get 15 s.
+const BOARD = { timeout: 15_000 };
+
+describe("live board widgets (A2b)", BOARD, () => {
   it("before the first run: pending states, no sample numbers, a live footer", async () => {
     const { container } = await renderBoard(["kpis", "landscape", "responses", "citations", "fanout", "seo", "emerging", "persona-cards", "competitor-changes"], allEmpty);
     const text = container.textContent ?? "";
