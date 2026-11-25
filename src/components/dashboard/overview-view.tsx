@@ -1,6 +1,7 @@
 "use client";
 
 import { LayoutGridIcon, PlusIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardGrid } from "@/components/dashboard/board-grid";
 import { WidgetLibrary } from "@/components/dashboard/widget-library";
@@ -24,7 +25,8 @@ import {
 } from "@/lib/dashboard/board-layout";
 import { formatWhen, snapshot } from "@/lib/dashboard/data";
 import type { BoardData } from "@/lib/dashboard/source/types";
-import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
+import { parseGroupParam } from "@/lib/dashboard/group-param";
+import { WIDGET_IDS, type WidgetGroupId, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { BoardScope } from "./board-data";
 import { ListenerMentionsCard } from "./listener-mentions-card";
 import { PageHeader } from "./chrome";
@@ -45,6 +47,51 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
   const [board, setBoard] = useState<BoardLayoutV4>(() => emptyBoardState());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSave = useRef<BoardLayoutV4 | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  const groupParam = new URLSearchParams(query).get("group");
+  // `?group=` from the Studio's "Browse groups": undefined until a deep link opens the library, then the group or null (unknown id).
+  const [linkGroup, setLinkGroup] = useState<WidgetGroupId | null | undefined>(undefined);
+  const [seenGroupParam, setSeenGroupParam] = useState<string | null>(null);
+  const addWidgetRef = useRef<HTMLButtonElement>(null);
+  const openLibraryRef = useRef<HTMLButtonElement>(null);
+
+  // Open only once the board has loaded, so the sheet does not open over the loading box. Each new param value opens it once.
+  if (ready && groupParam !== seenGroupParam) {
+    setSeenGroupParam(groupParam);
+    if (groupParam !== null) {
+      setLinkGroup(parseGroupParam(groupParam));
+      setLibraryOpen(true);
+    }
+  }
+
+  /** Drops `?group=` and keeps the rest, without a history entry, so a refresh or Back does not reopen the sheet. */
+  const dropGroupParam = useCallback(() => {
+    const sp = new URLSearchParams(query);
+    if (!sp.has("group")) return;
+    sp.delete("group");
+    const qs = sp.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }, [pathname, query, router]);
+
+  // An unknown, empty or stale id shows the group tiles and drops the param straight away. No error text.
+  useEffect(() => {
+    if (libraryOpen && linkGroup === null) dropGroupParam();
+  }, [dropGroupParam, libraryOpen, linkGroup]);
+
+  const onLibraryOpenChange = useCallback(
+    (open: boolean) => {
+      setLibraryOpen(open);
+      if (open) return;
+      setLinkGroup(undefined);
+      dropGroupParam();
+    },
+    [dropGroupParam],
+  );
+
+  // On close, focus lands on "Open library" on an empty board, else on "Add widget" (a deep link has no trigger to return to).
+  const libraryFinalFocus = useCallback(() => openLibraryRef.current ?? addWidgetRef.current ?? true, []);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -179,6 +226,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
       >
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            ref={addWidgetRef}
             type="button"
             variant="outline"
             size="sm"
@@ -253,7 +301,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
             <EmptyTitle>Empty board</EmptyTitle>
             <EmptyDescription>Add widgets from the library to build your dashboard.</EmptyDescription>
           </EmptyHeader>
-          <Button type="button" className="gap-1.5" onClick={() => setLibraryOpen(true)}>
+          <Button ref={openLibraryRef} type="button" className="gap-1.5" onClick={() => setLibraryOpen(true)}>
             <LayoutGridIcon className="size-4" aria-hidden="true" />
             Open library
           </Button>
@@ -281,11 +329,13 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
 
       <WidgetLibrary
         open={libraryOpen}
-        onOpenChange={setLibraryOpen}
+        onOpenChange={onLibraryOpenChange}
         added={added}
         onAdd={addWidget}
         onRemove={removeWidget}
         editing={editing}
+        initialGroup={linkGroup}
+        finalFocus={libraryFinalFocus}
       />
 
       <p className="text-center text-xs text-muted-foreground">

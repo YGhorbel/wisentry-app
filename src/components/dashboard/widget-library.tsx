@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeftIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/shadcn/card";
@@ -179,6 +179,8 @@ function GroupTiles({
   );
 }
 
+const FIRST_GROUP = WIDGET_GROUPS[0].id;
+
 export function WidgetLibrary({
   open,
   onOpenChange,
@@ -186,6 +188,8 @@ export function WidgetLibrary({
   onAdd,
   onRemove,
   editing = false,
+  initialGroup,
+  finalFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -194,13 +198,33 @@ export function WidgetLibrary({
   onRemove: (id: WidgetId) => void;
   /** Size labels show only while the board is in Edit layout (H29). */
   editing?: boolean;
+  /**
+   * A deep link (`/dashboard?group=`). Absent: the sheet opens as it was left. A group id: it opens on the All tab with that group
+   * open and focus on Back. Null (an unknown, empty or stale id): it opens on the group tiles with focus on the first tile.
+   */
+  initialGroup?: WidgetGroupId | null;
+  /** Where focus goes when the sheet closes (the Base UI popup's `finalFocus`). */
+  finalFocus?: ComponentProps<typeof SheetContent>["finalFocus"];
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<WidgetCategory | "all">("all");
   const [group, setGroup] = useState<WidgetGroupId | null>(null);
   const tiles = useRef(new Map<WidgetGroupId, HTMLButtonElement>());
   const backRef = useRef<HTMLButtonElement>(null);
+  const firstTileRef = useRef<HTMLButtonElement | null>(null);
   const focusAfter = useRef<WidgetGroupId | "back" | null>(null);
+  const headingId = useId();
+  const [wasOpen, setWasOpen] = useState(false);
+
+  // A deep-linked open starts clean on the All tab. Set while rendering, so the first painted sheet is already on the group.
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open && initialGroup !== undefined) {
+      setQuery("");
+      setCategory("all");
+      setGroup(initialGroup);
+    }
+  }
 
   const q = query.trim().toLowerCase();
   const filtered = useMemo(
@@ -222,6 +246,7 @@ export function WidgetLibrary({
   function tileRef(id: WidgetGroupId, el: HTMLButtonElement | null) {
     if (el) tiles.current.set(id, el);
     else tiles.current.delete(id);
+    if (id === FIRST_GROUP) firstTileRef.current = el;
   }
 
   function enterGroup(id: WidgetGroupId) {
@@ -241,11 +266,21 @@ export function WidgetLibrary({
     allTab = (
       <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <Button ref={backRef} type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={leaveGroup}>
+          <Button
+            ref={backRef}
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="gap-1 px-1.5"
+            aria-describedby={headingId}
+            onClick={leaveGroup}
+          >
             <ArrowLeftIcon className="size-4" aria-hidden="true" />
             Back to groups
           </Button>
-          <h3 className="text-sm font-medium break-words">{openGroup.label}</h3>
+          <h3 id={headingId} className="text-sm font-medium break-words">
+            {openGroup.label}
+          </h3>
           <p className="text-xs break-words text-muted-foreground">{openGroup.question}</p>
         </div>
         <WidgetList label={openGroup.label} widgets={widgetsInGroup(openGroup.id)} {...listProps} />
@@ -257,7 +292,12 @@ export function WidgetLibrary({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col sm:max-w-md">
+      <SheetContent
+        side="right"
+        className="flex w-full flex-col motion-reduce:transition-none sm:max-w-md"
+        initialFocus={initialGroup === undefined ? true : initialGroup ? backRef : firstTileRef}
+        finalFocus={finalFocus}
+      >
         <SheetHeader>
           <SheetTitle>Widget library</SheetTitle>
           <SheetDescription>
