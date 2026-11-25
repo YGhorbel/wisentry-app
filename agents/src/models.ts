@@ -24,7 +24,7 @@ const DEFAULTS: Record<Tier, string> = {
   judge: "bedrock/nvidia.nemotron-super-3-120b", // injection detector: runs on every page, so fast and token-light
 };
 /** Every setting that names a model, with its environment variable. MODEL_VIS_JUDGE defaults to a Bedrock id in visibility/judge/real.ts. */
-const MODEL_SETTINGS = ["MODEL_CHEAP", "MODEL_MID", "MODEL_STRONG", "MODEL_JUDGE", "MODEL_INSIGHT", "MODEL_VERIFIER", "MODEL_EVAL_JUDGE", "MODEL_VIS_JUDGE"] as const;
+const MODEL_SETTINGS = ["MODEL_CHEAP", "MODEL_MID", "MODEL_STRONG", "MODEL_JUDGE", "MODEL_INSIGHT", "MODEL_VERIFIER", "MODEL_EVAL_JUDGE", "MODEL_VIS_JUDGE", "MODEL_ROUTER"] as const;
 
 /** Full AWS (decided 2026-11-11): every model call goes through Amazon Bedrock. A setting that names another provider stops the process at boot, before any call. */
 export function assertBedrockOnly(env: Env = process.env): void {
@@ -50,6 +50,12 @@ export function modelFor(tier: Tier, env: Env = process.env): string {
 }
 
 export const evalJudgeModel = (env: Env = process.env): string => env.MODEL_EVAL_JUDGE?.trim() || (isFreeMode(env) ? freePrimary("evalJudge", env) : DEFAULT_EVAL_JUDGE);
+
+/**
+ * The ask router (founder chat step 6): one short structured call that picks a widget id. In free mode this is the head of its own chain; build the
+ * agent's model with resolveSlot("router"), never resolveModel on this id, because the head is shared with cheap. In bedrock mode it reuses the cheap default.
+ */
+export const routerModel = (env: Env = process.env): string => env.MODEL_ROUTER?.trim() || (isFreeMode(env) ? freePrimary("router", env) : DEFAULTS.cheap);
 
 export const providerOf = (modelId: string): string => modelId.split("/")[0];
 
@@ -150,10 +156,11 @@ export function assertFreeChainsIndependent(env: Env = process.env): void {
   if (!isFreeMode(env)) return;
   const fams = (slot: FreeSlot): Set<string> => new Set(freeChain(slot, env).map(familyOf));
   const insight = env.MODEL_INSIGHT?.trim() ? new Set([familyOf(env.MODEL_INSIGHT.trim())]) : fams("mid");
-  const roles: Record<string, Set<string>> = { cheap: fams("cheap"), mid: fams("mid"), insight, strong: fams("strong"), judge: fams("judge"), verifier: fams("verifier"), evalJudge: fams("evalJudge") };
+  const roles: Record<string, Set<string>> = { cheap: fams("cheap"), mid: fams("mid"), insight, strong: fams("strong"), judge: fams("judge"), verifier: fams("verifier"), evalJudge: fams("evalJudge"), router: fams("router") };
   const rules: Array<[string, string[]]> = [
     ["judge", ["cheap", "mid", "strong", "insight"]], ["verifier", ["cheap", "mid", "insight"]],
     ["strong", ["cheap", "mid", "insight", "verifier"]], ["evalJudge", ["cheap", "mid", "insight", "judge", "strong", "verifier"]],
+    ["router", ["verifier"]], // founder chat step 6: the router and the Verifier stay apart (#262)
   ];
   for (const [role, others] of rules) for (const other of others) for (const f of roles[role]) {
     if (roles[other].has(f)) throw new Error(`Free mode: the ${role} chain shares the model family "${f}" with the ${other} chain; they must be different families`);

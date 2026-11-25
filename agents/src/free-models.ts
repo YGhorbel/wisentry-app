@@ -11,7 +11,7 @@ import { ZDR_ROUTED, zdrRoutingFor, type ZdrRouting } from "./zdr-routing";
  * Every id below exists in that registry. TODO(verify #152): that an id is on the provider's FREE plan is NOT confirmed by the registry; #152 confirmed
  * only 4 Gemini ids, and any id a human check rejects is removed here. OpenRouter ids are only accepted when they end in `:free`.
  */
-export type FreeSlot = "cheap" | "mid" | "strong" | "judge" | "verifier" | "evalJudge" | "visJudge";
+export type FreeSlot = "cheap" | "mid" | "strong" | "judge" | "verifier" | "evalJudge" | "visJudge" | "router";
 type Env = Record<string, string | undefined>;
 
 export const providerMode = (env: Env = process.env): "bedrock" | "free" => z.enum(["bedrock", "free"]).default("bedrock").parse(env.MODEL_PROVIDER_MODE?.trim() || undefined);
@@ -72,6 +72,10 @@ export const FREE_CHAINS: Record<FreeSlot, string[]> = {
   evalJudge: ["openrouter/recursive/flint-v1.0:free", "openrouter/cohere/north-mini-code:free"],
   // Not part of the independence rules. Both live (#164); NVIDIA trial terms apply (no production use, may train).
   visJudge: ["openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "openrouter/nvidia/nemotron-3.5-super-vl:free"],
+  // Founder chat step 6: the ask router picks one widget id from a fixed enum. Its own chain, so it never inherits cheap's qwen3.8-27b (#262 moves Qwen
+  // to the Verifier side) and holds no Gemma (the Verifier family). Built with resolveSlot("router"), never resolveFree: the head is shared with cheap,
+  // and resolveFree finds cheap first, so router stays the last key here. Step 10 (#262) owns the final pick.
+  router: ["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b", "openrouter/liquid/lfm-3-1.7b:free"],
 };
 
 /**
@@ -123,7 +127,7 @@ export function isPaidOverrideModel(id: string): boolean {
   return !!model && !DEAD_FREE_IDS.includes(id) && (PAID_OVERRIDE_ONLY[provider] ?? []).includes(model);
 }
 
-const SLOT_SETTING: Record<FreeSlot, string> = { cheap: "MODEL_CHEAP", mid: "MODEL_MID", strong: "MODEL_STRONG", judge: "MODEL_JUDGE", verifier: "MODEL_VERIFIER", evalJudge: "MODEL_EVAL_JUDGE", visJudge: "MODEL_VIS_JUDGE" };
+const SLOT_SETTING: Record<FreeSlot, string> = { cheap: "MODEL_CHEAP", mid: "MODEL_MID", strong: "MODEL_STRONG", judge: "MODEL_JUDGE", verifier: "MODEL_VERIFIER", evalJudge: "MODEL_EVAL_JUDGE", visJudge: "MODEL_VIS_JUDGE", router: "MODEL_ROUTER" };
 
 /** Gemini (`google/`, not Gemma on OpenRouter) runs only in development: its free plan trains on prompts and humans may read them. */
 const isGemini = (id: string): boolean => providerOfFree(id) === "google";

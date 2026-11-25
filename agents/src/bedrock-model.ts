@@ -20,17 +20,37 @@ type Factory = typeof createAmazonBedrock;
 type RouterFactory = (id: string) => MastraModelConfig;
 const routerModel: RouterFactory = (id) => new ModelRouterLanguageModel(id as never) as unknown as MastraModelConfig;
 
-/** MR1 free mode: an id that is the head of a slot's chain becomes that whole chain; any other allowlisted id, or a paid override-only id (#164), is a single model. */
-function resolveFree(id: string, env: Env, makeRouter: RouterFactory): MastraModelConfig {
+const assertFreeId = (id: string): void => {
   if (!isAllowedFreeModel(id) && !isPaidOverrideModel(id)) throw new Error(`"${id}" is not in the free-model allowlist (src/free-models.ts)`);
-  const slot = (Object.keys(FREE_CHAINS) as FreeSlot[]).find((s) => freeChain(s, env)[0] === id && freeChain(s, env).length > 1);
-  const chain = slot ? freeChain(slot, env) : [id];
+};
+
+/** An ordered free chain as one model: one id is that model, more ids become a fallback model. */
+function buildChain(chain: string[], env: Env, makeRouter: RouterFactory): MastraModelConfig {
   // A model with a ZDR routing (ling) sends it on every call, as a chain head, a later link or a one-model override.
   const make = (m: string): MastraModelConfig => withZdrRouting(m, makeRouter(m) as object) as MastraModelConfig;
   if (chain.length === 1) return make(chain[0]);
   // GUIDE_STREAM_START_TIMEOUT_MS covers every free chain, the Guide's included; a bad value stops the agent being built.
   const streamStartMs = streamStartMsFromEnv(env);
   return createFallbackModel(chain.map((m) => ({ id: m, model: make(m) as never })), undefined, { streamStartMs });
+}
+
+/** MR1 free mode: an id that is the head of a slot's chain becomes that whole chain; any other allowlisted id, or a paid override-only id (#164), is a single model. */
+function resolveFree(id: string, env: Env, makeRouter: RouterFactory): MastraModelConfig {
+  assertFreeId(id);
+  const slot = (Object.keys(FREE_CHAINS) as FreeSlot[]).find((s) => freeChain(s, env)[0] === id && freeChain(s, env).length > 1);
+  return buildChain(slot ? freeChain(slot, env) : [id], env, makeRouter);
+}
+
+/**
+ * Founder chat step 6: builds a named slot's own chain, so a head shared with another slot (router and cheap both start with gpt-oss-20b) never
+ * resolves to the other slot's chain, as resolveFree would. Free mode only; in bedrock mode resolve the Bedrock id with resolveModel. Nothing is called here.
+ */
+export function resolveSlot(slot: FreeSlot, env: Env = process.env, makeRouter: RouterFactory = routerModel): MastraModelConfig {
+  if (!isFreeMode(env)) throw new Error(`resolveSlot("${slot}") runs in free mode only (MODEL_PROVIDER_MODE=free); use resolveModel for a Bedrock id`);
+  const chain = freeChain(slot, env);
+  if (chain.length === 0) throw new Error(`No free provider key is set for the ${slot} slot`);
+  for (const id of chain) assertFreeId(id);
+  return buildChain(chain, env, makeRouter);
 }
 
 export function resolveModel(id: MastraModelConfig, env: Env = process.env, factory: Factory = createAmazonBedrock, makeRouter: RouterFactory = routerModel): MastraModelConfig {
