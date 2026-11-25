@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ANSWER_AGENT_ID } from "../src/answer/agent";
 import { AGENT_IDS } from "../src/insights/agents";
 import { OPPORTUNITY_AGENT_ID } from "../src/visibility/opportunities/agent";
 import { AGENT_GUARDS } from "../src/guards/registry";
@@ -12,7 +13,7 @@ const files = walk(SRC).map((p) => p.slice(SRC.length));
 const agentFiles = files.filter((f) => /\bnew Agent\(/.test(read(f)));
 
 /** Ids written as a literal right after `new Agent({`, plus the few built from a name or a condition, listed by hand. */
-const COMPUTED = [...Object.values(AGENT_IDS), OPPORTUNITY_AGENT_ID, "onboarding-understand", "onboarding-understand-guarded"];
+const COMPUTED = [...Object.values(AGENT_IDS), OPPORTUNITY_AGENT_ID, ANSWER_AGENT_ID, "onboarding-understand", "onboarding-understand-guarded"];
 const literal = agentFiles.flatMap((f) => [...read(f).matchAll(/new Agent\(\{[\s\S]{0,200}?\bid:\s*"([^"]+)"/g)].map((m) => m[1]!));
 const found = new Set([...literal, ...COMPUTED]);
 
