@@ -77,15 +77,16 @@ function crawlContract(name: string, make: () => CrawlStore) {
       await s.save(q, crawl());
       expect((await s.latest(q))!.crawl.aiAccess).toBeUndefined();
     });
-    it("latest is the newest finished run; list is newest first with page counts", async () => {
+    it("latest is the newest finished run; list is newest first with each run's page and issue counts", async () => {
       const s = make(), p = fresh();
-      await s.save(p, crawl({ finishedAt: "2026-11-17T10:00:05.000Z" }));
+      await s.save(p, crawl({ finishedAt: "2026-11-17T10:00:05.000Z", counts: { error: 3, warning: 1, info: 0 } }));
       const newest = await s.save(p, crawl({ finishedAt: "2026-11-19T10:00:00.000Z", pages: [], issues: [], counts: { error: 0, warning: 0, info: 0 } }));
       await s.save(p, crawl({ finishedAt: "2026-11-18T10:00:00.000Z" }));
       expect((await s.latest(p))?.id).toBe(newest);
       const runs = await s.list(p);
       expect(runs.map((r) => r.finishedAt)).toEqual(["2026-11-19T10:00:00.000Z", "2026-11-18T10:00:00.000Z", "2026-11-17T10:00:05.000Z"]);
       expect(runs.map((r) => r.pages)).toEqual([0, 2, 2]);
+      expect(runs.map((r) => r.counts.error)).toEqual([0, 1, 3]);
       expect(runs[1]).toMatchObject({ projectId: p, origin: "https://a.test", counts: { error: 1, warning: 1, info: 0 } });
       expect(await s.list(p, 2)).toHaveLength(2);
     });
