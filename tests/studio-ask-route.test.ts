@@ -13,7 +13,7 @@ const noLimit = { hit: () => true };
 const src = (s: DashboardSource = sampleSource) => () => s;
 const post = (body: unknown, raw?: string) =>
   new Request("http://localhost/api/studio/ask", {
-    method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9" }, body: raw ?? JSON.stringify(body),
+    method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.9", origin: "http://localhost" }, body: raw ?? JSON.stringify(body),
   });
 
 async function partOf(res: Response) {

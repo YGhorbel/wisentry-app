@@ -95,7 +95,7 @@ export const VisualiseOutputSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("empty"), reason: z.enum(["no_brand", "no_runs", "no_data"]) }),
   z.strictObject({
     status: z.literal("error"),
-    code: z.enum(["unknown_widget", "unsupported_widget", "bad_input", "unavailable", "rate_limited", "bad_data"]),
+    code: z.enum(["unknown_widget", "unsupported_widget", "not_in_class", "bad_input", "unavailable", "rate_limited", "bad_data"]),
   }),
 ]);
 

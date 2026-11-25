@@ -40,6 +40,8 @@ const ask = (text: string) => {
   fireEvent.keyDown(box(), { key: "Enter" });
 };
 const panel = () => screen.getByRole("complementary", { name: "Result" });
+// Founder chat step 4: answer states live in the thread; only a drawn result opens the panel.
+const log = () => screen.getByRole("log");
 
 describe("studio home (H28)", () => {
   it("shows the three answerable chips plus What changed this week, and no Draft a doc", () => {
@@ -100,17 +102,17 @@ describe("asking from the home (H28)", () => {
     render(<StudioHome />);
     fireEvent.click(screen.getByRole("button", { name: "What changed this week" }));
     fireEvent.keyDown(box(), { key: "Enter" });
-    expect(await within(panel()).findByText("I can't answer that yet. These are the closest:")).toBeTruthy();
-    expect(within(panel()).getByRole("group", { name: "Closest questions" }).querySelectorAll("a, button")).toHaveLength(3);
-    expect(within(panel()).getByRole("link", { name: "Browse groups" })).toBeTruthy();
-    expect(within(screen.getByRole("log")).queryByText(/Here is/)).toBeNull();
+    expect(await within(log()).findByText("I can't answer that yet. These are the closest:")).toBeTruthy();
+    expect(within(log()).getByRole("group", { name: "Closest questions" }).querySelectorAll("a, button")).toHaveLength(3);
+    expect(within(log()).getByRole("link", { name: "Browse groups" })).toBeTruthy();
+    expect(within(log()).queryByText(/Here is/)).toBeNull();
   });
 
   it("a rate limit is an alert with Try again held back", async () => {
     vi.stubGlobal("fetch", statusFetch(429));
     render(<StudioHome />);
     ask(ASK_PROMPTS.visibility);
-    const alert = await within(panel()).findByRole("alert");
+    const alert = await within(log()).findByRole("alert");
     expect(alert.textContent).toContain("Too many requests. Try again in a minute.");
     expect((within(alert).getByRole("button", { name: "Try again" }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -120,10 +122,10 @@ describe("asking from the home (H28)", () => {
     vi.stubGlobal("fetch", fetchSpy);
     render(<StudioHome />);
     ask(ASK_PROMPTS.sentiment);
-    const alert = await within(panel()).findByRole("alert");
+    const alert = await within(log()).findByRole("alert");
     expect(alert.textContent).toContain("Could not load this right now. Nothing was changed.");
     fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
-    await within(panel()).findByRole("alert");
+    await within(log()).findByRole("alert");
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -149,7 +151,7 @@ describe("asking from the home (H28)", () => {
     render(<StudioHome />);
     expect(document.body.innerHTML).not.toMatch(/(?:^|[ "])w-\[(?:[4-9]\d\d|\d{4,})px\]/);
     ask(ASK_PROMPTS.visibility);
-    await within(panel()).findByRole("group", { name: "Follow-up questions" });
+    await within(await screen.findByRole("complementary", { name: "Result" })).findByRole("group", { name: "Follow-up questions" });
     expect(document.body.innerHTML).not.toMatch(/(?:^|[ "])w-\[(?:[4-9]\d\d|\d{4,})px\]/);
   });
 });

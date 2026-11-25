@@ -12,7 +12,7 @@ export const V1_ENTRIES = [
   "gsc", "bing", "ga4", "linkup",
   "replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news",
   "stub", "openai", "anthropic", "perplexity", "gemini-ungrounded",
-  "searchEvidence", "getSignals", "getBrief", "studio.visualise",
+  "searchEvidence", "getSignals", "getBrief", "request_capability", "studio.visualise",
 ] as const;
 
 /**
@@ -20,6 +20,12 @@ export const V1_ENTRIES = [
  * live transport is wired (`ADLIB_LIVE_WIRED`). b2b and b2b2c do not get them: widening those packs is a reviewed founder call.
  */
 export const ADLIB_ENTRIES = ["adlib:google", "adlib:meta", "adlib:microsoft"] as const;
+
+/**
+ * Founder chat (step 9): the planner's read-only tools over the project's own rows, no outside service. b2c only, so the backfill stays a
+ * no-op (the Q13 test needs every registered dev entry in b2c); giving them to b2b and b2b2c widens those packs and is a founder call.
+ */
+export const CHAT_ENTRIES = ["decision_log"] as const;
 
 /** The Studio chips every v1 pack shows: the three showable widgets (`STUDIO_SHOWABLE` in Next), whose intent ids equal the widget ids. */
 export const V1_CHIPS = ["visibility", "share", "sentiment"] as const;
@@ -40,7 +46,7 @@ export const B2C_PACK: ClassPack = {
   id: "b2c",
   version: 1,
   traits: ["consumer_app", "e_commerce", "local"],
-  entries: { allow: [...V1_ENTRIES, ...ADLIB_ENTRIES] },
+  entries: { allow: [...V1_ENTRIES, ...ADLIB_ENTRIES, ...CHAT_ENTRIES] },
   widgets: { show: WIDGETS_DATA.map((w) => w.id), chips: [...V1_CHIPS] },
   ...V1_RULES,
   labels: { audienceNoun: "customers" },

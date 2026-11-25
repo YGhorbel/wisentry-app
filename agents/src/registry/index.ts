@@ -9,12 +9,14 @@ import { g1RunsDir } from "../listener/sources/replay";
 import { listPlugins, PLUGIN_IDS, type PluginId } from "../studio/lists";
 import { findEngine } from "../visibility/engines";
 import { buildTargets, type AnswerTarget } from "../visibility/targets";
+import { createRequestCapabilityTool, type RequestCapabilityDeps } from "../chat/request-capability";
 import { adLibraryEntries } from "./adlib";
 import { RegistryEntrySchema, runTypesFor, safeEnabled, type Env, type RegistryEntry, type RegistryTerms, type Risk } from "./schema";
 import { assertClassPacks, peopleDataRefusal } from "./classes/assert";
 import { packList } from "./classes";
 import type { ClassPack } from "./classes/schema";
 import { visualiseToolEntry, widgetEntries, widgetRefusal } from "./widgets";
+import { decisionLogEntry } from "./chat-memory";
 
 export { RegistryEntrySchema, safeEnabled, type RegistryEntry } from "./schema";
 export { BACKFILL_CLASS, CLASS_PACKS, classOrNull, entriesFor, packList } from "./classes";
@@ -135,13 +137,24 @@ function agentTools(): RegistryEntry[] {
     note: "reads this project's own store; no outside service (checked when H6 was built)", enabled: () => true }));
 }
 
+// ---- Chat tools (chat/) ----
+/** Founder chat step 7: the one write entry. It opens an inbox item in our own store after the founder approves; dev deploys only for now. */
+function chatToolEntries(): RegistryEntry[] {
+  // Built only to read the id and description: never executed here, so the stores are not needed.
+  const tool = createRequestCapabilityTool({} as RequestCapabilityDeps);
+  return [{ ...entry({ id: tool.id, kind: "agent_tool", name: tool.id, description: tool.description.slice(0, 1000), runTypes: ["dev"],
+    risk: ["read_founder_data"], terms: "ok", termsCheckedOn: "2026-11-25", envNames: [], hosts: [], classes: "all",
+    note: "writes one capability_request inbox item in this project's own store, after the founder approves; no outside service",
+    enabled: (env) => env.DEPLOY_ENV?.trim() === "development" }), access: "write" }];
+}
+
 /**
  * Every entry, from what exists, plus the widgets mirrored from Next and the reserved `studio.visualise` tool (H26, both in `widgets.ts`).
  * MCP servers: none yet (an MCP server needs a founder yes, a guard entry and a terms review).
  */
 export function buildRegistry(opts: Opts = {}): RegistryEntry[] {
   const readFile = opts.readFile ?? ((p: string) => readFileSync(p, "utf8"));
-  return [...plugins(readFile), ...sources(opts.feeds ?? FEED_MANIFEST), ...engines(), ...agentTools(), visualiseToolEntry(), ...widgetEntries()];
+  return [...plugins(readFile), ...sources(opts.feeds ?? FEED_MANIFEST), ...engines(), ...agentTools(), ...chatToolEntries(), decisionLogEntry(), visualiseToolEntry(), ...widgetEntries()];
 }
 
 /**

@@ -5,7 +5,7 @@ import { handleHello } from "@/server/agents/hello";
 
 const cfg: AgentsClientConfig = { baseUrl: "http://agents:4111", token: "t".repeat(32), timeoutMs: 1000 };
 const post = (body: unknown) =>
-  new Request("http://localhost/api/agents/hello", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  new Request("http://localhost/api/agents/hello", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify(body) });
 
 describe("getSession", () => {
   it("returns the fixed dev session outside production", () => {
@@ -83,7 +83,7 @@ describe("handleHello", () => {
     for (const b of [{}, { message: "" }, { message: "x".repeat(2001) }, { message: "ok", threadId: "bad id!" }]) {
       expect((await handleHello(post(b), deps())).status).toBe(400);
     }
-    const notJson = new Request("http://localhost/x", { method: "POST", body: "nope" });
+    const notJson = new Request("http://localhost/x", { method: "POST", headers: { origin: "http://localhost" }, body: "nope" });
     expect((await handleHello(notJson, deps())).status).toBe(400);
   });
   it("returns 502 with a generic message when the agents server fails", async () => {

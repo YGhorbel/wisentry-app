@@ -8,19 +8,13 @@ vi.mock("next/navigation", () => ({
   notFound: () => { throw new Error("NEXT_NOT_FOUND"); },
 }));
 
-// A fake visualise output: every ask answers with the [SAMPLE] share of voice item. No route, no network, no model.
-const askStudio = vi.fn();
-vi.mock("@/components/studio/ask-client", async (importActual) => ({
-  ...(await importActual<typeof import("@/components/studio/ask-client")>()),
-  askStudio: (...args: unknown[]) => askStudio(...args),
-}));
-
 import { AnswerState } from "@/components/studio/AnswerStates";
 import { PlaygroundView } from "@/components/studio/PlaygroundView";
 import { WIDGET_REGISTRY } from "@/lib/dashboard/widget-registry";
 import { ASK_PROMPTS, SAMPLE_PLAYGROUND } from "@/lib/studio";
 import { NOT_YET } from "@/lib/studio/partial";
 import type { VisualisePart } from "@/lib/studio/types";
+import { visualiseFetch } from "./studio-ask-fake";
 
 const item = SAMPLE_PLAYGROUND.panelItems[0]!;
 const okPart: VisualisePart = {
@@ -36,7 +30,7 @@ beforeAll(() => {
 });
 afterEach(() => {
   cleanup();
-  askStudio.mockReset();
+  vi.unstubAllGlobals();
 });
 
 const why = NOT_YET.find((t) => t.id === "why")!;
@@ -104,21 +98,23 @@ describe("playground wiring (#177 Q17)", () => {
   };
 
   it("shows the partial state when the question asks for something it cannot answer, and Open result draws the answer", async () => {
-    askStudio.mockResolvedValue({ kind: "part", asked: { origin: "studio-ask", part: okPart } });
+    vi.stubGlobal("fetch", visualiseFetch(okPart.input, okPart.output));
     view();
     ask("Why does AI recommend Competitor X over us?");
     const status = await screen.findByText("I can answer part of this.");
-    const panel = screen.getByRole("complementary", { name: "Result" });
-    expect(within(panel).getByText(why.name, { exact: false })).toBeTruthy();
-    expect(within(panel).queryByText(revenue.name, { exact: false })).toBeNull();
+    // Founder chat step 4: the partial state is in the thread; the panel stays shut until Open result.
+    const log = screen.getByRole("log");
+    expect(within(log).getByText(why.name, { exact: false })).toBeTruthy();
+    expect(within(log).queryByText(revenue.name, { exact: false })).toBeNull();
     expect(status).toBeTruthy();
-    fireEvent.click(within(panel).getByRole("button", { name: "Open result" }));
-    await waitFor(() => expect(screen.queryByText("I can answer part of this.")).toBeNull());
-    expect(within(screen.getByRole("complementary", { name: "Result" })).getAllByText(item.title, { exact: false }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("complementary", { name: "Result" })).toBeNull();
+    fireEvent.click(within(log).getByRole("button", { name: "Open result" }));
+    const panel = await screen.findByRole("complementary", { name: "Result" });
+    expect(within(panel).getAllByText(item.title, { exact: false }).length).toBeGreaterThan(0);
   });
 
   it("still opens the result straight away when nothing is missing", async () => {
-    askStudio.mockResolvedValue({ kind: "part", asked: { origin: "studio-ask", part: okPart } });
+    vi.stubGlobal("fetch", visualiseFetch(okPart.input, okPart.output));
     view();
     ask("Chart my share of voice");
     await waitFor(() => expect(screen.getAllByRole("button", { name: /Share of voice, 30 days/ }).length).toBe(2));
@@ -126,10 +122,8 @@ describe("playground wiring (#177 Q17)", () => {
   });
 
   it("keeps the can't-answer state when nothing could be answered", async () => {
-    askStudio.mockResolvedValue({
-      kind: "part",
-      asked: { origin: "studio-ask", part: { ...okPart, input: {}, output: { status: "error", code: "unknown_widget" } } },
-    });
+    // A fake visualise output: the stream is fixed. No route, no network, no model.
+    vi.stubGlobal("fetch", visualiseFetch({}, { status: "error", code: "unknown_widget" }));
     view();
     ask("Why is my revenue down?");
     expect(await screen.findByText("I can't answer that yet. These are the closest:")).toBeTruthy();

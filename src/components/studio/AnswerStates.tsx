@@ -49,6 +49,12 @@ export function UnverifiedClaim({ children }: { children: ReactNode }) {
   );
 }
 
+/** "Browse groups": the widget library on the closest widget's group. No closest widget sends an empty group, which opens the tiles. */
+export function browseGroupsHref(closest: readonly WidgetId[]): string {
+  const first = closest[0];
+  return `/dashboard?group=${first ? WIDGET_REGISTRY[first].group : ""}`;
+}
+
 /** Where a widget the Studio cannot show lives in the dashboard. */
 export function dashboardHref(id: WidgetId): string {
   const cat = WIDGET_REGISTRY[id].category;
@@ -91,13 +97,14 @@ export function Suggestions({ ids, onAsk, label }: { ids: readonly WidgetId[]; o
 /** Every panel state other than a drawn widget (#159 section 5, #158 D8.5). `not_in_class`: the project's class hides it (C5). */
 export type AnswerKind =
   | "loading" | "cant_answer" | "bad_input" | "no_brand" | "no_runs" | "no_data" | "error" | "rate_limited" | "undrawable" | "partial"
-  | "not_in_class";
+  | "not_in_class" | "stopped";
 
 /** The state for a part that is not a drawable `ok`. unknown and unsupported widgets read as "can't answer". */
 export function answerKindFor(output: VisualisePart["output"]): AnswerKind {
   if (output.status === "ok") return "undrawable";
   if (output.status === "empty") return output.reason;
   if (output.code === "unknown_widget" || output.code === "unsupported_widget") return "cant_answer";
+  if (output.code === "not_in_class") return "not_in_class";
   if (output.code === "bad_input" || output.code === "rate_limited") return output.code;
   return "error";
 }
@@ -189,6 +196,8 @@ export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StatePro
       return status("I could not read that question. Try one of these.", chips);
     case "undrawable":
       return status("This result cannot be drawn yet.");
+    case "stopped":
+      return status("Stopped. Nothing was checked.");
     case "not_in_class": {
       const label = view?.class ? ` (${CLASS_LABELS[view.class]})` : "";
       return status(
@@ -204,7 +213,7 @@ export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StatePro
         "I can't answer that yet. These are the closest:",
         <>
           {chips}
-          <Link href="/dashboard" className={action}>Browse groups</Link>
+          <Link href={browseGroupsHref(closest)} className={action}>Browse groups</Link>
         </>,
       );
   }

@@ -8,6 +8,7 @@
     "searchEvidence",
     "getSignals",
     "getBrief",
+    "request_capability",
     "studio.visualise",
     "widget:kpis",
     "widget:cross",

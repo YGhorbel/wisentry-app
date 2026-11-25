@@ -28,15 +28,17 @@ RUN npx mastra build \
  && find onnxruntime-node/bin/napi-v6/linux -mindepth 1 -maxdepth 1 ! -name "$arch" -exec rm -rf {} + \
  && test -d "onnxruntime-node/bin/napi-v6/linux/$arch"
 
-# Local embedder weights (about 330 MB), downloaded at build time only when asked: docker build --target run --build-arg EMBED_MODEL_BAKE=1
+# Local embedder weights, downloaded at build time only when asked: docker build --target run --build-arg EMBED_MODEL_BAKE=1. LOCAL_EMBED_MODEL
+# picks the model (arctic, the default, about 330 MB; qwen3 about 614 MB, refused until its files are pinned); set the same value at run time.
 # An optional read-only Hugging Face token: --secret id=hf_token,env=HF_TOKEN. Without the weights /models stays empty and free mode
 # reports embeddings off_no_local_model; a copy can also be mounted read-only at /models.
 FROM build-run AS model
 ARG EMBED_MODEL_BAKE=0
+ARG LOCAL_EMBED_MODEL=
 RUN --mount=type=secret,id=hf_token,required=false \
     mkdir -p /models \
  && if [ "$EMBED_MODEL_BAKE" = "1" ]; then \
-      HF_TOKEN="$(cat /run/secrets/hf_token 2>/dev/null || true)" LOCAL_EMBED_MODEL_DIR=/models npx tsx scripts/download-embedder.ts; \
+      HF_TOKEN="$(cat /run/secrets/hf_token 2>/dev/null || true)" LOCAL_EMBED_MODEL="$LOCAL_EMBED_MODEL" LOCAL_EMBED_MODEL_DIR=/models npx tsx scripts/download-embedder.ts; \
     fi
 
 FROM node:22-bookworm-slim AS run

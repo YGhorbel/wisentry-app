@@ -8,7 +8,7 @@ const noLimit = { hit: () => true } as never;
 const fp = "a".repeat(64);
 const quote = { usd: 0, jobs: 3, targets: ["stub"], maxUsdRun: 1, runType: "dev", skipped: {}, fingerprint: fp };
 const confirmQ = `?confirm=1&quote=${fp}`;
-const req = (query = "", method = "POST", headers: Record<string, string> = {}) => new Request(`http://web/api/visibility/run${query}`, { method, headers });
+const req = (query = "", method = "POST", headers: Record<string, string> = {}) => new Request(`http://localhost/api/visibility/run${query}`, { method, headers: { origin: "http://localhost", ...headers } });
 const d = (f: unknown, extra: object = {}) => ({ env: dev, config, fetchFn: f as typeof fetch, limiter: noLimit, ...extra });
 const calls = (f: ReturnType<typeof vi.fn>) => f.mock.calls as unknown as Array<[string, { method: string; headers: Record<string, string> }]>;
 /** Upstream fake: the quote call (no confirm) answers `q`, the confirm call answers `c`. */

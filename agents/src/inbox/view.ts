@@ -14,6 +14,8 @@ export type ItemCost = { estimateUsd: number | null; dayLeftUsd: number | null }
 
 const SYSTEM = "system";
 const decidedByOf = (i: InboxItem, userId: string): DecidedBy | undefined => {
+  // Q3: an outcome is set by Wisentry only, also on a `seen` item that stays open. A founder who withdraws later is named instead.
+  if (i.outcome && (!i.decidedBy || i.decidedBy === SYSTEM)) return "wisentry";
   if (i.status === "open") return undefined;
   if (!i.decidedBy || i.decidedBy === SYSTEM) return "wisentry";
   return i.decidedBy === userId ? "you" : "someone_else";
@@ -48,6 +50,7 @@ export async function inboxView(svc: Pick<InboxDeps, "spend" | "caps" | "clock">
       id: i.id, gate: i.gate, detail: i.detail, actions: i.resume.actions, status: i.status, runKind: i.runKind, runId: i.runId, createdAt: i.createdAt, expiresAt: i.expiresAt,
       ...(i.decidedAt ? { decidedAt: i.decidedAt } : {}),
       ...(by ? { decidedBy: by } : {}),
+      ...(i.outcome ? { outcome: i.outcome } : {}),
       ...(needsCost(i) ? { cost: { estimateUsd: estimateOf(i.detail), dayLeftUsd } satisfies ItemCost } : {}),
     };
   });

@@ -6,6 +6,7 @@ import { Button } from "@/components/shadcn/button";
 import { SourcedState } from "@/components/dashboard/sourced-state";
 import type { Sourced } from "@/lib/dashboard/source/types";
 import { INBOX_DETAIL_LABEL, INBOX_DETAIL_MONEY } from "@/lib/dashboard/inbox";
+import { ASK_STATE_COPY, REQUEST_OUTCOME_BADGE, requestOutcomeOf } from "@/lib/studio/ask-state";
 import {
   INBOX_GATE_LABEL, SAMPLE_INBOX, actionPlan, actionTaken, decidedLine, formatEstimate, formatRunCost, groupInbox, inboxActionLabel, planSentence,
   type InboxAction, type InboxCost, type InboxGroup, type InboxItem, type InboxList,
@@ -98,12 +99,15 @@ function Cost({ cost }: { cost: InboxCost }) {
 
 function Row({ item, onDecide }: { item: InboxItem; onDecide?: Decide }) {
   const detail = Object.entries(item.detail).filter(([k]) => !(item.cost && COST_KEYS.has(k)));
+  // Q3 (#265): a request to the team never expires, and the team's answer is an enum shown as fixed copy.
+  const outcome = requestOutcomeOf(item);
+  const expires = item.gate !== "capability_request";
   return (
     <li className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 break-words font-medium text-(--app-text)">{INBOX_GATE_LABEL[item.gate]}</p>
         <Badge variant="outline" className={badge}>
-          {STATUS[item.status]}
+          {outcome ? REQUEST_OUTCOME_BADGE[outcome] : STATUS[item.status]}
         </Badge>
       </div>
       {detail.length > 0 ? (
@@ -118,13 +122,20 @@ function Row({ item, onDecide }: { item: InboxItem; onDecide?: Decide }) {
       ) : null}
       {item.status === "open" && item.cost ? <Cost cost={item.cost} /> : null}
       <Plan item={item} />
+      {outcome ? <p className="text-sm text-(--app-text)">{ASK_STATE_COPY[outcome].line}</p> : null}
       {item.status === "open" ? (
         <p className="text-xs text-(--app-text-muted)">
-          Created <time dateTime={item.createdAt}>{day(item.createdAt)}</time>, expires <time dateTime={item.expiresAt}>{day(item.expiresAt)}</time>
+          Created <time dateTime={item.createdAt}>{day(item.createdAt)}</time>
+          {expires ? (
+            <>
+              {", expires "}
+              <time dateTime={item.expiresAt}>{day(item.expiresAt)}</time>
+            </>
+          ) : null}
         </p>
       ) : (
         <p className="text-xs text-(--app-text-muted)">
-          {decidedLine(item)}
+          {outcome ? "Closed by Wisentry" : decidedLine(item)}
           {item.decidedAt ? (
             <>
               {" on "}
