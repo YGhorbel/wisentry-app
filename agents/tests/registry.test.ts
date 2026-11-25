@@ -1,0 +1,123 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { REGISTRY_KINDS, RegistryEntrySchema, safeEnabled, type RegistryEntry } from "../src/registry/schema";
+import { assertRegistry, buildRegistry, loadRegistry } from "../src/registry";
+
+const base = (over: Partial<RegistryEntry> = {}): RegistryEntry => ({
+  id: "x", kind: "plugin", name: "X", description: "x", risk: ["read_public"], terms: "needs_review",
+  envNames: [], hosts: [], access: "read", runTypes: ["internal_test"], enabled: () => false, ...over,
+});
+const noFile = () => { throw new Error("no file"); };
+
+describe("registry schema (D2)", () => {
+  it("accepts every D2 kind plus the reserved widget kind", () => {
+    expect(REGISTRY_KINDS).toEqual(["plugin", "source", "answer_engine", "agent_tool", "mcp_server", "widget"]);
+    for (const kind of REGISTRY_KINDS) expect(RegistryEntrySchema.safeParse(base({ kind })).success, kind).toBe(true);
+  });
+  it("refuses an unknown kind, risk or terms word, and an env value in place of a name", () => {
+    expect(RegistryEntrySchema.safeParse({ ...base(), kind: "scraper" }).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse({ ...base(), risk: ["delete_all"] }).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse({ ...base(), terms: "cleared" }).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ envNames: ["sk-live-123"] })).success).toBe(false);
+  });
+  it("refuses an entry without an enabled function", () => {
+    const { enabled: _e, ...rest } = base();
+    expect(RegistryEntrySchema.safeParse(rest).success).toBe(false);
+  });
+  it("safeEnabled turns a throw, a truthy value or a promise into false, and keeps a real true", () => {
+    expect(safeEnabled(() => { throw new Error("boom"); })({})).toBe(false);
+    expect(safeEnabled((() => "yes") as unknown as () => boolean)({})).toBe(false);
+    expect(safeEnabled((() => Promise.resolve(true)) as unknown as () => boolean)({})).toBe(false);
+    expect(safeEnabled(() => true)({})).toBe(true);
+  });
+});
+
+describe("boot assert", () => {
+  it("passes a clean list", () => {
+    expect(() => assertRegistry([base()], {})).not.toThrow();
+  });
+  it("refuses write_external and code_exec", () => {
+    expect(() => assertRegistry([base({ risk: ["write_external"] })], {})).toThrow(/write_external/);
+    expect(() => assertRegistry([base({ risk: ["read_public", "code_exec"] })], {})).toThrow(/code_exec/);
+  });
+  it("refuses a banned host and its subdomains", () => {
+    expect(() => assertRegistry([base({ hosts: ["reddit.com"] })], {})).toThrow(/banned/);
+    expect(() => assertRegistry([base({ hosts: ["old.reddit.com"] })], {})).toThrow(/banned/);
+    expect(() => assertRegistry([base({ hosts: ["api.x.com"] })], {})).toThrow(/banned/);
+  });
+  it("refuses ok terms without the date of the terms check", () => {
+    expect(() => assertRegistry([base({ terms: "ok" })], {})).toThrow(/termsCheckedOn/);
+    expect(() => assertRegistry([base({ terms: "ok", termsCheckedOn: "18/11/2026" })], {})).toThrow();
+    expect(() => assertRegistry([base({ terms: "ok", termsCheckedOn: "2026-11-18" })], {})).not.toThrow();
+  });
+  it("refuses an MCP server that is switched on, and keeps one that is only listed", () => {
+    expect(() => assertRegistry([base({ kind: "mcp_server", enabled: () => true })], {})).toThrow(/mcp_server/);
+    expect(() => assertRegistry([base({ kind: "mcp_server", enabled: (env) => env.SOME_MCP === "1" })], { SOME_MCP: "1" })).toThrow(/mcp_server/);
+    expect(() => assertRegistry([base({ kind: "mcp_server" })], {})).not.toThrow();
+  });
+  it("runs at server boot, next to assertBedrockOnly", () => {
+    const boot = readFileSync(new URL("../src/mastra/index.ts", import.meta.url), "utf8");
+    expect(boot).toMatch(/^loadRegistry\(\);/m);
+  });
+  it("refuses two entries with the same id", () => {
+    expect(() => assertRegistry([base(), base()], {})).toThrow(/twice/);
+  });
+});
+
+describe("buildRegistry", () => {
+  const entries = buildRegistry({ readFile: noFile });
+  const byId = new Map(entries.map((e) => [e.id, e]));
+
+  it("the committed registry passes the boot assert", () => {
+    expect(() => loadRegistry({})).not.toThrow();
+  });
+  it("lists the four plugins, the visibility targets, the listener sources and the insight tools", () => {
+    for (const id of ["gsc", "bing", "ga4", "linkup"]) expect(byId.get(id)?.kind, id).toBe("plugin");
+    for (const id of ["stub", "openai", "anthropic", "gemini", "perplexity", "ai-overview-scrape", "chatgpt-ui-scrape"]) expect(byId.get(id)?.kind, id).toBe("answer_engine");
+    for (const id of ["replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news"]) expect(byId.get(id)?.kind, id).toBe("source");
+    for (const id of ["searchEvidence", "getSignals", "getBrief"]) expect(byId.get(id)?.kind, id).toBe("agent_tool");
+  });
+  it("has no widget and no MCP server entry yet", () => {
+    expect(entries.filter((e) => e.kind === "widget")).toEqual([]);
+    expect(entries.filter((e) => e.kind === "mcp_server")).toEqual([]);
+  });
+  it("maps a cleared feed to ok with its date, a pending feed to needs_review, and a blocked feed to blocked", () => {
+    const feeds = buildRegistry({ readFile: noFile, feeds: [
+      { id: "good-news", url: "https://news.example/feed.xml", termsStatus: "cleared", termsCheckedOn: "2026-11-01" },
+      { id: "maybe-news", url: "https://maybe.example/rss", termsStatus: "pending" },
+      { id: "no-news", url: "https://no.example/rss", termsStatus: "blocked", termsCheckedOn: "2026-11-02" },
+    ] }).filter((e) => e.id.startsWith("feed:"));
+    const f = Object.fromEntries(feeds.map((e) => [e.id, e]));
+    expect(f["feed:good-news"]).toMatchObject({ kind: "source", terms: "ok", termsCheckedOn: "2026-11-01", hosts: ["news.example"] });
+    expect(f["feed:maybe-news"]).toMatchObject({ terms: "needs_review" });
+    expect(f["feed:maybe-news"]!.termsCheckedOn).toBeUndefined();
+    expect(f["feed:no-news"]).toMatchObject({ terms: "blocked", runTypes: [] });
+    expect(f["feed:good-news"]!.enabled({})).toBe(true);
+    expect(f["feed:maybe-news"]!.enabled({})).toBe(false);
+  });
+  it("takes the terms and price of each visibility target from the target itself", () => {
+    expect(byId.get("openai")).toMatchObject({ terms: "needs_review", price: { typicalUsd: 0.02, worstUsd: 0.05 }, hosts: ["api.openai.com"] });
+    expect(byId.get("chatgpt-ui-scrape")).toMatchObject({ terms: "blocked", runTypes: [] });
+    expect(byId.get("stub")).toMatchObject({ terms: "ok", runTypes: ["dev"] });
+  });
+  it("enabled follows the existing loaders and only a boolean leaves", () => {
+    expect(byId.get("openai")!.enabled({})).toBe(false);
+    expect(byId.get("openai")!.enabled({ OPENAI_API_KEY: "k", VIS_MODEL_OPENAI: "m" })).toBe(true);
+    expect(byId.get("bing")!.enabled({ BING_WEBMASTER_KEY: "k" })).toBe(true);
+    expect(byId.get("gsc")!.enabled({ GSC_KEY_FILE: "/nowhere.json" })).toBe(false); // the file read throws: not configured, no throw
+    expect(byId.get("linkup:forum")!.enabled({ LINKUP_API_KEY: "k" })).toBe(false); // the source is off unless LISTENER_SOURCES asks for it
+    expect(byId.get("linkup:forum")!.enabled({ LINKUP_API_KEY: "k", LISTENER_SOURCES: "linkup" })).toBe(true);
+    expect(byId.get("chatgpt-ui-scrape")!.enabled({})).toBe(false);
+    for (const e of entries) expect(typeof e.enabled({}), e.id).toBe("boolean");
+  });
+  it("carries env names, never env values", () => {
+    const env = { OPENAI_API_KEY: "sk-secret-value-1", LINKUP_API_KEY: "lk-secret-value-2", BING_WEBMASTER_KEY: "bing-secret-value-3" };
+    const text = JSON.stringify(buildRegistry({ readFile: noFile }).map((e) => ({ ...e, on: e.enabled(env) })));
+    for (const v of Object.values(env)) expect(text).not.toContain(v);
+    expect(byId.get("openai")!.envNames).toContain("OPENAI_API_KEY");
+    expect(byId.get("ga4")!.envNames).toEqual(["GA4_KEY_FILE", "GA4_PROPERTY_ID"]);
+  });
+  it("every agent tool and every entry is read only", () => {
+    for (const e of entries) expect(e.access, e.id).toBe("read");
+  });
+});
