@@ -5,6 +5,7 @@ import { AskSelectionSchema, type AskSelection } from "@/lib/studio/ask";
 import { INTENTS, matchIntent, type Intent } from "@/lib/studio/intents";
 import { AskBodySchema, type VisualisePart } from "@/lib/studio/types";
 import { visualise, type VisualiseResult } from "@/lib/studio/visualise";
+import { missFor, type MissInput } from "@/server/agents/capability-miss";
 import { createRateLimiter, type RateLimiter } from "@/server/agents/rate-limit";
 import { requestSession } from "@/server/agents/request-session";
 import type { Session } from "@/server/agents/session";
@@ -20,6 +21,8 @@ export type AskDeps = {
   env: Record<string, string | undefined>;
   sourceFor: (env: Record<string, string | undefined>, session: Session) => DashboardSource;
   limiter?: RateLimiter;
+  /** Founder chat step 3: counts an ask the chat could not answer (ids and enums only). Fire-and-forget: it never changes the reply. */
+  recordMiss?: (session: Session, m: MissInput) => Promise<void>;
 };
 
 const MAX_BODY = 4096;
@@ -58,6 +61,10 @@ export async function handleAsk(request: Request, d: AskDeps): Promise<Response>
   const { input, output } = await answer(intent, body.data.range, session, d);
   const detail = output.status === "ok" ? output.item.widgetId : output.status === "empty" ? output.reason : output.code;
   console.info("studio ask:", output.status, intent?.id ?? "none", detail);
+  if (d.recordMiss && output.status === "error" && (output.code === "unknown_widget" || output.code === "unsupported_widget")) {
+    const miss = missFor("text" in data ? data.text : null, output.code, output.code === "unsupported_widget" ? intent?.widgetId : undefined);
+    try { void d.recordMiss(session, miss).catch(() => {}); } catch { /* a miss is never worth failing the reply */ }
+  }
 
   const toolCallId = `vis_${crypto.randomUUID()}`;
   const stream = createUIMessageStream({
