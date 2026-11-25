@@ -23,6 +23,7 @@ import { runReport, type ReportDeps } from "./run";
 import { pgReportStore } from "./store";
 import { openProjectBudget } from "../spend/project-budget";
 import { spendDepsFrom } from "../spend/config";
+import { capInboxItem } from "../spend/cap-inbox";
 import { pgSpendStore } from "../spend/store-pg";
 import { pgInboxStore } from "../inbox/store";
 import { liveRate, reportScoreLine, sampled } from "./live-score";
@@ -82,9 +83,9 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
     events: pgEventStore(opts.pool), watches: pgPageWatchStore(opts.pool),
     admit: async (projectId) => {
       const probe = await openProjectBudget(spend, { projectId, runKind: "report", runId: `probe-${projectId}-${Date.now()}`, holdUsd });
-      if (!probe.ok) { // one inbox item per project and month, so a founder can raise the limit or wait (P10)
+      if (!probe.ok) { // one inbox item per project and month (or UTC day, H20), so a founder can raise the limit or wait (P10)
         const now = new Date();
-        await inbox.open({ projectId, gate: "monthly_cap", runKind: "report", runId: `cap-${now.toISOString().slice(0, 7)}`, now, detail: { reason: probe.reason, raiseUsd: 5 }, resume: { kind: "limit", actions: probe.reason === "total_cap" ? ["wait"] : ["raise_limit", "wait"] } }).catch((e) => logFailure("report.inbox", e));
+        await inbox.open({ projectId, runKind: "report", now, ...capInboxItem(probe.reason, now) }).catch((e) => logFailure("report.inbox", e));
         return probe;
       }
       await probe.close();

@@ -1,12 +1,18 @@
 import type { Budget, Estimate, RunBudget, SpendKind, Spent } from "../listener/budget";
 import { usdOf } from "./prices";
-import { monthOf, type SpendStore } from "./store";
+import { dayOf, monthOf, type SpendStore } from "./store";
 
-export type CapReason = "monthly_cap" | "total_cap";
+export type CapReason = "day_cap" | "total_day_cap" | "monthly_cap" | "total_cap";
+const CAP_REASONS: readonly string[] = ["day_cap", "total_day_cap", "monthly_cap", "total_cap"] satisfies CapReason[];
+/** True for a reason a money cap refused the run with: a run stopped by one is cancelled, not done or failed. */
+export const isCapReason = (s: string | undefined): s is CapReason => s !== undefined && CAP_REASONS.includes(s);
 export type SpendDeps = {
   store: SpendStore; clock: () => Date;
-  /** Defaults: dollars per project per month, and across all projects per month. */
-  caps: { projectUsd: number; totalUsd: number };
+  /**
+   * Defaults: dollars per project per month, and across all projects per month; then per UTC day (H20). A day cap left out is not applied,
+   * so callers built before H20 refuse nothing new and keep their month reasons. Production caps come from spendCapsFromEnv, which sets both.
+   */
+  caps: { projectUsd: number; totalUsd: number; dayProjectUsd?: number; dayTotalUsd?: number };
   /** Used to price a model call whose estimate names no model. */
   defaultModelId?: string;
 };
@@ -24,19 +30,37 @@ export function monthlyCapMessage(reason: CapReason, limitUsd: number, now: Date
   return `This project reached its ${money(limitUsd)} monthly limit. Nothing more runs until 1 ${next} unless the limit is raised.`;
 }
 
+/** One plain message for a founder, shown when a run is refused by a day cap. Days are UTC, so the reset is 00:00 UTC. */
+export function dayCapMessage(reason: "day_cap" | "total_day_cap", limitUsd: number): string {
+  if (reason === "total_day_cap") return `Wisentry reached its overall limit of ${money(limitUsd)} for today. Nothing more runs until 00:00 UTC.`;
+  return `This project reached its ${money(limitUsd)} limit for today. Nothing more runs until 00:00 UTC unless the limit is raised.`;
+}
+
 const NO_CAPS: RunBudget = { maxModelCalls: Infinity, maxInputTokens: Infinity, maxOutputTokens: Infinity, maxPages: Infinity, maxPaidCalls: Infinity, maxEmbedTexts: Infinity, maxUsd: Infinity };
 
 /**
- * P07: the monthly layer above every run budget. Open it once per run, then pass `budget` as the `parent` of the run's own `createBudget`:
+ * P07: the monthly and daily (H20) layer above every run budget. Open it once per run, then pass `budget` as the `parent` of the run's own `createBudget`:
  * every quote is checked against the run's hold and every spend is priced and appended to the spend record.
  * Fail closed: if the record cannot be written, the next quote is refused.
  */
 export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Promise<ProjectBudget> {
   const now = deps.clock();
   const month = monthOf(now);
+  const day = dayOf(now);
   const projectCap = (await deps.store.limit(input.projectId)) ?? deps.caps.projectUsd;
-  const held = await deps.store.hold({ runId: input.runId, projectId: input.projectId, usd: input.holdUsd, month, projectCapUsd: projectCap, totalCapUsd: deps.caps.totalUsd, now, ttlMs: HOLD_TTL_MS });
-  if (!held.ok) return { ok: false, reason: held.reason, message: monthlyCapMessage(held.reason, held.reason === "total_cap" ? deps.caps.totalUsd : projectCap, now) };
+  // H20: the project's day cap is its override (or the default) plus today's raise, never above the overall day cap.
+  const totalDayCap = deps.caps.dayTotalUsd ?? Infinity;
+  const dl = await deps.store.dayLimit(input.projectId, day);
+  const projectDayCap = Math.min((dl.maxUsd ?? deps.caps.dayProjectUsd ?? Infinity) + dl.raiseUsd, totalDayCap);
+  const held = await deps.store.hold({
+    runId: input.runId, projectId: input.projectId, usd: input.holdUsd, day, projectDayCapUsd: projectDayCap, totalDayCapUsd: totalDayCap,
+    month, projectCapUsd: projectCap, totalCapUsd: deps.caps.totalUsd, now, ttlMs: HOLD_TTL_MS,
+  });
+  if (!held.ok) {
+    const r = held.reason;
+    const message = r === "day_cap" || r === "total_day_cap" ? dayCapMessage(r, r === "total_day_cap" ? totalDayCap : projectDayCap) : monthlyCapMessage(r, r === "total_cap" ? deps.caps.totalUsd : projectCap, now);
+    return { ok: false, reason: r, message };
+  }
 
   const s: Spent = { modelCalls: 0, paidCalls: 0, paidUsd: 0, pages: 0, embedTexts: 0, inputTokens: 0, outputTokens: 0 };
   let usd = 0, failed = false, capped = false;
