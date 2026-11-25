@@ -9,6 +9,7 @@
     "getSignals",
     "getBrief",
     "request_capability",
+    "decision_log",
     "studio.visualise",
     "widget:kpis",
     "widget:cross",

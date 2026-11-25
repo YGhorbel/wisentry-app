@@ -1,5 +1,5 @@
 import { WIDGETS_DATA } from "../widgets-data";
-import { V1_CHIPS, V1_ENTRIES, V1_RULES } from "./b2c";
+import { CHAT_ENTRIES, V1_CHIPS, V1_ENTRIES, V1_RULES } from "./b2c";
 import type { ClassPack } from "./schema";
 
 /**
@@ -13,7 +13,7 @@ export const B2B2C_PACK: ClassPack = {
   id: "b2b2c",
   version: 1,
   traits: ["marketplace"],
-  entries: { allow: [...V1_ENTRIES] },
+  entries: { allow: [...V1_ENTRIES, ...CHAT_ENTRIES] },
   widgets: { show: WIDGETS_DATA.map((w) => w.id).filter((id) => !B2B2C_HIDDEN_WIDGETS.includes(id)), chips: [...V1_CHIPS] },
   ...V1_RULES,
   labels: { audienceNoun: "partners_and_users" },
