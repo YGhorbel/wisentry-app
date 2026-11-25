@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { sampleSource } from "@/lib/dashboard/source/sample";
-import { WIDGET_REGISTRY } from "@/lib/dashboard/widget-registry";
+import { WIDGET_IDS, WIDGET_REGISTRY } from "@/lib/dashboard/widget-registry";
+import type { ClassView } from "@/lib/studio/classes";
 import { VisualisePartSchema } from "@/lib/studio/types";
 import { missFor, recordCapabilityMiss } from "@/server/agents/capability-miss";
 import { handleAsk } from "@/server/studio/ask";
@@ -41,6 +42,11 @@ describe("missFor", () => {
 
   it("uses the matched widget for a widget the chat cannot show", () => {
     expect(missFor("anything", "unsupported_widget", "citations")).toEqual({ widgetGroup: "cited", closestWidgetId: "citations", reason: "not_showable" });
+  });
+
+  it("uses the matched widget for a widget the project's class hides", () => {
+    const g = WIDGET_REGISTRY["persona-cards"].group;
+    expect(missFor("anything", "not_in_class", "persona-cards")).toEqual({ widgetGroup: g, closestWidgetId: "persona-cards", reason: "not_in_class" });
   });
 });
 
@@ -81,6 +87,79 @@ describe("handleAsk records capability misses", () => {
     const res = await handleAsk(post({ text: "Chart my share of voice" }), deps(recordMiss));
     expect((await partOf(res)).output.status).toBe("ok");
     expect(recordMiss).not.toHaveBeenCalled();
+  });
+});
+
+describe("handleAsk records not_in_class misses (C5, server side)", () => {
+  const hide = (...ids: string[]): ClassView => ({
+    class: "b2b", packRef: "b2b@1", audienceNoun: "buyers", briefRerun: false,
+    widgets: WIDGET_IDS.filter((id) => !ids.includes(id)), chips: ["visibility", "share"],
+  });
+  const b2b = hide("persona-cards", "citation-reddit", "sentiment");
+  const withView = (classView: unknown, recordMiss = vi.fn(async () => {}), sourceFor = vi.fn(() => sampleSource)) =>
+    ({ recordMiss, sourceFor, deps: { env: dev, limiter: noLimit, sourceFor, recordMiss, classView } as never });
+  const missOf = (spy: ReturnType<typeof vi.fn>) => (spy.mock.calls[0] as unknown as [unknown, Record<string, string>])[1];
+
+  for (const body of [{ text: "Who are my customers?" }, { intentId: "customers" }]) {
+    it(`answers not_in_class for a hidden widget and records one miss (${Object.keys(body)[0]})`, async () => {
+      const t = withView(vi.fn(async () => b2b));
+      const res = await handleAsk(post(body), t.deps);
+      expect(res.status).toBe(200);
+      expect((await partOf(res)).output).toEqual({ status: "error", code: "not_in_class" });
+      expect(t.recordMiss).toHaveBeenCalledTimes(1);
+      expect(missOf(t.recordMiss)).toEqual({ widgetGroup: WIDGET_REGISTRY["persona-cards"].group, closestWidgetId: "persona-cards", reason: "not_in_class" });
+      expect(t.sourceFor).not.toHaveBeenCalled();
+    });
+  }
+
+  it("never reads a showable widget's data when the class hides it", async () => {
+    const t = withView(vi.fn(async () => b2b));
+    const out = (await partOf(await handleAsk(post({ text: "How do AI answers talk about me?" }), t.deps))).output;
+    expect(out).toEqual({ status: "error", code: "not_in_class" });
+    expect(t.sourceFor).not.toHaveBeenCalled();
+    expect(missOf(t.recordMiss).closestWidgetId).toBe("sentiment");
+  });
+
+  it("puts the class check before showability for a widget that is both hidden and unshowable", async () => {
+    const t = withView(vi.fn(async () => b2b));
+    const out = (await partOf(await handleAsk(post({ text: "What does reddit say" }), t.deps))).output;
+    expect(out).toEqual({ status: "error", code: "not_in_class" });
+    expect(missOf(t.recordMiss)).toMatchObject({ closestWidgetId: "citation-reddit", reason: "not_in_class" });
+  });
+
+  it("refuses a body that names a widget with a 400 and records nothing", async () => {
+    const classView = vi.fn(async () => b2b);
+    const t = withView(classView);
+    const res = await handleAsk(post({ text: "Who are my customers?", widgetId: "share" }), t.deps);
+    expect(res.status).toBe(400);
+    expect(t.recordMiss).not.toHaveBeenCalled();
+    expect(classView).not.toHaveBeenCalled();
+  });
+
+  it("gives today's answer when the view is null, rejects or throws", async () => {
+    const today = await partOf(await handleAsk(post({ text: "Who are my customers?" }), deps(async () => {})));
+    expect(today.output).toEqual({ status: "error", code: "unsupported_widget" });
+    for (const classView of [async () => null, async () => { throw new Error("down"); }, () => { throw new Error("sync"); }]) {
+      const t = withView(classView);
+      const res = await handleAsk(post({ text: "Who are my customers?" }), t.deps);
+      expect(res.status).toBe(200);
+      expect((await partOf(res)).output).toEqual(today.output);
+      expect(missOf(t.recordMiss).reason).toBe("not_showable");
+    }
+  });
+
+  it("never reads the view for an ask that matched nothing", async () => {
+    const classView = vi.fn(async () => b2b);
+    const t = withView(classView);
+    expect((await partOf(await handleAsk(post({ text: ASK }), t.deps))).output).toEqual({ status: "error", code: "unknown_widget" });
+    expect(classView).not.toHaveBeenCalled();
+    expect(missOf(t.recordMiss).reason).toBe("no_match");
+  });
+
+  it("records no miss for a widget the class allows", async () => {
+    const t = withView(vi.fn(async () => b2b));
+    expect((await partOf(await handleAsk(post({ text: "Chart my share of voice" }), t.deps))).output.status).toBe("ok");
+    expect(t.recordMiss).not.toHaveBeenCalled();
   });
 });
 

@@ -143,6 +143,7 @@ describe("answer states (D8.5)", () => {
     expect(answerKindFor({ status: "error", code: "unknown_widget" })).toBe("cant_answer");
     expect(answerKindFor({ status: "error", code: "unsupported_widget" })).toBe("cant_answer");
     expect(answerKindFor({ status: "error", code: "bad_data" })).toBe("error");
+    expect(answerKindFor({ status: "error", code: "not_in_class" })).toBe("not_in_class");
     expect(answerKindFor({ status: "empty", reason: "no_brand" })).toBe("no_brand");
   });
 

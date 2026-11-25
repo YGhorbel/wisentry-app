@@ -7,7 +7,7 @@ import type { Session } from "./session";
  * Founder chat step 3: an ask the chat could not answer, as the agents server counts it (POST /studio/capability-misses, app.capability_misses).
  * Ids and enums only (founder answer Q3): never the ask text, a hash of it or the user id in the body.
  */
-export type MissInput = { widgetGroup: WidgetGroupId | "none"; closestWidgetId: WidgetId | "none"; reason: "no_match" | "not_showable" };
+export type MissInput = { widgetGroup: WidgetGroupId | "none"; closestWidgetId: WidgetId | "none"; reason: "no_match" | "not_showable" | "not_in_class" };
 
 const NONE = { widgetGroup: "none", closestWidgetId: "none" } as const;
 const MISS_TIMEOUT_MS = 2_000;
@@ -23,9 +23,12 @@ function closeTo(text: string): WidgetId | null {
   return order.join(",") === fallbackOrder ? null : order[0] ?? null;
 }
 
-/** Pure: the miss for an ask. `unsupported_widget` names the matched widget; `unknown_widget` names the closest one, or none. */
-export function missFor(text: string | null, code: "unknown_widget" | "unsupported_widget", widgetId?: WidgetId): MissInput {
-  const reason = code === "unsupported_widget" ? "not_showable" : "no_match";
+/**
+ * Pure: the miss for an ask. `unsupported_widget` and `not_in_class` (the project's class hides it) name the matched widget;
+ * `unknown_widget` names the closest one, or none.
+ */
+export function missFor(text: string | null, code: "unknown_widget" | "unsupported_widget" | "not_in_class", widgetId?: WidgetId): MissInput {
+  const reason = code === "unsupported_widget" ? "not_showable" : code === "not_in_class" ? "not_in_class" : "no_match";
   const id = widgetId ?? (text ? closeTo(text) : null);
   return id ? { widgetGroup: WIDGET_REGISTRY[id].group, closestWidgetId: id, reason } : { ...NONE, reason };
 }

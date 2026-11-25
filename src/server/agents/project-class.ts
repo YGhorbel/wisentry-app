@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { BUSINESS_CLASSES, CLASS_CHANGE_REFUSALS, ClassChangeAccepted, ClassViewSchema } from "@/lib/studio/classes";
+import { BUSINESS_CLASSES, CLASS_CHANGE_REFUSALS, ClassChangeAccepted, ClassViewSchema, type ClassView } from "@/lib/studio/classes";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
 import { requestSession } from "./request-session";
+import type { Session } from "./session";
 
 /**
  * Gateway for the project's class (C5 of ADR #179). GET /projects/class returns the class view (widget ids, chips, audience noun) that
@@ -60,5 +61,32 @@ export async function handleProjectClass(request: Request, d: ProjectClassGatewa
   } catch (e) {
     console.error("project class gateway failed:", e instanceof Error ? e.name : "unknown");
     return unavailable();
+  }
+}
+
+const CLASS_VIEW_TIMEOUT_MS = 2_000;
+
+/**
+ * The class view for a server-side check (the ask route's not_in_class answer). Not behind the gateway limiter: the caller has its own.
+ * null on no agents config, a non-200, a body that fails ClassViewSchema or a throw, so the caller keeps today's answer. Logs codes only.
+ */
+export async function readClassView(cfg: AgentsClientConfig | null, session: Session, fetchFn: typeof fetch = fetch): Promise<ClassView | null> {
+  if (!cfg) return null;
+  try {
+    const res = await fetchFn(`${cfg.baseUrl}/projects/class`, {
+      method: "GET", signal: AbortSignal.timeout(CLASS_VIEW_TIMEOUT_MS),
+      headers: { authorization: `Bearer ${cfg.token}`, "x-wisentry-user": session.userId, "x-wisentry-project": session.projectId },
+    });
+    if (res.status !== 200) {
+      console.warn("class view: upstream", res.status);
+      return null;
+    }
+    const ok = ClassViewSchema.safeParse(await res.json().catch(() => null));
+    if (ok.success) return ok.data;
+    console.warn("class view: upstream body failed validation");
+    return null;
+  } catch (e) {
+    console.warn("class view: failed", e instanceof Error ? e.name : "unknown");
+    return null;
   }
 }

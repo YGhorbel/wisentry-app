@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { WIDGET_IDS } from "@/lib/dashboard/widget-registry";
-import { handleProjectClass } from "@/server/agents/project-class";
+import { handleProjectClass, readClassView } from "@/server/agents/project-class";
 
 const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
@@ -90,5 +90,41 @@ describe("project class gateway", () => {
     expect(logged).not.toContain("dev-project");
     expect(logged).not.toContain("secret");
     err.mockRestore();
+  });
+});
+
+describe("readClassView (server-side class check for the ask route)", () => {
+  const session = { userId: "u1", projectId: "p1" };
+  type Init = { method?: string; headers: Record<string, string>; signal?: AbortSignal };
+
+  it("returns null with no fetch when there is no agents config", async () => {
+    const fetchFn = vi.fn();
+    expect(await readClassView(null, session, fetchFn as never)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it("sends the gateway identity headers and a timeout signal", async () => {
+    const fetchFn = vi.fn(async () => Response.json(view));
+    await readClassView(config, session, fetchFn as never);
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, Init];
+    expect(url).toBe("http://agents/projects/class");
+    expect(init.method ?? "GET").toBe("GET");
+    expect(init.headers).toEqual({ authorization: `Bearer ${config.token}`, "x-wisentry-user": "u1", "x-wisentry-project": "p1" });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+  });
+  it("returns a valid view", async () => {
+    expect(await readClassView(config, session, (async () => Response.json(view)) as never)).toEqual(view);
+  });
+  it("returns null on an extra key, a non-200 or a throw, and logs status codes only", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await readClassView(config, session, (async () => Response.json({ ...view, secret: "x" })) as never)).toBeNull();
+    expect(await readClassView(config, session, (async () => Response.json({ error: "secret p1" }, { status: 502 })) as never)).toBeNull();
+    expect(await readClassView(config, session, (async () => { throw new Error("down secret"); }) as never)).toBeNull();
+    const logged = [...err.mock.calls, ...warn.mock.calls].flat().map(String).join(" ");
+    expect(logged).not.toContain("secret");
+    expect(logged).not.toContain("p1");
+    err.mockRestore();
+    warn.mockRestore();
   });
 });
