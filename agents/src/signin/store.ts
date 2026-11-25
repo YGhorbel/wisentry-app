@@ -18,6 +18,8 @@ export interface SigninStore {
   userFor(email: string, newId: string): Promise<string>;
   /** True while this user id has an app.users row (project deletion removes it, D3b). */
   hasUser(userId: string): Promise<boolean>;
+  /** The account email of this user id, set only by a redeemed magic link (so it is verified); undefined for an unknown id. A8 digest only. */
+  emailOf(userId: string): Promise<string | undefined>;
 }
 
 type Row = { email: string; expiresAt: Date; usedAt?: Date };
@@ -42,6 +44,7 @@ export function memorySigninStore(): SigninStore & { dump(): unknown } {
     async spendAll(email, now) { for (const r of tokens.values()) if (r.email === email && !r.usedAt) r.usedAt = now; },
     async userFor(email, newId) { if (!users.has(email)) users.set(email, newId); return users.get(email)!; },
     async hasUser(userId) { return [...users.values()].includes(userId); },
+    async emailOf(userId) { for (const [e, id] of users) if (id === userId) return e; return undefined; },
     dump: () => ({ tokens: [...tokens.entries()], users: [...users.entries()] }),
   };
 }
@@ -68,5 +71,6 @@ export function pgSigninStore(pool: pg.Pool): SigninStore {
       return (await pool.query("SELECT id FROM app.users WHERE email = $1", [email])).rows[0].id;
     },
     async hasUser(userId) { return (await pool.query("SELECT 1 FROM app.users WHERE id = $1", [userId])).rowCount === 1; },
+    async emailOf(userId) { return (await pool.query("SELECT email FROM app.users WHERE id = $1", [userId])).rows[0]?.email; },
   };
 }

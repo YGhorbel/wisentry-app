@@ -52,6 +52,8 @@ import { createFirstRunClassConfirm, withFirstRunKick } from "../projects/first-
 import { seedFromBrief } from "../visibility/seed";
 import { createSigninRoutes } from "../signin/routes";
 import { pgSigninStore } from "../signin/store";
+import { createDigestRoutes } from "../digest/routes";
+import { pgDigestPrefStore } from "../digest/store";
 import { classChangeHook, createClassChangeRoutes, type ClassChangeDeps } from "../projects/class-change";
 import { pgInsightStore } from "../insights/store-pg";
 import { createInboxRoutes } from "../inbox/routes";
@@ -257,6 +259,7 @@ export const mastra = buildMastra({
   // A3 x C4: POST /projects/first-run/class lets the founder confirm the class after onboarding, and a no_class first run starts again.
   firstRun: firstRun ? { routes: createFirstRunRoutes({ firstRun, internalToken: config.internalToken, confirmClass: createFirstRunClassConfirm({ projects: projectStore, firstRun, allowed: firstRunConsented, onboardingFinalized, classChange: classChangeDeps, clock: () => new Date() }) }) } : undefined,
   signin: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createSigninRoutes({ store: pgSigninStore(pool), projects: projectStore, internalToken: config.internalToken }) },
+  digest: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createDigestRoutes({ signin: pgSigninStore(pool), projects: projectStore, inbox: inboxStore, monitor: pgMonitorStore(pool), prefs: pgDigestPrefStore(pool), internalToken: config.internalToken }) },
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
   access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },

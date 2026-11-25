@@ -64,13 +64,15 @@ export type MastraDeps = {
   signin?: { routes: ApiRoute[] };
   /** A3: GET /projects/first-run, the first run's status. Not wired in production. */
   firstRun?: { routes: ApiRoute[] };
+  /** A8: POST /digest/build and /digest/opt-out for the Next gateway (it sends the mail). Not wired in production. */
+  digest?: { routes: ApiRoute[] };
 };
 
 /** H23: every MCP route Mastra mounts answers 404 (tests/mcp-off.test.ts). */
 const MCP_PATHS = ["/api/mcp", "/api/mcp/*", "/api/stored/mcp-clients", "/api/stored/mcp-clients/*"];
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, mentions, seo, traffic, pageWatch, studio, signin, firstRun }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, mentions, seo, traffic, pageWatch, studio, signin, firstRun, digest }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
     workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(reports?.workflow ? { reportRun: reports.workflow } : {}),...(monitor ? { monitorRun: monitor.workflow } : {}), ...(pageWatch?.workflow ? { pageWatchRun: pageWatch.workflow } : {}), ...(seo?.workflows ?? {}), ...(insights?.workflows ?? {}) },
@@ -110,7 +112,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken }), ...(access.siteService ? createProjectSiteRoutes({ service: access.siteService, internalToken }) : [])] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? []), ...(mentions?.routes ?? []), ...(seo?.routes ?? []), ...(traffic?.routes ?? []), ...(pageWatch?.routes ?? []), ...(studio?.routes ?? []), ...(signin?.routes ?? []), ...(firstRun?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken }), ...(access.siteService ? createProjectSiteRoutes({ service: access.siteService, internalToken }) : [])] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? []), ...(mentions?.routes ?? []), ...(seo?.routes ?? []), ...(traffic?.routes ?? []), ...(pageWatch?.routes ?? []), ...(studio?.routes ?? []), ...(signin?.routes ?? []), ...(firstRun?.routes ?? []), ...(digest?.routes ?? [])],
     },
   });
 }
