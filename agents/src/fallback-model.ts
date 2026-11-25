@@ -68,9 +68,11 @@ const timeoutError = (what: string): Error => Object.assign(new Error(`model ${w
 async function callWithTimeout(call: Call, options: unknown, ms: number, what: string): Promise<unknown> {
   const parent = (options as { abortSignal?: AbortSignal } | null)?.abortSignal;
   const ctrl = new AbortController();
+  // Removed in `finally`: a caller signal reused across many calls must not collect one listener per call.
+  const onAbort = (): void => ctrl.abort(parent?.reason);
   if (parent) {
     if (parent.aborted) ctrl.abort(parent.reason);
-    else parent.addEventListener("abort", () => ctrl.abort(parent.reason), { once: true });
+    else parent.addEventListener("abort", onAbort, { once: true });
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
@@ -83,12 +85,13 @@ async function callWithTimeout(call: Call, options: unknown, ms: number, what: s
     return await Promise.race([started, timedOut]);
   } finally {
     clearTimeout(timer);
+    parent?.removeEventListener("abort", onAbort);
   }
 }
 
 export function createFallbackModel(members: Array<{ id: string; model: Member["model"] }>, log: (e: FallbackEvent) => void = defaultLog, opts: FallbackOptions = {}): MastraModelConfig {
   if (members.length === 0) throw new Error("A fallback chain needs at least one model");
-  const streamStartMs = opts.streamStartMs ?? STREAM_START_MS;
+  const streamStartMs = opts.streamStartMs ?? streamStartMsFromEnv();
   const generateMs = opts.generateMs ?? generateMsFromEnv();
   const run = async (method: "doGenerate" | "doStream", options: unknown): Promise<unknown> => {
     let last: unknown;
