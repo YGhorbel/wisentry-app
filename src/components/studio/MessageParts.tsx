@@ -1,9 +1,12 @@
 "use client";
 
 import { isToolUIPart, type DynamicToolUIPart } from "ai";
+import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
+import type { InboxItem } from "@/lib/dashboard/inbox";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import type { PanelItem } from "@/lib/studio";
+import { INBOX_HREF, REQUEST_COPY } from "@/lib/studio/ask-state";
 import { PROGRESS_COPY } from "@/lib/studio/chat-answer";
 import {
   answerDataOf,
@@ -11,6 +14,7 @@ import {
   approvalOf,
   isBadVisualise,
   progressOf,
+  requestPartOf,
   seedOf,
   toolErrorOf,
   visualisePartOf,
@@ -72,6 +76,8 @@ type Props = {
   /** This message is the answer still streaming in: its latest progress step shows until the answer lands. */
   streaming?: boolean;
   footer?: ReactNode;
+  /** The project's inbox, for the gap rows' request state (Q3, #265). */
+  inbox?: readonly InboxItem[];
 };
 
 const line = "text-sm text-(--app-text-muted)";
@@ -81,7 +87,7 @@ const line = "text-sm text-(--app-text-muted)";
  * prose, #158 D8.6): the only reply line is `replyFor(item)`. Tool inputs, error text and approval reasons are never shown, and an
  * unknown part renders nothing. Returns null when nothing in the message is visible.
  */
-export function MessageParts({ message, question = "", openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, streaming, footer }: Props) {
+export function MessageParts({ message, question = "", openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, streaming, footer, inbox }: Props) {
   const view = useClassView();
   const nodes: ReactNode[] = [];
   const seed = seedOf(message);
@@ -131,7 +137,7 @@ export function MessageParts({ message, question = "", openPanelItemId, onToggle
     }
     const data = answerDataOf(p);
     if (data === "bad") return void nodes.push(<ToolErrorCard key={key} toolName="answer" onRetry={onRetry} />);
-    if (data) return void nodes.push(<AnswerBlock key={key} data={data} />);
+    if (data) return void nodes.push(<AnswerBlock key={key} data={data} inbox={inbox} />);
     if (p.type === "data-answer-progress") {
       step = progressOf(p) ?? step;
       return;
@@ -156,6 +162,18 @@ export function MessageParts({ message, question = "", openPanelItemId, onToggle
           onApprove={() => onApproval(approval.id, true)}
           onDeny={() => onApproval(approval.id, false)}
         />,
+      );
+      return;
+    }
+    // Q3 (#265): the request's result as fixed copy. Before toolErrorOf, so its error reads as "not sent", not as a step that failed.
+    const request = requestPartOf(p);
+    if (request) {
+      const copy = REQUEST_COPY[request];
+      nodes.push(
+        <p key={key} role="status" className={`${line} flex min-w-0 flex-wrap items-center gap-2`}>
+          <span>{copy.line}</span>
+          {copy.link ? <Link href={INBOX_HREF} className="underline underline-offset-2">{copy.link}</Link> : null}
+        </p>,
       );
       return;
     }
