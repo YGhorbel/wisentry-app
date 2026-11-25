@@ -271,11 +271,10 @@ describe("2. a state-changing request without our Origin changes nothing", () =>
   });
 
   /**
-   * KNOWN GAP, fix in a separate PR (src/server/agents/request-session.ts): in development WITHOUT sign-in configured, `requestSession` returns the
-   * fixed dev session before the Origin check, so any site the developer visits can POST to localhost and change the dev project. `it.fails` keeps
-   * this visible: when the gap is fixed this case starts failing, and `.fails` should then be removed.
+   * In development WITHOUT sign-in configured, `requestSession` checks Origin before it returns the fixed dev session, so a site the developer
+   * visits cannot POST to localhost and change the dev project.
    */
-  it.fails("KNOWN GAP: under the fixed dev session (development, no sign-in) a foreign Origin still changes nothing", async () => {
+  it("under the fixed dev session (development, no sign-in) a foreign Origin still changes nothing", async () => {
     setEnv(DEV);
     const leaked: string[] = [];
     for (const name of NAMES) {
