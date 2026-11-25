@@ -8,7 +8,7 @@ import { RequestContext } from "@mastra/core/request-context";
 import { InMemoryStore } from "@mastra/core/storage";
 import { z } from "zod";
 import { FREE_EVAL_LABEL, startEvalRun, withProvenance } from "../evals/free-label";
-import { freeChain, isFreeMode } from "../free-models";
+import { assertFreeOnly, freeChain, isFreeMode, trainingProvidersAllowed } from "../free-models";
 import { promptFingerprint } from "../gate/fingerprint";
 import { RUN_METER_KEY, newMeter } from "../insights/budget-guard";
 import { requireModelKeys } from "../insights/preflight";
@@ -137,10 +137,18 @@ const errId = (e: unknown) => {
   return id ? `${name} ${id}` : name;
 };
 
-/** The checks before anything is built, in order. Throws one clear line; nothing has been called. Returns the model ids that may answer. */
+/**
+ * The checks before anything is built, in order. Throws one clear line; nothing has been called. Returns the model ids that may answer.
+ * Bedrock mode runs the full boot guard. Free mode runs the same checks as boot (opt-in only in development, every MODEL_* on the allowlist,
+ * a key for every slot, no training writer outside development) except that the silent-training rule looks at the router chain only: it is the
+ * one chain this command calls. Server boot is unchanged and still checks every chain. No boot chain log and no liveness ping either.
+ */
 export function liveGuards(env: Env): string[] {
   if (env.DEPLOY_ENV?.trim() === "production") throw new Error("eval:router --live refuses DEPLOY_ENV=production");
-  assertBedrockOnly(env); // the same boot guard every live eval runs: bedrock ids only, or in free mode the free allowlist and keys
+  if (isFreeMode(env)) {
+    trainingProvidersAllowed(env); // throws when the training opt-in is set outside DEPLOY_ENV=development
+    assertFreeOnly(env, ["router"]);
+  } else assertBedrockOnly(env); // bedrock ids only
   assertFreeChainsIndependent(env); // #262: the router and the Verifier chains stay different families
   const ids = isFreeMode(env) ? freeChain("router", env) : [routerModel(env)];
   if (ids.length === 0) throw new Error("MODEL_PROVIDER_MODE=free but no key is set for the router chain (GROQ_API_KEY or OPENROUTER_API_KEY)");

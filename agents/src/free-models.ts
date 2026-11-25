@@ -202,8 +202,10 @@ export type WriterSetting = (typeof WRITER_SETTINGS)[number];
  * 2. FREE_MODE_ALLOW_TRAINING_PROVIDERS=true (development only, else it throws) accepts the rest.
  * 3. A default chain (no MODEL_* override) with at least one training member fails: every member trains ("would run only on"), or a clean head
  *    would silently fall back to a training member ("falls back to"). An explicit override is the founder's choice and is skipped here.
+ * `slots` narrows rule 3 to the chains a caller will actually run (eval:router --live runs the router chain only). It defaults to every slot,
+ * which is what server boot checks; rules 1 and 2 always apply in full.
  */
-export function assertNoSilentTraining(env: Env = process.env): void {
+export function assertNoSilentTraining(env: Env = process.env, slots: readonly FreeSlot[] = Object.keys(FREE_CHAINS) as FreeSlot[]): void {
   if (!isDevelopment(env)) {
     for (const name of WRITER_SETTINGS) {
       const v = env[name]?.trim();
@@ -212,7 +214,7 @@ export function assertNoSilentTraining(env: Env = process.env): void {
     }
   }
   if (trainingProvidersAllowed(env)) return;
-  for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
+  for (const slot of slots) {
     if (env[SLOT_SETTING[slot]]?.trim()) continue; // an explicit override is the founder's choice
     const chain = freeChain(slot, env);
     const training = trainingVendors(chain, env);
@@ -226,8 +228,11 @@ export function assertNoSilentTraining(env: Env = process.env): void {
   }
 }
 
-/** Free mode boot check: every MODEL_* names an allowlisted free model (or a PAID_OVERRIDE_ONLY id), and every slot has at least one provider with a key. */
-export function assertFreeOnly(env: Env = process.env): void {
+/**
+ * Free mode boot check: every MODEL_* names an allowlisted free model (or a PAID_OVERRIDE_ONLY id), and every slot has at least one provider with a key.
+ * `trainingSlots` is passed to assertNoSilentTraining (default: every slot); the allowlist and key checks always cover every setting and slot.
+ */
+export function assertFreeOnly(env: Env = process.env, trainingSlots?: readonly FreeSlot[]): void {
   for (const name of [...Object.values(SLOT_SETTING), "MODEL_INSIGHT"]) {
     const v = env[name]?.trim();
     if (!v) continue;
@@ -238,5 +243,5 @@ export function assertFreeOnly(env: Env = process.env): void {
   for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
     if (freeChain(slot, env).length === 0) throw new Error(`MODEL_PROVIDER_MODE=free but no free provider key is set for ${slot} (one of: ${[...new Set(FREE_CHAINS[slot].map((m) => FREE_KEY_ENV[providerOfFree(m)].join(" or ")))].join(", ")})`);
   }
-  assertNoSilentTraining(env);
+  assertNoSilentTraining(env, trainingSlots);
 }

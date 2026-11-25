@@ -11,10 +11,13 @@ import { makeChoose } from "../src/ask-router/choose";
 import { frozenAsks } from "../src/ask-router/eval";
 import { FALLBACK_SENTINEL, LIVE_STRUCTURED_OUTPUT, liveGuards, pickedId, predictedOf, routerExactScorer, scoreLive } from "../src/ask-router/live-eval";
 import { FREE_EVAL_LABEL } from "../src/evals/free-label";
+import { assertNoSilentTraining } from "../src/free-models";
+import { assertBedrockOnly } from "../src/models";
 import { promptFingerprint } from "../src/gate/fingerprint";
 
 const SRC = new URL("../src/", import.meta.url).pathname;
-const FREE_ENV = { MODEL_PROVIDER_MODE: "free", GROQ_API_KEY: "test", OPENROUTER_API_KEY: "test", DEPLOY_ENV: "development", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true" };
+// No FREE_MODE_ALLOW_TRAINING_PROVIDERS: the live run checks training only on the router chain, the one chain it calls.
+const FREE_ENV = { MODEL_PROVIDER_MODE: "free", GROQ_API_KEY: "test", OPENROUTER_API_KEY: "test", DEPLOY_ENV: "development" };
 
 /** A fake model that answers reply(n) on its n-th call and counts the calls. Nothing leaves the process. */
 function fakeModel(reply: (n: number) => string, opts: { throwAt?: number } = {}) {
@@ -123,6 +126,17 @@ describe("eval:router --live guards, before any call", () => {
   it("free mode refuses a run with no keys", () => refused({ MODEL_PROVIDER_MODE: "free", DEPLOY_ENV: "development" }, /no free provider key/));
   it("bedrock mode keeps the Bedrock-only guard: a non-Bedrock router is refused", () => refused({ MODEL_ROUTER: "groq/openai/gpt-oss-20b" }, /MODEL_ROUTER must be a bedrock/));
   it("bedrock mode needs AWS credentials", () => refused({}, /AWS credentials are missing/));
+  it("free mode needs no training opt-in: only the router chain is checked, and it holds no training vendor", () => {
+    expect(liveGuards(FREE_ENV)).toEqual(["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b", "openrouter/liquid/lfm-3-1.7b:free"]);
+  });
+  it("the server boot guard is not scoped: the same env still stops boot on the training chains", () => {
+    expect(() => assertBedrockOnly(FREE_ENV)).toThrow(/strong chain/);
+    expect(() => assertNoSilentTraining(FREE_ENV)).toThrow(/strong chain/);
+  });
+  it("the opt-in set outside development is still refused", () => refused({ ...FREE_ENV, DEPLOY_ENV: "staging", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true" }, /allowed only with DEPLOY_ENV=development/));
+  it("every MODEL_* override is still checked against the allowlist, not only the router's", () => refused({ ...FREE_ENV, MODEL_JUDGE: "openrouter/nvidia/nemotron-paid" }, /MODEL_JUDGE must be an OpenRouter :free id/));
+  it("a training writer override outside development is still refused", () => refused({ ...FREE_ENV, DEPLOY_ENV: "staging", MODEL_MID: "openrouter/google/gemma-4-31b-it:free" }, /MODEL_MID names a google model/));
+  it("the router and Verifier chains must still differ in family", () => refused({ ...FREE_ENV, MODEL_ROUTER: "openrouter/google/gemma-4-31b-it:free" }, /router chain shares the model family "google-gemma" with the verifier chain/));
   it("free mode returns the router's own chain, and bedrock mode the router id", () => {
     expect(liveGuards({ ...FREE_ENV, MODEL_ROUTER: "groq/openai/gpt-oss-120b" })).toEqual(["groq/openai/gpt-oss-120b"]);
     expect(liveGuards({ AWS_PROFILE: "test", AWS_REGION: "us-east-1" })).toEqual(["bedrock/amazon.nova-lite-v1:0"]);

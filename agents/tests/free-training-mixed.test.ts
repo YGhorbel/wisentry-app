@@ -50,6 +50,18 @@ describe("F11: a mixed chain does not silently fall back to a training provider"
   it("assertNoSilentTraining is the same check on its own", () => {
     expect(() => assertNoSilentTraining(DEV)).toThrow(/strong chain falls back to baidu/);
   });
+
+  it("slots narrows the chain rule to the chains a caller runs; the default still checks every chain", () => {
+    expect(() => assertNoSilentTraining(DEV, ["router"])).not.toThrow();
+    expect(() => assertFreeOnly(DEV, ["router"])).not.toThrow();
+    expect(() => assertNoSilentTraining(DEV, ["router", "strong"])).toThrow(/strong chain falls back to baidu/);
+    expect(() => assertFreeOnly(DEV)).toThrow(/strong chain/);
+  });
+
+  it("slots never relaxes the writer rule or the opt-in rule", () => {
+    expect(message(() => assertNoSilentTraining({ ...PROD, MODEL_MID: GEMMA }, ["router"]))).toContain("MODEL_MID");
+    expect(() => assertFreeOnly({ ...PROD, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true" }, ["router"])).toThrow(/development/);
+  });
 });
 
 describe("R2: a writer override that trains on prompts runs only in development", () => {

@@ -3,7 +3,8 @@
 //   npm run eval:router -- --live  live mode: the 50 frozen asks go to the router's real stage 3 model (founder decision 2026-11-25)
 // Fixture mode: 50 frozen asks and their 100 paraphrases (scored apart) go through the real router with a bag-of-words fixture embedder and no
 // stage 3 model, so it costs nothing. Live mode (src/ask-router/live-eval.ts) runs the guards first, then runEvals with an exact-id Quick
-// Check, and writes a result file for the prompt lock. Both print counts, rates and widget ids only, never ask text. The bars in
+// Check, and writes a result file for the prompt lock. In free mode it checks training terms on the router chain only (the one chain it calls), so it
+// needs no FREE_MODE_ALLOW_TRAINING_PROVIDERS; server boot still checks every chain. Both print counts, rates and widget ids only, never ask text. The bars in
 // evals/router-bars.json are PROVISIONAL (set on these fixtures, to be re-set on the real embedder and model).
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
