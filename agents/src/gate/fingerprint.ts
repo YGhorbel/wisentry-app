@@ -14,8 +14,11 @@ const PROMPT_LITERAL = /`((?:[^`\\]|\\[\s\S])*)`/g;
 
 export type Fingerprint = { files: Record<string, string>; models: string; combined: string };
 
+/** Prompt files that build no agent of their own: report wording, the Verifier, and the live answer eval's judge rubric (a scorer prompt). */
+const EXTRA_PROMPT_FILES = ["report/sections.ts", "report/wording.ts", "ledger/judge.ts", "mastra/scorers/answer-live.ts"];
+
 export function promptFingerprint(srcDir: string): Fingerprint {
-  const files = [...new Set([...Object.values(AGENT_GUARDS).map((g) => g.file), "report/sections.ts", "report/wording.ts", "ledger/judge.ts"])].sort();
+  const files = [...new Set([...Object.values(AGENT_GUARDS).map((g) => g.file), ...EXTRA_PROMPT_FILES])].sort();
   const out: Record<string, string> = {};
   for (const f of files) {
     const text = readFileSync(join(srcDir, f), "utf8");

@@ -163,7 +163,7 @@ const numbersOnly = (o: Record<string, unknown> | undefined): Record<string, num
 
 /** `npm run eval:answer -- --live`. Exit 0 on a pass, 1 on a run that is not a pass, 2 when a check refuses it before any model call. */
 export async function liveMain(fixture: AnswerFixture, minSim: string, env: Env, io: LiveIo): Promise<number> {
-  if (env.DEPLOY_ENV === "production") { io.err("eval-answer: --live must not run against production"); return 2; }
+  if (env.DEPLOY_ENV?.trim().toLowerCase() === "production") { io.err("eval-answer: --live must not run against production"); return 2; }
   let started: ReturnType<typeof startEvalRun>;
   try {
     // The guards of every live eval: Bedrock ids only (free ids only in free mode), separate model families, keys or credentials present.

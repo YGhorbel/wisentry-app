@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Mastra } from "@mastra/core/mastra";
 import { promptFingerprint } from "../src/gate/fingerprint";
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ANSWER_AGENT_ID } from "../src/answer/agent";
 import { main } from "../scripts/eval-answer";
 import type { LiveDeps } from "../scripts/eval-answer-live";
-import { LIVE_IDS } from "../src/mastra/scorers/answer-live";
+import { JUDGE_INSTRUCTIONS, LIVE_IDS } from "../src/mastra/scorers/answer-live";
 import { idsIn, scriptedJudge, scriptedModel } from "./helpers/insight-fakes";
 import { mockModel } from "./helpers/mock-model";
 
@@ -133,6 +134,22 @@ describe("eval-answer --live (fakes only)", () => {
       expect(h.agent.state.calls + h.judgeModel.state.calls).toBe(0);
       expect(h.files.size).toBe(0);
     }
+  });
+
+  it("refuses production after trim and lowercase, as the free guards compare DEPLOY_ENV", async () => {
+    for (const deployEnv of ["production ", "Production", " PRODUCTION\t"]) {
+      const h = harness();
+      expect(await main(["--live"], { ...FREE, DEPLOY_ENV: deployEnv }, h.deps)).toBe(2);
+      expect(h.err).toEqual(["eval-answer: --live must not run against production"]);
+      expect(h.models).not.toHaveBeenCalled();
+      expect(h.files.size).toBe(0);
+    }
+  });
+
+  it("the judge rubric is under the prompt fingerprint: its file hash is the hash of the folded rubric", () => {
+    const fp = promptFingerprint(fileURLToPath(new URL("../src/", import.meta.url)));
+    const rubric = JUDGE_INSTRUCTIONS.replace(/\s+/g, " ").trim();
+    expect(fp.files["mastra/scorers/answer-live.ts"]).toBe(createHash("sha256").update(rubric).digest("hex"));
   });
 
   it("the default stays fixture mode: no live model factory is touched", async () => {
