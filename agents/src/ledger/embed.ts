@@ -4,7 +4,7 @@ import { embedMany } from "ai";
 import { z } from "zod";
 import { isFreeMode } from "../free-models";
 import { EMBED_DIM, embedModelId } from "../models";
-import { localEmbedder, localModelRoot, localSpace, readLocalManifest } from "./local-embed";
+import { localEmbedSpec, localEmbedder, localModelRoot, localSimFromEnv, localSpace, readLocalManifest, type LocalEmbedSpec } from "./local-embed";
 import { bedrockSpace, checkVector, parseSpace, type EmbedSpace } from "./space";
 import type { LedgerStore } from "./store";
 
@@ -86,14 +86,19 @@ export function embedderFromEnv(
   opts: {
     credentials?: (env: Record<string, string | undefined>) => boolean;
     make?: (env: Record<string, string | undefined>) => Embedder;
-    /** Builds the local embedder from the model root (tests pass a fake loader through it). */
-    local?: (root: string) => Embedder;
+    /** Builds the local embedder of `spec` from the model root (tests pass a fake loader through it). */
+    local?: (root: string, spec: LocalEmbedSpec) => Embedder;
+    /** Whether a checked copy of `spec` is under `root` (default: its manifest and file sizes). */
+    hasCopy?: (root: string, spec: LocalEmbedSpec) => boolean;
   } = {},
 ): EmbedChoice {
   if (isFreeMode(env)) {
+    const spec = localEmbedSpec(env); // LOCAL_EMBED_MODEL: an unknown key throws
+    localSimFromEnv(env, spec); // a model with no measured thresholds needs both LOCAL_EMBED_* sims, even before its copy is there
     const root = localModelRoot(env);
-    if (!readLocalManifest(root)) return { embedStatus: "off_no_local_model", embedSpace: localSpace() };
-    const embedder = (opts.local ?? localEmbedder)(root);
+    const has = (opts.hasCopy ?? ((r, s) => !!readLocalManifest(r, s.files, s)))(root, spec);
+    if (!has) return { embedStatus: "off_no_local_model", embedSpace: localSpace(spec) };
+    const embedder = (opts.local ?? ((r, s) => localEmbedder(r, { spec: s })))(root, spec);
     return { embedder, embedStatus: "on", embedSpace: embedder.space };
   }
   if (!(opts.credentials ?? hasAwsCredentials)(env)) return { embedStatus: "off_no_credentials", embedSpace: bedrockSpace(env) };

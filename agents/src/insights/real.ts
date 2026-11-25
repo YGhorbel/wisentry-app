@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { embedderFromEnv, hasAwsCredentials } from "../ledger/embed";
-import { isLocalSpace, localSimFromEnv } from "../ledger/local-embed";
+import { localSimFromEnv, localSpecOf } from "../ledger/local-embed";
 import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
 import { createBudget } from "../listener/budget";
@@ -33,7 +33,8 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
   const ledger = pgLedgerStore(opts.pool), listener = pgListenerStore(opts.pool);
   const briefs = createBriefService(pgBriefStore(opts.pool));
   const { embedder, embedStatus, embedSpace } = embedderFromEnv(env); // A5: free mode builds no Bedrock client and says so
-  if (isLocalSpace(embedSpace)) localSimFromEnv(env); // a bad LOCAL_EMBED_MATCH_SIM or LOCAL_EMBED_MIN_SIM fails at boot, not mid-run
+  const localSpec = localSpecOf(embedSpace);
+  if (localSpec) localSimFromEnv(env, localSpec); // a bad or missing LOCAL_EMBED_MATCH_SIM or LOCAL_EMBED_MIN_SIM fails at boot, not mid-run
   const knownIds = ledger.knownIds.bind(ledger);
   // The tools take the run's budget from the request context; this zero-allowance default makes a missing meter fail closed.
   const tools = createInsightTools({ ledger, listener, briefs, embedder, budget: createBudget({ maxModelCalls: 0, maxInputTokens: 0, maxOutputTokens: 0, maxPages: 0, maxPaidCalls: 0, maxEmbedTexts: 0, maxUsd: 0 }) });
