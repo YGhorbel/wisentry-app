@@ -69,6 +69,12 @@ describe("migration 0052_inbox_capability_detail", () => {
     expect(sql).toMatch(/\) NOT VALID;/);
     expect(sql.indexOf("NOT VALID")).toBeLessThan(sql.indexOf("VALIDATE CONSTRAINT inbox_items_capability_detail_check"));
   });
+  it("maps a pre-0052 topic outside the enum to 'other', with the same list, before it adds the CHECK", () => {
+    const m = sql.match(/WHEN detail->>'topic_id' = ANY \(ARRAY\[([^\]]*)\]\) THEN detail->>'topic_id' ELSE 'other' END/);
+    expect(m?.[1]!.split(",").map((s) => s.trim().replace(/^'|'$/g, ""))).toEqual([...GAP_TOPICS]);
+    expect(sql).toMatch(/UPDATE app\.inbox_items SET detail = /);
+    expect(sql.indexOf("UPDATE app.inbox_items")).toBeLessThan(sql.indexOf("ADD CONSTRAINT inbox_items_capability_detail_check"));
+  });
 });
 
 describe("drift against the browser's GAP_TOPICS", () => {
