@@ -1,12 +1,15 @@
 // Founder chat step 5 eval: accuracy, coverage and abstain precision and recall of `answerAsk` on synthetic asks (fixtures/answer/asks.json).
-// Fixture mode only: a fake agent (it cites the top three quotes it is shown), a fake judge (always "supported"), a bag-of-words embedder and an
-// in-memory ledger. No model, no network, no database. It measures the pipeline's plumbing, NOT answer quality: a live run is spend and needs a
-// founder yes, so `--live` is refused here. Prints counts and rates only, never ask or quote text. Usage: npm run eval:answer
+// Fixture mode (the default): a fake agent (it cites the top three quotes it is shown), a fake judge (always "supported"), a bag-of-words
+// embedder and an in-memory ledger. No model, no network, no database. It measures the pipeline's plumbing, NOT answer quality.
+// Live mode (`--live`, scripts/eval-answer-live.ts): the real answer agent, Verifier and a support judge of another family, on the same
+// fixture ledger; it writes fixtures/answer/results/eval-answer-live-<stamp>.json, which carries the prompt fingerprint only on a pass.
+// Prints counts and rates only, never ask or quote text. Usage: npm run eval:answer [-- --live]
 import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createAnswerAgent } from "../src/answer/agent";
 import { AnswerFixtureSchema, PROVISIONAL_BARS, runAnswerEval, type AnswerFixture, type Interval } from "../src/answer/eval";
 import { answerAsk } from "../src/answer/run";
+import { liveMain, type LiveDeps } from "./eval-answer-live";
 import { emptyBrief } from "../src/brief/schema";
 import { embedPending } from "../src/ledger/embed";
 import { memoryLedgerStore } from "../src/ledger/store";
@@ -20,7 +23,7 @@ const PROJECT = "eval-answer-fixture";
 const RUN = "arun_evalanswerfixture00";
 const NOW = new Date("2026-11-04T12:00:00Z");
 
-export type EvalAnswerDeps = { fixture: () => unknown; out: (s: string) => void; err: (s: string) => void };
+export type EvalAnswerDeps = { fixture: () => unknown; out: (s: string) => void; err: (s: string) => void; live?: LiveDeps };
 
 const pct = (v: number | null) => (v === null ? "n/a" : v.toFixed(3));
 const ci = (i: Interval) => (i ? `[${i[0].toFixed(3)}, ${i[1].toFixed(3)}]` : "[n/a]");
@@ -47,12 +50,14 @@ export async function runFixture(fixture: AnswerFixture, minSim: string) {
 }
 
 export async function main(argv: string[], env: Record<string, string | undefined>, deps: EvalAnswerDeps): Promise<number> {
-  if (argv.includes("--live")) { deps.err("eval-answer: --live is not built here: a live run is spend and needs a founder yes"); return 2; }
-  const unknown = argv.filter((a) => a !== "--fixture");
-  if (unknown.length) { deps.err(`eval-answer: unknown argument (${unknown.length}); only --fixture is accepted`); return 2; }
+  const unknown = argv.filter((a) => a !== "--fixture" && a !== "--live");
+  if (unknown.length) { deps.err(`eval-answer: unknown argument (${unknown.length}); only --fixture or --live is accepted`); return 2; }
+  const live = argv.includes("--live");
+  if (live && argv.includes("--fixture")) { deps.err("eval-answer: pass --fixture or --live, not both"); return 2; }
   const parsed = AnswerFixtureSchema.safeParse(deps.fixture());
   if (!parsed.success) { deps.err(`eval-answer: fixture is invalid (${parsed.error.issues.length} issues)`); return 1; }
   const minSim = env.ANSWER_MIN_SIM?.trim() || FIXTURE_MIN_SIM;
+  if (live) return liveMain(parsed.data, minSim, env, deps);
 
   const r = await runFixture(parsed.data, minSim);
   const x = r.metrics;

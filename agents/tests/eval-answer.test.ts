@@ -84,14 +84,7 @@ describe("eval-answer script", () => {
     expect(t.err).toEqual([]);
   }, 30_000);
 
-  it("--live is refused with exit 2 and runs nothing", async () => {
-    const t = io();
-    const fixture = vi.fn(() => FIXTURE);
-    expect(await main(["--live"], {}, { ...t.deps, fixture })).toBe(2);
-    expect(t.err[0]).toContain("founder yes");
-    expect(fixture).not.toHaveBeenCalled();
-    expect(t.out).toEqual([]);
-  });
+  // --live is covered with fakes in eval-answer-live.test.ts.
 
   it("an unknown argument is exit 2; an invalid fixture is exit 1", async () => {
     const a = io();
