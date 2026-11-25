@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunsPage } from "@/components/studio/RunsPage";
 
 const list = { rows: [], spendUsd: 0, capUsd: 5 };
-const quote = { usd: 0, jobs: 3, targets: ["stub"], maxUsdRun: 1, runType: "dev", skipped: {} };
+const fp = "a".repeat(64);
+const quote = { usd: 0, jobs: 3, targets: ["stub"], maxUsdRun: 1, runType: "dev", skipped: {}, fingerprint: fp };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 type Init = { method?: string } | undefined;
 /** Fake gateways: the runs list answers `list`; the run gateway answers `run(url)`. */
@@ -45,12 +46,12 @@ describe("Run now on the runs page (A7)", () => {
   });
 
   it("starts the run on confirm and reloads the list", async () => {
-    const f = stub((u) => (u.endsWith("?confirm=1") ? reply({ started: true, quote }, 202) : reply({ started: false, quote })));
+    const f = stub((u) => (u.includes("?confirm=1") ? reply({ started: true, quote }, 202) : reply({ started: false, quote })));
     render(<RunsPage live />);
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     fireEvent.click(await screen.findByRole("button", { name: "Confirm run" }));
     expect((await screen.findByText(/Run started/)).closest("[role=status]")).toBeTruthy();
-    expect(runCalls(f)).toEqual([["/api/visibility/run", "POST"], ["/api/visibility/run?confirm=1", "POST"]]);
+    expect(runCalls(f)).toEqual([["/api/visibility/run", "POST"], [`/api/visibility/run?confirm=1&quote=${fp}`, "POST"]]);
     expect(f.mock.calls.filter((c) => String(c[0]) === "/api/studio/runs").length).toBeGreaterThanOrEqual(2);
   });
 
@@ -59,6 +60,16 @@ describe("Run now on the runs page (A7)", () => {
     render(<RunsPage live />);
     fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
     expect((await screen.findByText(/monthly spend cap/)).closest("[role=status]")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Confirm run" })).toBeNull();
+  });
+
+  it("says the quote changed, offers no confirm, and starts nothing when the plan moved after the quote", async () => {
+    stub((u) => (u.includes("?confirm=1") ? reply({ error: "quote_changed", quote }, 409) : reply({ started: false, quote })));
+    render(<RunsPage live />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run now" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm run" }));
+    expect((await screen.findByText(/quote changed/)).closest("[role=status]")).toBeTruthy();
+    expect(screen.queryByText(/Run started/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirm run" })).toBeNull();
   });
 

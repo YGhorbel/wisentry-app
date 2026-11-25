@@ -5,14 +5,16 @@ import { handleVisibilityRun } from "@/server/agents/visibility-run";
 const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
 const noLimit = { hit: () => true } as never;
-const quote = { usd: 0, jobs: 3, targets: ["stub"], maxUsdRun: 1, runType: "dev", skipped: {} };
+const fp = "a".repeat(64);
+const quote = { usd: 0, jobs: 3, targets: ["stub"], maxUsdRun: 1, runType: "dev", skipped: {}, fingerprint: fp };
+const confirmQ = `?confirm=1&quote=${fp}`;
 const req = (query = "", method = "POST", headers: Record<string, string> = {}) => new Request(`http://web/api/visibility/run${query}`, { method, headers });
 const d = (f: unknown, extra: object = {}) => ({ env: dev, config, fetchFn: f as typeof fetch, limiter: noLimit, ...extra });
 const calls = (f: ReturnType<typeof vi.fn>) => f.mock.calls as unknown as Array<[string, { method: string; headers: Record<string, string> }]>;
 /** Upstream fake: the quote call (no confirm) answers `q`, the confirm call answers `c`. */
 const upstream = (q: { body: unknown; status?: number }, c: { body: unknown; status?: number } = { body: { started: true, quote }, status: 202 }) =>
   vi.fn(async (url: string) => {
-    const a = url.endsWith("?confirm=1") ? c : q;
+    const a = url.includes("?confirm=1") ? c : q;
     return Response.json(a.body, { status: a.status ?? 200 });
   });
 const quoteOk = () => upstream({ body: { started: false, quote } });
@@ -22,6 +24,7 @@ describe("Run now schemas (A7)", () => {
     expect(RunNowQuoteSchema.safeParse(quote).success).toBe(true);
     expect(RunNowQuoteSchema.safeParse({ ...quote, prompt: "best serum" }).success).toBe(false);
     expect(RunNowQuoteSchema.safeParse({ ...quote, usd: -1 }).success).toBe(false);
+    expect(RunNowQuoteSchema.safeParse({ ...quote, fingerprint: "abc" }).success).toBe(false);
     expect(RunNowAnswerSchema.safeParse({ started: false, quote }).success).toBe(true);
   });
 });
@@ -53,11 +56,14 @@ describe("visibility run gateway (A7)", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
-  it("only takes POST with no query or confirm=1", async () => {
+  it("only takes POST with no query or confirm=1 bound to a quote fingerprint", async () => {
     const f = quoteOk();
     expect((await handleVisibilityRun(req("", "GET"), d(f))).status).toBe(404);
     expect((await handleVisibilityRun(req("?confirm=yes"), d(f))).status).toBe(400);
     expect((await handleVisibilityRun(req("?confirm=1&x=2"), d(f))).status).toBe(400);
+    expect((await handleVisibilityRun(req("?confirm=1"), d(f))).status).toBe(400);
+    expect((await handleVisibilityRun(req("?confirm=1&quote=abc"), d(f))).status).toBe(400);
+    expect((await handleVisibilityRun(req(`${confirmQ}&x=2`), d(f))).status).toBe(400);
     expect(f).not.toHaveBeenCalled();
   });
 
@@ -81,31 +87,46 @@ describe("visibility run gateway (A7)", () => {
 
   it("starts a confirmed run: 202, after a fresh quote check", async () => {
     const f = quoteOk();
-    const r = await handleVisibilityRun(req("?confirm=1"), d(f));
+    const r = await handleVisibilityRun(req(confirmQ), d(f));
     expect(r.status).toBe(202);
     expect(await r.json()).toEqual({ started: true, quote });
-    expect(calls(f).map(([u]) => u)).toEqual(["http://agents/visibility/run", "http://agents/visibility/run?confirm=1"]);
+    expect(calls(f).map(([u]) => u)).toEqual(["http://agents/visibility/run", `http://agents/visibility/run${confirmQ}`]);
+  });
+
+  it("refuses a confirm with 409 quote_changed, and never confirms, when the fresh quote is not the one shown", async () => {
+    const f = upstream({ body: { started: false, quote: { ...quote, jobs: 4, fingerprint: "b".repeat(64) } } });
+    const r = await handleVisibilityRun(req(confirmQ), d(f));
+    expect(r.status).toBe(409);
+    expect((await r.json()).error).toBe("quote_changed");
+    expect(calls(f).some(([u]) => u.includes("?confirm=1"))).toBe(false);
+  });
+
+  it("passes the agents route's own 409 quote_changed on confirm", async () => {
+    const f = upstream({ body: { started: false, quote } }, { body: { error: "quote_changed", quote }, status: 409 });
+    const r = await handleVisibilityRun(req(confirmQ), d(f));
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({ error: "quote_changed", quote });
   });
 
   it("passes the monthly cap refusal as 409 with the quote", async () => {
     const f = upstream({ body: { error: "monthly_cap", quote }, status: 409 });
-    for (const q of ["", "?confirm=1"]) {
+    for (const q of ["", confirmQ]) {
       const r = await handleVisibilityRun(req(q), d(f));
       expect(r.status).toBe(409);
       expect(await r.json()).toEqual({ error: "monthly_cap", quote });
     }
-    expect(calls(f).some(([u]) => u.endsWith("?confirm=1"))).toBe(false);
+    expect(calls(f).some(([u]) => u.includes("?confirm=1"))).toBe(false);
   });
 
   it("refuses a run that would not use the dev stub engines (409 not_dev), and never confirms it", async () => {
     const paid = { ...quote, usd: 0.4, targets: ["openai"], runType: "internal_test" };
     const f = upstream({ body: { started: false, quote: paid } });
-    for (const q of ["", "?confirm=1"]) {
+    for (const q of ["", confirmQ]) {
       const r = await handleVisibilityRun(req(q), d(f));
       expect(r.status).toBe(409);
       expect((await r.json()).error).toBe("not_dev");
     }
-    expect(calls(f).some(([u]) => u.endsWith("?confirm=1"))).toBe(false);
+    expect(calls(f).some(([u]) => u.includes("?confirm=1"))).toBe(false);
   });
 
   it("turns an unknown refusal, a stray field, an error or a throw into 502", async () => {
