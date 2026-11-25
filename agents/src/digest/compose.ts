@@ -15,6 +15,7 @@ const GATE_LINE: Record<Exclude<InboxItem["gate"], "alert">, string> = {
   monthly_cap: "A run stopped at your monthly limit",
   day_cap: "A run stopped at today's limit",
   brief_change: "A change to your brief waits for your answer",
+  capability_request: "Your request to the team is open",
 };
 const RULE_LINE: Record<AlertRule, string> = {
   theme_recurring: "A theme keeps coming back",

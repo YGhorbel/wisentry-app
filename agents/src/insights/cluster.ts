@@ -1,5 +1,5 @@
 import { embedPending, type Embedder } from "../ledger/embed";
-import { isLocalSpace, localSimSetting } from "../ledger/local-embed";
+import { localSimSetting, localSpecOf } from "../ledger/local-embed";
 import type { EmbedSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
 import type { Budget } from "../listener/budget";
@@ -14,9 +14,10 @@ export type ClusterOpts = { k?: number; minSim?: number; minSize?: number; maxCl
 /** The store compares with the whole project; candidates are picked from the nearest rows. */
 const NEIGHBOUR_FETCH = 100;
 
-/** In the local embedder's space the threshold is LOCAL_EMBED_MIN_SIM (validated, throws on a bad value); otherwise INSIGHT_CLUSTER_MIN_SIM. */
+/** In a local embedder's space the threshold is LOCAL_EMBED_MIN_SIM (its default, or required when it has none) (validated, throws on a bad value); otherwise INSIGHT_CLUSTER_MIN_SIM. */
 export function minSimFromEnv(env: Record<string, string | undefined> = process.env, space?: EmbedSpace): number {
-  if (isLocalSpace(space)) return localSimSetting("minSim", env);
+  const spec = localSpecOf(space);
+  if (spec) return localSimSetting("minSim", env, spec);
   const n = Number(env.INSIGHT_CLUSTER_MIN_SIM);
   return env.INSIGHT_CLUSTER_MIN_SIM?.trim() && Number.isFinite(n) && n > 0 && n < 1 ? n : CLUSTER_DEFAULTS.minSim;
 }

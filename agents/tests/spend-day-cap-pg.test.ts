@@ -90,9 +90,9 @@ describe("migration 0036_spend_day_cap", () => {
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS day_raise_usd numeric\(10,2\) NOT NULL DEFAULT 0 CHECK \(day_raise_usd >= 0\)/);
     expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS day_raise_on date NULL/);
   });
-  it("widens the inbox gate CHECK to exactly the gates in the schema", () => {
+  it("widens the inbox gate CHECK to the gates of its day (0050 adds capability_request, see inbox-gate-pg.test.ts)", () => {
     expect(sql).toMatch(/DROP CONSTRAINT IF EXISTS inbox_items_gate_check;/);
     const m = sql.match(/inbox_items_gate_check CHECK \(gate IN \(([^)]*)\)\)/);
-    expect(m?.[1]!.split(",").map((s) => s.trim().replace(/'/g, ""))).toEqual([...GATES]);
+    expect(m?.[1]!.split(",").map((s) => s.trim().replace(/'/g, ""))).toEqual(GATES.filter((g) => g !== "capability_request"));
   });
 });

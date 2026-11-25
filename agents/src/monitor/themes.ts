@@ -1,7 +1,7 @@
 import { logFailure } from "../brief/log";
 import type { InsightStore } from "../insights/store";
 import { CLUSTER_DEFAULTS, clusterEvidence, minSimFromEnv } from "../insights/cluster";
-import { isLocalSpace, localSimSetting } from "../ledger/local-embed";
+import { localSimSetting, localSpecOf } from "../ledger/local-embed";
 import type { EmbedSpace } from "../ledger/space";
 import { sameSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
@@ -22,9 +22,10 @@ import type { MemberRow, ThemeStore } from "./store";
  */
 export const MONITOR_DEFAULTS = { matchSim: 0.75, minSize: CLUSTER_DEFAULTS.minSize, maxClusters: 8, maxPerRun: 300 } as const;
 
-/** In the local embedder's space the threshold is LOCAL_EMBED_MATCH_SIM (validated, throws on a bad value); otherwise MONITOR_THEME_MATCH_SIM. */
+/** In a local embedder's space the threshold is LOCAL_EMBED_MATCH_SIM (its default, or required when it has none) (validated, throws on a bad value); otherwise MONITOR_THEME_MATCH_SIM. */
 export function matchSimFromEnv(env: Record<string, string | undefined> = process.env, space?: EmbedSpace): number {
-  if (isLocalSpace(space)) return localSimSetting("matchSim", env);
+  const spec = localSpecOf(space);
+  if (spec) return localSimSetting("matchSim", env, spec);
   const n = Number(env.MONITOR_THEME_MATCH_SIM);
   return env.MONITOR_THEME_MATCH_SIM?.trim() && Number.isFinite(n) && n > 0 && n < 1 ? n : MONITOR_DEFAULTS.matchSim;
 }

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { ARCTIC, MANIFEST_FILE, localModelDir, type Extractor, type LoadExtractor } from "../../src/ledger/local-embed";
+import { ARCTIC, MANIFEST_FILE, localModelDir, type Extractor, type LoadExtractor, type LocalEmbedSpec } from "../../src/ledger/local-embed";
 
 const SMALL_SHA = "0".repeat(64);
 
@@ -42,7 +42,7 @@ export function fakeLoader(dims: number = ARCTIC.dims): LoadExtractor & { loads:
       return v.map((x) => x / n);
     });
   };
-  const load = (async (root: string) => {
+  const load = (async (root: string, _spec?: LocalEmbedSpec) => {
     loads.push(root);
     if (load.fail > 0) { load.fail--; throw new TypeError("no such file"); }
     return ex;

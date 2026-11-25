@@ -12,7 +12,7 @@ export const V1_ENTRIES = [
   "gsc", "bing", "ga4", "linkup",
   "replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news",
   "stub", "openai", "anthropic", "perplexity", "gemini-ungrounded",
-  "searchEvidence", "getSignals", "getBrief", "studio.visualise",
+  "searchEvidence", "getSignals", "getBrief", "request_capability", "studio.visualise",
 ] as const;
 
 /**

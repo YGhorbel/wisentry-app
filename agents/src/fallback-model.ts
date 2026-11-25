@@ -13,7 +13,14 @@ type Call = (options: unknown) => Promise<unknown>;
 type Member = { id: string; model: { doGenerate: Call; doStream: Call } };
 export type FallbackEvent = { provider: string; model: string; errorClass: ErrorClass };
 export type ErrorClass = "rate_limit" | "server_error" | "timeout" | "unavailable" | "too_large" | "other";
-export type FallbackOptions = { streamStartMs?: number; generateMs?: number };
+/** The member that answered (step 10, R5). For a stream, "answered" means its stream started. Ids only, never text. */
+export type AnswerEvent = { provider: string; model: string; position: number };
+export type FallbackOptions = {
+  streamStartMs?: number;
+  generateMs?: number;
+  /** Called once per call that succeeds. The default writes one `model answered` info line, and only when position > 0 (a fallback happened). */
+  onAnswer?: (e: AnswerEvent) => void;
+};
 /** How long a member may take to start its stream before the next one is tried, unless GUIDE_STREAM_START_TIMEOUT_MS says otherwise. */
 export const STREAM_START_MS = 20_000;
 export const STREAM_START_ENV = "GUIDE_STREAM_START_TIMEOUT_MS";
@@ -61,6 +68,13 @@ export function classifyError(e: unknown): ErrorClass {
 export const isFallbackError = (e: unknown): boolean => classifyError(e) !== "other";
 
 const defaultLog = (e: FallbackEvent): void => { console.warn(JSON.stringify({ msg: "model fallback", ...e })); };
+const defaultOnAnswer = ({ provider, model, position }: AnswerEvent): void => {
+  if (position > 0) console.info(JSON.stringify({ msg: "model answered", provider, model, position }));
+};
+const splitMemberId = (id: string): { provider: string; model: string } => {
+  const slash = id.indexOf("/");
+  return { provider: slash < 0 ? id : id.slice(0, slash), model: slash < 0 ? "" : id.slice(slash + 1) };
+};
 
 const timeoutError = (what: string): Error => Object.assign(new Error(`model ${what} in time`), { name: "TimeoutError" });
 
@@ -95,22 +109,27 @@ export function createFallbackModel(members: Array<{ id: string; model: Member["
   if (members.length === 0) throw new Error("A fallback chain needs at least one model");
   const streamStartMs = opts.streamStartMs ?? streamStartMsFromEnv();
   const generateMs = opts.generateMs ?? generateMsFromEnv();
+  const onAnswer = opts.onAnswer ?? defaultOnAnswer;
   const run = async (method: "doGenerate" | "doStream", options: unknown): Promise<unknown> => {
     let last: unknown;
     const parent = (options as { abortSignal?: AbortSignal } | null)?.abortSignal;
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
+      let out: unknown;
       try {
-        if (method === "doStream") return await callWithTimeout((o) => m.model.doStream(o), options, streamStartMs, "stream did not start");
-        return await callWithTimeout((o) => m.model.doGenerate(o), options, generateMs, "generate did not finish");
+        out = method === "doStream"
+          ? await callWithTimeout((o) => m.model.doStream(o), options, streamStartMs, "stream did not start")
+          : await callWithTimeout((o) => m.model.doGenerate(o), options, generateMs, "generate did not finish");
       } catch (e) {
         if (parent?.aborted) throw e;
         const errorClass = classifyError(e);
         if (errorClass === "other") throw e;
-        const slash = m.id.indexOf("/");
-        log({ provider: slash < 0 ? m.id : m.id.slice(0, slash), model: slash < 0 ? "" : m.id.slice(slash + 1), errorClass });
+        log({ ...splitMemberId(m.id), errorClass });
         last = e;
+        continue;
       }
+      onAnswer({ ...splitMemberId(m.id), position: i }); // outside the try: a throwing hook must not count as this member failing
+      return out;
     }
     throw last;
   };
