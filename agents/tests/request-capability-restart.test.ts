@@ -15,7 +15,7 @@ import { LEDGER_PROJECT_KEY } from "../src/ledger/guard";
 import { turnsModel } from "./helpers/insight-fakes";
 
 const WHO = { resourceId: "u-1", threadId: "th-1" };
-const ASK: ChatAsk = { topicId: "pricing", gapType: "not_known_yet", widgetGroup: "none", closestWidgetId: "none", reason: "no_match" };
+const ASK: ChatAsk = { topicId: "revenue", gapType: "not_known_yet", widgetGroup: "none", closestWidgetId: "none", reason: "no_match" };
 const STALE_MS = 60_000;
 
 const rc = () => { const r = new RequestContext(); r.set(LEDGER_PROJECT_KEY, "proj-a"); r.set(CHAT_ASK_KEY, ASK); r.set(CHAT_RUN_KEY, "run_1"); return r; };

@@ -27,9 +27,11 @@ const PREFIX = "pgtest-gate-";
 const clear = async () => { await pool!.query("DELETE FROM app.inbox_items WHERE project_id LIKE $1", [`${PREFIX}%`]); };
 if (pool) { beforeAll(clear); afterAll(async () => { await clear(); await pool.end(); }); }
 
+// A capability_request row must carry the closed detail since 0052; other gates keep '{}'.
+const CAPABILITY_DETAIL = { topic_id: "why", gap_type: "not_known_yet", widget_group: "none", closest_widget_id: "none", reason: "no_match" };
 const insert = (gate: string) => pool!.query(
-  "INSERT INTO app.inbox_items (id, project_id, gate, detail, resume, run_kind, run_id, created_at, expires_at) VALUES ($1,$2,$3,'{}'::jsonb,$4::jsonb,'chat_capability',$5,now(),now() + interval '7 days')",
-  [newInboxId(), `${PREFIX}p1`, gate, JSON.stringify({ kind: "none", actions: ["dismiss"] }), `r-${gate}`],
+  "INSERT INTO app.inbox_items (id, project_id, gate, detail, resume, run_kind, run_id, created_at, expires_at) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,'chat_capability',$6,now(),now() + interval '7 days')",
+  [newInboxId(), `${PREFIX}p1`, gate, JSON.stringify(gate === "capability_request" ? CAPABILITY_DETAIL : {}), JSON.stringify({ kind: "none", actions: ["dismiss"] }), `r-${gate}`],
 );
 
 describe.skipIf(!pool)("app.inbox_items gate CHECK in Postgres (needs DATABASE_URL and the migrated schema)", () => {
