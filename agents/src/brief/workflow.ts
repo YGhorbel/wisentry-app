@@ -1,5 +1,6 @@
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { BriefSchema, ExtractionSchema, type Extraction } from "./schema";
 import { applySuggestionsLate, buildDraft, normalizeUrl, verifyQuotes, type Suggestions } from "./pipeline";
 import { scanForInjection } from "./injection";
@@ -112,7 +113,7 @@ const emptyMetrics = (): BriefMetrics => ({ steps: [], cached: false, jsShell: f
 const fail = (s: S, reason: NeedsDescriptionReason): S => ({ ...s, failure: reason });
 const addUsage = (m: BriefMetrics, u?: Usage): BriefMetrics => ({ ...m, inputTokens: m.inputTokens + (u?.inputTokens ?? 0), outputTokens: m.outputTokens + (u?.outputTokens ?? 0) });
 
-export function createBriefFromSiteWorkflow(deps: BriefDeps) {
+export function createBriefFromSiteWorkflow(deps: BriefDeps, rec?: RunRecordDeps) {
   type StepFn = (s: S, abort?: AbortSignal) => Promise<S>;
   const timed = (name: string, fn: StepFn) => async (s: S, abort?: AbortSignal): Promise<S> => {
     if (s.failure) return s; // a failed run skips the remaining steps
@@ -261,7 +262,7 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps) {
         : { status: "brief", brief: inputData.brief, metrics: inputData.metrics },
   });
 
-  return createWorkflow({ id: "briefFromSite", inputSchema: Input, outputSchema: Result })
+  return createWorkflow({ id: "briefFromSite", inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "brief", trigger: "founder" }) })
     .then(start).then(fetchClean).then(guard).then(extractStep).then(merge).then(persistDraft).then(suggest).then(persistSuggestions).then(finish)
     .commit();
 }

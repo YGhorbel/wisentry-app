@@ -2,6 +2,7 @@ import type { Mastra } from "@mastra/core/mastra";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { logFailure } from "../brief/log";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { sha256 } from "../listener/post";
 import { runBingPull, type BingRunDeps } from "./bing/run";
 import { runGscPull, type GscRunDeps } from "./gsc/run";
@@ -29,7 +30,7 @@ const CrawlOut = z.object({ status: z.string(), runId: z.string().optional(), pa
 const RefreshOut = z.object({ match: z.string(), pullId: z.string().optional(), matched: num.optional(), unmatched: num.optional(), candidates: z.string(), created: num.optional(), skipped: z.record(z.string(), num).optional() });
 const GscOut = z.object({ status: z.string(), id: z.string().optional(), queries: num.optional(), pages: num.optional(), sitemaps: num.optional(), inspections: num.optional(), inspectionErrors: num.optional(), refresh: RefreshOut.optional() });
 
-export function createSeoCrawlWorkflow(deps: CrawlTriggerDeps) {
+export function createSeoCrawlWorkflow(deps: CrawlTriggerDeps, rec?: RunRecordDeps) {
   const run = createStep({
     id: "run", inputSchema: Input, outputSchema: CrawlOut,
     execute: async ({ inputData }) => {
@@ -37,11 +38,11 @@ export function createSeoCrawlWorkflow(deps: CrawlTriggerDeps) {
       return r.status === "ok" ? { status: r.status, runId: r.runId, pages: r.pages, capped: r.capped, blockedByRobots: r.blockedByRobots, counts: r.counts } : { status: r.status };
     },
   });
-  return createWorkflow({ id: SEO_CRAWL_WORKFLOW, inputSchema: Input, outputSchema: CrawlOut }).then(run).commit();
+  return createWorkflow({ id: SEO_CRAWL_WORKFLOW, inputSchema: Input, outputSchema: CrawlOut, options: runRecordOptions(rec, { runKind: "seo_crawl", trigger: "schedule" }) }).then(run).commit();
 }
 
 /** `refresh`, when given, runs after an `ok` pull only (A6 match, then A13 candidates if enabled). It adds counts to the output and never changes the pull result. */
-export function createGscPullWorkflow(deps: GscRunDeps, refresh?: RefreshFn) {
+export function createGscPullWorkflow(deps: GscRunDeps, refresh?: RefreshFn, rec?: RunRecordDeps) {
   const run = createStep({
     id: "run", inputSchema: Input, outputSchema: GscOut,
     execute: async ({ inputData }) => {
@@ -52,12 +53,12 @@ export function createGscPullWorkflow(deps: GscRunDeps, refresh?: RefreshFn) {
       try { return { ...pulled, refresh: await refresh({ projectId: inputData.projectId }) }; } catch (e) { logFailure("seo.gsc.refresh", e); return pulled; }
     },
   });
-  return createWorkflow({ id: GSC_PULL_WORKFLOW, inputSchema: Input, outputSchema: GscOut }).then(run).commit();
+  return createWorkflow({ id: GSC_PULL_WORKFLOW, inputSchema: Input, outputSchema: GscOut, options: runRecordOptions(rec, { runKind: "gsc_pull", trigger: "schedule" }) }).then(run).commit();
 }
 const BingOut = z.object({ status: z.string(), id: z.string().optional(), queries: num.optional(), pages: num.optional(), sitemaps: num.optional() });
 
 /** Daily Bing pull for one project. Output is a status and counts only; with no BING_WEBMASTER_KEY it is "not_configured" and nothing else runs. */
-export function createBingPullWorkflow(deps: BingRunDeps) {
+export function createBingPullWorkflow(deps: BingRunDeps, rec?: RunRecordDeps) {
   const run = createStep({
     id: "run", inputSchema: Input, outputSchema: BingOut,
     execute: async ({ inputData }) => {
@@ -65,7 +66,7 @@ export function createBingPullWorkflow(deps: BingRunDeps) {
       return r.status === "ok" ? { status: r.status, id: r.id, queries: r.queries, pages: r.pages, sitemaps: r.sitemaps } : { status: r.status };
     },
   });
-  return createWorkflow({ id: BING_PULL_WORKFLOW, inputSchema: Input, outputSchema: BingOut }).then(run).commit();
+  return createWorkflow({ id: BING_PULL_WORKFLOW, inputSchema: Input, outputSchema: BingOut, options: runRecordOptions(rec, { runKind: "bing_pull", trigger: "schedule" }) }).then(run).commit();
 }
 export type SeoWorkflows = { seoCrawlRun: ReturnType<typeof createSeoCrawlWorkflow>; gscPullRun: ReturnType<typeof createGscPullWorkflow>; bingPullRun: ReturnType<typeof createBingPullWorkflow> };
 

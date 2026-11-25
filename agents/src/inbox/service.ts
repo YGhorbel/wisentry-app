@@ -9,7 +9,7 @@ export type InboxDeps = {
   caps: { projectUsd: number; totalUsd: number };
   clock: () => Date;
   /** Continues a suspended Mastra run from its stored snapshot, so it works after a restart. */
-  resumeWorkflow(a: { workflowId: string; runId: string; stepId: string; resumeData: Record<string, unknown> }): Promise<void>;
+  resumeWorkflow(a: { projectId: string; workflowId: string; runId: string; stepId: string; resumeData: Record<string, unknown> }): Promise<void>;
 };
 export type DecideResult = { ok: true; status: "approved" | "declined" } | { ok: false; error: "not_found" | "not_open" | "bad_action" | "failed" };
 
@@ -29,7 +29,7 @@ export async function decideItem(deps: InboxDeps, a: { projectId: string; userId
     if (item.resume.kind === "workflow") {
       const { workflowId, runId, stepId } = item.resume;
       if (!workflowId || !runId || !stepId) throw new Error("inbox item has no workflow to continue");
-      await deps.resumeWorkflow({ workflowId, runId, stepId, resumeData: { approve: a.action === "approve" } });
+      await deps.resumeWorkflow({ projectId: a.projectId, workflowId, runId, stepId, resumeData: { approve: a.action === "approve" } });
     } else if (item.resume.kind === "limit" && a.action === "raise_limit") {
       const current = (await deps.spend.limit(a.projectId)) ?? deps.caps.projectUsd;
       const raise = typeof item.detail.raiseUsd === "number" && item.detail.raiseUsd > 0 ? item.detail.raiseUsd : DEFAULT_RAISE_USD;

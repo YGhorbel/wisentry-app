@@ -1,5 +1,6 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
+import { pgRunStore } from "../src/harness/store-pg";
 import { RunInProgress, deleteProjectData, exportProjectData, projectHash } from "../src/privacy/delete";
 import { PROJECT_TABLES } from "../src/privacy/tables";
 
@@ -79,6 +80,16 @@ describe.skipIf(!pool)("project data deletion and export (needs DATABASE_URL and
     await pool!.query("UPDATE app.reports SET status = 'failed' WHERE project_id = $1", [R]).catch(() => {});
     await pool!.query("UPDATE app.listener_runs SET status = 'failed' WHERE project_id = $1", [R]).catch(() => {});
     await deleteProjectData(pool!, R);
+  });
+  it("refuses to delete while an app.runs row is running for the project (H2)", async () => {
+    const R = `smoke-del-${rid()}`, run = `wf-${rid()}`;
+    await seed(R);
+    await pgRunStore(pool!).start({ runId: run, projectId: R, workflowId: "listenerRun", runKind: "listener", trigger: "schedule", startedAt: new Date() });
+    await expect(deleteProjectData(pool!, R)).rejects.toBeInstanceOf(RunInProgress);
+    expect(await count(R)).toBeGreaterThan(0);
+    await pgRunStore(pool!).finish(R, run, { status: "success", finishedAt: new Date() });
+    await deleteProjectData(pool!, R);
+    expect(await count(R)).toBe(0);
   });
   afterAll(async () => {
     await deleteProjectData(pool!, Q);

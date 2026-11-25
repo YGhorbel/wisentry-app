@@ -1,5 +1,6 @@
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { finishRun, prepareRun, runClassify, runCollect } from "./run";
 import type { ListenerDeps, RunState } from "./state";
 
@@ -18,7 +19,7 @@ const Result = z.object({
 });
 export type ListenerRunResult = z.infer<typeof Result>;
 
-export function createListenerWorkflow(deps: ListenerDeps) {
+export function createListenerWorkflow(deps: ListenerDeps, rec?: RunRecordDeps) {
   const states = new Map<string, RunState>();
   const get = (runId: string): RunState => {
     const s = states.get(runId);
@@ -67,6 +68,6 @@ export function createListenerWorkflow(deps: ListenerDeps) {
     },
   });
 
-  return createWorkflow({ id: "listenerRun", inputSchema: Input, outputSchema: Result }).then(claim).then(collectStep).then(classifyStep).then(finish).commit();
+  return createWorkflow({ id: "listenerRun", inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "listener", trigger: "schedule" }) }).then(claim).then(collectStep).then(classifyStep).then(finish).commit();
 }
 export type ListenerWorkflow = ReturnType<typeof createListenerWorkflow>;

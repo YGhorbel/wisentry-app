@@ -1,6 +1,7 @@
 import type { Mastra } from "@mastra/core/mastra";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { sha256 } from "../listener/post";
 import { runPageWatch, type PageWatchDeps } from "./run";
 
@@ -9,9 +10,9 @@ export const WORKFLOW = "pageWatchRun";
 const Input = z.object({ projectId: z.string().min(1).max(200) });
 const Result = z.object({ counts: z.record(z.string(), z.number()), created: z.array(z.string()) });
 
-export function createPageWatchWorkflow(deps: PageWatchDeps) {
+export function createPageWatchWorkflow(deps: PageWatchDeps, rec?: RunRecordDeps) {
   const run = createStep({ id: "run", inputSchema: Input, outputSchema: Result, execute: async ({ inputData }) => runPageWatch(deps, inputData.projectId) });
-  return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result }).then(run).commit();
+  return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "page_watch", trigger: "schedule" }) }).then(run).commit();
 }
 export type PageWatchWorkflow = ReturnType<typeof createPageWatchWorkflow>;
 

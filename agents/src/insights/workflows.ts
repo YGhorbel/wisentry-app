@@ -1,6 +1,7 @@
 import type { Agent } from "@mastra/core/agent";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import type { Brief } from "../brief/schema";
 import { logFailure } from "../brief/log";
 import type { Embedder } from "../ledger/embed";
@@ -119,7 +120,7 @@ const TASK: Record<Exclude<InsightMode, "explore">, string> = {
   objections: "Write the objection claims the quotes support.",
 };
 
-function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWorkflowDeps) {
+function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
   const states = new Map<string, State>();
   const get = (id: string): State => { const s = states.get(id); if (!s) throw new Error("run state missing"); return s; };
   /** An unexpected throw fails the run on the record and skips the remaining steps; it never looks like an empty result. */
@@ -229,14 +230,14 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
     },
   });
 
-  return createWorkflow({ id: mode === "segments" ? "insightSegments" : "insightObjections", inputSchema: Input, outputSchema: Result })
+  return createWorkflow({ id: mode === "segments" ? "insightSegments" : "insightObjections", inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: `insight_${mode}`, trigger: "founder" }) })
     .then(start).then(themes).then(quotes).then(generate).then(finish).commit();
 }
 
 const ExploreResume = z.object({ approve: z.boolean() });
 const ExploreSuspend = z.object({ runId: z.string(), quote: z.record(z.string(), z.unknown()), gate: z.literal("quote"), detail: Detail, resume: Resume });
 
-function exploreWorkflow(deps: InsightWorkflowDeps) {
+function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
   const mode = "explore" as const;
   const quoteStep = createStep({
     id: "quote", inputSchema: Input, outputSchema: Mid, resumeSchema: ExploreResume, suspendSchema: ExploreSuspend,
@@ -289,14 +290,14 @@ function exploreWorkflow(deps: InsightWorkflowDeps) {
     },
   });
 
-  return createWorkflow({ id: "insightExplore", inputSchema: Input, outputSchema: Result }).then(quoteStep).then(explore).commit();
+  return createWorkflow({ id: "insightExplore", inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "insight_explore", trigger: "founder" }) }).then(quoteStep).then(explore).commit();
 }
 
-export function createInsightWorkflows(deps: InsightWorkflowDeps) {
+export function createInsightWorkflows(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
   return {
-    insightSegments: themedWorkflow("segments", deps),
-    insightObjections: themedWorkflow("objections", deps),
-    insightExplore: exploreWorkflow(deps),
+    insightSegments: themedWorkflow("segments", deps, rec),
+    insightObjections: themedWorkflow("objections", deps, rec),
+    insightExplore: exploreWorkflow(deps, rec),
   };
 }
 export type InsightWorkflows = ReturnType<typeof createInsightWorkflows>;

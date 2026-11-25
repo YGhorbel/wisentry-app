@@ -1,6 +1,7 @@
 import type { Mastra } from "@mastra/core/mastra";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { sha256 } from "../listener/post";
 import { WORKFLOW, askJobs, prepareRun, settleRun, type RunResult, type RunState, type VisRunDeps } from "./run";
 import type { Cadence } from "./types";
@@ -20,7 +21,7 @@ const Result = z.object({
 });
 const Mid = z.object({ projectId: z.string(), runId: z.string(), skip: z.boolean(), skipResult: Result.optional() });
 
-export function createVisibilityWorkflow(deps: VisRunDeps) {
+export function createVisibilityWorkflow(deps: VisRunDeps, rec?: RunRecordDeps) {
   const states = new Map<string, RunState>();
   const get = (runId: string): RunState => {
     const s = states.get(runId);
@@ -51,7 +52,7 @@ export function createVisibilityWorkflow(deps: VisRunDeps) {
       try { return await settleRun(deps, get(inputData.runId)); } finally { states.delete(inputData.runId); }
     },
   });
-  return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result }).then(claim).then(ask).then(settle).commit();
+  return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "visibility", trigger: "schedule" }) }).then(claim).then(ask).then(settle).commit();
 }
 export type VisibilityWorkflow = ReturnType<typeof createVisibilityWorkflow>;
 
