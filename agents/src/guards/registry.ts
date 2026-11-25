@@ -24,6 +24,7 @@ export const AGENT_GUARDS: Record<string, GuardEntry> = {
   "insight-explore": { file: "insights/agents.ts", reads: "untrusted", tools: "read-only", normaliser: true, scan: ["insights/quotes.ts"], delimiter: "<quote", note: "the only agent with tools: search the ledger, read the Brief, read one quote" },
   "insight-theme-labeller": { file: "insights/label.ts", reads: "untrusted", tools: "none", normaliser: true, scan: ["insights/label.ts"], delimiter: "<quote" },
   "insight-quote-miner": { file: "insights/quotes.ts", reads: "untrusted", tools: "none", normaliser: true, scan: ["insights/quotes.ts"], delimiter: "<quote" },
+  "chat-answer": { file: "answer/agent.ts", reads: "untrusted", tools: "none", normaliser: true, scan: ["insights/search.ts", "answer/run.ts"], delimiter: "<quote", note: "reads the founder's ask (scanned first) and ledger quotes; every claim goes through the Verifier" },
   "report-writer": { file: "report/writer.ts", reads: "untrusted", tools: "none", normaliser: true, delimiter: "<claim", note: "sees verified claims and their quotes only" },
   "report-readthrough": { file: "report/readthrough.ts", reads: "untrusted", tools: "none", normaliser: true, delimiter: "<", note: "sees the report sentences it may edit" },
   "report-experiments": { file: "report/experiments.ts", reads: "untrusted", tools: "none", normaliser: true, delimiter: "<claim" },
