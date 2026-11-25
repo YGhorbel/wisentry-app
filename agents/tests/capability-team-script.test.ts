@@ -257,7 +257,8 @@ if (pool) { beforeAll(clear); afterAll(async () => { await clear(); await pool.e
 
 describe.skipIf(!pool)("capability-team on Postgres (needs DATABASE_URL and the schema migrated through 0052)", () => {
   it("lists the bucket of five owners, hides the one of four, and sets an outcome on the requests", async () => {
-    const misses = createPgCapabilityMissStore(pool!);
+    // Every project here starts with pgtest-, which the Q2 default leaves out of crossProject, so this store narrows the prefix.
+    const misses = createPgCapabilityMissStore(pool!, { internalProjectPrefix: `${PREFIX}pgtest-` });
     const inbox = pgInboxStore(pool!);
     for (let i = 0; i < CROSS_PROJECT_MIN; i++) {
       const p = `${PREFIX}${i}`;

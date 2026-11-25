@@ -2,6 +2,8 @@
 // (capability-misses-pg.test.ts). Not a test file on its own. Each case uses fresh project ids from `project()`; `reset` clears them.
 // `store` is read on every call, so a target may swap it in `reset`. crossProject counts distinct non-internal owners
 // (app.projects.owner_user_id), so `own` gives a project its owner and `withInternal` builds a store with an internal-owner rule.
+// Q2: a project whose id starts with the internal prefix never counts either. Every target's store treats `project("pgtest-...")` as
+// internal (its prefix is the target's own project prefix plus `pgtest-`), so its other test projects still count.
 import { afterEach, describe, expect, it } from "vitest";
 import type { MissInput } from "../src/capability/schema";
 import type { CapabilityMissStore } from "../src/capability/store";
@@ -101,6 +103,15 @@ export function runMissStoreContract(name: string, make: () => ContractTarget | 
       expect(await strict.crossProject(RANGE)).toEqual([]);
       await miss("ext-4", "own-4", A, at(7));
       expect(await strict.crossProject(RANGE)).toEqual([{ ...A, day: "2001-03-07", n: 5, owners: 5 }]);
+    });
+
+    it("crossProject leaves pgtest- projects out of the threshold and out of n (Q2)", async () => {
+      for (let i = 0; i < 4; i++) await miss(`int-${i}`, `own-${i}`, A, at(7));
+      await miss("pgtest-a", "own-4", A, at(7));
+      await miss("pgtest-b", "own-0", A, at(7));
+      expect(await store.crossProject(RANGE)).toEqual([]);
+      await miss("int-4", "own-4", A, at(7));
+      expect(await store.crossProject(RANGE)).toEqual([{ ...A, day: "2001-03-07", n: 5, owners: 5 }]);
     });
 
     it("crossProject never goes below 5 owners, whatever the caller asks", async () => {

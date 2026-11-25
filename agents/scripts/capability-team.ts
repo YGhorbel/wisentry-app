@@ -12,6 +12,7 @@ import pg from "pg";
 import { z } from "zod";
 import { CAPABILITY_MISSES_RETENTION_DAYS, CROSS_PROJECT_MIN, MissInputSchema, utcDay, type MissBucket } from "../src/capability/schema";
 import type { CapabilityMissStore } from "../src/capability/store";
+import { internalOwnerRuleFromEnv } from "../src/capability/internal-owner";
 import { createPgCapabilityMissStore } from "../src/capability/store-pg";
 import { GapTopic, GapTypeStandIn } from "../src/chat/context";
 import { setCapabilityOutcome } from "../src/inbox/outcome";
@@ -124,7 +125,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   process.exitCode = await main(process.argv.slice(2), process.env, {
     openStores: (connectionString) => {
       const pool = new pg.Pool({ connectionString, max: 1 });
-      return { misses: createPgCapabilityMissStore(pool), outcomes: pgInboxStore(pool), close: () => pool.end() };
+      // Q2: the miss buckets leave out the owners in INTERNAL_OWNER_IDS and every pgtest- project.
+      return { misses: createPgCapabilityMissStore(pool, { isInternalOwner: internalOwnerRuleFromEnv(process.env) }), outcomes: pgInboxStore(pool), close: () => pool.end() };
     },
     out: (s) => console.log(s),
     err: (s) => console.error(s),

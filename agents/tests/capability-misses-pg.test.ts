@@ -18,10 +18,12 @@ const own = async (projectId: string, owner: string) => {
 
 if (pool) { beforeAll(clear); afterAll(async () => { await clear(); await pool.end(); }); }
 
-// Owner ids get the prefix in the table, so the rule handed to `withInternal` sees them without it.
+// Owner ids get the prefix in the table, so the rule handed to `withInternal` sees them without it. Every project here starts with
+// pgtest-, which the Q2 default calls internal, so the stores take `${PREFIX}pgtest-` instead: the contract's `project("pgtest-...")`.
+const internalProjectPrefix = `${PREFIX}pgtest-`;
 runMissStoreContract("postgres", () => pool && {
-  store: createPgCapabilityMissStore(pool), project: (tag) => `${PREFIX}${tag}`, own, reset: clear,
-  withInternal: (rule) => createPgCapabilityMissStore(pool, { isInternalOwner: (o) => rule(o.startsWith(PREFIX) ? o.slice(PREFIX.length) : o) }),
+  store: createPgCapabilityMissStore(pool, { internalProjectPrefix }), project: (tag) => `${PREFIX}${tag}`, own, reset: clear,
+  withInternal: (rule) => createPgCapabilityMissStore(pool, { internalProjectPrefix, isInternalOwner: (o) => rule(o.startsWith(PREFIX) ? o.slice(PREFIX.length) : o) }),
 });
 
 describe.skipIf(!pool)("app.capability_misses in Postgres (needs DATABASE_URL and the migrated schema)", () => {

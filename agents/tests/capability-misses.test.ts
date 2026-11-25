@@ -9,7 +9,8 @@ import { runMissStoreContract } from "./capability-misses-contract";
 // The internal-owner rule is read through `internal`, so `withInternal` can switch it on the same rows; `reset` restores the default.
 let owners = new Map<string, string>();
 let internal: IsInternalOwner = isInternalOwnerDefault;
-const make = () => createMemoryCapabilityMissStore({ ownerOf: (p) => owners.get(p) ?? null, isInternalOwner: (o) => internal(o) });
+// Projects are `mem-<tag>`, so the contract's `project("pgtest-...")` sits under the `mem-pgtest-` prefix (Q2).
+const make = () => createMemoryCapabilityMissStore({ ownerOf: (p) => owners.get(p) ?? null, isInternalOwner: (o) => internal(o), internalProjectPrefix: "mem-pgtest-" });
 let store = make();
 runMissStoreContract("memory", () => ({
   get store() { return store; },
