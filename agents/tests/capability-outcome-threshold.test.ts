@@ -2,12 +2,11 @@
 // internal owners do not count, only items made before 00:00 UTC of the call's day count or change, and the reply is a fixed enum.
 // In-memory stores and fixed clocks; the Postgres half runs only with DATABASE_URL and the schema migrated through 0052.
 import pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setCapabilityOutcome } from "../src/inbox/outcome";
 import { OUTCOME_MIN_OWNERS, newInboxId, outcomeCutoff, type GatePayload } from "../src/inbox/schema";
-import { isInternalOwnerDefault, memoryInboxStore, pgInboxStore, type IsInternalOwner } from "../src/inbox/store";
+import { isInternalOwnerDefault, memoryInboxStore, type IsInternalOwner } from "../src/inbox/store";
 
-const DAY = 24 * 3600_000;
 const T0 = new Date("2026-11-16T10:00:00Z");
 const NEXT_DAY = new Date("2026-11-17T09:00:00Z");
 const request = (topicId = "revenue"): GatePayload => ({
@@ -105,69 +104,15 @@ describe("the outcome threshold", () => {
 
 const url = process.env.DATABASE_URL;
 const pool = url ? new pg.Pool({ connectionString: url, max: 2 }) : null;
-// The only file that writes capability_request rows owned through app.projects, on the topic below: other files' rows have no
-// projects row, so the join drops them and they never reach this bucket.
+// The bucket write on Postgres is the shared contract in inbox-capability-contract.ts (run by inbox-capability-pg.test.ts); only the
+// 0052 CHECK, which the store's own parse would hide, stays here. Its rows have no projects row and are cleared by prefix.
 const PREFIX = "pgtest-outthr-";
 const TOPIC = "traffic";
-const clear = async () => {
-  await pool!.query("DELETE FROM app.inbox_items WHERE project_id LIKE $1", [`${PREFIX}%`]);
-  await pool!.query("DELETE FROM app.projects WHERE id LIKE $1", [`${PREFIX}%`]);
-};
+const clear = async () => { await pool!.query("DELETE FROM app.inbox_items WHERE project_id LIKE $1", [`${PREFIX}%`]); };
 if (pool) { beforeAll(clear); afterAll(async () => { await clear(); await pool.end(); }); }
 
 describe.skipIf(!pool)("outcome threshold in Postgres (needs DATABASE_URL and the schema migrated through 0052)", () => {
-  beforeEach(clear);
-  const B = { topicId: TOPIC, gapType: "not_known_yet" } as const;
   let runs = 0;
-  const open = async (store: ReturnType<typeof pgInboxStore>, p: string, owner: string | null, now = T0) => {
-    const projectId = `${PREFIX}${p}`;
-    if (owner) await pool!.query("INSERT INTO app.projects (id, owner_user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [projectId, `${PREFIX}${owner}`]);
-    return [projectId, (await store.open({ projectId, runKind: "chat_capability", runId: `r-${++runs}`, now, ...request(TOPIC) })).id] as const;
-  };
-  const outcomeRow = async (id: string) => (await pool!.query("SELECT status, outcome, outcome_at FROM app.inbox_items WHERE id = $1", [id])).rows[0];
-
-  it("refuses four owners and an unowned project, applies at five, and never expires a request", async () => {
-    const store = pgInboxStore(pool!);
-    const ids = [];
-    for (let i = 0; i < 4; i++) ids.push(await open(store, `p${i}`, `o${i}`));
-    const unowned = await open(store, "dev", null);
-    const shared = await open(store, "p4-shared", "o0");
-    expect(await store.setOutcomeForBucket(B, "added", NEXT_DAY)).toBe("too_few");
-    expect((await outcomeRow(ids[0]![1])).outcome).toBeNull();
-    ids.push(await open(store, "p5", "o5"));
-    await store.expireDue(new Date(T0.getTime() + 8 * DAY));
-    expect(await store.setOutcomeForBucket(B, "added", NEXT_DAY)).toBe("applied");
-    for (const [, id] of [...ids, shared]) expect(await outcomeRow(id)).toMatchObject({ status: "approved", outcome: "added" });
-    expect(await outcomeRow(unowned[1])).toMatchObject({ status: "open", outcome: null });
-  });
-
-  it("leaves internal owners out and does not count or touch today's items", async () => {
-    const store = pgInboxStore(pool!, { isInternalOwner: (o) => o === `${PREFIX}team` });
-    const ids = [];
-    for (let i = 0; i < 4; i++) ids.push(await open(store, `p${i}`, `o${i}`));
-    const ours = await open(store, "team", "team");
-    const today = await open(store, "today", "o-today", new Date("2026-11-17T00:00:00Z"));
-    expect(await store.setOutcomeForBucket(B, "added", NEXT_DAY)).toBe("too_few");
-    ids.push(await open(store, "p4", "o4"));
-    expect(await store.setOutcomeForBucket(B, "added", NEXT_DAY)).toBe("applied");
-    for (const [, id] of ids) expect((await outcomeRow(id)).outcome).toBe("added");
-    expect(await outcomeRow(ours[1])).toMatchObject({ status: "open", outcome: null });
-    expect(await outcomeRow(today[1])).toMatchObject({ status: "open", outcome: null });
-  });
-
-  it("a repeated seen keeps outcome_at, and reopen clears the outcome", async () => {
-    const store = pgInboxStore(pool!);
-    const ids = [];
-    for (let i = 0; i < 5; i++) ids.push(await open(store, `p${i}`, `o${i}`));
-    expect(await store.setOutcomeForBucket(B, "seen", NEXT_DAY)).toBe("applied");
-    expect(await store.setOutcomeForBucket(B, "seen", new Date(NEXT_DAY.getTime() + 2 * DAY))).toBe("applied");
-    const [p, id] = ids[0]!;
-    expect(await store.get(p, id)).toMatchObject({ status: "open", outcome: "seen", outcomeAt: NEXT_DAY });
-    await store.decide(p, id, "declined", "alice", NEXT_DAY);
-    await store.reopen(p, id);
-    expect(await outcomeRow(id)).toMatchObject({ status: "open", outcome: null, outcome_at: null });
-  });
-
   it("the 0052 CHECK refuses a free topic and an extra key, and accepts the closed detail", async () => {
     const ins = (detail: object) => pool!.query(
       "INSERT INTO app.inbox_items (id, project_id, gate, detail, resume, run_kind, run_id, created_at, expires_at) VALUES ($1,$2,'capability_request',$3::jsonb,$4::jsonb,'x',$5,now(),now())",
