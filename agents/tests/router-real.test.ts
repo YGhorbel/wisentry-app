@@ -50,11 +50,11 @@ describe("routerFromEnv", () => {
   });
   it("a failed index build is retried on the next ask", async () => {
     let fail = true;
-    const embed = withSpace(async (texts: string[]) => {
+    const inner = async (texts: string[]) => {
       if (fail && texts.length > 1) { fail = false; throw new Error("cold start"); }
       return texts.map(() => [1, ...new Array(767).fill(0)]);
-    }, SPACE);
-    const spy = vi.fn(async (texts: string[], purpose: "document" | "query") => embed(texts, purpose));
+    };
+    const spy = vi.fn(async (texts: string[], _purpose: "document" | "query") => inner(texts));
     const route = routerFromEnv({ env: {}, embed: withSpace(spy, SPACE), model: replyModel('{"widgetId":"share"}').model as never, misses: createMemoryCapabilityMissStore(), log: () => {} });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     await route(P, "vague one");

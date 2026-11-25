@@ -4,8 +4,9 @@ import { ROUTER_KEYWORDS } from "./keywords-data";
 /** A widget the chat can draw. */
 export type ShowableId = MirroredWidgetId;
 /** Every answer the router may give: a showable widget, or "none" (nothing fits). */
-export const ROUTE_IDS = [...SHOWABLE_WIDGET_IDS, "none"] as [ShowableId, ...(ShowableId | "none")[]];
 export type RouteId = ShowableId | "none";
+const ROUTE_ID_LIST: RouteId[] = [...SHOWABLE_WIDGET_IDS, "none"];
+export const ROUTE_IDS = ROUTE_ID_LIST as [RouteId, ...RouteId[]];
 
 /** NFKC (full-width letters become ASCII), lowercase, every run of non-letters/digits to one space, padded (same as Next's `pad`). */
 export function pad(text: string): string {
