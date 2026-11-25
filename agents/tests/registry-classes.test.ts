@@ -154,6 +154,10 @@ describe("entriesFor (golden, 3 classes by 3 run types)", () => {
       expect(ids(entriesFor(registry, "b2c", rt)), rt).toEqual(ids(today));
     }
   });
+  it("every pack allows decision_log, the founder chat memory tool (founder decision 2026-11-25, Q3 a)", () => {
+    for (const p of packList()) expect(p.entries.allow, p.id).toContain("decision_log");
+    for (const cls of BUSINESS_CLASSES) expect(ids(entriesFor(registry, cls, "dev")), cls).toContain("decision_log");
+  });
   it("b2b and b2b2c are never wider than b2c", () => {
     for (const rt of RUN_TYPES) {
       const b2c = new Set(ids(entriesFor(registry, "b2c", rt)));

@@ -22,8 +22,9 @@ export const V1_ENTRIES = [
 export const ADLIB_ENTRIES = ["adlib:google", "adlib:meta", "adlib:microsoft"] as const;
 
 /**
- * Founder chat (step 9): the planner's read-only tools over the project's own rows, no outside service. b2c only, so the backfill stays a
- * no-op (the Q13 test needs every registered dev entry in b2c); giving them to b2b and b2b2c widens those packs and is a founder call.
+ * Founder chat (step 9): the planner's read-only tools over the project's own rows, no outside service. Every pack allows them: b2c keeps
+ * the backfill a no-op (the Q13 test needs every registered dev entry in b2c), and b2b and b2b2c got them by founder decision 2026-11-25 (Q3 a).
+ * Adding a tool here widens all three packs, so it is a founder call.
  */
 export const CHAT_ENTRIES = ["decision_log"] as const;
 
