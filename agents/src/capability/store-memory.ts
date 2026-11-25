@@ -1,14 +1,17 @@
 import { countsAsOwner, isInternalOwnerDefault, type MemoryOwnerOptions } from "../inbox/store";
+import { INTERNAL_PROJECT_PREFIX, InternalProjectPrefix, isInternalProject } from "./internal-owner";
 import { CROSS_PROJECT_MIN, DayRange, MinOwners, MissInputSchema, MissProjectId, PruneMisses, utcDay, type MissBucket, type MissRow } from "./schema";
 import { bucketKey, byBucket, type CapabilityMissStore } from "./store";
 
 /**
  * In-memory capability-miss store: tests and runs without a pool. Same contract as the pg store (tests/capability-misses-contract.ts).
- * `ownerOf` stands in for app.projects; without it no project has an owner, so crossProject returns nothing.
+ * `ownerOf` stands in for app.projects; without it no project has an owner, so crossProject returns nothing. crossProject also skips
+ * projects under `internalProjectPrefix` (Q2, internal-owner.ts; default `pgtest-`); their rows are still recorded.
  */
-export function createMemoryCapabilityMissStore(opts: MemoryOwnerOptions = {}): CapabilityMissStore {
+export function createMemoryCapabilityMissStore(opts: MemoryOwnerOptions & { internalProjectPrefix?: string } = {}): CapabilityMissStore {
   const ownerOf = opts.ownerOf ?? (() => null);
   const isInternal = opts.isInternalOwner ?? isInternalOwnerDefault;
+  const prefix = InternalProjectPrefix.parse(opts.internalProjectPrefix ?? INTERNAL_PROJECT_PREFIX);
   const rows = new Map<string, MissRow & { projectId: string }>();
   const inRange = (day: string, r: DayRange) => day >= r.from && day <= r.to;
   return {
@@ -31,7 +34,7 @@ export function createMemoryCapabilityMissStore(opts: MemoryOwnerOptions = {}): 
       const min = Math.max(MinOwners.parse(minOwners), CROSS_PROJECT_MIN);
       const buckets = new Map<string, MissBucket & { seen: Set<string> }>();
       for (const x of rows.values()) {
-        if (!inRange(x.day, r)) continue;
+        if (!inRange(x.day, r) || isInternalProject(x.projectId, prefix)) continue;
         const owner = ownerOf(x.projectId);
         if (!countsAsOwner(owner, isInternal)) continue;
         const k = bucketKey(x);
