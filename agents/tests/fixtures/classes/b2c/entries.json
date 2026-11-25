@@ -10,6 +10,7 @@
     "searchEvidence",
     "getSignals",
     "getBrief",
+    "decision_log",
     "studio.visualise",
     "widget:kpis",
     "widget:cross",
