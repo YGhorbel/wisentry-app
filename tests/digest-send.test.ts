@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SESSION_COOKIE } from "@/server/auth/oidc";
 import { signSession } from "@/server/auth/session-token";
+import { mailpitSender } from "@/server/auth/mailer";
 import { handleDigestOptOut } from "@/server/digest/opt-out";
 import { optOutToken, sendDigest, verifyOptOutToken } from "@/server/digest/send";
 import { handleDigestSend } from "@/server/digest/trigger";
@@ -14,6 +15,7 @@ const session = { userId: USER, projectId: `proj-${USER}` };
 const ACCOUNT = "founder@account.test";
 const IDEA = "a vegan dog food subscription for busy parents";
 const PROMO = ["upgrade", "offer", "discount", "deal", "free", "trial", "pricing", "premium", "limited time", "sale", "subscribe", "promo", "buy", "$"];
+const DAY = 86_400_000;
 const ready = { status: "ready", to: ACCOUNT, subject: "Your Wisentry digest: 1 waiting, 0 alerts", text: "Here is what changed in your Wisentry project.\n\nWaiting for your answer (1)\n- A run waits for you to approve its quote (since 2026-11-23)", counts: { waiting: 1, alerts: 0 } };
 
 type Call = { url: string; init?: RequestInit };
@@ -60,12 +62,22 @@ describe("sendDigest", () => {
     spyLogs();
     await sendDigest(session, { env, agents, fetchFn: f.fn });
     const text: string = f.mails()[0].Text;
-    const link = /http:\/\/localhost:3000\/api\/digest\/opt-out\?u=([^&\s]+)&t=([A-Za-z0-9_-]+)/.exec(text);
+    const link = /http:\/\/localhost:3000\/api\/digest\/opt-out\?u=([^&\s]+)&t=([0-9]+\.[A-Za-z0-9_-]{43})/.exec(text);
     expect(link).not.toBeNull();
     expect(link![1]).toBe(USER);
     expect(verifyOptOutToken(SECRET, USER, link![2])).toBe(true);
     expect(verifyOptOutToken(SECRET, "u_BBBBBBBBBBBBBBBBBBBBBB", link![2])).toBe(false);
     expect(verifyOptOutToken("x".repeat(40), USER, link![2])).toBe(false);
+  });
+
+  it("carries List-Unsubscribe and List-Unsubscribe-Post (RFC 8058) for the same opt-out link", async () => {
+    const f = fakeFetch(ready);
+    spyLogs();
+    await sendDigest(session, { env, agents, fetchFn: f.fn });
+    const m = f.mails()[0];
+    const inText = /(http:\/\/localhost:3000\/api\/digest\/opt-out\?\S+)/.exec(m.Text)![1];
+    expect(m.Headers["List-Unsubscribe"]).toBe(`<${inText}>`);
+    expect(m.Headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
   });
 
   it("has no promo content", async () => {
@@ -138,9 +150,75 @@ describe("opt-out link", () => {
     expect(f.calls).toHaveLength(0);
   });
 
+  it("a token is valid for 90 days from when it was issued, then not", async () => {
+    const issued = Date.UTC(2026, 10, 24);
+    const t = optOutToken(SECRET, USER, issued);
+    expect(verifyOptOutToken(SECRET, USER, t, issued)).toBe(true);
+    expect(verifyOptOutToken(SECRET, USER, t, issued + 89 * DAY)).toBe(true);
+    expect(verifyOptOutToken(SECRET, USER, t, issued + 90 * DAY + 1000)).toBe(false);
+  });
+
+  it("refuses an expired token with the same neutral answer as a forged one, and calls nothing", async () => {
+    const f = fakeFetch(ready);
+    const expired = await handleDigestOptOut(new Request(url(optOutToken(SECRET, USER, Date.now() - 91 * DAY)), { method: "POST" }), { env, agents, fetchFn: f.fn });
+    const forged = await handleDigestOptOut(new Request(url("A".repeat(43)), { method: "POST" }), { env, agents, fetchFn: f.fn });
+    expect(expired.status).toBe(400);
+    expect(await expired.text()).toBe(await forged.text());
+    const get = await handleDigestOptOut(new Request(url(optOutToken(SECRET, USER, Date.now() - 91 * DAY))), { env, agents, fetchFn: f.fn });
+    expect(get.status).toBe(400);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("refuses a tampered token: a pushed-out expiry or a changed signature", async () => {
+    const f = fakeFetch(ready);
+    const t = optOutToken(SECRET, USER, Date.now() - 91 * DAY);
+    const [exp, mac] = t.split(".");
+    const later = `${Number(exp) + 365 * 86_400}.${mac}`;
+    const flipped = `${optOutToken(SECRET, USER).split(".")[0]}.${(mac[0] === "A" ? "B" : "A") + mac.slice(1)}`;
+    for (const bad of [later, flipped, mac, `${exp}.${mac}x`]) {
+      expect(verifyOptOutToken(SECRET, USER, bad)).toBe(false);
+      expect((await handleDigestOptOut(new Request(url(bad), { method: "POST" }), { env, agents, fetchFn: f.fn })).status).toBe(400);
+    }
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it("accepts the RFC 8058 one-click POST at the mail's List-Unsubscribe address", async () => {
+    const f = fakeFetch(ready);
+    spyLogs();
+    await sendDigest(session, { env, agents, fetchFn: f.fn });
+    const target = /^<(.+)>$/.exec(f.mails()[0].Headers["List-Unsubscribe"])![1];
+    const res = await handleDigestOptOut(new Request(target, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "List-Unsubscribe=One-Click",
+    }), { env, agents, fetchFn: f.fn });
+    expect(res.status).toBe(200);
+    expect(f.calls.filter((c) => c.url === "http://agents:4111/digest/opt-out")).toHaveLength(1);
+  });
+
   it("is not there without the magic-link settings", async () => {
     const f = fakeFetch(ready);
     expect((await handleDigestOptOut(new Request(url(), { method: "POST" }), { env: { DEPLOY_ENV: "production" }, agents, fetchFn: f.fn })).status).toBe(404);
+  });
+});
+
+describe("mail headers through the sender", () => {
+  it("Mailpit gets the extra headers; a mail without any sends none", async () => {
+    const f = fakeFetch(ready);
+    const sender = mailpitSender({ baseUrl: "http://mailpit:8025", from: "Wisentry <signin@wisentry.local>", fetchFn: f.fn });
+    await sender.send({ to: ACCOUNT, subject: "s", text: "t", headers: { "List-Unsubscribe": "<http://localhost:3000/x>" } });
+    await sender.send({ to: ACCOUNT, subject: "s", text: "t" });
+    const [a, b] = f.mails();
+    expect(a.Headers).toEqual({ "List-Unsubscribe": "<http://localhost:3000/x>" });
+    expect(b.Headers).toBeUndefined();
+  });
+
+  it("refuses a header that could inject another header", async () => {
+    const f = fakeFetch(ready);
+    const sender = mailpitSender({ baseUrl: "http://mailpit:8025", from: "Wisentry <signin@wisentry.local>", fetchFn: f.fn });
+    const bad: Record<string, string>[] = [{ "List-Unsubscribe": "<x>\r\nBcc: a@b.test" }, { "Bad:Name": "v" }, { "": "v" }];
+    for (const headers of bad) {
+      await expect(sender.send({ to: ACCOUNT, subject: "s", text: "t", headers })).rejects.toThrow();
+    }
+    expect(f.mails()).toHaveLength(0);
   });
 });
 

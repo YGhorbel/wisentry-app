@@ -4,13 +4,15 @@ import { MAGIC_USER_ID } from "../auth/session-token";
 import { verifyOptOutToken } from "./send";
 
 /**
- * A8: the digest's opt-out link, /api/digest/opt-out?u=<user id>&t=<token>. The token is an HMAC of the user id, so the link works without
- * a session (from any mail client) and only for that user. GET shows a confirm button and changes nothing, because mail scanners open
- * links; POST opts the user's own project `proj-<user id>` out on the agents server. Logs carry the outcome only.
+ * A8: the digest's opt-out link, /api/digest/opt-out?u=<user id>&t=<expiry>.<hmac>. The token signs the user id and an expiry 90 days out,
+ * so the link works without a session (from any mail client), only for that user and only until it expires; an expired or tampered token
+ * gets the same answer as a forged one. GET shows a confirm button and changes nothing, because mail scanners open links; POST (the confirm
+ * button, or a mail client's RFC 8058 one-click POST of "List-Unsubscribe=One-Click" to the List-Unsubscribe address) opts the user's own
+ * project `proj-<user id>` out on the agents server. Logs carry the outcome only.
  */
 export type OptOutDeps = { env: Record<string, string | undefined>; agents: AgentsClientConfig | null; fetchFn?: typeof fetch };
 
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const TOKEN = /^\d{1,12}\.[A-Za-z0-9_-]{43}$/;
 const html = (body: string, status = 200) => new Response(
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Wisentry digest</title></head><body>${body}</body></html>`,
   { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } },
