@@ -88,6 +88,7 @@ import { createStudioRoutes } from "../studio/routes";
 import { createCapabilityMissRoutes } from "../capability/routes";
 import { capabilityMissesPrunable } from "../capability/prune";
 import { createPgCapabilityMissStore } from "../capability/store-pg";
+import { internalOwnerRuleFromEnv } from "../capability/internal-owner";
 import { createMonitorRoutes } from "../monitor/routes";
 import { createRealMonitorDeps } from "../monitor/real";
 import { runMonitor } from "../monitor/run";
@@ -114,7 +115,8 @@ const storage = createStorage(config.databaseUrl, { pool: createPool(config.data
 // H3: its steps go to app.run_steps; a live run's steps are polled every 5 minutes, which is also its heartbeat for the abandon sweep.
 const runStore = pgRunStore(pool);
 // Founder chat step 3: asks the chat could not answer, counted as ids and enums per project and UTC day (app.capability_misses, 0049).
-const capabilityMisses = createPgCapabilityMissStore(pool);
+// Q2: crossProject leaves out the owners in INTERNAL_OWNER_IDS and every pgtest- project; a bad id list stops boot here.
+const capabilityMisses = createPgCapabilityMissStore(pool, { isInternalOwner: internalOwnerRuleFromEnv(process.env) });
 // C3 (ADR #179): every run path asks the project's class pack what it may use, and each run records the pack ref when it starts.
 const projectStore = pgProjectStore(pool);
 // C4: no run sees a null class. While onboarding is open the founder's confirm_class decides it; any other classless project is backfilled to b2c.
