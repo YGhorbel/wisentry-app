@@ -4,7 +4,7 @@ import type { ExampleIndex } from "../src/ask-router/examples";
 import type { Choose } from "../src/ask-router/choose";
 import { ROUTER_MISS, route, type RouterDeps } from "../src/ask-router/router";
 
-const SPACE = { model: "test/axes", version: "1", dims: 768 };
+const SPACE = { model: "test/axes", version: "1", dims: 768 as const };
 const v = (...xs: number[]) => [...xs, ...new Array(768 - xs.length).fill(0)];
 const INDEX: ExampleIndex = { space: SPACE, items: [
   { widgetId: "share", vector: v(1, 0, 0) },

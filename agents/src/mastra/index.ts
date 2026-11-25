@@ -86,6 +86,8 @@ import { createBingPullWorkflow, createGscPullWorkflow, createSeoCrawlWorkflow, 
 import { dnsLookup, nodeTransport, USER_AGENT } from "../brief/transport";
 import { createStudioRoutes } from "../studio/routes";
 import { createCapabilityMissRoutes } from "../capability/routes";
+import { createRouterRoutes } from "../ask-router/routes";
+import { routerFromEnv } from "../ask-router/real";
 import { capabilityMissesPrunable } from "../capability/prune";
 import { createPgCapabilityMissStore } from "../capability/store-pg";
 import { createMonitorRoutes } from "../monitor/routes";
@@ -258,7 +260,8 @@ export const mastra = buildMastra({
   // H22: Settings > Usage reads the spend record and today's cap item; the raise itself goes through the inbox decide route.
   studio: { routes: [...createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
     runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }),
-    ...createCapabilityMissRoutes({ internalToken: config.internalToken, store: capabilityMisses })] },
+    ...createCapabilityMissRoutes({ internalToken: config.internalToken, store: capabilityMisses }),
+    ...(process.env.DEPLOY_ENV !== "production" ? createRouterRoutes({ internalToken: config.internalToken, route: routerFromEnv({ misses: capabilityMisses }) }) : [])] },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   mentions: { routes: createMentionRoutes({ reader: pgMentionReader(pool), internalToken: config.internalToken }) },
   // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
