@@ -9,8 +9,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { SAMPLE_RUNS, type PanelItem, type PlaygroundView as Playground } from "@/lib/studio";
 import { answerStateMessage, fromPlaygroundMessages, userTextOf, type StudioUIMessage } from "@/lib/studio/chat-parts";
 import { studioTransport, toAskBody, UnsendableTurnError } from "@/lib/studio/chat-transport";
-import { allowedSet, allowsWidget } from "@/lib/studio/classes";
-import { closest, matchIntent } from "@/lib/studio/intents";
+import { allowedSet } from "@/lib/studio/classes";
+import { closest } from "@/lib/studio/intents";
 import type { AnswerKind } from "./AnswerStates";
 import { useClassView } from "./class-view";
 import { ChatThread } from "./ChatThread";
@@ -112,9 +112,6 @@ export function PlaygroundView({ playground, firstQuestion, liveInbox }: Props) 
     lastQuestion.current = text;
     const turn: StudioUIMessage = { id: `local_${generateId()}`, role: "user", parts: [{ type: "text", text }] };
     const local = (kind: AnswerKind) => setMessages((prev) => [...prev, turn, answerStateMessage(`local_${generateId()}`, kind, nearest(text))]);
-    // C5: a question for a widget the project's class hides is answered here, with no ask call.
-    const matched = matchIntent(text);
-    if (matched && !allowsWidget(view, matched.widgetId)) return local("not_in_class");
     if (!toAskBody(turn)) return local("bad_input");
     void sendMessage(turn);
   };

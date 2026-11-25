@@ -98,6 +98,7 @@ export function answerKindFor(output: VisualisePart["output"]): AnswerKind {
   if (output.status === "ok") return "undrawable";
   if (output.status === "empty") return output.reason;
   if (output.code === "unknown_widget" || output.code === "unsupported_widget") return "cant_answer";
+  if (output.code === "not_in_class") return "not_in_class";
   if (output.code === "bad_input" || output.code === "rate_limited") return output.code;
   return "error";
 }
