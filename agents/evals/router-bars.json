@@ -1,0 +1,5 @@
+{
+  "_status": "PROVISIONAL: regression floors set just under the fixture run (bag-of-words stand-in embedder, no stage 3 model). They guard the keyword map and the examples only. None precision and recall are printed but not barred: with no stage 3 almost nothing is predicted none. Re-set every bar on the real embedder and router model before any launch claim.",
+  "asks.exact_lo": 0.18,
+  "paraphrases.exact_lo": 0.07
+}

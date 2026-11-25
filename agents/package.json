@@ -43,6 +43,7 @@
     "eval:vis-judge": "tsx scripts/eval-vis-judge.ts",
     "eval:monitor-theme": "tsx scripts/eval-monitor-theme.ts",
     "eval:trend": "tsx scripts/eval-trend.ts",
+    "eval:router": "tsx scripts/eval-router.ts",
     "eval:import": "tsx scripts/import-evals.ts"
   },
   "dependencies": {
