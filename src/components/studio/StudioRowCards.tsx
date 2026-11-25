@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Badge } from "@/components/shadcn/badge";
 import type { PluginRow, ScheduleRow } from "@/lib/studio";
 
@@ -7,13 +8,16 @@ const badge = "w-fit border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]";
 /** Fixed UTC format so server and client render the same text. */
 const when = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 
-/** Name, description and a text status. Never a key or path: the row type has none. */
+/** Name, description, a "How to connect" link and a text status. Never a key or path: the row type has none. */
 export function PluginRowCard({ row }: { row: PluginRow }) {
   return (
     <li className={card}>
       <div className="min-w-0">
         <p className="font-medium text-[#07122b]">{row.name}</p>
         <p className="text-sm text-[#4a5878]">{row.description}</p>
+        <Link href={`/studio/plugins/${row.id}`} className="inline-flex min-h-11 items-center text-sm text-[#0a6cff] underline sm:min-h-0">
+          How to connect <span className="sr-only">{row.name}</span>
+        </Link>
       </div>
       <Badge variant="outline" className={badge}>
         {row.status === "configured" ? "Configured" : "Not configured"}
