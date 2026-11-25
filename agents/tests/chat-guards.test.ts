@@ -101,7 +101,7 @@ describe("ToolResultInjectionScan", () => {
   it("the page scan is strict too and returns fixed verdicts only", async () => {
     const clean = scriptedModel(() => CLEAN);
     const page = createPageScan({ detectorModel: clean.model });
-    expect(page.detector.errorStrategy).toBe("strict");
+    expect((page.detector as unknown as { errorStrategy: string }).errorStrategy).toBe("strict");
     await expect(page.scan("<h1>Pricing</h1> plans")).resolves.toBe("clean");
     expect(clean.prompts[0]).toContain("‹h1›Pricing");
     for (const attack of AGENTDOJO_STYLE) {

@@ -1,6 +1,6 @@
 import { TripWire } from "@mastra/core/agent";
 import type { MastraModelConfig } from "@mastra/core/llm";
-import { PromptInjectionDetector, UnicodeNormalizer, type Processor, type ProcessToolResultArgs } from "@mastra/core/processors";
+import { PromptInjectionDetector, UnicodeNormalizer, type InputProcessor, type Processor, type ProcessToolResultArgs } from "@mastra/core/processors";
 import type { RequestContext } from "@mastra/core/request-context";
 import { resolveModel } from "../bedrock-model";
 import { TOOL_DATA_MAX_CHARS, neutraliseData } from "./tool-data";
@@ -63,7 +63,7 @@ function detector(model: MastraModelConfig): PromptInjectionDetector {
 }
 
 /** Input processors for the founder's message: fold Unicode and strip control characters, then the strict detector. */
-export function chatInputProcessors(deps: ChatGuardDeps): Processor[] {
+export function chatInputProcessors(deps: ChatGuardDeps): InputProcessor[] {
   return [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }), detector(deps.detectorModel)];
 }
 
