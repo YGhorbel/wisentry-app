@@ -182,6 +182,8 @@ export function memoryFirstRunStore(): FirstRunStore {
   const rows = new Map<string, FirstRunRow>();
   return {
     async claim(projectId, at, packRef, staleBefore) {
+      // The 0045 CHECK refuses a malformed pack ref in Postgres; the fake refuses it the same way.
+      if (packRef !== undefined && !PACK_REF_RE.test(packRef)) throw new Error("first run: malformed pack ref");
       const cur = rows.get(projectId);
       if (cur && !(staleBefore && (cur.status === "failed" || (cur.status === "running" && cur.startedAt < staleBefore)))) return false;
       rows.set(projectId, { projectId, status: "running", steps: {}, startedAt: at, ...(packRef ? { packRef } : {}) });
@@ -189,7 +191,8 @@ export function memoryFirstRunStore(): FirstRunStore {
     },
     async finish(projectId, status, steps, at, startedAt) {
       const r = rows.get(projectId);
-      if (r && r.status === "running" && r.startedAt.getTime() === startedAt.getTime()) rows.set(projectId, { ...r, status, steps, finishedAt: at });
+      const parsed = StepsSchema.parse(steps); // as the pg store parses before it writes
+      if (r && r.status === "running" && r.startedAt.getTime() === startedAt.getTime()) rows.set(projectId, { ...r, status, steps: parsed, finishedAt: at });
     },
     async get(projectId) { const r = rows.get(projectId); return r ? { ...r, steps: { ...r.steps } } : undefined; },
   };
