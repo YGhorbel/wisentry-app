@@ -4,13 +4,20 @@ import { sampleSource } from "@/lib/dashboard/source/sample";
 import type { DashboardSource } from "@/lib/dashboard/source/types";
 import { handleAsk } from "@/server/studio/ask";
 
+/** The browser sends Origin on a same-origin POST; the dev-session Origin rule needs it. Merges with any headers the caller set. */
+export function sameOriginInit(init?: RequestInit): RequestInit {
+  const headers = new Headers(init?.headers);
+  headers.set("origin", "http://localhost");
+  return { ...init, headers };
+}
+
 /**
  * A fetch fake that sends the browser's request straight into the real ask handler (dev env, sample source, no limiter, no network).
  * The caller must `vi.mock("server-only", () => ({}))` before importing this file.
  */
 export function askFetch(source: DashboardSource = sampleSource) {
   return vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
-    handleAsk(new Request(new URL(String(url), "http://localhost"), init), {
+    handleAsk(new Request(new URL(String(url), "http://localhost"), sameOriginInit(init)), {
       env: { DEPLOY_ENV: "development" },
       limiter: { hit: () => true },
       sourceFor: () => source,
