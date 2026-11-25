@@ -5,7 +5,7 @@ import { createRateLimiter } from "@/server/agents/rate-limit";
 const cfg = { baseUrl: "http://agents:4111", token: "t".repeat(32), timeoutMs: 1000 };
 const DEV = { DEPLOY_ENV: "development" };
 const post = (body: unknown, headers: Record<string, string> = {}) =>
-  new Request("http://localhost/api/onboarding/turn", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+  new Request("http://localhost/api/onboarding/turn", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
 
 function setup(over: Partial<OnboardingGatewayDeps> = {}, upstream?: (url: string, init: RequestInit) => Response | Promise<Response>) {
   const seen: { url: string; init: RequestInit }[] = [];

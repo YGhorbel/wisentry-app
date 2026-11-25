@@ -25,7 +25,10 @@ export type InboxItem = {
   decidedBy?: InboxDecidedBy;
   /** Open quotes only, the gate where approving starts paid work. Null means not known and is never shown as $0. */
   cost?: InboxCost;
+  /** Q3 (#265): the team's outcome on a capability_request, set by Wisentry only. An enum, never text. */
+  outcome?: InboxOutcome;
 };
+export type InboxOutcome = "seen" | "not_planned" | "added";
 export type InboxDecidedBy = "you" | "someone_else" | "wisentry";
 export type InboxCost = { estimateUsd: number | null; dayLeftUsd: number | null };
 export type InboxList = { items: InboxItem[] };

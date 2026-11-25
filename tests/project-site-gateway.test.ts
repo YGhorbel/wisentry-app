@@ -5,8 +5,8 @@ const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 100
 const dev = { DEPLOY_ENV: "development" };
 const noLimit = { hit: () => true } as never;
 const view = { siteUrl: "https://example.com", siteUrlSource: "stored", gscProperty: "sc-domain:example.com" };
-const req = (method: string, body?: unknown, url = "http://web/api/projects/site") =>
-  new Request(url, { method, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
+const req = (method: string, body?: unknown, url = "http://localhost/api/projects/site") =>
+  new Request(url, { method, headers: { origin: "http://localhost" }, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
 const d = (fetchFn: unknown, extra = {}) => ({ env: dev, config, fetchFn: fetchFn as typeof fetch, limiter: noLimit, ...extra });
 
 describe("project site gateway", () => {
@@ -15,7 +15,7 @@ describe("project site gateway", () => {
   });
   it("forwards GET with the gateway's identity, never the browser's", async () => {
     const fetchFn = vi.fn(async () => Response.json(view));
-    const forged = new Request("http://web/api/projects/site", { headers: { "x-wisentry-user": "evil", "x-wisentry-project": "evil", authorization: "Bearer x" } });
+    const forged = new Request("http://localhost/api/projects/site", { headers: { "x-wisentry-user": "evil", "x-wisentry-project": "evil", authorization: "Bearer x" } });
     const r = await handleProjectSite(forged, d(fetchFn));
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual(view);

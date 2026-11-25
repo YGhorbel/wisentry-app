@@ -49,6 +49,12 @@ export function UnverifiedClaim({ children }: { children: ReactNode }) {
   );
 }
 
+/** "Browse groups": the widget library on the closest widget's group. No closest widget sends an empty group, which opens the tiles. */
+export function browseGroupsHref(closest: readonly WidgetId[]): string {
+  const first = closest[0];
+  return `/dashboard?group=${first ? WIDGET_REGISTRY[first].group : ""}`;
+}
+
 /** Where a widget the Studio cannot show lives in the dashboard. */
 export function dashboardHref(id: WidgetId): string {
   const cat = WIDGET_REGISTRY[id].category;
@@ -98,6 +104,7 @@ export function answerKindFor(output: VisualisePart["output"]): AnswerKind {
   if (output.status === "ok") return "undrawable";
   if (output.status === "empty") return output.reason;
   if (output.code === "unknown_widget" || output.code === "unsupported_widget") return "cant_answer";
+  if (output.code === "not_in_class") return "not_in_class";
   if (output.code === "bad_input" || output.code === "rate_limited") return output.code;
   return "error";
 }
@@ -206,7 +213,7 @@ export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StatePro
         "I can't answer that yet. These are the closest:",
         <>
           {chips}
-          <Link href="/dashboard" className={action}>Browse groups</Link>
+          <Link href={browseGroupsHref(closest)} className={action}>Browse groups</Link>
         </>,
       );
   }

@@ -90,7 +90,8 @@ export const INBOX_DECISION_LABEL: Record<Gate, Record<Status, string>> = {
   alert: { approved: "Acknowledged an alert", declined: "Dismissed an alert", expired: "Let an alert expire", cancelled: "An alert was cancelled" },
   capability_request: {
     approved: "The team took up a request", declined: "Withdrew a request to the team",
-    expired: "Let a request to the team expire", cancelled: "A request to the team was cancelled",
+    // Q3 (#265): requests no longer expire (only rows from before Q3 can be expired), and cancelled means the team did not plan it.
+    expired: "A request to the team was closed", cancelled: "The team has not planned a request for now",
   },
 };
 export const SECTION_LABEL: Record<(typeof DECISION_SECTIONS)[number], string> = {

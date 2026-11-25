@@ -80,8 +80,9 @@ describe("playground chat (founder chat step 4)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("answers a question for a widget the class hides with no request", async () => {
-    const fetchSpy = vi.fn();
+  it("shows the class state when the server answers not_in_class for a widget the class hides", async () => {
+    // The class check runs on the server now (so the miss is counted): the browser sends the ask and draws the reply.
+    const fetchSpy = visualiseFetch({}, { status: "error", code: "not_in_class" });
     vi.stubGlobal("fetch", fetchSpy);
     const b2b: ClassView = {
       class: "b2b", packRef: "b2b@1", audienceNoun: "buyers", briefRerun: false,
@@ -91,7 +92,7 @@ describe("playground chat (founder chat step 4)", () => {
     ask("Who are my customers?");
     expect(await within(log()).findByText(/This view is not part of your project's class/)).toBeTruthy();
     expect(within(log()).getByText("Who are my customers?")).toBeTruthy();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("a 429 is the rate-limit alert in the thread, never the response body", async () => {

@@ -35,6 +35,26 @@ async function stillActive(userId: string, env: Record<string, string | undefine
   }
 }
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const sameOrigin = (request: Request, ours: string | null): boolean => {
+  const origin = request.headers.get("origin");
+  return !!ours && !!origin && origin === ours;
+};
+
+/**
+ * Our own origin under the fixed dev session: AUTH_SITE_URL (compose sets it), else NEXT_PUBLIC_SITE_URL, else the request's own origin when its host
+ * is loopback (plain `npm run dev`). A foreign hostname that resolves to this machine (DNS rebinding) is not ours; a site URL that does not parse or is
+ * not http(s) is null.
+ */
+function devOrigin(request: Request, env: Record<string, string | undefined>): string | null {
+  const raw = (env.AUTH_SITE_URL ?? env.NEXT_PUBLIC_SITE_URL)?.trim();
+  try {
+    if (raw) { const site = new URL(raw); return ["http:", "https:"].includes(site.protocol) ? site.origin : null; }
+    const own = new URL(request.url);
+    return LOOPBACK.has(own.hostname) ? own.origin : null;
+  } catch { return null; }
+}
+
 /**
  * The session of one request (brick 8g, D3).
  * - Cognito configured (COGNITO_* set): the session cookie must hold a valid Cognito ID token.
@@ -42,17 +62,19 @@ async function stillActive(userId: string, env: Record<string, string | undefine
  * - In both, the fixed dev session is NEVER a fallback, so a visitor without a cookie gets nothing, and a request that changes something must also come
  *   from our own site (Origin header), on top of the SameSite cookie.
  * - Magic link also asks the agents server that the founder's project still exists (D3b), so deleting it ends the session on the next request.
- * - Neither configured and DEPLOY_ENV=development: the fixed dev session, as before.
+ * - Neither configured and DEPLOY_ENV=development: the fixed dev session, with the same Origin rule for a request that changes something (devOrigin).
  * - Otherwise: no session (null), and the gateways answer 404.
  */
 export async function requestSession(request: Request, env: Record<string, string | undefined>, keys?: KeySource): Promise<Session | null> {
   let cfg, magic;
   try { cfg = readAuthConfig(env); magic = cfg ? null : readMagicConfig(env); } catch { return null; }
-  if (!cfg && !magic) { try { return getSession(env); } catch { return null; } }
-  if (!["GET", "HEAD"].includes(request.method)) {
-    const origin = request.headers.get("origin");
-    if (!origin || origin !== (cfg ? siteOrigin(cfg) : magic!.siteOrigin)) return null;
+  const writes = !["GET", "HEAD"].includes(request.method);
+  if (!cfg && !magic) {
+    let dev: Session;
+    try { dev = getSession(env); } catch { return null; }
+    return writes && !sameOrigin(request, devOrigin(request, env)) ? null : dev;
   }
+  if (writes && !sameOrigin(request, cfg ? siteOrigin(cfg) : magic!.siteOrigin)) return null;
   const cookie = readCookie(request.headers.get("cookie"), SESSION_COOKIE) ?? "";
   const who = cfg ? await verifyIdToken(cookie, cfg, keys) : await verifySession(cookie, magic!.secret);
   if (!who) return null;

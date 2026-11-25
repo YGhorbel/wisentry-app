@@ -1,5 +1,5 @@
 // Founder chat step 3: the capability-miss contract on a real Postgres. Needs DATABASE_URL and the migrated schema (npm run db:migrate,
-// through 0049); without it, it is skipped. Every row it writes uses a pgtest-capmiss- project id and a day in 2001.
+// through 0049; app.projects from 0013); without it, it is skipped. Every row it writes uses a pgtest-capmiss- project id and a day in 2001.
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createPgCapabilityMissStore } from "../src/capability/store-pg";
@@ -8,11 +8,21 @@ import { runMissStoreContract } from "./capability-misses-contract";
 const url = process.env.DATABASE_URL;
 const pool = url ? new pg.Pool({ connectionString: url, max: 3 }) : null;
 const PREFIX = "pgtest-capmiss-";
-const clear = async () => { await pool!.query("DELETE FROM app.capability_misses WHERE project_id LIKE $1 OR day < '2002-01-01'", [`${PREFIX}%`]); };
+const clear = async () => {
+  await pool!.query("DELETE FROM app.capability_misses WHERE project_id LIKE $1 OR day < '2002-01-01'", [`${PREFIX}%`]);
+  await pool!.query("DELETE FROM app.projects WHERE id LIKE $1", [`${PREFIX}%`]);
+};
+const own = async (projectId: string, owner: string) => {
+  await pool!.query("INSERT INTO app.projects (id, owner_user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [projectId, `${PREFIX}${owner}`]);
+};
 
 if (pool) { beforeAll(clear); afterAll(async () => { await clear(); await pool.end(); }); }
 
-runMissStoreContract("postgres", () => pool && { store: createPgCapabilityMissStore(pool), project: (tag) => `${PREFIX}${tag}`, reset: clear });
+// Owner ids get the prefix in the table, so the rule handed to `withInternal` sees them without it.
+runMissStoreContract("postgres", () => pool && {
+  store: createPgCapabilityMissStore(pool), project: (tag) => `${PREFIX}${tag}`, own, reset: clear,
+  withInternal: (rule) => createPgCapabilityMissStore(pool, { isInternalOwner: (o) => rule(o.startsWith(PREFIX) ? o.slice(PREFIX.length) : o) }),
+});
 
 describe.skipIf(!pool)("app.capability_misses in Postgres (needs DATABASE_URL and the migrated schema)", () => {
   it("has only ids, enums, a day and a count: no json and no free-text column", async () => {

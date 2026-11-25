@@ -6,7 +6,7 @@ import { DAY_RAISE_USD } from "../spend/cap-inbox";
 import type { SpendDeps } from "../spend/project-budget";
 import { raiseAllowed } from "../spend/raise-guard";
 import { dayOf, type SpendStore } from "../spend/store";
-import type { ActionId as Action, InboxItem } from "./schema";
+import { isPastTime, type ActionId as Action, type InboxItem } from "./schema";
 import type { InboxStore } from "./store";
 
 export type InboxDeps = {
@@ -32,7 +32,8 @@ export async function decideItem(deps: InboxDeps, a: { projectId: string; userId
   const item = await deps.inbox.get(a.projectId, a.id);
   if (!item) return { ok: false, error: "not_found" };
   // An item past its time is closed, even if the reaper has not expired it yet: the reaper cancels what it waits for.
-  if (item.expiresAt.getTime() <= deps.clock().getTime()) return { ok: false, error: "not_open" };
+  // A request to the team has no time limit (Q3), so the founder can withdraw it whenever.
+  if (isPastTime(item, deps.clock())) return { ok: false, error: "not_open" };
   if (!item.resume.actions.includes(a.action)) return { ok: false, error: "bad_action" };
   if (item.resume.kind === "limit" && a.action === "raise_limit") {
     // H21d: a raise only where it can help (the project's own cap binds), also for a stale or legacy item that still lists it. Checked

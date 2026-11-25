@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MISS_REASONS, MissInputSchema } from "../capability/schema";
+import { ClaimType } from "../ledger/schema";
 
 /**
  * Founder chat steps 7 and 8: the request-context keys the chat route sets, never the model. The route validates the gap the founder
@@ -9,13 +10,18 @@ import { MISS_REASONS, MissInputSchema } from "../capability/schema";
 export const CHAT_ASK_KEY = "chat.ask" as const;
 export const CHAT_RUN_KEY = "chat.runId" as const;
 
-/** Stand-in until step 5 lands `GapTopic` (answer/schema.ts); then this becomes that schema. */
-export const GapTopicStandIn = z.string().regex(/^[a-z0-9_-]{1,40}$/);
+/**
+ * Q3b (#265, arch F2): the gap topic is a closed enum, so a bucket key can never carry idea text. The same list as the browser's
+ * GAP_TOPICS (src/lib/studio/chat-answer.ts) and the 0052 CHECK; a drift test reads both.
+ */
+export const GAP_TOPICS = [...ClaimType.options, "why", "revenue", "traffic", "other"] as const;
+export const GapTopic = z.enum(GAP_TOPICS);
+export type GapTopic = z.infer<typeof GapTopic>;
 /** Stand-in until step 5 lands `AnswerGapSchema.shape.kind`. */
 export const GapTypeStandIn = z.literal("not_known_yet");
 
 export const ChatAskSchema = z.strictObject({
-  topicId: GapTopicStandIn,
+  topicId: GapTopic,
   gapType: GapTypeStandIn,
   widgetGroup: MissInputSchema.shape.widgetGroup,
   closestWidgetId: MissInputSchema.shape.closestWidgetId,

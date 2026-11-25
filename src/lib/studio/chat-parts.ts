@@ -2,6 +2,7 @@ import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { z } from "zod";
 import type { AnswerKind } from "@/components/studio/AnswerStates";
 import { WIDGET_REGISTRY, type WidgetId } from "@/lib/dashboard/widget-registry";
+import { requestResultOf, type RequestResult } from "@/lib/studio/ask-state";
 import { AnswerDataSchema, ChatAnswerProgressPartSchema, type AnswerData, type AnswerProgressStep } from "@/lib/studio/chat-answer";
 import { ResultCardSchema, VisualisePartSchema, type PlaygroundMessage, type ResultCard, type VisualisePart } from "@/lib/studio/types";
 
@@ -49,6 +50,13 @@ export function approvalOf(p: StudioPart): { id: string; toolName: string } | nu
 export function toolErrorOf(p: StudioPart): { toolName: string } | null {
   if (!isToolUIPart(p) || p.state !== "output-error") return null;
   return { toolName: getToolName(p) };
+}
+
+/** Q3 (#265): a finished `request_capability` call as one fixed result. An error or a malformed output fails closed. */
+export function requestPartOf(p: StudioPart): RequestResult | null {
+  if (!isToolUIPart(p) || getToolName(p) !== "request_capability") return null;
+  if (p.state === "output-error") return "failed";
+  return p.state === "output-available" ? requestResultOf(p.output) : null;
 }
 
 /** A `data-answer-state` part's kind and its suggestions, keeping only real widget ids. */

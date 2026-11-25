@@ -7,6 +7,11 @@ import { StudioShell } from "@/components/studio/StudioShell";
 import { WIDGET_IDS } from "@/lib/dashboard/widget-registry";
 import type { ClassView } from "@/lib/studio/classes";
 import { NEW_PLAYGROUND } from "@/lib/studio/sample";
+import { sampleSource } from "@/lib/dashboard/source/sample";
+import { handleAsk } from "@/server/studio/ask";
+import { sameOriginInit } from "./studio-ask-fake";
+
+vi.mock("server-only", () => ({}));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/studio",
@@ -59,13 +64,18 @@ describe("studio class filter", () => {
     expect(chips).not.toContain("How do AI answers talk about me?");
   });
 
-  it("a question for a hidden widget answers not_in_class with no ask call, and the closest skip hidden widgets", async () => {
-    const fetchSpy = vi.fn();
+  it("a question for a hidden widget makes one ask call, the server answers not_in_class, and the closest skip hidden widgets", async () => {
+    // The real ask handler with the same b2b view on the server side (the C5 check moved off the browser). No network.
+    const fetchSpy = vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
+      handleAsk(new Request(new URL(String(url), "http://localhost"), sameOriginInit(init)), {
+        env: { DEPLOY_ENV: "development" }, limiter: { hit: () => true }, sourceFor: () => sampleSource, classView: async () => b2b,
+      }));
     vi.stubGlobal("fetch", fetchSpy);
     render(<StudioShell><ClassViewProvider initial={b2b}><PlaygroundView playground={NEW_PLAYGROUND} firstQuestion="Who are my customers?" /></ClassViewProvider></StudioShell>);
     const state = await screen.findByText(/This view is not part of your project's class \(Businesses \(B2B\)\)/);
     expect(state).toBeTruthy();
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0]![0])).toContain("/api/studio/ask");
     expect(screen.queryByText(/Persona cards/)).toBeNull();
     expect(screen.getByRole("link", { name: "Business class settings" }).getAttribute("href")).toBe("/studio/settings");
   });

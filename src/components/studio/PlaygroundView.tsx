@@ -9,20 +9,23 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { SAMPLE_RUNS, type PanelItem, type PlaygroundView as Playground } from "@/lib/studio";
 import { answerStateMessage, fromPlaygroundMessages, userTextOf, type StudioUIMessage } from "@/lib/studio/chat-parts";
 import { studioTransport, toAskBody, UnsendableTurnError } from "@/lib/studio/chat-transport";
-import { allowedSet, allowsWidget } from "@/lib/studio/classes";
-import { closest, matchIntent } from "@/lib/studio/intents";
+import { allowedSet } from "@/lib/studio/classes";
+import { closest } from "@/lib/studio/intents";
 import type { AnswerKind } from "./AnswerStates";
 import { useClassView } from "./class-view";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { answerOf } from "./MessageParts";
 import { ResultBody, ResultPanel } from "./ResultPanel";
+import { useInbox } from "./useInbox";
 import { SampleBadge } from "@/components/app/states";
 
 type Props = {
   playground: Playground & { sample?: boolean };
   /** A question asked on the Studio home; sent once on mount. */
   firstQuestion?: string;
+  /** Q3 (#265): read the live inbox so gap rows show their request state. Off by default: sample playgrounds make no inbox call. */
+  liveInbox?: boolean;
 };
 
 /** HTTP failures, mapped as `askStudio` maps them. The error's own message (the response body) is never shown. */
@@ -38,7 +41,7 @@ function failedKind(error: unknown): AnswerKind {
  * every other answer is a state in the thread. Answers the browser can give itself (not in class, an unreadable question) make no
  * request. The question stays in memory: no URL, no storage, no log.
  */
-export function PlaygroundView({ playground, firstQuestion }: Props) {
+export function PlaygroundView({ playground, firstQuestion, liveInbox }: Props) {
   const [value, setValue] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const returnFocus = useRef(false);
@@ -67,6 +70,8 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
     },
   });
   const busy = status === "submitted" || status === "streaming";
+  const { value: inboxValue } = useInbox(liveInbox === true);
+  const inbox = inboxValue?.status === "ok" ? inboxValue.data.items : undefined;
 
   // Seeded panel items, then every drawn answer in the thread (its id carries the message id, so each turn is its own item).
   const items = useMemo(() => {
@@ -107,9 +112,6 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
     lastQuestion.current = text;
     const turn: StudioUIMessage = { id: `local_${generateId()}`, role: "user", parts: [{ type: "text", text }] };
     const local = (kind: AnswerKind) => setMessages((prev) => [...prev, turn, answerStateMessage(`local_${generateId()}`, kind, nearest(text))]);
-    // C5: a question for a widget the project's class hides is answered here, with no ask call.
-    const matched = matchIntent(text);
-    if (matched && !allowsWidget(view, matched.widgetId)) return local("not_in_class");
     if (!toAskBody(turn)) return local("bad_input");
     void sendMessage(turn);
   };
@@ -162,6 +164,7 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
             messages={messages}
             openPanelItemId={openId}
             runs={sampleRuns}
+            inbox={inbox}
             busy={busy}
             onAsk={prefill}
             onRetry={retry}

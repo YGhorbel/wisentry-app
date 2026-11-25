@@ -9,8 +9,11 @@ export interface CapabilityMissStore {
   record(projectId: string, m: MissInput, now: Date): Promise<void>;
   /** This project's rows in the inclusive day range. */
   forProject(projectId: string, range: DayRange): Promise<MissRow[]>;
-  /** Buckets summed over projects, kept only when count(DISTINCT project_id) >= max(minProjects, CROSS_PROJECT_MIN): never below 5. */
-  crossProject(range: DayRange, minProjects?: number): Promise<MissBucket[]>;
+  /**
+   * Buckets summed over the projects of counted owners (inbox/store.ts countsAsOwner: an owner, not internal), kept only when they
+   * have at least max(minOwners, CROSS_PROJECT_MIN) distinct owners: never below 5. Rows of other projects are left out of `n` too.
+   */
+  crossProject(range: DayRange, minOwners?: number): Promise<MissBucket[]>;
   /** Deletes at most `limit` rows whose day is before the UTC day of `before`. Returns the count. */
   pruneBefore(p: { before: Date; limit: number }): Promise<number>;
 }

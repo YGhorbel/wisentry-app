@@ -1,12 +1,17 @@
 import type pg from "pg";
-import { CROSS_PROJECT_MIN, DayRange, MinProjects, MissInputSchema, MissProjectId, PruneMisses, type MissBucket, type MissRow } from "./schema";
+import { countsAsOwner, isInternalOwnerDefault, type IsInternalOwner } from "../inbox/store";
+import { CROSS_PROJECT_MIN, DayRange, MinOwners, MissInputSchema, MissProjectId, PruneMisses, type MissBucket, type MissRow } from "./schema";
 import type { CapabilityMissStore } from "./store";
 
 const ORDER = `day, widget_group COLLATE "C", closest_widget_id COLLATE "C", reason COLLATE "C"`;
 const toRow = (x: any): MissRow => ({ widgetGroup: x.widget_group, closestWidgetId: x.closest_widget_id, reason: x.reason, day: x.day, n: Number(x.n) });
 
+/** Rows in the day range of projects that have an owner: the inner join on app.projects drops a project with no row (dev, smoke). */
+const OWNED_IN_RANGE = `FROM app.capability_misses c JOIN app.projects p ON p.id = c.project_id WHERE c.day BETWEEN $1::date AND $2::date`;
+
 /** The capability-miss counter on app.capability_misses (0049). Ids, enums, a UTC day and a count; `day::text` keeps the day a string. */
-export function createPgCapabilityMissStore(pool: pg.Pool): CapabilityMissStore {
+export function createPgCapabilityMissStore(pool: pg.Pool, opts: { isInternalOwner?: IsInternalOwner } = {}): CapabilityMissStore {
+  const isInternal = opts.isInternalOwner ?? isInternalOwnerDefault;
   return {
     async record(projectId, m, now) {
       const p = MissProjectId.parse(projectId);
@@ -25,14 +30,19 @@ export function createPgCapabilityMissStore(pool: pg.Pool): CapabilityMissStore 
          WHERE project_id = $1 AND day BETWEEN $2::date AND $3::date ORDER BY ${ORDER}`, [p, r.from, r.to]);
       return q.rows.map(toRow);
     },
-    async crossProject(range, minProjects = CROSS_PROJECT_MIN) {
+    async crossProject(range, minOwners = CROSS_PROJECT_MIN) {
       const r = DayRange.parse(range);
-      const min = Math.max(MinProjects.parse(minProjects), CROSS_PROJECT_MIN);
+      const min = Math.max(MinOwners.parse(minOwners), CROSS_PROJECT_MIN);
+      // The internal-owner rule is code, so the counted owners are found first (as in inbox/store.ts setOutcomeForBucket); the
+      // threshold is then applied again in SQL over those owners only, so their rows alone make up `n` and the count.
+      const found = await pool.query(`SELECT DISTINCT p.owner_user_id AS owner ${OWNED_IN_RANGE}`, [r.from, r.to]);
+      const owners = found.rows.map((x) => x.owner as string | null).filter((o) => countsAsOwner(o, isInternal));
+      if (owners.length < min) return [];
       const q = await pool.query(
-        `SELECT day::text AS day, widget_group, closest_widget_id, reason, sum(n) AS n, count(DISTINCT project_id) AS projects FROM app.capability_misses
-         WHERE day BETWEEN $1::date AND $2::date GROUP BY day, widget_group, closest_widget_id, reason
-         HAVING count(DISTINCT project_id) >= $3 ORDER BY ${ORDER}`, [r.from, r.to, min]);
-      return q.rows.map((x): MissBucket => ({ ...toRow(x), projects: Number(x.projects) }));
+        `SELECT c.day::text AS day, c.widget_group, c.closest_widget_id, c.reason, sum(c.n) AS n, count(DISTINCT p.owner_user_id) AS owners
+         ${OWNED_IN_RANGE} AND p.owner_user_id = ANY($3::text[]) GROUP BY c.day, c.widget_group, c.closest_widget_id, c.reason
+         HAVING count(DISTINCT p.owner_user_id) >= $4 ORDER BY ${ORDER}`, [r.from, r.to, owners, min]);
+      return q.rows.map((x): MissBucket => ({ ...toRow(x), owners: Number(x.owners) }));
     },
     async pruneBefore(input) {
       const o = PruneMisses.parse(input);
