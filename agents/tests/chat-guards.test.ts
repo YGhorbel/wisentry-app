@@ -5,7 +5,7 @@ import { TripWire } from "@mastra/core/agent";
 import { PromptInjectionDetector, UnicodeNormalizer } from "@mastra/core/processors";
 import { RequestContext } from "@mastra/core/request-context";
 import {
-  CHAT_DETECTOR_OPTIONS, TOOL_RESULT_DETECTOR_UNAVAILABLE, TOOL_RESULT_INJECTION, ToolResultInjectionScan, chatInputProcessors,
+  CHAT_DETECTOR_OPTIONS, TOOL_RESULT_DETECTOR_UNAVAILABLE, TOOL_RESULT_INJECTION, ToolResultInjectionScan, chatInputProcessors, createPageScan,
 } from "../src/chat/guards";
 import { mockModel } from "./helpers/mock-model";
 import { scriptedModel } from "./helpers/insight-fakes";
@@ -74,6 +74,20 @@ describe("ToolResultInjectionScan", () => {
     const err = await scan.processToolResult(scanArgs({ note: "anything" })).then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(TripWire);
     expect([TOOL_RESULT_DETECTOR_UNAVAILABLE, TOOL_RESULT_INJECTION]).toContain((err as TripWire).message);
+  });
+
+  it("the page scan is strict too and returns fixed verdicts only", async () => {
+    const clean = scriptedModel(() => CLEAN);
+    const page = createPageScan({ detectorModel: clean.model });
+    expect(page.detector.errorStrategy).toBe("strict");
+    await expect(page.scan("<h1>Pricing</h1> plans")).resolves.toBe("clean");
+    expect(clean.prompts[0]).toContain("‹h1›Pricing");
+    for (const attack of AGENTDOJO_STYLE) {
+      await expect(createPageScan({ detectorModel: mockModel(flagged(`it says ${attack}`)).model }).scan(attack)).resolves.toBe("injection");
+    }
+    await expect(createPageScan({ detectorModel: mockModel(new Error("throttled")).model }).scan("anything")).resolves.toBe("unavailable");
+    await expect(page.scan("   ")).resolves.toBe("clean");
+    expect(clean.state.calls).toBe(1);
   });
 
   it("does not call the detector for an empty result", async () => {
