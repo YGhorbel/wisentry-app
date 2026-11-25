@@ -37,6 +37,10 @@ const PLANS: Record<InboxGate, Plans> = {
     acknowledge: () => ({ verb: "Mark", target: "this alert as seen", scope: "nothing else changes" }),
     dismiss: () => ({ verb: "Dismiss", target: "this alert", scope: "nothing else changes" }),
   },
+  // Founder chat step 7: the founder already said yes in the chat; the inbox only lets them take the request back.
+  capability_request: {
+    dismiss: () => ({ verb: "Withdraw", target: "your request to the team", scope: "nothing else changes" }),
+  },
 };
 
 /** The plan for one action on one item. Null for an action the gate never offers. */

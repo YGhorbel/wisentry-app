@@ -1,6 +1,6 @@
 // H21: the "wait" button names the period of the cap that was hit. A day cap resets at midnight UTC, a month cap on the 1st.
 import { describe, expect, it } from "vitest";
-import { INBOX_ACTION_LABEL, inboxActionLabel } from "@/lib/dashboard/inbox";
+import { INBOX_ACTION_LABEL, INBOX_GATE_LABEL, inboxActionLabel } from "@/lib/dashboard/inbox";
 import { inboxActionLabel as fromStudio } from "@/lib/studio/inbox";
 
 describe("inbox action labels (H21)", () => {
@@ -18,6 +18,10 @@ describe("inbox action labels (H21)", () => {
     expect(inboxActionLabel("day_cap", "raise_limit")).toBe("Raise the limit");
     expect(inboxActionLabel("monthly_cap", "raise_limit")).toBe(INBOX_ACTION_LABEL.raise_limit);
     expect(inboxActionLabel("quote", "approve")).toBe("Approve");
+  });
+  it("founder chat step 7: a capability request is named for what the founder asked, and only dismiss is offered", () => {
+    expect(INBOX_GATE_LABEL.capability_request).toBe("Ask the team to add this");
+    expect(inboxActionLabel("capability_request", "dismiss")).toBe(INBOX_ACTION_LABEL.dismiss);
   });
   it("the studio module re-exports the helper", () => {
     expect(fromStudio).toBe(inboxActionLabel);

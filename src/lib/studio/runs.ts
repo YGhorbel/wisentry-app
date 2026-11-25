@@ -65,7 +65,7 @@ export const UpstreamRunDetailSchema = z.strictObject({
   steps: z.array(UpstreamStep),
   cost: z.strictObject({ usd: Usd, inputTokens: Count, outputTokens: Count, modelCalls: Count, pages: Count, paidCalls: Count }),
   inbox: z.array(z.strictObject({
-    id: z.string().regex(/^inb_[a-z0-9]{20}$/), gate: z.enum(["quote", "monthly_cap", "brief_change", "alert", "day_cap"]),
+    id: z.string().regex(/^inb_[a-z0-9]{20}$/), gate: z.enum(["quote", "monthly_cap", "brief_change", "alert", "day_cap", "capability_request"]),
     actions: z.array(z.enum(["approve", "decline", "raise_limit", "wait", "acknowledge", "dismiss"])).min(1).max(4),
     createdAt: isoDate, expiresAt: isoDate,
   })),

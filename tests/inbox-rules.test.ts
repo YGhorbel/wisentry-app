@@ -9,8 +9,19 @@ const DAY: InboxItem = { ...base, id: "inb_day0000000000000000a", gate: "day_cap
 const MONTH: InboxItem = { ...base, id: "inb_month00000000000000a", gate: "monthly_cap", runKind: "spend_cap", detail: { reason: "monthly_cap", raiseUsd: 5 }, actions: ["raise_limit", "wait"] };
 const ALERT: InboxItem = { ...base, id: "inb_alert00000000000000a", gate: "alert", runKind: "monitor_alert", actions: ["acknowledge", "dismiss"] };
 const BRIEF: InboxItem = { ...base, id: "inb_brief00000000000000a", gate: "brief_change", runKind: "brief", detail: { version: 3 }, actions: ["approve", "decline"] };
+const ASK: InboxItem = {
+  ...base, id: "inb_ask0000000000000000a", gate: "capability_request", runKind: "chat_capability", actions: ["dismiss"],
+  detail: { topic_id: "pricing", gap_type: "not_known_yet", widget_group: "none", closest_widget_id: "none", reason: "no_match" },
+};
 
 describe("each action names what it will run (verb, target, scope)", () => {
+  it("founder chat step 7: a capability request can only be dismissed, and approving it is never offered", () => {
+    expect(actionPlan(ASK, "dismiss")).toEqual({ verb: "Withdraw", target: "your request to the team", scope: "nothing else changes" });
+    expect(actionPlan(ASK, "approve")).toBeNull();
+    expect(InboxItemSchema.safeParse(ASK).success).toBe(true);
+    expect(actionTaken({ ...ASK, status: "declined" })).toBe("dismiss");
+    expect(actionTaken({ ...ASK, status: "approved" })).toBeNull();
+  });
   it("a quote names the run it starts, and that declining spends nothing", () => {
     expect(actionPlan(QUOTE, "approve")).toEqual({ verb: "Start", target: "the Explore insights run", scope: "one run, for this project only" });
     expect(planSentence(actionPlan(QUOTE, "approve")!)).toBe("Start the Explore insights run (one run, for this project only).");

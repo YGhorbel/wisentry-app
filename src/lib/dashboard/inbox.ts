@@ -4,7 +4,7 @@
  * Read through `GET /api/inbox`; answer through `POST /api/inbox/:id/decide` with `{action}`; start an explore run (which then waits in the inbox
  * for its quote to be approved) with `POST /api/inbox/explore`. Every item holds numbers and ids only, never text from a post or a founder.
  */
-export type InboxGate = "quote" | "monthly_cap" | "day_cap" | "brief_change" | "alert";
+export type InboxGate = "quote" | "monthly_cap" | "day_cap" | "brief_change" | "alert" | "capability_request";
 export type InboxAction = "approve" | "decline" | "raise_limit" | "wait" | "acknowledge" | "dismiss";
 export type InboxStatus = "open" | "approved" | "declined" | "expired" | "cancelled";
 
@@ -32,7 +32,7 @@ export type InboxList = { items: InboxItem[] };
 export type InboxDecision = { status: "approved" | "declined" };
 
 /** Plain labels for the buttons and gates, so the page does not invent wording. */
-export const INBOX_GATE_LABEL: Record<InboxGate, string> = { quote: "Approve the cost of this run", monthly_cap: "Monthly limit reached", day_cap: "Daily limit reached", brief_change: "Review a change to your Brief", alert: "Something moved" };
+export const INBOX_GATE_LABEL: Record<InboxGate, string> = { quote: "Approve the cost of this run", monthly_cap: "Monthly limit reached", day_cap: "Daily limit reached", brief_change: "Review a change to your Brief", alert: "Something moved", capability_request: "Ask the team to add this" };
 export const INBOX_ACTION_LABEL: Record<InboxAction, string> = { approve: "Approve", decline: "Decline", raise_limit: "Raise the limit", wait: "Wait", acknowledge: "Got it", dismiss: "Dismiss" };
 /** "Wait" names when the cap resets: a day cap at midnight UTC, a month cap on the 1st. */
 const WAIT_LABEL: Partial<Record<InboxGate, string>> = { day_cap: "Wait until tomorrow (UTC)", monthly_cap: "Wait until next month" };
