@@ -7,7 +7,7 @@ const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 100
 const dev = { DEPLOY_ENV: "development" };
 const ID = "inb_abcdefghij0123456789";
 const noLimit = { hit: () => true } as never;
-const post = (body: unknown) => new Request(`http://web/api/inbox/${ID}/decide`, { method: "POST", body: JSON.stringify(body) });
+const post = (body: unknown) => new Request(`http://localhost/api/inbox/${ID}/decide`, { method: "POST", headers: { origin: "http://localhost" }, body: JSON.stringify(body) });
 const headersOf = (f: ReturnType<typeof vi.fn>) => (f.mock.calls[0] as unknown as [string, { headers: Record<string, string> }])[1].headers;
 
 describe("inbox decide gateway", () => {

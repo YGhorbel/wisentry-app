@@ -101,7 +101,7 @@ describe("cost is never shown as $0 when it is not known", () => {
 
 const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 1000 };
 const ID = "inb_abcdefghij0123456789", ID2 = "inb_abcdefghij0123456780";
-const req = (method: string, body?: unknown, url = "http://web/api/inbox") => new Request(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const req = (method: string, body?: unknown, url = "http://localhost/api/inbox") => new Request(url, { method, headers: { origin: "http://localhost" }, body: body === undefined ? undefined : JSON.stringify(body) });
 const d = (fetchFn = vi.fn(async () => Response.json({ items: [] }))) => ({ env: { DEPLOY_ENV: "development" }, config, fetchFn, limiter: { hit: () => true } as never });
 
 describe("no approve-all at the gateway", () => {

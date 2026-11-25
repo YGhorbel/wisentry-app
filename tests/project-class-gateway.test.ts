@@ -11,7 +11,7 @@ const view = {
 };
 const itemId = "inb_" + "a1".repeat(10);
 const req = (method: string, body?: unknown) =>
-  new Request("http://web/api/projects/class", { method, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
+  new Request("http://localhost/api/projects/class", { method, headers: { origin: "http://localhost" }, ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
 const d = (fetchFn: unknown, extra = {}) => ({ env: dev, config, fetchFn: fetchFn as typeof fetch, limiter: noLimit, ...extra });
 const up = (status: number, body: unknown) => d(vi.fn(async () => Response.json(body, { status })));
 type Call = [string, { method: string; body?: string; headers: Record<string, string> }];
@@ -25,7 +25,7 @@ describe("project class gateway", () => {
   });
   it("GET forwards with the gateway's identity and returns the checked view", async () => {
     const fetchFn = vi.fn(async () => Response.json(view));
-    const forged = new Request("http://web/api/projects/class", { headers: { "x-wisentry-user": "evil", "x-wisentry-project": "evil", authorization: "Bearer x" } });
+    const forged = new Request("http://localhost/api/projects/class", { headers: { "x-wisentry-user": "evil", "x-wisentry-project": "evil", authorization: "Bearer x" } });
     const r = await handleProjectClass(forged, d(fetchFn));
     expect(r.status).toBe(200);
     expect(r.headers.get("cache-control")).toBe("no-store");

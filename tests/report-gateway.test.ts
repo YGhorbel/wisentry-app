@@ -6,7 +6,7 @@ import { SAMPLE_REPORT } from "@/lib/dashboard/report";
 const config = { baseUrl: "http://agents.test", token: "tok-" + "x".repeat(28), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
 const ID = "rpt_" + "a".repeat(20), RUN = "irun_" + "b".repeat(20);
-const req = (method: string, body?: unknown, headers: Record<string, string> = {}) => new Request("http://web.test/api/report", { method, body: body === undefined ? undefined : JSON.stringify(body), headers });
+const req = (method: string, body?: unknown, headers: Record<string, string> = {}) => new Request("http://localhost/api/report", { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { origin: "http://localhost", ...headers } });
 const ok = (data: unknown = { ok: true }, status = 200) => vi.fn(async () => new Response(JSON.stringify(data), { status }));
 
 describe("report gateway", () => {
