@@ -137,6 +137,9 @@ describe("MR1 free-plan defaults (research #136)", () => {
     expect(() => assertFreeChainsIndependent(env)).toThrow(/strong chain shares the model family "google" with the mid chain/);
     expect(() => assertReadthroughIndependent(env)).toThrow(/different family/);
   });
+  it("finding 5 holds on Bedrock ids too: google.gemma and google.gemini are the one google family", () => {
+    for (const id of ["bedrock/google.gemma-3-27b-it", "bedrock/eu.google.gemma-3-12b-it", "bedrock/google.gemini-3.5-flash"]) expect(familyOf(id), id).toBe("google");
+  });
 });
 
 describe("free chains from research #164", () => {

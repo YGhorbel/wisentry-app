@@ -46,4 +46,9 @@ describe("prompt lock (P08)", () => {
     expect(promptFingerprint(dir).free).not.toBe(base.free);
     expect(changedFiles({ ...base, free: "other" }, base)).toEqual(["free-models.ts (free chains)"]);
   });
+  it("12 (AC10): a lock written before 10b has no free hash, so it names the free chains until it is updated", () => {
+    const base = promptFingerprint(src);
+    const { free: _f, ...old } = base;
+    expect(changedFiles(base, old as Fingerprint)).toEqual(["free-models.ts (free chains)"]);
+  });
 });
