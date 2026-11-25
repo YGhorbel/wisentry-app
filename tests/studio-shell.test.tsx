@@ -93,7 +93,7 @@ describe("studio shell and home (UI1)", () => {
     expect(await screen.findByText("Building your chart...")).toBeTruthy();
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    expect(screen.getByRole("complementary", { name: "Result" }).getAttribute("aria-busy")).toBe("true");
+    expect(screen.getByRole("log").getAttribute("aria-busy")).toBe("true");
     vi.unstubAllGlobals();
   });
 

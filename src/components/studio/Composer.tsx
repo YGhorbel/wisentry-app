@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpIcon, PlusIcon } from "lucide-react";
+import { ArrowUpIcon, PlusIcon, SquareIcon } from "lucide-react";
 import { forwardRef, type KeyboardEvent } from "react";
 import { Button } from "@/components/shadcn/button";
 import { Textarea } from "@/components/shadcn/textarea";
@@ -12,11 +12,13 @@ type Props = {
   onSubmit: (value: string) => void;
   disabled?: boolean;
   placeholder?: string;
+  /** While an answer is coming in (disabled and given), Send becomes Stop. */
+  onStop?: () => void;
 };
 
-/** Prompt box. Enter sends, Shift+Enter adds a line. Attach is shown disabled until files exist. */
+/** Prompt box. Enter sends, Shift+Enter adds a line. Attach is shown disabled until files exist. Stop replaces Send mid-answer. */
 export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer(
-  { value, onChange, onSubmit, disabled, placeholder = "Ask about your market..." },
+  { value, onChange, onSubmit, disabled, placeholder = "Ask about your market...", onStop },
   ref,
 ) {
   const send = () => {
@@ -51,16 +53,28 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
           </TooltipTrigger>
           <TooltipContent>Not available yet</TooltipContent>
         </Tooltip>
-        <Button
-          type="button"
-          size="icon"
-          aria-label="Send"
-          disabled={disabled || !value.trim()}
-          onClick={send}
-          className="size-11 cursor-pointer rounded-full bg-(--app-primary) text-white hover:bg-(--app-primary-hover) sm:size-9"
-        >
-          <ArrowUpIcon aria-hidden />
-        </Button>
+        {disabled && onStop ? (
+          <Button
+            type="button"
+            size="icon"
+            aria-label="Stop answering"
+            onClick={onStop}
+            className="size-11 cursor-pointer rounded-full bg-(--app-primary) text-white hover:bg-(--app-primary-hover) sm:size-9"
+          >
+            <SquareIcon aria-hidden />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="icon"
+            aria-label="Send"
+            disabled={disabled || !value.trim()}
+            onClick={send}
+            className="size-11 cursor-pointer rounded-full bg-(--app-primary) text-white hover:bg-(--app-primary-hover) sm:size-9"
+          >
+            <ArrowUpIcon aria-hidden />
+          </Button>
+        )}
       </div>
     </div>
   );
