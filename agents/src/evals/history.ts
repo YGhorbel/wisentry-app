@@ -52,6 +52,31 @@ export function memoryEvalResultStore(): EvalResultStore {
   };
 }
 
+/** The only part of a pool the store needs, so tests can pass a fake. */
+export type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
+
+export function pgEvalResultStore(pool: Queryable): EvalResultStore {
+  return {
+    async append(r) {
+      const res = await pool.query(
+        "INSERT INTO app.eval_results (run_at, metric, value, better, bar, model_ids, prompt_lock_hash) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7) ON CONFLICT (metric, run_at) DO NOTHING RETURNING id",
+        [r.runAt, r.metric, r.value, r.better, r.bar, JSON.stringify(r.modelIds), r.promptLockHash],
+      );
+      return { created: res.rowCount === 1 };
+    },
+    async list(opts = {}) {
+      const res = await pool.query(
+        "SELECT id, run_at, metric, value, better, bar, model_ids, prompt_lock_hash FROM app.eval_results WHERE ($1::text IS NULL OR metric = $1) ORDER BY run_at, id LIMIT $2",
+        [opts.metric ?? null, clampLimit(opts.limit)],
+      );
+      return res.rows.map((x): EvalResult => ({
+        id: Number(x.id), runAt: new Date(x.run_at), metric: x.metric, value: Number(x.value), better: x.better,
+        bar: x.bar === null ? null : Number(x.bar), modelIds: x.model_ids ?? {}, promptLockHash: x.prompt_lock_hash,
+      }));
+    },
+  };
+}
+
 /** Validates at the boundary, then appends. Throws on anything that is not a clean result. */
 export async function recordEvalResult(store: EvalResultStore, input: EvalResultInput): Promise<{ created: boolean }> {
   return store.append(EvalResultInputSchema.parse(input));
