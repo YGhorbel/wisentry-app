@@ -79,7 +79,8 @@ describe("asModelData", () => {
     expect(out.value).toContain('"shown"');
     expect(out.value.match(/<\/tool-data>/g)).toHaveLength(1);
     expect(t.id).toBe(raw.id);
-    expect(t.execute).toBe(raw.execute);
+    // The copy runs the tool's own execute (behind the error catch): same result for a tool that does not throw.
+    expect(await t.execute!({}, {} as never)).toEqual(await raw.execute!({}, {} as never));
   });
 
   it("wraps the raw output when the tool has no model view of its own", async () => {

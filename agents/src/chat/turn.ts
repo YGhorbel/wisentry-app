@@ -8,6 +8,7 @@ import type { Judge } from "../ledger/judge";
 import type { Claim, ClaimInput } from "../ledger/schema";
 import type { LedgerStore } from "../ledger/store";
 import { verifyClaims } from "../ledger/verify";
+import { createChatBudgetMeter, DEFAULT_CHAT_BUDGET, type ChatBudget, type ChatBudgetLimit, type ChatBudgetMeter } from "./budget";
 import { CHAT_ASK_KEY, CHAT_RUN_KEY, ChatAskSchema, ChatRunId } from "./context";
 import {
   INPUT_DETECTOR_UNAVAILABLE, INPUT_INJECTION, TOOL_RESULT_DETECTOR_UNAVAILABLE, TOOL_RESULT_INJECTION, type ScanVerdict,
@@ -45,6 +46,8 @@ export type ChatGap = { index?: number; claimId?: string; reason: string };
 export type ChatTurnResult =
   | { kind: "answer"; claims: ChatClaim[]; gaps: ChatGap[] }
   | { kind: "no_answer"; reason: "answer_fallback" }
+  /** The turn ran out of its budget (step 8b): an honest gap naming which limit, never an error. */
+  | { kind: "no_answer"; reason: "budget"; limit: ChatBudgetLimit }
   | { kind: "blocked"; reason: ChatBlockReason }
   | { kind: "awaiting_approval"; runId: string; toolCallId: string; toolName: string }
   | { kind: "invalid_input" }
@@ -57,12 +60,15 @@ export type ChatTurnDeps = {
   pageScan: { scan: (page: string, rc?: RequestContext) => Promise<ScanVerdict> };
   verify: { store: LedgerStore; judge: Judge; now: () => Date };
   signal?: AbortSignal;
+  /** The per-turn budget (step 8b); DEFAULT_CHAT_BUDGET when absent. Each turn gets a fresh meter. */
+  budget?: ChatBudget;
 };
 
 type GenerateResult = {
   object?: unknown;
   usedFallbackValue?: boolean;
   finishReason?: string;
+  steps?: readonly unknown[];
   runId?: string;
   suspendPayload?: { toolCallId?: unknown; toolName?: unknown };
   tripwire?: { reason?: string; processorId?: string; metadata?: unknown };
@@ -104,12 +110,23 @@ export async function runChatTurn(raw: unknown, deps: ChatTurnDeps): Promise<Cha
     if (verdict !== "clean") return { kind: "blocked", reason: verdict === "injection" ? "page_injection" : "page_detector_unavailable" };
   }
 
+  let meter: ChatBudgetMeter;
+  try {
+    meter = createChatBudgetMeter(deps.budget ?? DEFAULT_CHAT_BUDGET);
+  } catch (e) {
+    logFailure("chat.budget_config", e);
+    return { kind: "error", step: "generate" };
+  }
+
   let res: GenerateResult;
   try {
     res = (await deps.agent.generate(input.message, {
       requestContext,
       ...(input.page?.trim() ? { system: wrapPageData(input.page) } : {}),
       ...(deps.signal ? { abortSignal: deps.signal } : {}),
+      maxSteps: meter.maxSteps,
+      stopWhen: meter.stopWhen as never,
+      hooks: meter.hooks,
       structuredOutput: { schema: InsightAnswerSchema, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: { claims: [] } },
     })) as unknown as GenerateResult;
   } catch (e) {
@@ -126,6 +143,12 @@ export async function runChatTurn(raw: unknown, deps: ChatTurnDeps): Promise<Cha
     }
     logFailure("chat.suspended", new Error("unexpected suspend payload"));
     return { kind: "error", step: "generate" };
+  }
+
+  const limit = meter.exhausted(res);
+  if (limit) {
+    console.warn(JSON.stringify({ level: "warn", step: "chat.budget", limit }));
+    return { kind: "no_answer", reason: "budget", limit };
   }
 
   const answer = InsightAnswerSchema.safeParse(res.object);
