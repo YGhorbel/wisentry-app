@@ -13,11 +13,11 @@ import {
   localModelDir, localSimFromEnv, localSimSetting, localSpace, localSpecOf, makeTransformersLoader, manifestSchemaFor, readLocalManifest,
   type LocalEmbedSpec,
 } from "../src/ledger/local-embed";
-import { bedrockSpace } from "../src/ledger/space";
+import { bedrockSpace, type EmbedSpace } from "../src/ledger/space";
 import { matchSimFromEnv } from "../src/monitor/themes";
 import { fakeLoader, fakeModelRoot } from "./helpers/local-model";
 
-const QWEN_SPACE = { model: "onnx-community/Qwen3-Embedding-0.6B-ONNX", version: "q8@c25a394dd583", dims: 1024 };
+const QWEN_SPACE: EmbedSpace = { model: "onnx-community/Qwen3-Embedding-0.6B-ONNX", version: "q8@c25a394dd583", dims: 1024 };
 const QWEN_SIMS = { LOCAL_EMBED_MATCH_SIM: "0.7", LOCAL_EMBED_MIN_SIM: "0.5" };
 /** QWEN3_EMBED with a real prefix and small fake pins, for the paths the placeholders block. */
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
