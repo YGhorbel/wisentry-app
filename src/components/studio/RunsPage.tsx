@@ -4,6 +4,7 @@ import { ChevronRightIcon } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { RunListSchema, formatRunCost, formatRunSeconds, SAMPLE_RUNS, type RunList, type RunRow } from "@/lib/studio";
+import { RunNow } from "./RunNow";
 import { RunSteps, useRunSteps } from "./RunFooter";
 import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 
@@ -85,7 +86,7 @@ const MESSAGES: Record<number, { message: string; retryable: boolean }> = {
   429: { message: "Too many requests. Wait a moment.", retryable: true },
 };
 
-/** H5: the newest runs from GET /api/studio/runs, checked against RunListSchema before anything renders. */
+/** H5: the newest runs from GET /api/studio/runs, checked against RunListSchema before anything renders. A7: "Run now" sits above, outside the load state. */
 function Live() {
   const [load, setLoad] = useState<Load>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -108,14 +109,19 @@ function Live() {
     return () => ctl.abort();
   }, [attempt]);
 
-  if (load.kind === "loading") return <Skeletons />;
-  if (load.kind === "error") {
-    return <ErrorState message={load.message} onRetry={load.retryable ? retry : undefined} />;
-  }
   return (
     <>
-      <Spend spendUsd={load.list.spendUsd} capUsd={load.list.capUsd} />
-      <Rows rows={load.list.rows} live />
+      <RunNow onStarted={retry} />
+      {load.kind === "loading" ? (
+        <Skeletons />
+      ) : load.kind === "error" ? (
+        <ErrorState message={load.message} onRetry={load.retryable ? retry : undefined} />
+      ) : (
+        <>
+          <Spend spendUsd={load.list.spendUsd} capUsd={load.list.capUsd} />
+          <Rows rows={load.list.rows} live />
+        </>
+      )}
     </>
   );
 }
