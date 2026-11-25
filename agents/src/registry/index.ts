@@ -16,6 +16,7 @@ import { assertClassPacks, peopleDataRefusal } from "./classes/assert";
 import { packList } from "./classes";
 import type { ClassPack } from "./classes/schema";
 import { visualiseToolEntry, widgetEntries, widgetRefusal } from "./widgets";
+import { decisionLogEntry } from "./chat-memory";
 
 export { RegistryEntrySchema, safeEnabled, type RegistryEntry } from "./schema";
 export { BACKFILL_CLASS, CLASS_PACKS, classOrNull, entriesFor, packList } from "./classes";
@@ -153,7 +154,7 @@ function chatToolEntries(): RegistryEntry[] {
  */
 export function buildRegistry(opts: Opts = {}): RegistryEntry[] {
   const readFile = opts.readFile ?? ((p: string) => readFileSync(p, "utf8"));
-  return [...plugins(readFile), ...sources(opts.feeds ?? FEED_MANIFEST), ...engines(), ...agentTools(), ...chatToolEntries(), visualiseToolEntry(), ...widgetEntries()];
+  return [...plugins(readFile), ...sources(opts.feeds ?? FEED_MANIFEST), ...engines(), ...agentTools(), ...chatToolEntries(), decisionLogEntry(), visualiseToolEntry(), ...widgetEntries()];
 }
 
 /**
