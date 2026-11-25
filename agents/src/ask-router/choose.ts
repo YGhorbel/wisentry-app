@@ -47,7 +47,9 @@ export function createRouterAgent(model: MastraModelConfig): Agent {
     instructions: INSTRUCTIONS,
     model: resolveModel(model),
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }), new RunBudgetGuard(ROUTER_OUTPUT_CAP)],
-    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: ROUTER_OUTPUT_CAP, timeout: { totalMs: 10_000 } } },
+    // stepMs caps each model call and lets a fallback chain move to its next link; totalMs would end the run without trying it.
+    // No totalMs: one step, no tools, so the run is already capped at links x stepMs.
+    defaultOptions: { maxSteps: 1, modelSettings: { temperature: 0, maxOutputTokens: ROUTER_OUTPUT_CAP, timeout: { stepMs: 10_000 } } },
   });
 }
 

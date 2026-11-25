@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import type { Agent } from "@mastra/core/agent";
 import { ROUTER_AGENT_ID, RouteChoiceSchema, buildRouterPrompt, createRouterAgent, makeChoose } from "../src/ask-router/choose";
@@ -20,6 +20,7 @@ function fakeModel(reply: string) {
 }
 
 describe("ask router stage 3: the model picks from a fixed enum", () => {
+  afterEach(() => vi.useRealTimers());
   it("the schema takes a showable id or none, and nothing else", () => {
     expect(RouteChoiceSchema.safeParse({ widgetId: "share" }).success).toBe(true);
     expect(RouteChoiceSchema.safeParse({ widgetId: "none" }).success).toBe(true);
@@ -57,6 +58,20 @@ describe("ask router stage 3: the model picks from a fixed enum", () => {
     expect(await makeChoose(tripped)("x")).toEqual({ error: "tripwire" });
     const thrower = { generate: async () => { throw new Error("provider down"); } } as unknown as Agent;
     expect(await makeChoose(thrower)("x")).toEqual({ error: "threw" });
+  });
+  it("the model timeout is per call, so a head that never answers falls through to the next link of the chain", async () => {
+    const hung = { calls: 0 };
+    const head = new MockLanguageModelV4({
+      doGenerate: (o: { abortSignal?: AbortSignal }) => { hung.calls++; return new Promise((_, reject) => o.abortSignal?.addEventListener("abort", () => reject(o.abortSignal?.reason))); },
+    } as never);
+    const next = fakeModel('{"widgetId":"share"}');
+    const choose = makeChoose(createRouterAgent([{ model: head, maxRetries: 0 }, { model: next.model, maxRetries: 0 }] as never));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pending = choose("how often are we recommended against rivals");
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(await pending).toEqual({ widgetId: "share" });
+    expect(hung.calls).toBe(1);
+    expect(next.prompts).toHaveLength(1);
   });
   it("an aborted signal makes no call", async () => {
     const f = fakeModel('{"widgetId":"share"}');
