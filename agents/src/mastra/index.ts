@@ -85,6 +85,9 @@ import { runCrawlForProject, type CrawlTriggerDeps } from "../seo/trigger";
 import { createBingPullWorkflow, createGscPullWorkflow, createSeoCrawlWorkflow, seoSchedulesEnabled } from "../seo/workflow";
 import { dnsLookup, nodeTransport, USER_AGENT } from "../brief/transport";
 import { createStudioRoutes } from "../studio/routes";
+import { createCapabilityMissRoutes } from "../capability/routes";
+import { capabilityMissesPrunable } from "../capability/prune";
+import { createPgCapabilityMissStore } from "../capability/store-pg";
 import { createMonitorRoutes } from "../monitor/routes";
 import { createRealMonitorDeps } from "../monitor/real";
 import { runMonitor } from "../monitor/run";
@@ -110,6 +113,8 @@ const storage = createStorage(config.databaseUrl, { pool: createPool(config.data
 // H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
 // H3: its steps go to app.run_steps; a live run's steps are polled every 5 minutes, which is also its heartbeat for the abandon sweep.
 const runStore = pgRunStore(pool);
+// Founder chat step 3: asks the chat could not answer, counted as ids and enums per project and UTC day (app.capability_misses, 0049).
+const capabilityMisses = createPgCapabilityMissStore(pool);
 // C3 (ADR #179): every run path asks the project's class pack what it may use, and each run records the pack ref when it starts.
 const projectStore = pgProjectStore(pool);
 // C4: no run sees a null class. While onboarding is open the founder's confirm_class decides it; any other classless project is backfilled to b2c.
@@ -251,8 +256,9 @@ export const mastra = buildMastra({
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   // H22: Settings > Usage reads the spend record and today's cap item; the raise itself goes through the inbox decide route.
-  studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
-    runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
+  studio: { routes: [...createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
+    runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }),
+    ...createCapabilityMissRoutes({ internalToken: config.internalToken, store: capabilityMisses })] },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   mentions: { routes: createMentionRoutes({ reader: pgMentionReader(pool), internalToken: config.internalToken }) },
   // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
@@ -266,6 +272,7 @@ export const mastra = buildMastra({
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
 startSweeper(runStepsPrunable(runStore)); // H3: run_steps rows older than RUN_STEPS_RETENTION_DAYS (30), on the same daily pattern
+startSweeper(capabilityMissesPrunable(capabilityMisses)); // founder chat step 3: capability_misses rows older than 90 days
 // H19: runs whose process died (no progress for RUN_ABANDON_AFTER_MINUTES) become `abandoned` and free their hold; at boot, then every 5 minutes.
 startAbandonSweeper({ runs: runStore, spend: pgSpendStore(pool), clock: () => new Date(), afterMs: abandonAfterMs });
 // H18: app.reports rows left `running` by a dead process end `failed` on the same threshold, and their hold (keyed by the report id) is freed.
