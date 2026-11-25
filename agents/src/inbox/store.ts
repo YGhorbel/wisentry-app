@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { GatePayload, ITEM_TTL_MS, newInboxId, type InboxItem, type InboxStatus } from "./schema";
+import { GatePayload, isPastTime, ITEM_TTL_MS, newInboxId, NO_EXPIRY_GATES, type CapabilityOutcome, type InboxItem, type InboxStatus } from "./schema";
 
 export type OpenItem = GatePayload & { projectId: string; runKind: string; runId: string; now: Date };
 export interface InboxStore {
@@ -15,7 +15,18 @@ export interface InboxStore {
   expireDue(now: Date): Promise<InboxItem[]>;
 }
 
-export function memoryInboxStore(): InboxStore {
+/** Q3: one cross-project bucket of capability requests. Ids and enums only, never a project id. */
+export type CapabilityBucket = { topicId: string; gapType: string; widgetGroup: string };
+/** Q3: Wisentry's write path for outcomes. Admin only; it returns a count, never an item or a project id. */
+export interface OutcomeStore {
+  /** Sets the outcome on every OPEN capability_request in the bucket, in every project, and returns how many changed. */
+  setOutcomeForBucket(bucket: CapabilityBucket, outcome: CapabilityOutcome, now: Date): Promise<number>;
+}
+/** What each outcome does to the item: `seen` keeps it open; the other two close it. All three are recorded as decided by the system. */
+const OUTCOME_STATUS: Record<CapabilityOutcome, "open" | "cancelled" | "approved"> = { seen: "open", not_planned: "cancelled", added: "approved" };
+const SYSTEM = "system";
+
+export function memoryInboxStore(): InboxStore & OutcomeStore {
   const items = new Map<string, InboxItem>();
   const key = (p: string, id: string) => `${p}\0${id}`;
   return {
@@ -36,16 +47,27 @@ export function memoryInboxStore(): InboxStore {
     },
     async reopen(p, id) { const x = items.get(key(p, id)); if (x) { x.status = "open"; delete x.decidedAt; delete x.decidedBy; } },
     async expireDue(now) {
-      const due = [...items.values()].filter((x) => x.status === "open" && x.expiresAt <= now);
+      const due = [...items.values()].filter((x) => x.status === "open" && isPastTime(x, now));
       for (const x of due) { x.status = "expired"; x.decidedAt = now; }
       return due.map((x) => ({ ...x }));
+    },
+    async setOutcomeForBucket(b, outcome, now) {
+      let n = 0;
+      for (const x of items.values()) {
+        if (x.gate !== "capability_request" || x.status !== "open") continue;
+        if (x.detail.topic_id !== b.topicId || x.detail.gap_type !== b.gapType || x.detail.widget_group !== b.widgetGroup) continue;
+        Object.assign(x, { status: OUTCOME_STATUS[outcome], outcome, outcomeAt: now, decidedBy: SYSTEM }, outcome === "seen" ? {} : { decidedAt: now });
+        n++;
+      }
+      return n;
     },
   };
 }
 
-const toItem = (x: any): InboxItem => ({ id: x.id, projectId: x.project_id, gate: x.gate, detail: x.detail, resume: x.resume, status: x.status, runKind: x.run_kind, runId: x.run_id, createdAt: x.created_at, expiresAt: x.expires_at, ...(x.decided_at ? { decidedAt: x.decided_at } : {}), ...(x.decided_by ? { decidedBy: x.decided_by } : {}) });
+const toItem = (x: any): InboxItem => ({ id: x.id, projectId: x.project_id, gate: x.gate, detail: x.detail, resume: x.resume, status: x.status, runKind: x.run_kind, runId: x.run_id, createdAt: x.created_at, expiresAt: x.expires_at, ...(x.decided_at ? { decidedAt: x.decided_at } : {}), ...(x.decided_by ? { decidedBy: x.decided_by } : {}), ...(x.outcome ? { outcome: x.outcome } : {}), ...(x.outcome_at ? { outcomeAt: x.outcome_at } : {}) });
+const NO_EXPIRY = [...NO_EXPIRY_GATES];
 
-export function pgInboxStore(pool: pg.Pool): InboxStore {
+export function pgInboxStore(pool: pg.Pool): InboxStore & OutcomeStore {
   return {
     async open(i) {
       const parsed = GatePayload.parse({ gate: i.gate, detail: i.detail, resume: i.resume });
@@ -59,6 +81,14 @@ export function pgInboxStore(pool: pg.Pool): InboxStore {
     async get(p, id) { const r = await pool.query("SELECT * FROM app.inbox_items WHERE project_id = $1 AND id = $2", [p, id]); return r.rows[0] ? toItem(r.rows[0]) : undefined; },
     async decide(p, id, status, by, now) { return ((await pool.query("UPDATE app.inbox_items SET status = $3, decided_by = $4, decided_at = $5 WHERE project_id = $1 AND id = $2 AND status = 'open'", [p, id, status, by, now])).rowCount ?? 0) === 1; },
     async reopen(p, id) { await pool.query("UPDATE app.inbox_items SET status = 'open', decided_at = NULL, decided_by = NULL WHERE project_id = $1 AND id = $2", [p, id]); },
-    async expireDue(now) { return (await pool.query("UPDATE app.inbox_items SET status = 'expired', decided_at = $1 WHERE status = 'open' AND expires_at <= $1 RETURNING *", [now])).rows.map(toItem); },
+    async expireDue(now) { return (await pool.query("UPDATE app.inbox_items SET status = 'expired', decided_at = $1 WHERE status = 'open' AND expires_at <= $1 AND gate <> ALL($2::text[]) RETURNING *", [now, NO_EXPIRY])).rows.map(toItem); },
+    async setOutcomeForBucket(b, outcome, now) {
+      const r = await pool.query(
+        `UPDATE app.inbox_items SET outcome = $4, outcome_at = $5, decided_by = 'system', status = $6${outcome === "seen" ? "" : ", decided_at = $5"}
+         WHERE gate = 'capability_request' AND status = 'open' AND detail->>'topic_id' = $1 AND detail->>'gap_type' = $2 AND detail->>'widget_group' = $3`,
+        [b.topicId, b.gapType, b.widgetGroup, outcome, now, OUTCOME_STATUS[outcome]],
+      );
+      return r.rowCount ?? 0;
+    },
   };
 }

@@ -20,6 +20,7 @@ export const InboxItemSchema = z.object({
   createdAt: isoDate, expiresAt: isoDate, decidedAt: isoDate.optional(),
   decidedBy: z.enum(["you", "someone_else", "wisentry"]).optional(),
   cost: z.object({ estimateUsd: z.number().nonnegative().nullable(), dayLeftUsd: z.number().nonnegative().nullable() }).strict().optional(),
+  outcome: z.enum(["seen", "not_planned", "added"]).optional(),
 });
 export const InboxListSchema = z.object({ items: z.array(InboxItemSchema) });
 /** The answer to `POST /api/inbox/:id/decide`. */

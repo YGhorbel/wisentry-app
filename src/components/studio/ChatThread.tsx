@@ -1,5 +1,6 @@
 "use client";
 
+import type { InboxItem } from "@/lib/dashboard/inbox";
 import type { RunRow } from "@/lib/studio";
 import { progressOf, userTextOf, type StudioUIMessage } from "@/lib/studio/chat-parts";
 import { AnswerState } from "./AnswerStates";
@@ -20,10 +21,12 @@ type Props = {
   busy?: boolean;
   /** Run summary per agent message id, shown as a footer. */
   runs?: Record<string, RunRow>;
+  /** The project's inbox, for the gap rows' request state (Q3, #265). */
+  inbox?: readonly InboxItem[];
 };
 
 /** Messages as a polite live log, each through `MessageParts` (founder chat step 4). */
-export function ChatThread({ messages, openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, runs }: Props) {
+export function ChatThread({ messages, openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, runs, inbox }: Props) {
   const last = messages.at(-1);
   // A step 5 answer shows its own progress line (or the whole answer) in its bubble, so the chart loading line stays out of the way.
   const ownProgress =
@@ -59,6 +62,7 @@ export function ChatThread({ messages, openPanelItemId, onToggleCard, onApproval
             busy={busy}
             streaming={busy && m === last}
             footer={run ? <RunFooter run={run} /> : undefined}
+            inbox={inbox}
           />
         );
       })}

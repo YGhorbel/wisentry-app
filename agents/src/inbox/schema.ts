@@ -21,10 +21,24 @@ export const GatePayload = z.object({ gate: Gate, detail: Detail, resume: Resume
 export type GatePayload = z.infer<typeof GatePayload>;
 export type ActionId = z.infer<typeof Action>;
 export type InboxStatus = "open" | "approved" | "declined" | "expired" | "cancelled";
-export type InboxItem = GatePayload & { id: string; projectId: string; status: InboxStatus; runKind: string; runId: string; createdAt: Date; expiresAt: Date; decidedAt?: Date; decidedBy?: string };
+/**
+ * Q3 (#265): what the team did with a capability_request, set by Wisentry only and never text. `seen` keeps the item open (the founder
+ * can still withdraw it); `not_planned` closes it as cancelled, so the founder may ask again; `added` closes it as approved.
+ */
+export const CAPABILITY_OUTCOMES = ["seen", "not_planned", "added"] as const;
+export type CapabilityOutcome = (typeof CAPABILITY_OUTCOMES)[number];
+export type InboxItem = GatePayload & {
+  id: string; projectId: string; status: InboxStatus; runKind: string; runId: string; createdAt: Date; expiresAt: Date; decidedAt?: Date; decidedBy?: string;
+  outcome?: CapabilityOutcome; outcomeAt?: Date;
+};
 
 const suffix = () => { const a = "abcdefghijklmnopqrstuvwxyz0123456789"; let s = ""; for (let i = 0; i < 20; i++) s += a[Math.floor(Math.random() * a.length)]; return s; };
 export const newInboxId = (): string => `inb_${suffix()}`;
 export const INBOX_ID = /^inb_[a-z0-9]{20}$/;
 /** An open item that nobody decides is closed after this long (and the run it waits for is cancelled). */
 export const ITEM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Q3: gates the reaper never expires. A request to the team waits for no run; only the founder (withdraw) or an outcome closes it. */
+export const NO_EXPIRY_GATES: ReadonlySet<GatePayload["gate"]> = new Set(["capability_request"]);
+/** True when the item is past its time. Always false for a NO_EXPIRY_GATES item. */
+export const isPastTime = (i: Pick<InboxItem, "gate" | "expiresAt">, now: Date): boolean =>
+  !NO_EXPIRY_GATES.has(i.gate) && i.expiresAt.getTime() <= now.getTime();

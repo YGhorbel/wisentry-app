@@ -52,6 +52,40 @@ describe("composeDigest", () => {
     expect(all).not.toContain("$");
   });
 
+  describe("requests to the team (Q3, #265)", () => {
+    const req = (over: Partial<InboxItem> = {}) => item({
+      gate: "capability_request", runKind: "chat_capability",
+      detail: { topic_id: "pricing", gap_type: "not_known_yet", widget_group: "none", closest_widget_id: "none", reason: "no_match" },
+      resume: { kind: "none", actions: ["dismiss"] }, ...over,
+    });
+
+    it("lists an open request under its own section, never under Waiting for your answer", () => {
+      const d = composeDigest({ inbox: [item(), req()], alerts: [], now })!;
+      const [waiting, requests] = d.text.split("Your requests to the team");
+      expect(requests).toContain("Your request to the team is open (since 2026-11-23)");
+      expect(waiting).toContain("Waiting for your answer (1)");
+      expect(waiting).not.toContain("request");
+      expect(d.text).toContain("Your requests to the team (1)");
+      expect(d.counts).toEqual({ waiting: 1, alerts: 0 });
+    });
+
+    it("says the team has seen a request, from the outcome enum only", () => {
+      const d = composeDigest({ inbox: [item(), req({ outcome: "seen", outcomeAt: now })], alerts: [], now })!;
+      expect(d.text).toContain("The team has seen your request (since 2026-11-23)");
+      expect(d.text).not.toContain("is open");
+    });
+
+    it("an open request alone sends no digest: the founder owes no answer", () => {
+      expect(composeDigest({ inbox: [req()], alerts: [], now })).toBeNull();
+    });
+
+    it("a closed request is not listed, and nothing from its detail reaches the mail", () => {
+      const d = composeDigest({ inbox: [req({ status: "declined" }), req({ status: "approved", outcome: "added" }), req()], alerts: [alert()], now })!;
+      expect(d.text).toContain("Your requests to the team (1)");
+      for (const leak of ["pricing", "not_known_yet", "no_match", "chat_capability", "inb_"]) expect(d.text).not.toContain(leak);
+    });
+  });
+
   it("caps the rows per section and says how many more", () => {
     const many = Array.from({ length: 12 }, (_, i) => alert({ id: `alr_${String(i).padStart(20, "0")}` }));
     const d = composeDigest({ inbox: [], alerts: many, now })!;
