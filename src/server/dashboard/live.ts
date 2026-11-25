@@ -101,7 +101,7 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
   const core: CoreView = {
     brand: { ...BRAND, name: brand.name, domain, website: `https://${domain}`, description: "", org: "", lastUpdatedAt: new Date().toISOString() },
     models: MODELS.map((m) => ({ id: m.id, label: m.label })),
-    competitors: r.data.entities.filter((e) => e.kind === "competitor" && e.enabled).map((e) => ({ name: e.name, domain: e.domains[0] ?? "" })),
+    competitors: r.data.entities.filter((e) => e.kind === "competitor" && e.enabled).map((e) => ({ id: e.id, name: e.name, domain: e.domains[0] ?? "" })),
   };
   const prompts: PromptRow[] = r.data.prompts.map((p) => ({ id: p.id, text: p.text, tags: p.tags, enabled: p.enabled, visibility: 0, mentions: 0, sentiment: 0, position: 0, series: [], byModel: { ...zeroByModel } }));
   return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))] } };

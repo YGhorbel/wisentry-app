@@ -29,3 +29,9 @@ export async function savePrompt(input: Omit<Extract<ActionInput, { type: "saveP
 export async function setPromptEnabled(id: string, enabled: boolean): Promise<ActionResult> {
   return run({ type: "setPrompt", id, enabled });
 }
+export async function addPageWatch(entityId: string, url: string): Promise<ActionResult> {
+  return run({ type: "addWatch", entityId, url });
+}
+export async function removePageWatch(id: string): Promise<ActionResult> {
+  return run({ type: "removeWatch", id });
+}

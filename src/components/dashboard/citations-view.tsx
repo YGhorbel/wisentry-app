@@ -1,32 +1,23 @@
 "use client";
 
-import { IconAlertTriangle, IconChevronDown, IconExternalLink, IconInfoCircle, IconPlus, IconArrowDownRight } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown, IconExternalLink, IconPlus, IconArrowDownRight } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
-import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
 import { Badge } from "@/components/shadcn/badge";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
+import { type ChartConfig } from "@/components/shadcn/chart";
 import { Input } from "@/components/shadcn/input";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import {
   CITATION_CATEGORIES,
   CITATION_CATEGORY_META,
-  CITATION_CONTENT_GAPS,
-  CITATION_DOMAINS,
-  CITATION_GOOGLE_SHOPPING,
   CITATION_PAGE_TYPE_META,
   CITATION_PAGE_TYPES,
-  CITATION_SUBREDDITS,
-  CITATION_URLS,
-  CITATION_WHATS_CHANGED,
-  citationCategoryTrend,
-  citationPageTypeTrend,
-  totalCitationCount,
   type CitationCategoryKey,
   type CitationPageTypeKey,
 } from "@/lib/dashboard/content";
+import type { Sourced, SourcesView } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
+import { StackedShareChart, StatCard, UnderlineTabs, stripUrl } from "./citations-parts";
 import { ChartFilters, FilterBar, PageHeader, Panel } from "./chrome";
-import { useDashFilters } from "./shell";
+import { SourcedState } from "./sourced-state";
 
 type ChangeTab = "new_pages" | "dropped_pages" | "new_domains" | "dropped_domains";
 
@@ -37,13 +28,43 @@ const CHANGE_TABS: { key: ChangeTab; label: string }[] = [
   { key: "dropped_domains", label: "Dropped Domains" },
 ];
 
+/** `value` comes from the server load: undefined means loading, and the state wrapper shows empty, error or SAMPLE/Live. */
 export function CitationsView({
+  value,
   embedded = false,
+  isSample = true,
+  onRetry,
 }: {
+  value: Sourced<SourcesView> | undefined;
   embedded?: boolean;
+  /** Defaults to true so the SAMPLE label is never lost. */
+  isSample?: boolean;
   promptId?: string | null;
+  onRetry?: () => void;
 }) {
-  const { range } = useDashFilters();
+  return (
+    <>
+      {!embedded ? (
+        <PageHeader
+          title="Citations"
+          subtitle="See which sources LLMs cite when responding to your prompts."
+          info={`Competitor domains are the ones in settings.${isSample ? " Sample data." : ""}`}
+        >
+          <FilterBar />
+        </PageHeader>
+      ) : (
+        <div className="flex justify-end">
+          <ChartFilters modelId="sources-citations-model" rangeId="sources-citations-range" compact />
+        </div>
+      )}
+      <SourcedState value={value} onRetry={onRetry}>
+        {(data) => <CitationsBody data={data} />}
+      </SourcedState>
+    </>
+  );
+}
+
+function CitationsBody({ data }: { data: SourcesView }) {
   const [domainCategory, setDomainCategory] = useState("all");
   const [domainQuery, setDomainQuery] = useState("");
   const [urlCategory, setUrlCategory] = useState("all");
@@ -53,10 +74,10 @@ export function CitationsView({
   const [expandedSub, setExpandedSub] = useState<string | null>(null);
   const [shoppingFilter, setShoppingFilter] = useState<"all" | "brand" | "competitor">("all");
 
-  const totalCitations = totalCitationCount();
-  const brandShare = Math.round((CITATION_DOMAINS.find((item) => item.domain === "lumen.example")?.share ?? 0) * 100);
-  const categorySeries = citationCategoryTrend(range);
-  const pageTypeSeries = citationPageTypeTrend(range);
+  const totalCitations = data.domains.reduce((sum, item) => sum + item.count, 0);
+  const brandShare = Math.round(data.domains.filter((item) => item.category === "brand").reduce((sum, item) => sum + item.share, 0) * 100);
+  const categorySeries = data.categoryTrend;
+  const pageTypeSeries = data.pageTypeTrend;
 
   const categoryConfig = useMemo(
     () =>
@@ -80,13 +101,13 @@ export function CitationsView({
     [],
   );
 
-  const domains = CITATION_DOMAINS.filter((item) => {
+  const domains = data.domains.filter((item) => {
     if (domainCategory !== "all" && item.category !== domainCategory) return false;
     if (!domainQuery) return true;
     return item.domain.includes(domainQuery.toLowerCase());
   });
 
-  const urls = CITATION_URLS.filter((item) => {
+  const urls = data.urls.filter((item) => {
     if (urlCategory !== "all" && item.category !== urlCategory) return false;
     if (urlPageType !== "all" && item.pageType !== urlPageType) return false;
     if (!urlQuery) return true;
@@ -94,14 +115,14 @@ export function CitationsView({
     return item.title.toLowerCase().includes(q) || item.domain.includes(q) || item.url.toLowerCase().includes(q);
   });
 
-  const shoppingProducts = CITATION_GOOGLE_SHOPPING.shopping.products.filter(
+  const shoppingProducts = data.googleShopping.shopping.products.filter(
     (item) => shoppingFilter === "all" || item.attribution === shoppingFilter || (shoppingFilter === "competitor" && item.attribution === "competitor"),
   );
 
   const changeRows = (() => {
     switch (changeTab) {
       case "new_pages":
-        return CITATION_WHATS_CHANGED.newUrls.map((item) => ({
+        return data.whatsChanged.newUrls.map((item) => ({
           id: item.url,
           label: stripUrl(item.url),
           detail: `0 → ${item.count} citations across ${item.promptCount} prompts`,
@@ -109,7 +130,7 @@ export function CitationsView({
           tone: "new" as const,
         }));
       case "dropped_pages":
-        return CITATION_WHATS_CHANGED.droppedUrls.map((item) => ({
+        return data.whatsChanged.droppedUrls.map((item) => ({
           id: item.url,
           label: stripUrl(item.url),
           detail: `${item.previousCount} → ${item.currentCount} citations`,
@@ -117,7 +138,7 @@ export function CitationsView({
           tone: "drop" as const,
         }));
       case "new_domains":
-        return CITATION_WHATS_CHANGED.newDomains.map((item) => ({
+        return data.whatsChanged.newDomains.map((item) => ({
           id: item.domain,
           label: item.domain,
           detail: `${item.count} citations in the current period`,
@@ -125,7 +146,7 @@ export function CitationsView({
           tone: "new" as const,
         }));
       case "dropped_domains":
-        return CITATION_WHATS_CHANGED.droppedDomains.map((item) => ({
+        return data.whatsChanged.droppedDomains.map((item) => ({
           id: item.domain,
           label: item.domain,
           detail: `${item.previousCount} citations last period, none now`,
@@ -136,21 +157,7 @@ export function CitationsView({
   })();
 
   return (
-    <>
-      {!embedded ? (
-        <PageHeader
-          title="Citations"
-          subtitle="See which sources LLMs cite when responding to your prompts."
-          info="Competitor domains are the ones in settings. Sample data."
-        >
-          <FilterBar />
-        </PageHeader>
-      ) : (
-        <div className="flex justify-end">
-          <ChartFilters modelId="sources-citations-model" rangeId="sources-citations-range" compact />
-        </div>
-      )}
-
+    <div className="flex flex-col gap-4 md:gap-6">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         <StatCard
           title="Brand citation share"
@@ -160,7 +167,7 @@ export function CitationsView({
         <StatCard
           title="Unique domains"
           tip="Distinct domains cited across prompt evaluations in this period."
-          value={CITATION_DOMAINS.length.toLocaleString()}
+          value={data.domains.length.toLocaleString()}
         />
         <StatCard
           title="Total citations"
@@ -239,7 +246,7 @@ export function CitationsView({
 
         <Panel title="Content gaps" extra={<span className="text-xs text-muted-foreground">competitors cited, brand not</span>}>
           <ul className="flex flex-col">
-            {CITATION_CONTENT_GAPS.map((prompt) => (
+            {data.contentGaps.map((prompt) => (
               <li key={prompt.id} className="flex items-start gap-2 border-t border-border/60 py-2 first:border-0">
                 <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
                 <span className="min-w-0">
@@ -359,20 +366,20 @@ export function CitationsView({
       >
         <div className="mb-3 flex flex-wrap gap-4 text-sm">
           <span>
-            <b className="tabular-nums">{CITATION_GOOGLE_SHOPPING.shopping.totalCitations}</b> product inclusions
+            <b className="tabular-nums">{data.googleShopping.shopping.totalCitations}</b> product inclusions
           </span>
           <span>
-            Brand <b className="tabular-nums">{CITATION_GOOGLE_SHOPPING.shopping.brandCount}</b>
+            Brand <b className="tabular-nums">{data.googleShopping.shopping.brandCount}</b>
           </span>
           <span>
-            Competitor <b className="tabular-nums">{CITATION_GOOGLE_SHOPPING.shopping.competitorCount}</b>
+            Competitor <b className="tabular-nums">{data.googleShopping.shopping.competitorCount}</b>
           </span>
         </div>
         <UnderlineTabs
           tabs={[
-            { key: "all", label: `All (${CITATION_GOOGLE_SHOPPING.shopping.productCounts.all})` },
-            { key: "brand", label: `Brand (${CITATION_GOOGLE_SHOPPING.shopping.productCounts.brand})` },
-            { key: "competitor", label: `Competitor (${CITATION_GOOGLE_SHOPPING.shopping.productCounts.competitor})` },
+            { key: "all", label: `All (${data.googleShopping.shopping.productCounts.all})` },
+            { key: "brand", label: `Brand (${data.googleShopping.shopping.productCounts.brand})` },
+            { key: "competitor", label: `Competitor (${data.googleShopping.shopping.productCounts.competitor})` },
           ]}
           activeKey={shoppingFilter}
           onSelect={setShoppingFilter}
@@ -399,7 +406,7 @@ export function CitationsView({
         <div className="mt-4 border-t border-border pt-3">
           <p className="mb-2 text-xs font-medium text-muted-foreground">Related search queries</p>
           <ul className="flex flex-col gap-1.5">
-            {CITATION_GOOGLE_SHOPPING.search.queries.map((q) => (
+            {data.googleShopping.search.queries.map((q) => (
               <li key={q.query} className="flex justify-between gap-3 text-sm">
                 <span className="truncate">{q.query}</span>
                 <span className="tabular-nums text-muted-foreground">{q.count}</span>
@@ -411,7 +418,7 @@ export function CitationsView({
 
       <Panel title="Reddit" extra={<span className="text-xs text-muted-foreground">Top cited subreddits</span>}>
         <ul className="flex flex-col">
-          {CITATION_SUBREDDITS.map((sub) => {
+          {data.subreddits.map((sub) => {
             const open = expandedSub === sub.name;
             return (
               <li key={sub.name} className="border-t border-border/60 first:border-0">
@@ -448,97 +455,6 @@ export function CitationsView({
           })}
         </ul>
       </Panel>
-    </>
+    </div>
   );
-}
-
-function StatCard({
-  title,
-  tip,
-  value,
-  className,
-}: {
-  title: string;
-  tip: string;
-  value: string;
-  className?: string;
-}) {
-  return (
-    <Panel className={className}>
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {title}
-        <Tooltip>
-          <TooltipTrigger render={<IconInfoCircle className="size-3.5 cursor-help" aria-label={`About ${title}`} />} />
-          <TooltipContent className="max-w-xs text-sm font-normal">{tip}</TooltipContent>
-        </Tooltip>
-      </p>
-      <p className="text-3xl font-bold tabular-nums">{value}</p>
-    </Panel>
-  );
-}
-
-function UnderlineTabs<T extends string>({
-  tabs,
-  activeKey,
-  onSelect,
-}: {
-  tabs: readonly { key: T; label: string }[];
-  activeKey: T | string;
-  onSelect: (key: T) => void;
-}) {
-  return (
-    <nav className="-mb-px flex gap-4 overflow-x-auto border-b border-border" aria-label="Tabs">
-      {tabs.map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          onClick={() => onSelect(key)}
-          className={cn(
-            "shrink-0 cursor-pointer whitespace-nowrap border-b-2 pb-2.5 text-xs font-medium transition-colors",
-            activeKey === key
-              ? "border-foreground text-foreground"
-              : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-          )}
-        >
-          {label}
-        </button>
-      ))}
-    </nav>
-  );
-}
-
-function StackedShareChart({
-  data,
-  config,
-  keys,
-}: {
-  data: Array<Record<string, string | number>>;
-  config: ChartConfig;
-  keys: string[];
-}) {
-  return (
-    <ChartContainer config={config} className="aspect-auto h-full w-full">
-      <AreaChart accessibilityLayer data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-        <CartesianGrid vertical={false} />
-        <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={28} tickMargin={8} />
-        <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
-        {keys.map((key) => (
-          <Area
-            key={key}
-            dataKey={key}
-            type="monotone"
-            stackId="1"
-            stroke={`var(--color-${key})`}
-            fill={`var(--color-${key})`}
-            fillOpacity={0.35}
-            isAnimationActive={false}
-          />
-        ))}
-      </AreaChart>
-    </ChartContainer>
-  );
-}
-
-function stripUrl(url: string) {
-  return url.replace(/^https?:\/\//, "").replace(/^www\./, "");
 }

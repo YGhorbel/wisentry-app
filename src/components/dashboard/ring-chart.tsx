@@ -42,7 +42,7 @@ export function RingChart({
           className="relative mx-auto"
           style={{ width: "min(100cqw, 100cqh)", height: "min(100cqw, 100cqh)" }}
         >
-          <ChartContainer config={{}} className="aspect-square! size-full justify-stretch">
+          <ChartContainer config={{}} aria-hidden="true" className="aspect-square! size-full justify-stretch">
             <PieChart>
               <Pie
                 data={slices}
@@ -83,8 +83,15 @@ export function RingChart({
           </div>
         </div>
       </div>
+      <ul className="sr-only">
+        {slices.map((slice) => (
+          <li key={slice.name}>
+            {slice.name}: {percent(slice.value, total)}
+          </li>
+        ))}
+      </ul>
       {legend.length > 0 ? (
-        <ul className="hidden min-w-0 flex-1 divide-y text-sm @min-[300px]/ring:block">
+        <ul aria-hidden="true" className="hidden min-w-0 flex-1 divide-y text-sm @min-[300px]/ring:block">
           {legend.map((slice) => (
             <li key={slice.name} className="flex items-center gap-2 py-1.5">
               <span className="size-2.5 shrink-0 rounded-[3px]" style={{ background: slice.color }} />

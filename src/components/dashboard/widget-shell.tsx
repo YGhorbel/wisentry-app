@@ -27,7 +27,7 @@ export function WidgetShell({
     <WidgetFitRoot
       className={cn(
         "rounded-xl border border-border bg-background shadow-sm transition-[box-shadow,ring-color] duration-150",
-        editing && "ring-1 ring-dashed ring-border",
+        editing && "outline-dashed outline-1 outline-border",
         limit === "min" && "ring-2 ring-amber-400/80",
         limit === "max" && "ring-2 ring-sky-400/80",
       )}

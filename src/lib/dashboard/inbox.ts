@@ -28,3 +28,8 @@ export type InboxDecision = { status: "approved" | "declined" };
 /** Plain labels for the buttons and gates, so the page does not invent wording. */
 export const INBOX_GATE_LABEL: Record<InboxGate, string> = { quote: "Approve the cost of this run", monthly_cap: "Monthly limit reached", brief_change: "Review a change to your Brief", alert: "Something moved" };
 export const INBOX_ACTION_LABEL: Record<InboxAction, string> = { approve: "Approve", decline: "Decline", raise_limit: "Raise the limit", wait: "Wait until next month", acknowledge: "Got it", dismiss: "Dismiss" };
+
+/** Readable names for the detail keys the three producers write. An unknown key is shown as it is. */
+export const INBOX_DETAIL_LABEL: Record<string, string> = { calls: "Model calls", usd: "Estimated cost", mode: "Mode", rule: "Rule", before: "Before", after: "After", reason: "Reason", raiseUsd: "Amount to add" };
+/** Detail keys whose number is dollars. */
+export const INBOX_DETAIL_MONEY: readonly string[] = ["usd", "raiseUsd"];

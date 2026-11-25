@@ -37,8 +37,11 @@ const LINK_CLASS = "text-muted-foreground hover:text-foreground hover:underline"
 export function VisibilityView({
   embedded = false,
   promptId = null,
+  isSample = true,
 }: {
   embedded?: boolean;
+  /** Defaults to true so the SAMPLE label is never lost. */
+  isSample?: boolean;
   promptId?: string | null;
 }) {
   const { model, range } = useDashFilters();
@@ -75,7 +78,7 @@ export function VisibilityView({
         <PageHeader
           title="Visibility"
           subtitle="See how LLMs are evaluating prompts related to your brand."
-          info="Visibility is the share of answers to that prompt that mention Lumen. Sample data."
+          info={`Visibility is the share of answers to that prompt that mention Lumen.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar search={query} onSearch={setQuery} placeholder="Search prompts" />
         </PageHeader>

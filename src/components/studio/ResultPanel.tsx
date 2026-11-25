@@ -4,6 +4,7 @@ import { forwardRef, type KeyboardEvent } from "react";
 import { z } from "zod";
 import { Button } from "@/components/shadcn/button";
 import { ShareDataSchema, type PanelItem } from "@/lib/studio";
+import { PinControl } from "./PinControl";
 import { SampleBadge } from "./SampleBadge";
 
 const SeriesSchema = z.strictObject({ series: z.array(z.strictObject({ name: z.string().min(1), value: z.number().min(0) })) });
@@ -61,8 +62,9 @@ export function ResultBody({ item, titleId, back }: { item: PanelItem; titleId?:
           {item.refreshedAt.slice(0, 16).replace("T", " ")} UTC
         </time>
       </p>
+      <PinControl key={item.id} item={item} />
       <div className="flex flex-wrap items-center gap-2">
-        {["Pin", "Save", "Schedule"].map((label) => (
+        {["Save", "Schedule"].map((label) => (
           <Button key={label} type="button" variant="outline" disabled className="min-h-11 sm:min-h-8">
             {label}
           </Button>

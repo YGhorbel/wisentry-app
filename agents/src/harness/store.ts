@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+/**
+ * H1 (ADR #158 D1): the run record for every Mastra workflow run. Ids, enums, numbers and times only: never page text, model output, emails or
+ * idea text. Both stores validate every write with the schemas below, so a message or a free-text label cannot reach a row.
+ * run_steps rows are kept 30 days (founder decision, 2026-11-18), swept in-process on the startSweeper pattern by H3, never by a cron job.
+ */
+export const RUN_STEPS_RETENTION_DAYS = 30;
+
+export const RUN_TRIGGERS = ["schedule", "founder", "resume", "orchestrator", "dev"] as const;
+export const RUN_STATUSES = ["running", "suspended", "success", "failed", "cancelled", "abandoned"] as const;
+/** Mastra's StepResult statuses (`@mastra/core` workflows/types.d.ts). */
+export const STEP_STATUSES = ["success", "failed", "suspended", "running", "waiting", "paused", "skipped", "canceled"] as const;
+export type RunTrigger = (typeof RUN_TRIGGERS)[number];
+export type RunStatus = (typeof RUN_STATUSES)[number];
+export type StepStatus = (typeof STEP_STATUSES)[number];
+
+const Id = z.string().min(1).max(200);
+/** A P1 reason id (reasons.ts), the same pattern the database CHECK holds. */
+const ReasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,59}$/, "a reason id, never text");
+/** A reason id or an `Error.name`: never an error message. */
+const ErrorCode = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,79}$/, "an error code, never a message");
+/** A registry id (registry/schema.ts). */
+const SourceId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$/, "a registry id, never text");
+const Count = z.number().int().nonnegative();
+const Usd = z.number().finite().nonnegative();
+
+export const RunCounts = z.object({ reasons: z.record(ReasonCode, Count).optional(), sources: z.record(SourceId, Count).optional() }).strict();
+export type RunCounts = z.infer<typeof RunCounts>;
+
+export const RunStart = z.object({
+  runId: Id, projectId: Id, workflowId: Id, runKind: z.string().min(1).max(40), trigger: z.enum(RUN_TRIGGERS),
+  parentRunId: Id.optional(), moduleRunId: Id.optional(), quoteUsd: Usd.optional(), ceilingUsd: Usd.optional(), startedAt: z.date(),
+}).strict();
+export type RunStart = z.infer<typeof RunStart>;
+
+/** What a finished (or suspended) run writes. `running` is not a finish; `suspended` keeps no end time. */
+export const RunFinish = z.object({
+  status: z.enum(RUN_STATUSES).exclude(["running"]), stopReason: ReasonCode.optional(), counts: RunCounts.optional(), finishedAt: z.date(),
+}).strict();
+export type RunFinish = z.infer<typeof RunFinish>;
+
+export type RunRecord = RunStart & { status: RunStatus; stopReason?: string; counts: RunCounts; attempt: number; finishedAt?: Date };
+
+export const StepRow = z.object({
+  stepId: Id, attempt: z.number().int().min(1), status: z.enum(STEP_STATUSES), startedAt: z.date().optional(), endedAt: z.date().optional(), errorCode: ErrorCode.optional(),
+}).strict();
+export type StepRow = z.infer<typeof StepRow>;
+
+/** One run's spend, from the app.run_costs view (spend_events tagged with the workflow run id). */
+export type RunCost = { usd: number; inputTokens: number; outputTokens: number; modelCalls: number; pages: number; paidCalls: number };
+
+export const ProjectId = Id;
+export const ListOptions = z.object({ since: z.date().optional(), limit: z.number().int().min(1).max(500).optional() }).strict();
+export type ListOptions = z.infer<typeof ListOptions>;
+export const DEFAULT_LIST_LIMIT = 100;
+
+/** Every read and write is scoped by project: another project's run id reads as missing and is never changed. */
+export interface RunStore {
+  /** Inserts the `running` row at attempt 1. A second start of the same run id changes nothing. */
+  start(r: RunStart): Promise<{ created: boolean }>;
+  /** Writes the status, stop reason and counts. False when the project has no such run. */
+  finish(projectId: string, runId: string, f: RunFinish): Promise<boolean>;
+  /** A suspended (or still running) run starts again: status `running`, attempt + 1, no end time. False when it already ended or is not this project's. */
+  resume(projectId: string, runId: string): Promise<boolean>;
+  get(projectId: string, runId: string): Promise<RunRecord | undefined>;
+  /** Newest first, started at or after `since`. */
+  list(projectId: string, o?: ListOptions): Promise<RunRecord[]>;
+  /** Upserts by (run, step, attempt). Writes nothing when the project has no such run. */
+  putSteps(projectId: string, runId: string, steps: StepRow[]): Promise<void>;
+  /** In start order (steps with no start time last), then by step id. */
+  steps(projectId: string, runId: string): Promise<StepRow[]>;
+  cost(projectId: string, runId: string): Promise<RunCost | undefined>;
+}

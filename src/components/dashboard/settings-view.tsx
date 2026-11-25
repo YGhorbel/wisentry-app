@@ -5,6 +5,8 @@ import { useState } from "react";
 import { BRAND, COMPETITORS, MODELS, PROMPTS } from "@/lib/dashboard/data";
 import { sectionHref } from "@/lib/dashboard/sections";
 import { PageHeader, Panel } from "./chrome";
+import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
+import { WatchedPages, type WatchActions } from "./watched-pages";
 
 export function BrandSettings() {
   const [name, setName] = useState(BRAND.name);
@@ -29,7 +31,15 @@ export function BrandSettings() {
   );
 }
 
-export function CompetitorsSettings() {
+type CompetitorsProps = {
+  pageWatches?: Sourced<PageWatchView>;
+  /** Competitors with their entity ids (live only). Feeds the Add dialog and the names on each watch. */
+  competitors?: { id: string; name: string }[];
+  /** The page-watch writes. Left out, the list is read-only. */
+  watchActions?: WatchActions;
+};
+
+export function CompetitorsSettings({ pageWatches, competitors, watchActions }: CompetitorsProps = {}) {
   return (
     <>
       <PageHeader title="Competitors" subtitle="Companies counted against you in share of voice and the landscape." />
@@ -44,6 +54,11 @@ export function CompetitorsSettings() {
           ))}
         </ul>
       </Panel>
+      <WatchedPages
+        value={pageWatches}
+        {...(competitors ? { competitors, names: Object.fromEntries(competitors.map((c) => [c.id, c.name])) } : {})}
+        {...(watchActions ? { actions: watchActions } : {})}
+      />
     </>
   );
 }
@@ -54,6 +69,15 @@ export function PromptsSettings() {
     <>
       <PageHeader title="Prompts" subtitle="Questions the sample run evaluates." />
       <Note />
+      <p className="mb-3 text-sm">
+        <Link
+          href={sectionHref("searches", "prompt-research")}
+          className="inline-flex min-h-11 items-center underline hover:text-foreground"
+        >
+          Suggested by research
+        </Link>{" "}
+        <span className="text-muted-foreground">Questions ranked by Search Console signal, in Searches.</span>
+      </p>
       <Panel>
         <ul className="divide-y divide-line">
           {PROMPTS.map((prompt) => (
@@ -62,8 +86,9 @@ export function PromptsSettings() {
                 type="button"
                 role="switch"
                 aria-checked={enabled[prompt.id]}
+                aria-label={`Track prompt: ${prompt.text}`}
                 onClick={() => setEnabled((current) => ({ ...current, [prompt.id]: !current[prompt.id] }))}
-                className={`relative h-5 w-9 rounded-full ${enabled[prompt.id] ? "bg-azure" : "bg-line"}`}
+                className={`relative h-5 w-9 rounded-full after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${enabled[prompt.id] ? "bg-azure" : "bg-line"}`}
               >
                 <span className={`absolute top-0.5 size-4 rounded-full bg-white ${enabled[prompt.id] ? "left-4" : "left-0.5"}`} />
               </button>
@@ -98,8 +123,9 @@ export function LlmsSettings() {
                 type="button"
                 role="switch"
                 aria-checked={on[model.id]}
+                aria-label={`Include ${model.label}`}
                 onClick={() => setOn((current) => ({ ...current, [model.id]: !current[model.id] }))}
-                className={`relative h-5 w-9 rounded-full ${on[model.id] ? "bg-azure" : "bg-line"}`}
+                className={`relative h-5 w-9 rounded-full after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${on[model.id] ? "bg-azure" : "bg-line"}`}
               >
                 <span className={`absolute top-0.5 size-4 rounded-full bg-white ${on[model.id] ? "left-4" : "left-0.5"}`} />
               </button>

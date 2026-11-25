@@ -8,7 +8,7 @@ const MAX_ROWS_PER_TABLE = 50_000;
 
 /** Work that is still writing: a delete would be followed by new rows for a project that no longer exists. */
 export class RunInProgress extends Error { constructor() { super("a run is in progress for this project"); this.name = "RunInProgress"; } }
-const RUNNING: Array<[string, string]> = [["listener_runs", "running"], ["insight_runs", "running"], ["reports", "running"], ["vis_runs", "running"]];
+const RUNNING: Array<[string, string]> = [["listener_runs", "running"], ["insight_runs", "running"], ["reports", "running"], ["vis_runs", "running"], ["runs", "running"]];
 
 export type DeleteReceipt = { receiptId: number; counts: Record<string, number> };
 
@@ -26,9 +26,10 @@ export async function deleteProjectData(pool: pg.Pool, projectId: string, now: D
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`project:${projectId}`]);
     for (const [t, st] of RUNNING) if ((await c.query(`SELECT 1 FROM app.${t} WHERE project_id = $1 AND status = $2 LIMIT 1`, [projectId, st])).rowCount) throw new RunInProgress();
     receiptId = (await c.query("INSERT INTO app.data_requests (project_hash, kind, requested_at) VALUES ($1,'delete',$2) RETURNING id", [projectHash(projectId), now])).rows[0].id;
-    // The spend record is kept (the month's overall total must not drop when a project is deleted): its project id becomes an erased hash.
+    // The spend record is kept (the month's overall total must not drop when a project is deleted): its project id becomes an erased hash,
+    // and its link to the deleted workflow run (wf_run_id, 0035) is dropped.
     await c.query("SELECT set_config('app.erase_project', 'on', true)");
-    counts.spend_events = (await c.query("UPDATE app.spend_events SET project_id = 'erased:' || $2, run_id = 'erased' WHERE project_id = $1", [projectId, projectHash(projectId)])).rowCount ?? 0;
+    counts.spend_events = (await c.query("UPDATE app.spend_events SET project_id = 'erased:' || $2, run_id = 'erased', wf_run_id = NULL WHERE project_id = $1", [projectId, projectHash(projectId)])).rowCount ?? 0;
     await c.query("SELECT set_config('app.erase_project', 'off', true)");
     for (const t of PROJECT_TABLES) if (t !== "spend_events") counts[t] = (await c.query(`DELETE FROM app.${t} WHERE project_id = $1`, [projectId])).rowCount ?? 0;
     counts.chat_messages = (await c.query('DELETE FROM mastra.mastra_messages WHERE thread_id = $1', [ONBOARDING_THREAD(projectId)])).rowCount ?? 0;

@@ -6,8 +6,8 @@ import { ProjectPluginsTray } from "./ProjectPluginsTray";
 import { PromptChips } from "./PromptChips";
 
 /** Studio home. v1 has no agent behind it, so sending shows a fixed sample notice and makes no network call. */
-export function StudioHome() {
-  const [value, setValue] = useState("");
+export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
+  const [value, setValue] = useState(initialValue);
   const [notice, setNotice] = useState<string | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 

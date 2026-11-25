@@ -52,6 +52,8 @@ import { promptVisibilityRows, visibilityTotals } from "@/lib/dashboard/visibili
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { cn } from "@/lib/utils";
 import { ChartFilters, HeadlineCards, Mark, ModelGrid, Panel, Spark, TrendChart } from "./chrome";
+import { CompetitorChangesWidget } from "./competitor-changes";
+import { PersonaCardsWidget } from "./persona-cards";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
 import { VisibilityBar } from "./visibility-bar";
@@ -155,6 +157,10 @@ export function BoardWidget({ id }: { id: WidgetId }) {
       return <CrossWidget />;
     case "emerging":
       return <EmergingWidget />;
+    case "competitor-changes":
+      return <CompetitorChangesWidget />;
+    case "persona-cards":
+      return <PersonaCardsWidget />;
     default: {
       const _exhaustive: never = id;
       return _exhaustive;

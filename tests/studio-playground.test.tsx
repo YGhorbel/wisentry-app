@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import PlaygroundPage, { generateStaticParams } from "@/app/studio/p/[id]/page";
+import PlaygroundPage, { generateStaticParams, metadata } from "@/app/studio/p/[id]/page";
 import { PlaygroundView } from "@/components/studio/PlaygroundView";
 import { StudioShell } from "@/components/studio/StudioShell";
 import { SAMPLE_PLAYGROUND } from "@/lib/studio";
@@ -47,6 +47,10 @@ const view = () =>
 const card = () => screen.getByRole("button", { name: /Share of voice, 30 days/ });
 
 describe("studio playground (UI3)", () => {
+  it("keeps the playground route out of search indexes", () => {
+    expect(metadata.robots).toEqual({ index: false, follow: false });
+  });
+
   it("renders the sample messages, one result card and exactly one h1 with the title", () => {
     view();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
@@ -83,16 +87,67 @@ describe("studio playground (UI3)", () => {
     expect(document.activeElement).toBe(card());
   });
 
-  it("shows Pin, Save and Schedule disabled with a Coming later hint", () => {
+  it("keeps Save and Schedule disabled with a Coming later hint", () => {
     view();
     fireEvent.click(card());
     const panel = screen.getByRole("complementary", { name: "Result" });
-    for (const name of ["Pin", "Save", "Schedule"]) {
+    for (const name of ["Save", "Schedule"]) {
       expect((within(panel).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
     }
     expect(within(panel).getAllByText("Coming later").length).toBeGreaterThan(0);
   });
+});
 
+describe("pin to board (UI8)", () => {
+  const other: typeof SAMPLE_PLAYGROUND = {
+    ...SAMPLE_PLAYGROUND,
+    panelItems: SAMPLE_PLAYGROUND.panelItems.map((p) => ({ ...p, widgetId: "fanout" as const })),
+    messages: SAMPLE_PLAYGROUND.messages.map((m) => ({ ...m, resultCards: m.resultCards.map((c) => ({ ...c, widgetId: "fanout" as const })) })),
+  };
+  const open = (playground = other) => {
+    render(
+      <StudioShell>
+        <PlaygroundView playground={playground} />
+      </StudioShell>,
+    );
+    fireEvent.click(card());
+    return screen.getByRole("complementary", { name: "Result" });
+  };
+  beforeEach(() => localStorage.clear());
+
+  it("pins the result to the board, says so, labels it a local preview and shows the placeholder", () => {
+    const panel = open();
+    const pin = within(panel).getByRole("button", { name: "Pin to board" }) as HTMLButtonElement;
+    expect(pin.disabled).toBe(false);
+    expect(within(panel).getByText(/\[PLACEHOLDER: board pin upstream route\]/)).toBeTruthy();
+    expect(within(panel).getByText(/Local preview/)).toBeTruthy();
+    fireEvent.click(pin);
+    expect(within(panel).getByText(/Pinned to your board/)).toBeTruthy();
+    expect((within(panel).getByRole("button", { name: "Pinned" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(localStorage.getItem("wisentry.dash.myBoard.v3")).toContain("fanout");
+  });
+
+  it("says already on board for a widget the board has, and makes no fetch call", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    const panel = open(SAMPLE_PLAYGROUND);
+    fireEvent.click(within(panel).getByRole("button", { name: "Pin to board" }));
+    expect(within(panel).getByRole("status").textContent).toContain("Already on your board");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("shows a visible error when storage fails", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied");
+    });
+    const panel = open();
+    fireEvent.click(within(panel).getByRole("button", { name: "Pin to board" }));
+    expect(within(panel).getByRole("alert").textContent).toContain("Could not pin");
+    vi.restoreAllMocks();
+  });
+});
+
+describe("studio playground (UI3) continued", () => {
   it("sending appends the user message and the fixed sample reply with no fetch call", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);

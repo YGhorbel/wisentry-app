@@ -10,6 +10,7 @@ import { createRealListenerDeps } from "../listener/real";
 import { createListenerWorkflow } from "../listener/workflow";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { assertBedrockOnly, assertFreeChainsIndependent, assertJudgeIndependent, modelFor } from "../models";
+import { loadRegistry } from "../registry";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
@@ -29,6 +30,8 @@ import type { Mastra } from "@mastra/core/mastra";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
+import { resumeWithRecord, type RunRecordDeps } from "../harness/run-record";
+import { pgRunStore } from "../harness/store-pg";
 import { pgProjectStore } from "../projects/store";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
@@ -75,10 +78,13 @@ const config = readAgentsConfig(process.env);
 assertBedrockOnly(); // full AWS: a non-Bedrock model setting stops the server here
 assertJudgeIndependent();
 assertFreeChainsIndependent(); // MR1: no-op unless MODEL_PROVIDER_MODE=free
+loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated ok terms and any MCP server switched on
 
 // Every call is time-boxed (src/db.ts); the Mastra store gets its own pool so its memory reads obey the same limits.
 const pool = createPool(config.databaseUrl);
 const storage = createStorage(config.databaseUrl, { pool: createPool(config.databaseUrl) });
+// H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
+const rec: RunRecordDeps = { store: pgRunStore(pool) };
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
 const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"));
 const brief = createRealBriefDeps({ pool, spend: smallCallSpend });
@@ -89,12 +95,12 @@ const onboardingDeps = createRealOnboardingDeps({
   memory: new Memory({ storage, options: { lastMessages: 6 } }),
   agents: onboardingAgents,
   spend: smallCallSpend,
-  readSite: siteReader(createBriefFromSiteWorkflow(brief) as never),
+  readSite: siteReader(createBriefFromSiteWorkflow(brief, rec) as never),
 });
 const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
 const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
-const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps);
+const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps, rec);
 // Runs ask answer engines. Development uses the free stub; VIS_RUN_TYPE=internal_test (with keys, models and VIS_ALLOW_NEEDS_REVIEW=1) is the only way to a paid call.
 const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "internal_test" : "dev";
 const visTargets = buildTargets(process.env);
@@ -120,7 +126,7 @@ const inboxRoutes = insightDeps
       internalToken: config.internalToken,
       svc: {
         inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
-        resumeWorkflow: async (a) => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); },
+        resumeWorkflow: (a) => resumeWithRecord(rec, a, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
       },
       startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
     })
@@ -159,12 +165,12 @@ export const mastra = buildMastra({
     // Registered agents are callable through Mastra's own REST routes, which skip the Guide's guards and caps: Studio (dev) only.
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
-  visibility: { routes: visibilityRoutes, workflow: createVisibilityWorkflow(visRunDeps) },
+  visibility: { routes: visibilityRoutes, workflow: createVisibilityWorkflow(visRunDeps, rec) },
   reports: reportRoutes ? { routes: reportRoutes } : undefined,
-  listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps) } : undefined,
+  listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps, rec) } : undefined,
   insights: insightDeps
     ? {
-        workflows: createInsightWorkflows(insightDeps),
+        workflows: createInsightWorkflows(insightDeps, rec),
         // Registered agents are callable through Mastra's own REST routes without the run's request context and budget: Studio (dev) only.
         agents: studioUser ? { insightSegments: insightDeps.agents.segments, insightObjections: insightDeps.agents.objections, insightExplore: insightDeps.agents.explore, insightThemeLabeller: insightDeps.labeller, insightQuoteMiner: insightDeps.miner } : {},
       }
@@ -176,13 +182,13 @@ export const mastra = buildMastra({
   inbox: { routes: inboxRoutes },
   privacy: { routes: createPrivacyRoutes({ pool, internalToken: config.internalToken, remove: (p) => deleteProjectData(pool, p), exportData: (p, u) => exportProjectData(pool, p, u) }) },
   // The Search Console key is read per request, never at boot; with GSC_KEY_FILE unset the pull route answers "not_configured" and calls nothing.
-  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), production: process.env.DEPLOY_ENV === "production", pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, runners: { match: (i) => runPromptMatch({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), candidates: (i) => runPromptCandidates({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), leases: pgLeases(pool) }, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts), bingPullRun: createBingPullWorkflow(seoBingDeps) } } : {}) },
+  seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), production: process.env.DEPLOY_ENV === "production", pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, runners: { match: (i) => runPromptMatch({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), candidates: (i) => runPromptCandidates({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), leases: pgLeases(pool) }, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps, rec), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts, rec), bingPullRun: createBingPullWorkflow(seoBingDeps, rec) } } : {}) },
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8") }) },
-  monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps) } : undefined,
+  monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
-  pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps) } : {}) },
+  pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
   access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot

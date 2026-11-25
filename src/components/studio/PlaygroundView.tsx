@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/shadcn/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
-import type { PlaygroundMessage, PlaygroundView as Playground } from "@/lib/studio";
+import { SAMPLE_RUNS, type PlaygroundMessage, type PlaygroundView as Playground } from "@/lib/studio";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { ResultBody, ResultPanel } from "./ResultPanel";
@@ -21,6 +21,9 @@ export function PlaygroundView({ playground }: { playground: Playground & { samp
   const panelRef = useRef<HTMLElement>(null);
   const mobile = useIsMobile();
   const item = playground.panelItems.find((p) => p.id === openId) ?? null;
+  // No run record is linked to a message yet (ST4): the sample playground shows one illustrative footer.
+  const lastAgent = playground.messages.filter((m) => m.role === "agent").at(-1);
+  const sampleRuns = playground.sample && lastAgent ? { [lastAgent.id]: SAMPLE_RUNS.rows[1]! } : undefined;
 
   useEffect(() => {
     if (item && !mobile) panelRef.current?.focus();
@@ -57,6 +60,7 @@ export function PlaygroundView({ playground }: { playground: Playground & { samp
           <ChatThread
             messages={messages}
             openPanelItemId={openId}
+            runs={sampleRuns}
             onToggleCard={(panelItemId, el) => {
               if (openId === panelItemId) return close();
               opener.current = el;

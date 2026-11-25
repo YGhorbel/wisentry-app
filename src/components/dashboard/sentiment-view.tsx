@@ -2,9 +2,10 @@
 
 import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
-import { ANSWERS } from "@/lib/dashboard/content";
-import { PROMPTS, snapshot } from "@/lib/dashboard/data";
+import type { Answer } from "@/lib/dashboard/content";
+import { snapshot } from "@/lib/dashboard/data";
 import { FilterBar, ModelGrid, PageHeader, Panel } from "./chrome";
+import { deriveSentiment, deriveSentimentByModel } from "./sentiment-derive";
 import { useDashFilters } from "./shell";
 
 const SIDES = ["positive", "mixed", "neutral", "negative"] as const;
@@ -19,18 +20,28 @@ const SENTIMENT_COLORS: Record<(typeof SIDES)[number], string> = {
 export function SentimentView({
   embedded = false,
   promptId = null,
+  answers,
+  isSample = true,
 }: {
   embedded?: boolean;
   promptId?: string | null;
+  answers: Answer[];
+  /** True for the SAMPLE fallback (the default, so the label is never lost); false for live answers. */
+  isSample?: boolean;
 }) {
   const { model, range } = useDashFilters();
   const data = snapshot(range, model);
-  const brand = data.companies.find((company) => company.isBrand);
-  const score = Math.round((brand?.totals.sentiment ?? 0) * 100);
-  const counts = { positive: 248, neutral: 96, mixed: 71, negative: 40 };
-  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  const scopedAnswers = ANSWERS.filter((a) => !promptId || a.promptId === promptId);
-  const scopedPrompts = PROMPTS.filter((p) => p.enabled && (!promptId || p.id === promptId));
+  const scopedAnswers = answers.filter((a) => !promptId || a.promptId === promptId);
+  const { counts, total, score, byPrompt } = deriveSentiment(scopedAnswers);
+  const byModel = deriveSentimentByModel(scopedAnswers);
+
+  if (total === 0) {
+    return (
+      <Panel title="Sentiment">
+        <p className="text-sm text-muted-foreground">No answers to score yet</p>
+      </Panel>
+    );
+  }
 
   return (
     <>
@@ -38,7 +49,7 @@ export function SentimentView({
         <PageHeader
           title="Sentiment"
           subtitle="How AI answers describe your brand when they mention it."
-          info="Positive counts as 100, neutral and mixed as 50, negative as 0. Sample data."
+          info={`Positive counts as 100, neutral and mixed as 50, negative as 0.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar />
         </PageHeader>
@@ -88,7 +99,27 @@ export function SentimentView({
           </div>
         </Panel>
         <Panel title="Sentiment by model">
-          <ModelGrid companies={data.companies} metric="sentiment" />
+          {isSample ? (
+            <ModelGrid companies={data.companies} metric="sentiment" />
+          ) : (
+            <table className="w-full text-sm" data-testid="sentiment-by-model">
+              <tbody>
+                {byModel.map((row) => (
+                  <tr key={row.model} data-testid={`sbm-${row.model}`} className="border-t border-border first:border-t-0">
+                    <td className="py-2">{row.label}</td>
+                    {row.score === null ? (
+                      <td className="py-2 text-right text-muted-foreground">No answers yet</td>
+                    ) : (
+                      <>
+                        <td className="py-2 text-right tabular-nums">{row.score}</td>
+                        <td className="w-20 py-2 text-right tabular-nums text-muted-foreground">{row.total} answers</td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </Panel>
       </div>
       <div className="grid gap-4 md:grid-cols-2">
@@ -119,10 +150,10 @@ export function SentimentView({
             </tr>
           </thead>
           <tbody>
-            {scopedPrompts.map((prompt) => (
-              <tr key={prompt.id} className="border-t border-border">
-                <td className="py-2">{prompt.text}</td>
-                <td className="py-2 text-right tabular-nums">{Math.round(prompt.sentiment * 100)}</td>
+            {byPrompt.map((prompt) => (
+              <tr key={prompt.promptId} className="border-t border-border">
+                <td className="py-2">{prompt.prompt}</td>
+                <td className="py-2 text-right tabular-nums">{prompt.score}</td>
                 <td className="py-2 text-right tabular-nums text-muted-foreground">{prompt.mentions}</td>
               </tr>
             ))}

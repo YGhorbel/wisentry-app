@@ -17,12 +17,15 @@ import type { Clock } from "./freshness";
 import type { ListenerDeps } from "./state";
 import { pgListenerStore } from "./store-pg";
 
-const LINKUP_TYPES = ["forum", "community", "review", "news"] as const;
+export const LINKUP_TYPES = ["forum", "community", "review", "news"] as const;
+
+/** LISTENER_SOURCES lists `linkup` (comma separated, any case). */
+export const linkupWanted = (env: Record<string, string | undefined>): boolean =>
+  (env.LISTENER_SOURCES ?? "").split(",").map((x) => x.trim().toLowerCase()).includes("linkup");
 
 /** Off unless LISTENER_SOURCES lists `linkup`. A missing key prints one line and leaves Linkup off. Never logs the key. */
 export function linkupAdapters(env: Record<string, string | undefined>, clock: Clock): SourceAdapter[] {
-  const wanted = (env.LISTENER_SOURCES ?? "").split(",").map((x) => x.trim().toLowerCase());
-  if (!wanted.includes("linkup")) return [];
+  if (!linkupWanted(env)) return [];
   const key = linkupKeyFromEnv(env);
   if (!key) { console.warn("LINKUP_API_KEY is not set: Linkup source off"); return []; }
   const client = createLinkupClient({ key, prices: pricesFromEnv(env) });

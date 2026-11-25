@@ -14,6 +14,7 @@ export const PROJECT_TABLES = [
   "bing_links", "bing_sitemaps", "bing_rows", "bing_pulls",
   "gsc_prompt_matches", "gsc_inspections", "gsc_sitemaps", "gsc_rows", "gsc_pulls",
   "ai_referral_pulls", "ai_referral_daily", "ai_crawler_daily",
+  "run_steps", "runs",
   "spend_events", "spend_holds", "project_limits",
 ] as const;
 /** Large vector columns left out of an export. */

@@ -1,5 +1,6 @@
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { TurnInputSchema } from "./schema";
 import { completeTurn, prepareTurn, PreparedSchema, type Ctx, type Emit, type TurnDeps } from "./turn";
 
@@ -25,7 +26,7 @@ function writerEmit(w: Writer, signal?: AbortSignal): Emit {
 }
 
 /** `onboardingTurn`: prepare (guards, site read, understand, apply, plan) then complete (reply, finalize, save). */
-export function createOnboardingTurnWorkflow(deps: TurnDeps) {
+export function createOnboardingTurnWorkflow(deps: TurnDeps, rec?: RunRecordDeps) {
   const prepare = createStep({
     id: "prepare", inputSchema: Input, outputSchema: Mid,
     execute: async ({ inputData, writer, abortSignal }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, inputData.ctx as Ctx, inputData.input, writerEmit(writer as unknown as Writer, abortSignal))) }),
@@ -37,6 +38,6 @@ export function createOnboardingTurnWorkflow(deps: TurnDeps) {
       return { reply: r.reply, finalized: r.finalized };
     },
   });
-  return createWorkflow({ id: "onboardingTurn", inputSchema: Input, outputSchema: Out }).then(prepare).then(complete).commit();
+  return createWorkflow({ id: "onboardingTurn", inputSchema: Input, outputSchema: Out, options: runRecordOptions(rec, { runKind: "onboarding_turn", trigger: "founder" }) }).then(prepare).then(complete).commit();
 }
 export type OnboardingTurnWorkflow = ReturnType<typeof createOnboardingTurnWorkflow>;

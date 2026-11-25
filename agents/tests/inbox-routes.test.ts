@@ -34,7 +34,7 @@ describe("inbox routes", () => {
   it("decides an item, once", async () => {
     const m = await mk(); const { id } = await m.open();
     expect(await m.call("POST", `/inbox/${id}/decide`, { body: { action: "approve" }, params: { id } })).toMatchObject({ status: 200, body: { status: "approved" } });
-    expect(m.resumeWorkflow).toHaveBeenCalledWith({ workflowId: "insightExplore", runId: "wf", stepId: "quote", resumeData: { approve: true } });
+    expect(m.resumeWorkflow).toHaveBeenCalledWith({ projectId: "proj-a", workflowId: "insightExplore", runId: "wf", stepId: "quote", resumeData: { approve: true } });
     expect((await m.call("POST", `/inbox/${id}/decide`, { body: { action: "decline" }, params: { id } })).status).toBe(409);
   });
   it("refuses a bad id, a bad body, an action the item does not offer, and another project's item", async () => {

@@ -6,6 +6,7 @@ import { Badge } from "@/components/shadcn/badge";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/shadcn/table";
 import {
+  CROSS_CHANNEL,
   SEO_BACKLINKS,
   SEO_COUNTRIES,
   SEO_DEVICES,
@@ -15,14 +16,34 @@ import {
   SEO_TECHNICAL,
   SEO_TRAFFIC_SERIES,
 } from "@/lib/dashboard/seo-data";
+import type { AiAccessView, SeoView, Sourced } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { Panel } from "./chrome";
+import { AiAccessTab } from "./ai-access-tab";
 import { SectionFrame } from "./section-frame";
+import { SourcedState } from "./sourced-state";
 
 const trafficConfig = {
   clicks: { label: "Clicks", color: "var(--chart-1)" },
   impressions: { label: "Impressions", color: "var(--chart-2)" },
 } satisfies ChartConfig;
+
+/** Built-in sample, used when no loaded view is passed (and by tests that render a tab alone). */
+const SAMPLE_VIEW: SeoView = {
+  summary: SEO_SUMMARY,
+  traffic: SEO_TRAFFIC_SERIES,
+  keywords: SEO_KEYWORDS,
+  pages: SEO_PAGES,
+  technical: SEO_TECHNICAL,
+  backlinks: SEO_BACKLINKS,
+  devices: SEO_DEVICES,
+  countries: SEO_COUNTRIES,
+  crossChannel: CROSS_CHANNEL,
+};
+
+function pointText(p: SeoView["traffic"][number]) {
+  return `${p.date}: ${p.clicks.toLocaleString()} clicks, ${p.impressions.toLocaleString()} impressions`;
+}
 
 const deviceConfig = {
   clicks: { label: "Clicks", color: "var(--chart-1)" },
@@ -43,7 +64,8 @@ function Delta({ value, invert = false }: { value: number; invert?: boolean }) {
   );
 }
 
-function PerformanceTab() {
+export function PerformanceTab({ view = SAMPLE_VIEW }: { view?: SeoView } = {}) {
+  const { summary: SEO_SUMMARY, traffic: SEO_TRAFFIC_SERIES, devices: SEO_DEVICES, countries: SEO_COUNTRIES } = view;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -68,6 +90,10 @@ function PerformanceTab() {
         ))}
       </div>
       <Panel title="Clicks & impressions">
+        <p data-testid="traffic-chart-text" className="sr-only">
+          Clicks and impressions over time. First point, {pointText(SEO_TRAFFIC_SERIES[0])}. Last point,{" "}
+          {pointText(SEO_TRAFFIC_SERIES[SEO_TRAFFIC_SERIES.length - 1])}.
+        </p>
         <div className="h-[280px] min-w-0">
           <ChartContainer config={trafficConfig} className="aspect-auto h-full w-full">
             <AreaChart data={SEO_TRAFFIC_SERIES} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
@@ -95,6 +121,9 @@ function PerformanceTab() {
       </Panel>
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="By device">
+          <p data-testid="device-chart-text" className="sr-only">
+            Clicks by device: {SEO_DEVICES.map((d) => `${d.device} ${d.clicks.toLocaleString()}`).join(", ")}.
+          </p>
           <div className="h-[220px]">
             <ChartContainer config={deviceConfig} className="aspect-auto h-full w-full">
               <BarChart data={SEO_DEVICES} layout="vertical" margin={{ left: 8, right: 8 }}>
@@ -122,7 +151,8 @@ function PerformanceTab() {
   );
 }
 
-function KeywordsTab() {
+function KeywordsTab({ view }: { view: SeoView }) {
+  const SEO_KEYWORDS = view.keywords;
   return (
     <Panel title="Tracked keywords">
       <Table>
@@ -157,7 +187,8 @@ function KeywordsTab() {
   );
 }
 
-function PagesTab() {
+function PagesTab({ view }: { view: SeoView }) {
+  const SEO_PAGES = view.pages;
   return (
     <Panel title="Landing pages">
       <Table>
@@ -190,7 +221,8 @@ function PagesTab() {
   );
 }
 
-function TechnicalTab() {
+function TechnicalTab({ view }: { view: SeoView }) {
+  const SEO_TECHNICAL = view.technical;
   const tone = {
     high: "destructive" as const,
     medium: "secondary" as const,
@@ -217,7 +249,8 @@ function TechnicalTab() {
   );
 }
 
-function BacklinksTab() {
+function BacklinksTab({ view }: { view: SeoView }) {
+  const { summary: SEO_SUMMARY, backlinks: SEO_BACKLINKS } = view;
   return (
     <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -270,15 +303,19 @@ function BacklinksTab() {
   );
 }
 
-export function SeoSection() {
+/** `seo` and `aiAccess` come from the server load. Without them the tabs show their built-in sample. */
+export function SeoSection({ aiAccess, seo }: { aiAccess?: Sourced<AiAccessView>; seo?: Sourced<SeoView> } = {}) {
+  const wrap = (render: (view: SeoView) => import("react").ReactNode) =>
+    seo ? <SourcedState value={seo}>{render}</SourcedState> : render(SAMPLE_VIEW);
   return (
     <SectionFrame section="seo" showFilterBar={false}>
       {({ tab }) => {
-        if (tab === "keywords") return <KeywordsTab />;
-        if (tab === "pages") return <PagesTab />;
-        if (tab === "technical") return <TechnicalTab />;
-        if (tab === "backlinks") return <BacklinksTab />;
-        return <PerformanceTab />;
+        if (tab === "keywords") return wrap((v) => <KeywordsTab view={v} />);
+        if (tab === "pages") return wrap((v) => <PagesTab view={v} />);
+        if (tab === "technical") return wrap((v) => <TechnicalTab view={v} />);
+        if (tab === "ai-access") return aiAccess ? <AiAccessTab value={aiAccess} /> : <AiAccessTab />;
+        if (tab === "backlinks") return wrap((v) => <BacklinksTab view={v} />);
+        return wrap((v) => <PerformanceTab view={v} />);
       }}
     </SectionFrame>
   );
