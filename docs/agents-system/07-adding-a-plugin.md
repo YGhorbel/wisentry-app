@@ -17,7 +17,7 @@ The standing rules in [session-rules.md](session-rules.md) still apply: test fir
 1. Write the workflow test first with fake agents and fake deps (see the existing tests in `agents/tests/`).
 2. Build the workflow with `createWorkflow`, add it to `buildMastra` in `agents/src/mastra/factory.ts`.
 3. Hold spend before any paid call (section 4). Use the P1 reason ids for every stop or skip.
-4. Add the run record hook (section 3). **Planned (H2)**: until H2 merges, no workflow on integration writes a run record.
+4. Add the run record hook (section 3): pass `rec` from `agents/src/mastra/index.ts` into the workflow factory and add `options: runRecordOptions(rec, { runKind, trigger? })` to its `createWorkflow` config. An inbox resume goes through `resumeWithRecord`.
 5. If it reads untrusted text (pages, search results, tool output), give its agent an entry in `AGENT_GUARDS` in `agents/src/guards/registry.ts`. `agents/tests/guard-coverage.test.ts` fails on an agent without one.
 
 ### Planned workflow-harness work
@@ -34,29 +34,29 @@ Migration `agents/migrations/0035_runs.sql` creates:
 - `app.runs`: one row per workflow run. Columns: run_id, project_id, workflow_id, run_kind, trigger, parent_run_id, module_run_id, status, stop_reason, counts (jsonb), quote_usd, ceiling_usd, attempt, started_at, finished_at.
   - trigger is one of schedule, founder, resume, orchestrator, dev.
   - status is one of running, suspended, success, failed, cancelled, abandoned.
-- `app.run_steps`: one row per step, with the 8 Mastra step statuses and a checked error_code pattern. Rows are kept 30 days (`RUN_STEPS_RETENTION_DAYS` in `agents/src/harness/store.ts`). **Planned (H3)**: the sweep that deletes older rows.
+- `app.run_steps`: one row per step, with the 8 Mastra step statuses and a checked error_code pattern. Rows are kept 30 days (`RUN_STEPS_RETENTION_DAYS` in `agents/src/harness/store.ts`). **Planned (H3)**: nothing writes run_steps until H3, which also adds the sweep that deletes older rows.
 - A nullable `spend_events.wf_run_id` column and an `app.run_costs` view that joins spend to runs.
 
 Both tables are in `agents/src/privacy/tables.ts`. The store interface is `RunStore` in `agents/src/harness/store.ts` (start, finish, resume, get, list, putSteps, steps, cost), with a memory store in `agents/src/harness/store-memory.ts` and a Postgres store in `agents/src/harness/store-pg.ts`. Tests: `agents/tests/harness-store.test.ts` and `agents/tests/harness-schema.test.ts`.
 
-### The runRecordOptions hook (H2, in progress, not on integration)
+### The runRecordOptions hook (H2, built)
 
-H2 is in progress on branch `feat/h2-run-record` and is not merged into integration, so run-record.ts is not in `agents/src/harness/` yet. On that branch:
+H2 is built: `agents/src/harness/run-record.ts`.
 
 - `runRecordOptions(deps, { runKind, trigger? })` returns Mastra workflow callbacks `onStart`, `onFinish` and `onError` that write the `app.runs` row. A workflow takes it as `options: runRecordOptions(rec, { runKind: "brief", trigger: "founder" })` in its `createWorkflow` config.
 - The trigger comes from the request context key `wisentry.run_trigger` (`RUN_TRIGGER_KEY`), then the input, then the configured fallback.
 - A store error is logged and never fails the run.
 - `onStart` does not fire on resume, so the resume path (inbox approve) wraps the call in `resumeWithRecord`, which sets the row back to running with attempt + 1.
 - A stop reason that is not a P1 id is stored as `unknown`.
-- **Planned with H2**: a coverage test that fails on any `createWorkflow({ ... })` without `options: runRecordOptions(...)`. When H2 lands, every new workflow needs the hook to pass CI.
+- `agents/tests/harness-coverage.test.ts` (using `agents/src/harness/coverage.ts`) fails on any `createWorkflow({ ... })` without `options: runRecordOptions(...)`, and pins the workflow count with `toBe(11)`. A new workflow must raise that number.
 
 ## 4. Spend: holds, ceilings and caps
 
 ### Holds (P07, built)
 
-Every paid run opens a hold before spending, through `openProjectBudget(deps, { projectId, runKind, runId, holdUsd })` in `agents/src/spend/project-budget.ts`. A single model call outside a run is wrapped with `charged()` in `agents/src/spend/charge.ts`. A run that dies without closing its hold frees those dollars after 1 hour (`HOLD_TTL_MS` in the same file).
+Every paid run opens a hold before spending, through `openProjectBudget(deps, { projectId, runKind, runId, holdUsd })` in `agents/src/spend/project-budget.ts`. A single model call outside a run is wrapped with `charged()` in `agents/src/spend/charge.ts`. A run that dies without closing its hold frees those dollars after 1 hour (`HOLD_TTL_MS` in `agents/src/spend/project-budget.ts`).
 
-Hold sizes come from `holdUsdFromEnv(env, name, default)` in `agents/src/spend/config.ts`:
+New code reads its hold size with `holdUsdFromEnv(env, name, default)` from `agents/src/spend/config.ts`. The older run kinds (report, insights, listener, monitor) parse the env inline with the same rule: a number above 0, else the default.
 
 | Kind | Env name | Default (USD) | Held per | Where |
 |---|---|---|---|---|
@@ -79,14 +79,20 @@ The ceilings are report $0.75, enrich $0.25, brief $0.10 and onboarding $0.05, t
 
 `spendCapsFromEnv` in `agents/src/spend/config.ts`: $5 per project per month (`SPEND_MAX_USD_MONTH_PROJECT`) and $50 in total (`SPEND_MAX_USD_MONTH_TOTAL`). A hold that would pass a cap is refused with reason `monthly_cap` or `total_cap`, and `monthlyCapMessage` builds the founder text. The report run turns that into an inbox `monthly_cap` item (`agents/src/report/real.ts`): at the total cap the only action is wait; at the project cap the actions are raise limit (by $5) and wait. Inbox gates are `GATES` in `agents/src/inbox/schema.ts`: quote, monthly_cap, brief_change, alert.
 
-### Day caps (planned, H20)
+### Day caps (planned, H20 and H21)
 
 Not in code yet. The founder decided:
 
-- $1 per project per day and $10 per day in total (planned env names SPEND_MAX_USD_DAY_PROJECT and SPEND_MAX_USD_DAY_TOTAL).
+- $1 per project per day and $10 per day in total.
 - At the total day cap the only option is **wait**.
-- At the project day cap, **raise limit** adds $1 for that UTC day only.
-- H20 plans a `day_cap` inbox gate, reason ids `day_cap` and `total_day_cap`, a per-project day limit column and a day-cap message next to `monthlyCapMessage`.
+- At the project day cap, **raise limit** adds $1 for that UTC day only, never above the $10 total day cap.
+
+The work is split across two bricks, both **planned**:
+
+- **H20 (planned)**: the cap check inside the hold, a `project_limits.max_usd_day` column plus a one-day raise, the `day_cap` inbox gate, reason ids `day_cap` and `total_day_cap`, `dayCapMessage` next to `monthlyCapMessage`, and env defaults of 1 and 10 (SPEND_MAX_USD_DAY_PROJECT and SPEND_MAX_USD_DAY_TOTAL).
+- **H21 (planned)**: the inbox refusal for every paid run kind.
+
+Spend shows in Studio Settings > Usage (H22, planned). No new page, no sidebar item, no `/studio/spend` (replaces ADR #158 D3).
 
 ## 5. Adding a tool, source, engine or plugin: the registry (H6, built)
 
@@ -116,7 +122,7 @@ The run types follow the terms (`runTypesFor`): ok runs in dev, internal_test an
 
 ### Steps for a new plugin
 
-1. Agents: add the id to `PLUGIN_IDS`, its loader and metadata in `agents/src/studio/lists.ts` (test: `agents/tests/studio-lists.test.ts`), and its row metadata in `PLUGIN_META` in `agents/src/registry/index.ts`, with terms needs_review.
+1. Agents: add the id to `PLUGIN_IDS`, its loader and metadata in `agents/src/studio/lists.ts` (test: `agents/tests/studio-lists.test.ts`), and its row metadata (risk, envNames, hosts, optional price and freshness) in `PLUGIN_META`; `plugins()` in `agents/src/registry/index.ts` sets terms to needs_review for every plugin.
 2. Next: add the id to `PLUGIN_IDS` in `src/lib/studio/types.ts` (the two lists must match), its docs entry in `src/lib/studio/plugin-docs.ts`, and a connect page in `content/plugins/` (filename = id), rendered by `src/app/studio/plugins/[id]/page.tsx`.
 3. Root tests: `tests/studio-plugin-pages.test.tsx` and `tests/studio-contract.test.ts`.
 4. If the plugin reads untrusted text, scan it (`scanForInjection` in `agents/src/brief/injection.ts`) and add the guard entry (section 2, step 5).
@@ -133,7 +139,7 @@ For a new agent tool, source adapter or answer engine, the row comes from where 
 
 ## 7. Eval history (H10, built)
 
-Migration `agents/migrations/0037_eval_results.sql` creates `app.eval_results`: eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env (ci_fixture or live) and at, unique on (eval_id, metric, at). It has no project_id, so it is not in the privacy list. Code: `agents/src/evals/history.ts` and `agents/src/evals/import.ts`.
+Migration `agents/migrations/0037_eval_results.sql` creates `app.eval_results`: id bigserial, eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env (ci_fixture or live) and at, unique on (eval_id, metric, at). It has no project_id, so it is not in the privacy list. Code: `agents/src/evals/history.ts` and `agents/src/evals/import.ts`.
 
 - `npm run eval:import` (`agents/scripts/import-evals.ts`) imports `agents/evals/results/` JSON files into the table. It needs DATABASE_URL, runs no model and is idempotent.
 - `npm run eval:trend` (`agents/scripts/eval-trend.ts`) prints the trend and flags bar misses and drops.
