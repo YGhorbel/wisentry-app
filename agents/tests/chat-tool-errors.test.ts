@@ -69,6 +69,7 @@ describe("asModelData: a tool that throws", () => {
     id: "decision_log",
     description: "d",
     inputSchema: z.strictObject({}),
+    outputSchema: z.object({ note: z.string() }),
     toModelOutput: (o: { note: string }) => ({ type: "json", value: { shown: o.note.toUpperCase() } }),
     execute: async (): Promise<{ note: string }> => {
       throw new StoreDown(ATTACK);
