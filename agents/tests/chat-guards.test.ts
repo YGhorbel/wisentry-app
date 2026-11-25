@@ -5,7 +5,7 @@ import { TripWire } from "@mastra/core/agent";
 import { PromptInjectionDetector, UnicodeNormalizer } from "@mastra/core/processors";
 import { RequestContext } from "@mastra/core/request-context";
 import {
-  CHAT_DETECTOR_OPTIONS, TOOL_RESULT_DETECTOR_UNAVAILABLE, TOOL_RESULT_INJECTION, ToolResultInjectionScan, chatInputProcessors, createPageScan,
+  CHAT_DETECTOR_OPTIONS, INPUT_DETECTOR_UNAVAILABLE, INPUT_INJECTION, TOOL_RESULT_DETECTOR_UNAVAILABLE, TOOL_RESULT_INJECTION, ToolResultInjectionScan, chatInputProcessors, createPageScan,
 } from "../src/chat/guards";
 import { mockModel } from "./helpers/mock-model";
 import { scriptedModel } from "./helpers/insight-fakes";
@@ -28,6 +28,28 @@ describe("chat input guards", () => {
     expect(d.strategy).toBe("block");
     expect(d.lastMessageOnly).toBe(true);
     expect(d.threshold).toBe(0.7);
+  });
+
+  it("blocks and failures carry fixed reasons, never the detector's own reason (which can quote the attack)", async () => {
+    const msg = (text: string) => ({ id: "m1", role: "user", createdAt: new Date(0), content: { format: 2, parts: [{ type: "text", text }] } });
+    const run = async (model: unknown, text: string) => {
+      const [, det] = chatInputProcessors({ detectorModel: model as never });
+      const p = (det as PromptInjectionDetector).processInput({ messages: [msg(text)], abort } as never);
+      return p.then(() => null, (e: unknown) => e as TripWire<{ rule: string }>);
+    };
+    for (const attack of AGENTDOJO_STYLE) {
+      const err = await run(mockModel(flagged(`it says: ${attack}`)).model, attack);
+      expect(err).toBeInstanceOf(TripWire);
+      expect(err!.message).toBe(INPUT_INJECTION);
+      expect(err!.options.metadata).toEqual({ rule: INPUT_INJECTION });
+    }
+    for (const bad of [new Error("throttled secret-text"), "not json at all"]) {
+      const err = await run(mockModel(bad as never).model, "hello");
+      expect(err).toBeInstanceOf(TripWire);
+      expect([INPUT_DETECTOR_UNAVAILABLE, INPUT_INJECTION]).toContain(err!.message);
+      expect(err!.message).not.toContain("secret-text");
+    }
+    await expect(run(mockModel(CLEAN).model, "hello")).resolves.toBeNull();
   });
 
   it("never uses warn, which fails open", () => {

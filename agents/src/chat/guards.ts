@@ -22,10 +22,39 @@ export const TOOL_RESULT_INJECTION = "tool_result_injection" as const;
 export const TOOL_RESULT_DETECTOR_UNAVAILABLE = "tool_result_detector_unavailable" as const;
 export type ToolResultRule = typeof TOOL_RESULT_INJECTION | typeof TOOL_RESULT_DETECTOR_UNAVAILABLE;
 
+/** Fixed tripwire reasons for the founder's message, for the same reason as the tool result ones. */
+export const INPUT_INJECTION = "injection" as const;
+export const INPUT_DETECTOR_UNAVAILABLE = "detector_unavailable" as const;
+export type InputRule = typeof INPUT_INJECTION | typeof INPUT_DETECTOR_UNAVAILABLE;
+
 export type ChatGuardDeps = { detectorModel: MastraModelConfig };
 
+/** The detector's own block message starts with this; anything else it aborts with is a failure to run. */
+const DETECTED_PREFIX = "Prompt injection detected.";
+
+type DetectorInputArgs = Parameters<PromptInjectionDetector["processInput"]>[0];
+type FixedAbort = (reason?: string, options?: { metadata?: { rule: InputRule } }) => never;
+
+/**
+ * The strict detector, with one change: its block message quotes the detector model's reason, which can repeat the attack, and
+ * Mastra's workflow engine logs that message. Here every block becomes the fixed `injection` and every failure (an abort for a
+ * failed model call, or any error) becomes `detector_unavailable`, so neither the text nor the reason reaches a log or a result.
+ */
+export class FixedReasonInjectionDetector extends PromptInjectionDetector {
+  override async processInput(args: DetectorInputArgs) {
+    const abort = args.abort as FixedAbort;
+    const stop = (rule: InputRule): never => abort(rule, { metadata: { rule } });
+    try {
+      return await super.processInput({ ...args, abort: (reason?: string) => stop((reason ?? "").startsWith(DETECTED_PREFIX) ? INPUT_INJECTION : INPUT_DETECTOR_UNAVAILABLE) });
+    } catch (err) {
+      if (err instanceof TripWire) throw err;
+      return stop(INPUT_DETECTOR_UNAVAILABLE);
+    }
+  }
+}
+
 function detector(model: MastraModelConfig): PromptInjectionDetector {
-  return new PromptInjectionDetector({
+  return new FixedReasonInjectionDetector({
     model: resolveModel(model),
     ...CHAT_DETECTOR_OPTIONS,
     detectionTypes: [...CHAT_DETECTOR_OPTIONS.detectionTypes],
@@ -37,9 +66,6 @@ function detector(model: MastraModelConfig): PromptInjectionDetector {
 export function chatInputProcessors(deps: ChatGuardDeps): Processor[] {
   return [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }), detector(deps.detectorModel)];
 }
-
-/** The detector's own block message starts with this; anything else it aborts with is a failure to run. */
-const DETECTED_PREFIX = "Prompt injection detected.";
 
 function resultText(result: unknown): string {
   if (result == null || result === "") return "";
@@ -62,8 +88,10 @@ const VERDICT_TAG = "chat-data-scan:";
  */
 export async function scanDataText(det: PromptInjectionDetector, text: string, id: string, requestContext?: RequestContext): Promise<ScanVerdict> {
   if (!text.trim()) return "clean";
+  // The detector here is the fixed-reason one, so a block arrives as `injection`; the prefix check covers a plain detector too.
   const inner = (reason?: string): never => {
-    throw new TripWire(`${VERDICT_TAG}${(reason ?? "").startsWith(DETECTED_PREFIX) ? "injection" : "unavailable"}`);
+    const r = reason ?? "";
+    throw new TripWire(`${VERDICT_TAG}${r === INPUT_INJECTION || r.startsWith(DETECTED_PREFIX) ? "injection" : "unavailable"}`);
   };
   const message = {
     id: id.slice(0, 120),
