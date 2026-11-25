@@ -24,7 +24,7 @@ Never say "everyone" or give numbers the quotes do not contain. Return at most t
 
 export function createAnswerAgent(model: MastraModelConfig): Agent {
   return new Agent({
-    id: "chat-answer",
+    id: ANSWER_AGENT_ID,
     name: "Chat answer",
     description: "Answers a founder's question with claims that cite ledger quotes, and names what the quotes cannot answer as topic ids.",
     instructions: INSTRUCTIONS,
