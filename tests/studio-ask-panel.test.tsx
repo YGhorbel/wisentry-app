@@ -116,7 +116,7 @@ describe("answer states (D8.5)", () => {
     fireEvent.click(within(group).getByRole("button", { name: WIDGET_REGISTRY.share.title }));
     expect(onAsk).toHaveBeenCalledWith(ASK_PROMPTS.share);
     expect(within(group).getByRole("link", { name: /Opens in dashboard/ })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Browse groups" }).getAttribute("href")).toBe("/dashboard");
+    expect(screen.getByRole("link", { name: "Browse groups" }).getAttribute("href")).toBe(`/dashboard?group=${WIDGET_REGISTRY.share.group}`);
   });
 
   it("has the right next steps for no brand and no runs", () => {
