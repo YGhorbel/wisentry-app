@@ -85,6 +85,7 @@ describe.skipIf(!pool)("run tables in Postgres (needs DATABASE_URL and the migra
       const s = pgRunStore(pool!), runId = `run-${p}`;
       await s.start({ runId, projectId: p, workflowId: "listenerRun", runKind: "listener", trigger: "dev", startedAt: new Date() });
       await s.putSteps(p, runId, [{ stepId: "plan", attempt: 1, status: "success" }]);
+      await s.finish(p, runId, { status: "success", finishedAt: new Date() }); // a running row would block the delete (H2 guard)
       await pool!.query("INSERT INTO app.spend_events (project_id, run_kind, run_id, kind, usd, at, wf_run_id) VALUES ($1,'listener','hold-1','model',0.1,now(),$2)", [p, runId]);
       return runId;
     }
@@ -112,6 +113,8 @@ describe.skipIf(!pool)("run tables in Postgres (needs DATABASE_URL and the migra
   });
 
   afterAll(async () => {
+    // A running row blocks the project delete (H2 guard): end the CHECK test's row first.
+    await pool!.query("UPDATE app.runs SET status = 'abandoned', finished_at = now() WHERE project_id = ANY($1) AND status = 'running'", [made]);
     for (const p of made) await deleteProjectData(pool!, p);
     await pool!.end();
   });

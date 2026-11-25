@@ -1,6 +1,7 @@
 import type { Mastra } from "@mastra/core/mastra";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
+import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import { sha256 } from "../listener/post";
 import { runMonitor, WORKFLOW, type MonitorDeps } from "./run";
 
@@ -14,9 +15,9 @@ const Result = z.object({
   costUsd: z.number().nullable(),
 });
 
-export function createMonitorWorkflow(deps: MonitorDeps) {
+export function createMonitorWorkflow(deps: MonitorDeps, rec?: RunRecordDeps) {
   const run = createStep({ id: "run", inputSchema: Input, outputSchema: Result, execute: async ({ inputData }) => runMonitor(deps, inputData) });
-  return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result }).then(run).commit();
+  return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "monitor", trigger: "schedule" }) }).then(run).commit();
 }
 export type MonitorWorkflow = ReturnType<typeof createMonitorWorkflow>;
 
