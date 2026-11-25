@@ -31,17 +31,23 @@ export interface OutcomeStore {
  */
 export type IsInternalOwner = (ownerUserId: string) => boolean;
 export const isInternalOwnerDefault: IsInternalOwner = () => false;
+/**
+ * The one owner rule for every cross-project threshold (outcomes here, capability misses in capability/store-*.ts): a project with
+ * no owner never counts, and neither does an internal owner.
+ */
+export const countsAsOwner = (owner: string | null | undefined, isInternal: IsInternalOwner = isInternalOwnerDefault): owner is string => !!owner && !isInternal(owner);
 /** What each outcome does to the item: `seen` keeps it open; the other two close it. All three are recorded as decided by the system. */
 const OUTCOME_STATUS: Record<CapabilityOutcome, "open" | "cancelled" | "approved"> = { seen: "open", not_planned: "cancelled", added: "approved" };
 const SYSTEM = "system";
 
-export type MemoryInboxOptions = {
+/** How a memory store finds owners, the stand-in for the join on app.projects. */
+export type MemoryOwnerOptions = {
   /** The owner of a project (app.projects.owner_user_id); null for a project with no row (dev, smoke), which never counts. */
   ownerOf?: (projectId: string) => string | null;
   isInternalOwner?: IsInternalOwner;
 };
 
-export function memoryInboxStore(opts: MemoryInboxOptions = {}): InboxStore & OutcomeStore {
+export function memoryInboxStore(opts: MemoryOwnerOptions = {}): InboxStore & OutcomeStore {
   const ownerOf = opts.ownerOf ?? (() => null);
   const isInternal = opts.isInternalOwner ?? isInternalOwnerDefault;
   const items = new Map<string, InboxItem>();
@@ -76,7 +82,7 @@ export function memoryInboxStore(opts: MemoryInboxOptions = {}): InboxStore & Ou
         if (x.gate !== "capability_request" || x.status !== "open" || x.createdAt.getTime() >= cutoff) continue;
         if (x.detail.topic_id !== b.topicId || x.detail.gap_type !== b.gapType) continue;
         const owner = ownerOf(x.projectId);
-        if (!owner || isInternal(owner)) continue;
+        if (!countsAsOwner(owner, isInternal)) continue;
         hits.push(x);
         owners.add(owner);
       }
@@ -117,7 +123,7 @@ export function pgInboxStore(pool: pg.Pool, opts: { isInternalOwner?: IsInternal
     async setOutcomeForBucket(b, outcome, now) {
       const cutoff = outcomeCutoff(now);
       const found = await pool.query(`SELECT DISTINCT p.owner_user_id AS owner ${BUCKET_ITEMS}`, [b.topicId, b.gapType, cutoff]);
-      const owners = found.rows.map((r) => r.owner as string | null).filter((o): o is string => !!o && !isInternal(o));
+      const owners = found.rows.map((r) => r.owner as string | null).filter((o) => countsAsOwner(o, isInternal));
       if (owners.length < OUTCOME_MIN_OWNERS) return "too_few";
       // The UPDATE checks the threshold again in the same statement, so a request withdrawn in between cannot push the bucket under it.
       const r = await pool.query(
