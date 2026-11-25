@@ -25,7 +25,7 @@ describe("model tiers", () => {
   });
   it("the Ollama Cloud set, when pinned, is still one family per role", () => {
     expect(familyOf(modelFor("mid", OLLAMA))).toBe("openai-oss");
-    expect(familyOf(modelFor("judge", OLLAMA))).toBe("google-gemma");
+    expect(familyOf(modelFor("judge", OLLAMA))).toBe("google");
     expect(familyOf(evalJudgeModel(OLLAMA))).toBe("nvidia-nemotron");
     expect(providerOf(modelFor("mid", OLLAMA))).toBe("ollama-cloud");
   });

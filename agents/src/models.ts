@@ -70,12 +70,12 @@ export function familyOf(modelId: string): string {
     const vendor = (dot < 0 ? rest : rest.slice(0, dot)).toLowerCase();
     const model = dot < 0 ? "" : rest.slice(dot + 1).toLowerCase();
     if (vendor === "openai") return model.startsWith("gpt-oss") ? "openai-oss" : "openai";
-    if (vendor === "google") return model.startsWith("gemma") ? "google-gemma" : "google-gemini";
+    if (vendor === "google") return "google"; // Gemma and Gemini are one family (10b, finding 5)
     return BEDROCK_VENDOR_FAMILY[vendor] ?? `bedrock:${vendor}`;
   }
   const name = (modelId.split("/").pop() ?? modelId).toLowerCase();
   const known: Array<[RegExp, string]> = [
-    [/^gpt-oss/, "openai-oss"], [/^gemma/, "google-gemma"], [/^gemini/, "google-gemini"], [/^nemotron/, "nvidia-nemotron"],
+    [/^gpt-oss/, "openai-oss"], [/^gemma/, "google"], [/^gemini/, "google"], [/^nemotron/, "nvidia-nemotron"],
     [/^deepseek/, "deepseek"], [/^kimi/, "moonshot-kimi"], [/^glm/, "zhipu-glm"], [/^mistral/, "mistral"], [/^minimax/, "minimax"],
     [/^beam/, "beam-unknown"], [/^claude/, "anthropic"], [/^llama/, "meta-llama"], [/^qwen/, "alibaba-qwen"],
     [/^mimo/, "xiaomi-mimo"], [/^lfm/, "liquid-lfm"], [/^muse/, "meta-muse"], [/^cohere|^command|^north/, "cohere"], [/^grok/, "xai"],

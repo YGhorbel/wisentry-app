@@ -5,11 +5,12 @@ import { assertFreeOnly, assertNoSilentTraining, trainingVendors, WRITER_SETTING
 
 const LING = "openrouter/inclusionai/ling-3.2-flash:free";
 const GEMMA = "openrouter/google/gemma-4-31b-it:free";
-// Every slot but strong is pinned to a Groq model that does not train, so only the strong default chain is left to judge.
+// Every training slot but strong is pinned to a Groq model that does not train (mid too since 10b made it Gemma), so only the strong default chain is left to judge.
 const PINNED = {
   MODEL_PROVIDER_MODE: "free",
   OPENROUTER_API_KEY: "o",
   GROQ_API_KEY: "g",
+  MODEL_MID: "groq/openai/gpt-oss-120b",
   MODEL_JUDGE: "groq/openai/gpt-oss-20b",
   MODEL_VERIFIER: "groq/openai/gpt-oss-120b",
   MODEL_EVAL_JUDGE: "groq/openai/gpt-oss-20b",

@@ -44,8 +44,8 @@ describe("idsToCheck and the boot log", () => {
     const all = idsToCheck(KEYS, { all: true });
     expect(all.length).toBeGreaterThan(heads.length);
     expect(all).toContain("openrouter/dots-studio/dots-3-note-preview:free");
-    expect(all.some((id) => id.startsWith("google/"))).toBe(false); // Gemini only in development
-    expect(idsToCheck({ ...KEYS, DEPLOY_ENV: "development" }, { all: true })).toContain("google/gemini-3.5-flash");
+    expect(all.some((id) => id.startsWith("google/"))).toBe(false); // Google's own API only in development
+    expect(idsToCheck({ ...KEYS, DEPLOY_ENV: "development" }, { all: true })).toContain("google/gemma-4-31b-it");
   });
   it("the boot log names the chains by id, never a key value", () => {
     const log: unknown[] = [];

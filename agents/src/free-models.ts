@@ -43,30 +43,35 @@ const hasKey = (provider: string, env: Env): boolean => (FREE_KEY_ENV[provider] 
  * Rules the chains obey (tests enforce them):
  * - Only Groq, OpenRouter `:free` and Gemini. Hugging Face and Ollama Cloud have no free plan (#164), so they are in no chain and no free allowlist;
  *   Hugging Face ids stay in PAID_OVERRIDE_ONLY so an explicit MODEL_* override can still name them, priced as paid.
- * - Gemini's free plan trains on prompts and human reviewers may read them, so `google/` is never a first choice, only ever the last links,
- *   and is dropped from every default chain unless DEPLOY_ENV=development (2026-11-19; a `google/` MODEL_* override is refused there too).
+ * - Google's own API (`google/`: Gemini, and Gemma served by Google) trains on prompts on the free plan and human reviewers may read them, so a
+ *   `google/` id is never a first choice, only ever the last links, and is dropped from every default chain unless DEPLOY_ENV=development
+ *   (2026-11-19; a `google/` MODEL_* override is refused there too). Since 10b (#275) the only one is mid's last link, gemma-4-31b-it.
  * - One family per role so judge, Verifier, strong and eval judge stay independent whichever chain member answers. familyOf counts Gemma and
- *   Gemini as separate families although both are Google, so the Verifier (Gemma) and strong (Gemini last link) are only nominally independent.
+ *   Gemini as one "google" family (10b, finding 5), so a Gemini link anywhere else would collide with the Gemma mid chain.
  * - No model the registry marks deprecated (groq llama-3.1-8b-instant, llama-3.3-70b-versatile, qwen3.6-27b).
  */
 export const FREE_CHAINS: Record<FreeSlot, string[]> = {
   // groq/openai/gpt-oss-20b: verified free (#136; Developer-plan limits shown, free numbers in the console only). lfm-3-1.7b:free: registry id with :free suffix, limits unverified.
-  // 2026-11-19: cheap carries the onboarding Guide, so gpt-oss-120b and qwen3.8-27b (both live on Groq that day, each with its own per-model limit) come before the tiny lfm.
-  cheap: ["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b", "openrouter/liquid/lfm-3-1.7b:free"],
-  // groq/qwen/qwen3.8-27b: verified (#136), but a Preview model ("not for production", #164). gpt-oss-120b (Production, no training) is the fallback (#164).
-  mid: ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b"],
+  // cheap carries the onboarding Guide, so gpt-oss-120b (live on Groq 2026-11-19, its own per-model limit) comes before the tiny lfm. 10b: qwen3.8-27b left
+  // cheap for the Verifier, so no generator shares the Verifier's family.
+  cheap: ["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b", "openrouter/liquid/lfm-3-1.7b:free"],
+  // 10b (#275): the writer is Gemma 4. gemma-4-31b-it:free and gemma-4-26b-a4b-it:free on OpenRouter: verified (#136); Google's own gemma-4-31b-it is the
+  // last link, development only. Every link trains on prompts (vendor google), so with the default chain free mode boots only in development with
+  // FREE_MODE_ALLOW_TRAINING_PROVIDERS=true, on synthetic data; a training MODEL_MID override is refused outside development (R2).
+  mid: ["openrouter/google/gemma-4-31b-it:free", "openrouter/google/gemma-4-26b-a4b-it:free", "google/gemma-4-31b-it"],
   // 2026-11-19 (founder bug): inkling-2-small:free went paid-only (404) and gemini-3.8-flash returned 503 or hung, so the whole chain was dead.
   // Strong is the read-through: it must not share a family with cheap, mid, insight or the Verifier, which rules out every live Groq model (gpt-oss, qwen)
-  // and Gemma. ling-3.2-flash (inclusionAI), ernie-5.5-flash-preview (Baidu) and dots-3-note-preview (dots.studio) were live OpenRouter :free endpoints
-  // that day with tools and structured outputs; their data policy is unpublished, so TRAINING_PROVIDERS flags them. All three share OpenRouter's 50 RPD.
-  // ling is pinned to Ant Digital's ZDR endpoint (src/zdr-routing.ts) and, in development only, is not counted as training (NO_TRAINING_IF_ZDR, #237).
-  // Gemini 3.5 Flash (on Google's live models list that day) is the last link, development only; public extracted evidence only, never founder idea text.
-  strong: ["openrouter/inclusionai/ling-3.2-flash:free", "openrouter/baidu/ernie-5.5-flash-preview:free", "openrouter/dots-studio/dots-3-note-preview:free", "google/gemini-3.5-flash"],
+  // and Google (Gemma and Gemini). ling-3.2-flash (inclusionAI), ernie-5.5-flash-preview (Baidu) and dots-3-note-preview (dots.studio) were live OpenRouter
+  // :free endpoints that day with tools and structured outputs; their data policy is unpublished, so TRAINING_PROVIDERS flags them. All three share
+  // OpenRouter's 50 RPD. ling is pinned to Ant Digital's ZDR endpoint (src/zdr-routing.ts) and, in development only, is not counted as training
+  // (NO_TRAINING_IF_ZDR, #237). 10b: Gemini 3.5 Flash, the old last link, is removed: it would share the google family with the Gemma mid chain.
+  strong: ["openrouter/inclusionai/ling-3.2-flash:free", "openrouter/baidu/ernie-5.5-flash-preview:free", "openrouter/dots-studio/dots-3-note-preview:free"],
   // Injection detector, runs on every page. nemotron-3.5-lightning:free and nemotron-3-ultra-550b-a55b:free: verified (#136). OpenRouter caps free models
   // at 50 requests a day, so this will hit its cap first. TODO(verify #152): a high-limit Groq pick outside the openai-oss and qwen families (none in the registry); #152 found no Groq free-plan numbers (console only).
   judge: ["openrouter/nvidia/nemotron-3.5-lightning:free", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"],
-  // gemma-4-31b-it:free and gemma-4-26b-a4b-it:free: verified (#136). No gemini fallback: it would share a family with strong's last link.
-  verifier: ["openrouter/google/gemma-4-31b-it:free", "openrouter/google/gemma-4-26b-a4b-it:free"],
+  // 10b: groq/qwen/qwen3.8-27b alone (verified #136, no training). Its family (qwen) is in no other chain. It is a Groq Preview model ("not for
+  // production", #164) with no fallback: a Gemma fallback would share the google family with mid.
+  verifier: ["groq/qwen/qwen3.8-27b"],
   // Offline, low volume. #136's gemma pick would collide with the Verifier. flint-v1.0:free and north-mini-code:free: live endpoints (#164).
   // north-mini-code is a code model; its judging quality is untested (#164 assumption). xing4.0-29b-a4b:free is dead (DEAD_FREE_IDS).
   evalJudge: ["openrouter/recursive/flint-v1.0:free", "openrouter/cohere/north-mini-code:free"],
@@ -125,7 +130,7 @@ export function isPaidOverrideModel(id: string): boolean {
 
 const SLOT_SETTING: Record<FreeSlot, string> = { cheap: "MODEL_CHEAP", mid: "MODEL_MID", strong: "MODEL_STRONG", judge: "MODEL_JUDGE", verifier: "MODEL_VERIFIER", evalJudge: "MODEL_EVAL_JUDGE", visJudge: "MODEL_VIS_JUDGE" };
 
-/** Gemini (`google/`, not Gemma on OpenRouter) runs only in development: its free plan trains on prompts and humans may read them. */
+/** Google's own API (`google/`: Gemini, and Gemma served by Google; not Gemma on OpenRouter) runs only in development: its free plan trains on prompts and humans may read them. */
 const isGemini = (id: string): boolean => providerOfFree(id) === "google";
 const isDevelopment = (env: Env): boolean => env.DEPLOY_ENV?.trim() === "development";
 const geminiAllowed = isDevelopment;

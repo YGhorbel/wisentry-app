@@ -117,7 +117,8 @@ describe("the request options built for ling carry the routing", () => {
 });
 
 describe("boot guard with ling unflagged", () => {
-  const STRONG_OPENROUTER = { MODEL_PROVIDER_MODE: "free", OPENROUTER_API_KEY: "o", GROQ_API_KEY: "g", MODEL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VERIFIER: "groq/openai/gpt-oss-120b", MODEL_EVAL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VIS_JUDGE: "groq/openai/gpt-oss-20b" };
+  // 10b: mid is the Gemma chain (training only), so it is pinned to Groq to leave strong as the chain under test.
+  const STRONG_OPENROUTER = { MODEL_PROVIDER_MODE: "free", OPENROUTER_API_KEY: "o", GROQ_API_KEY: "g", MODEL_MID: "groq/openai/gpt-oss-120b", MODEL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VERIFIER: "groq/openai/gpt-oss-120b", MODEL_EVAL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VIS_JUDGE: "groq/openai/gpt-oss-20b" };
   it("in development ling is ZDR-routed, but its training fallbacks stop the default chain (F11); a one-entry ling or the opt-in boots", () => {
     expect(() => assertFreeOnly({ ...STRONG_OPENROUTER, ...DEV })).toThrow(/strong chain falls back to baidu, dots-studio, whose/);
     expect(() => assertFreeOnly({ ...STRONG_OPENROUTER, ...DEV, MODEL_STRONG: LING })).not.toThrow();
