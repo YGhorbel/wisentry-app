@@ -2,13 +2,15 @@
 
 Spec: the H10 row of the queue 5 harness list, with one founder decision on top: results live in a table, `app.eval_results`, not in a jsonl file. No model, no network, no database in tests.
 
-## Shape
+## Shape (revised to ADR #158 D4, 2026-11-18)
 
-- Migration `agents/migrations/0035_eval_results.sql`: `id bigserial`, `run_at`, `metric`, `value`, `better` (`higher` or `lower`, so a bar and a drop have a direction), `bar` (nullable), `model_ids` (jsonb, role to model id), `prompt_lock_hash` (64 hex), `created_at`. `UNIQUE (metric, run_at)` so a re-imported seed adds nothing. No `project_id`: eval runs belong to no project, so `privacy/tables.ts` does not change. Checks keep free text out (metric and model id patterns, lengths).
-- `agents/src/evals/history.ts`: zod `EvalResultInputSchema`, `EvalResultStore` (`append`, `list`), `memoryEvalResultStore()`, `pgEvalResultStore(pool)`, `recordEvalResult(store, input)` (validates, then appends), pure `trend(results, opts)`.
-- `trend()`: groups by metric, orders by `runAt` then id, and gives each point `delta` against the previous run of the same metric and flags `bar_miss` (worse side of the bar) and `drop` (worse than the previous run by more than `tolerance`, default 0).
-- `agents/src/evals/step-q-seed.ts`: reads `evals/results/step-q-report.json` (counts in its `note`) into result inputs with fixed patterns; bars cited from 04 items 101, 104 and 121. A metric whose pattern does not match is skipped and counted.
-- `agents/scripts/eval-trend.ts`: `main(argv, env, deps)`; `--seed <file>` imports, `--metric <name>` filters; prints metric, numbers and flags only. Without `DATABASE_URL` it uses the memory store and says nothing is saved.
+- Migration `agents/migrations/0037_eval_results.sql`: the D4 table exactly (`eval_id`, `metric`, `value`, `bar_min`, `bar_max`, `passed`, `prompt_fingerprint`, `model_ids text[]`, `git_sha`, `run_env` in `ci_fixture` or `live`, `at`), plus a unique index on `(eval_id, metric, at)` for the upsert. 0035 and 0036 are kept for H1 to H3; `migrate.ts` applies files in name order and accepts the gap. No `project_id`, so `privacy/tables.ts` does not change.
+- `agents/src/evals/history.ts`: zod `EvalResultInputSchema`, `computePassed`, `EvalResultStore` (`upsert`, `list`), `memoryEvalResultStore()`, `pgEvalResultStore(pool)`, `recordEvalResult(store, input)` (validates, computes `passed`, upserts), pure `trend(results, opts)`.
+- `trend()`: series by `(eval_id, metric, run_env)`, ordered by `at` then id. `bar_miss` when not passed; `drop` when worse than the previous point by more than `tolerance`. Direction from the bars: bar_min only is higher-better, bar_max only is lower-better, otherwise no drop.
+- `agents/src/evals/step-q-seed.ts`: reads `evals/results/step-q-report.json` (counts in its `note`) with fixed patterns; bars from 04 items 101 and 121; run_env `live`, git_sha null.
+- `agents/src/evals/import.ts` and `agents/scripts/import-evals.ts` (`npm run eval:import`, by hand, needs `DATABASE_URL`): upsert `evals/results/*.json`, one parser per eval id (the file stem).
+- `agents/scripts/eval-trend.ts` (`npm run eval:trend`): prints only; without `DATABASE_URL` it reads the results dir into memory.
+- Out of scope: `GET /studio/evals` (founder question). The CI gate stays file-based.
 
 ## Steps (test-first)
 
@@ -17,4 +19,5 @@ Spec: the H10 row of the queue 5 harness list, with one founder decision on top:
 3. SQL-text tests for the pg store with a fake pool, plus a migration check, then the migration and the store.
 4. Seed tests against a fixture note and the real report file, then the parser.
 5. CLI tests with injected deps, then the script.
-6. Status row H10 in `04-build-order.md`.
+6. Import module and `import-evals` CLI tests, then the code.
+7. Status row H10 in `04-build-order.md`.

@@ -1,38 +1,37 @@
 // H10: the history seed read from the step-q report JSON. Files only: no model, no network, no database.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EvalResultInputSchema, trend } from "../src/evals/history";
+import { EvalResultInputSchema, computePassed, trend } from "../src/evals/history";
 import { parseStepQReport } from "../src/evals/step-q-seed";
 
 const real = JSON.parse(readFileSync(new URL("../evals/results/step-q-report.json", import.meta.url), "utf8"));
-const LOCK = "3f74a033fa347a2d85a65b2683da2d239b93757d2e9c9d79e8bd2a18133cd858";
+const FP = "3f74a033fa347a2d85a65b2683da2d239b93757d2e9c9d79e8bd2a18133cd858";
 
 describe("parseStepQReport", () => {
   it("reads the counts of the real step-q report into results with their bars", () => {
     const { results, skipped } = parseStepQReport(real);
     expect(skipped).toEqual([]);
-    const by = Object.fromEntries(results.map((r) => [r.metric, { value: r.value, better: r.better, bar: r.bar }]));
+    const by = Object.fromEntries(results.map((r) => [r.metric, { value: r.value, barMin: r.barMin, barMax: r.barMax }]));
     expect(by).toEqual({
-      "report.sentencesRepassRate": { value: 1, better: "higher", bar: 1 },
-      "report.sentencesJudged": { value: 204, better: "higher", bar: 300 },
-      "report.sentenceUnsupportedRate": { value: 5 / 204, better: "lower", bar: 0.05 },
-      "experiments.basesUnsupportedRate": { value: 0, better: "lower", bar: 0.05 },
-      "experiments.basesJudged": { value: 71, better: "higher", bar: 70 },
-      "experiments.threeExperimentsRate": { value: 22 / 30, better: "higher", bar: 0.7 },
-      "report.doneRate": { value: 1, better: "higher", bar: 1 },
-      "report.costPerReportUsd": { value: 0.123, better: "lower", bar: 0.25 },
+      "report.sentencesRepassRate": { value: 1, barMin: 1, barMax: null },
+      "report.sentencesJudged": { value: 204, barMin: 300, barMax: null },
+      "report.sentenceUnsupportedRate": { value: 5 / 204, barMin: null, barMax: 0.05 },
+      "experiments.basesUnsupportedRate": { value: 0, barMin: null, barMax: 0.05 },
+      "experiments.basesJudged": { value: 71, barMin: 70, barMax: null },
+      "experiments.threeExperimentsRate": { value: 22 / 30, barMin: 0.7, barMax: null },
+      "report.doneRate": { value: 1, barMin: 1, barMax: null },
+      "report.costPerReportUsd": { value: 0.123, barMin: null, barMax: 0.25 },
     });
     for (const r of results) {
       expect(() => EvalResultInputSchema.parse(r)).not.toThrow();
-      expect(r.runAt.toISOString()).toBe("2026-11-16T00:00:00.000Z");
-      expect(r.promptLockHash).toBe(LOCK);
-      expect(r.modelIds).toEqual({
-        writer: "moonshotai.kimi-k2.5",
-        verifier: "mistral.mistral-large-3-675b-instruct",
-        sentenceJudge: "mistral.mistral-large-3-675b-instruct",
-        readThrough: "us.anthropic.claude-sonnet-4-6",
-        evalJudge: "qwen",
-      });
+      expect(r).toMatchObject({ evalId: "step-q-report", runEnv: "live", gitSha: null, promptFingerprint: FP });
+      expect(r.at.toISOString()).toBe("2026-11-16T00:00:00.000Z");
+      expect(r.modelIds).toEqual([
+        "moonshotai.kimi-k2.5",
+        "mistral.mistral-large-3-675b-instruct",
+        "us.anthropic.claude-sonnet-4-6",
+        "qwen",
+      ]);
     }
   });
 
@@ -46,7 +45,7 @@ describe("parseStepQReport", () => {
     expect(results.map((r) => r.metric)).toEqual(["report.doneRate"]);
     expect(skipped).toContain("report.sentenceUnsupportedRate");
     expect(skipped).toHaveLength(7);
-    expect(results[0]!.modelIds).toEqual({ writer: "moonshotai.kimi-k2.5" });
+    expect(results[0]!.modelIds).toEqual(["moonshotai.kimi-k2.5"]);
   });
 
   it("skips a rate over zero runs", () => {
@@ -56,7 +55,11 @@ describe("parseStepQReport", () => {
 
   it("drops a model id that does not look like one", () => {
     const { results } = parseStepQReport({ ...real, note: "writer founder@example.com, 45 of 45 reports done." });
-    expect(results[0]!.modelIds).toEqual({});
+    expect(results[0]!.modelIds).toEqual([]);
+  });
+
+  it("takes the eval id it is given, for a copy of the report under another file name", () => {
+    expect(parseStepQReport(real, { evalId: "step-q-report-2" }).results[0]!.evalId).toBe("step-q-report-2");
   });
 
   it.each([
@@ -68,7 +71,7 @@ describe("parseStepQReport", () => {
   });
 
   it("gives a trend that flags only the sample below the 300 sentences asked", () => {
-    const rows = parseStepQReport(real).results.map((r, i) => ({ ...r, id: i + 1 }));
+    const rows = parseStepQReport(real).results.map((r, i) => ({ ...r, passed: computePassed(r), id: i + 1 }));
     const flagged = trend(rows).filter((t) => t.latest.flags.length).map((t) => [t.metric, t.latest.flags]);
     expect(flagged).toEqual([["report.sentencesJudged", ["bar_miss"]]]);
   });

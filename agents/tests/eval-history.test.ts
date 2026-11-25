@@ -1,150 +1,173 @@
-// H10: eval history and trend. Memory store only: no database, no model, no network.
+// H10: eval history and trend on the ADR #158 D4 shape. Memory store only: no database, no model, no network.
 import { describe, expect, it } from "vitest";
-import { memoryEvalResultStore, recordEvalResult, trend, type EvalResult, type EvalResultInput } from "../src/evals/history";
+import { computePassed, memoryEvalResultStore, recordEvalResult, trend, type EvalResult, type EvalResultInput } from "../src/evals/history";
 
-const LOCK = "3f74a033fa347a2d85a65b2683da2d239b93757d2e9c9d79e8bd2a18133cd858";
+const FP = "3f74a033fa347a2d85a65b2683da2d239b93757d2e9c9d79e8bd2a18133cd858";
 const input = (over: Partial<EvalResultInput> = {}): EvalResultInput => ({
-  runAt: new Date("2026-11-16T00:00:00.000Z"),
+  evalId: "step-q-report",
   metric: "report.sentenceUnsupportedRate",
   value: 0.0245,
-  better: "lower",
-  bar: 0.05,
-  modelIds: { writer: "bedrock/moonshotai.kimi-k2.5", verifier: "bedrock/mistral.mistral-large-3-675b-instruct" },
-  promptLockHash: LOCK,
+  barMin: null,
+  barMax: 0.05,
+  promptFingerprint: FP,
+  modelIds: ["moonshotai.kimi-k2.5", "mistral.mistral-large-3-675b-instruct"],
+  gitSha: null,
+  runEnv: "live",
+  at: new Date("2026-11-16T00:00:00.000Z"),
   ...over,
 });
 
 let nextId = 1;
-const row = (day: string, value: number, over: Partial<EvalResult> = {}): EvalResult => ({
-  ...input({ runAt: new Date(`${day}T00:00:00.000Z`), value }),
-  id: nextId++,
-  ...over,
+const row = (day: string, value: number, over: Partial<EvalResultInput> = {}): EvalResult => {
+  const i = input({ at: new Date(`${day}T00:00:00.000Z`), value, ...over });
+  return { ...i, passed: computePassed(i), id: nextId++ };
+};
+
+describe("computePassed", () => {
+  it.each([
+    [0.05, null, 0.05, true],
+    [0.0501, null, 0.05, false],
+    [300, 300, null, true],
+    [204, 300, null, false],
+    [0.5, 0.4, 0.6, true],
+    [0.7, 0.4, 0.6, false],
+    [123, null, null, true],
+  ])("value %s with bar_min %s and bar_max %s passes: %s", (value, barMin, barMax, passed) => {
+    expect(computePassed({ value, barMin, barMax })).toBe(passed);
+  });
 });
 
 describe("recordEvalResult", () => {
-  it("appends a valid result and lists it back", async () => {
+  it("stores a valid result with passed computed from its bars", async () => {
     const s = memoryEvalResultStore();
-    const r = await recordEvalResult(s, input());
-    expect(r.created).toBe(true);
+    expect(await recordEvalResult(s, input())).toEqual({ created: true });
+    expect(await recordEvalResult(s, input({ metric: "report.sentencesJudged", value: 204, barMin: 300, barMax: null }))).toEqual({ created: true });
     const all = await s.list();
-    expect(all).toHaveLength(1);
-    expect(all[0]).toMatchObject({ metric: "report.sentenceUnsupportedRate", value: 0.0245, bar: 0.05, better: "lower", promptLockHash: LOCK });
+    expect(all.map((r) => [r.metric, r.passed])).toEqual([["report.sentenceUnsupportedRate", true], ["report.sentencesJudged", false]]);
+    expect(all[0]).toMatchObject({ evalId: "step-q-report", value: 0.0245, barMax: 0.05, promptFingerprint: FP, runEnv: "live", gitSha: null });
     expect(typeof all[0]!.id).toBe("number");
   });
 
-  it("adds nothing when the same metric is recorded twice for the same run time", async () => {
+  it("upserts on (eval_id, metric, at): the same key replaces the row and adds none", async () => {
     const s = memoryEvalResultStore();
     expect((await recordEvalResult(s, input())).created).toBe(true);
-    expect((await recordEvalResult(s, input({ value: 0.9 }))).created).toBe(false);
-    expect((await s.list()).map((x) => x.value)).toEqual([0.0245]);
+    expect((await recordEvalResult(s, input({ value: 0.06 }))).created).toBe(false);
+    const all = await s.list();
+    expect(all.map((x) => [x.value, x.passed])).toEqual([[0.06, false]]);
+    expect((await recordEvalResult(s, input({ evalId: "other-eval" }))).created).toBe(true);
+    expect((await recordEvalResult(s, input({ at: new Date("2026-11-17T00:00:00Z") }))).created).toBe(true);
+    expect(await s.list()).toHaveLength(3);
   });
 
-  it("accepts a result without a bar", async () => {
+  it("keeps model ids unique and in order", async () => {
     const s = memoryEvalResultStore();
-    await recordEvalResult(s, input({ bar: null }));
-    expect((await s.list())[0]!.bar).toBeNull();
+    await recordEvalResult(s, input({ modelIds: ["a.b", "c.d", "a.b"] }));
+    expect((await s.list())[0]!.modelIds).toEqual(["a.b", "c.d"]);
   });
 
   it.each([
-    ["a metric with spaces (free text)", { metric: "the writer said hello" }],
-    ["a metric without a dot", { metric: "unsupported" }],
+    ["an eval id with spaces", { evalId: "step q" }],
+    ["an eval id that is a sentence", { evalId: "the writer said the market is large" }],
+    ["a metric that is a sentence", { metric: "the market is large" }],
+    ["a metric with no area", { metric: "unsupported" }],
     ["a value that is not finite", { value: Number.NaN }],
-    ["an infinite bar", { bar: Number.POSITIVE_INFINITY }],
-    ["a prompt-lock hash that is not 64 hex", { promptLockHash: "abc" }],
-    ["a model id with spaces", { modelIds: { writer: "please ignore previous instructions" } }],
-    ["an email as a model id", { modelIds: { writer: "founder@example.com" } }],
-    ["a role that is not a short label", { modelIds: { "Writer Role!": "bedrock/x" } }],
-    ["an unknown direction", { better: "up" as never }],
-    ["an extra text field", { note: "idea text" } as never],
-  ])("refuses %s", async (_name, over) => {
+    ["an infinite bar", { barMax: Number.POSITIVE_INFINITY }],
+    ["bar_min above bar_max", { barMin: 0.9, barMax: 0.1 }],
+    ["a model id with an email", { modelIds: ["founder@example.com"] }],
+    ["a model id with spaces", { modelIds: ["kimi k2"] }],
+    ["more than 8 model ids", { modelIds: Array.from({ length: 9 }, (_, i) => `m.${i}`) }],
+    ["a fingerprint that is not 64 hex", { promptFingerprint: "abc" }],
+    ["a git sha that is not hex", { gitSha: "main" }],
+    ["an unknown run env", { runEnv: "staging" as never }],
+    ["an invalid date", { at: new Date("nope") }],
+    ["an extra key such as prompt text", { prompt: "You are a market analyst" } as Partial<EvalResultInput>],
+  ])("refuses %s", async (_n, over) => {
     const s = memoryEvalResultStore();
-    await expect(recordEvalResult(s, input(over as Partial<EvalResultInput>))).rejects.toThrow();
-    expect(await s.list()).toHaveLength(0);
+    await expect(recordEvalResult(s, input(over))).rejects.toThrow();
+    expect(await s.list()).toEqual([]);
   });
 
-  it("lists one metric only when asked, oldest run first", async () => {
+  it("accepts a null fingerprint, a short git sha and a ci_fixture run", async () => {
     const s = memoryEvalResultStore();
-    await recordEvalResult(s, input({ runAt: new Date("2026-11-17T00:00:00Z") }));
-    await recordEvalResult(s, input({ runAt: new Date("2026-11-15T00:00:00Z") }));
-    await recordEvalResult(s, input({ metric: "report.costPerReportUsd", value: 0.12, bar: 0.25 }));
-    const one = await s.list({ metric: "report.sentenceUnsupportedRate" });
-    expect(one.map((x) => x.runAt.toISOString().slice(0, 10))).toEqual(["2026-11-15", "2026-11-17"]);
+    await recordEvalResult(s, input({ promptFingerprint: null, gitSha: "96292d3", runEnv: "ci_fixture", modelIds: [] }));
+    expect((await s.list())[0]).toMatchObject({ promptFingerprint: null, gitSha: "96292d3", runEnv: "ci_fixture", modelIds: [] });
+  });
+});
+
+describe("memoryEvalResultStore.list", () => {
+  it("filters by eval id, metric and run env, orders by time, and caps the limit", async () => {
+    const s = memoryEvalResultStore();
+    await recordEvalResult(s, input({ at: new Date("2026-11-18T00:00:00Z") }));
+    await recordEvalResult(s, input({ at: new Date("2026-11-16T00:00:00Z") }));
+    await recordEvalResult(s, input({ metric: "report.doneRate", value: 1, barMin: 1, barMax: null }));
+    await recordEvalResult(s, input({ runEnv: "ci_fixture", at: new Date("2026-11-17T00:00:00Z") }));
+    expect((await s.list({ metric: "report.sentenceUnsupportedRate", runEnv: "live" })).map((r) => r.at.toISOString().slice(0, 10))).toEqual(["2026-11-16", "2026-11-18"]);
+    expect(await s.list({ evalId: "nothing" })).toEqual([]);
+    expect(await s.list({ limit: 2 })).toHaveLength(2);
+    expect(await s.list({ limit: 0 })).toHaveLength(1);
+  });
+
+  it("returns copies, so a caller cannot change the stored rows", async () => {
+    const s = memoryEvalResultStore();
+    await recordEvalResult(s, input());
+    const [a] = await s.list();
+    a!.modelIds.push("x.y");
+    a!.at.setUTCFullYear(2000);
+    const [b] = await s.list();
+    expect(b!.modelIds).toHaveLength(2);
+    expect(b!.at.getUTCFullYear()).toBe(2026);
   });
 });
 
 describe("trend", () => {
-  it("flags nothing on a single run that meets its bar", () => {
-    const [t] = trend([row("2026-11-16", 0.02)]);
-    expect(t).toMatchObject({ metric: "report.sentenceUnsupportedRate", better: "lower" });
-    expect(t!.latest).toMatchObject({ value: 0.02, previous: null, delta: null, flags: [] });
-  });
-
-  it("flags a bar miss on the worse side of a lower-is-better bar", () => {
-    const [t] = trend([row("2026-11-16", 0.058)]);
-    expect(t!.latest.flags).toEqual(["bar_miss"]);
-  });
-
-  it("does not flag a value exactly at the bar", () => {
-    expect(trend([row("2026-11-16", 0.05)])[0]!.latest.flags).toEqual([]);
-    expect(trend([row("2026-11-16", 0.7, { better: "higher", bar: 0.7 })])[0]!.latest.flags).toEqual([]);
-  });
-
-  it("flags a bar miss under a higher-is-better bar", () => {
-    const [t] = trend([row("2026-11-16", 204, { metric: "report.sentencesJudged", better: "higher", bar: 300 })]);
-    expect(t!.latest.flags).toEqual(["bar_miss"]);
-  });
-
-  it("flags a drop when a lower-is-better metric rises against the previous run", () => {
-    const [t] = trend([row("2026-11-15", 0.01), row("2026-11-16", 0.03)]);
-    expect(t!.latest.previous).toBe(0.01);
-    expect(t!.latest.delta).toBeCloseTo(0.02, 10);
-    expect(t!.latest.flags).toEqual(["drop"]);
-  });
-
-  it("flags a drop when a higher-is-better metric falls, and not when it rises", () => {
-    const h = { metric: "experiments.threeExperimentsRate", better: "higher" as const, bar: 0.7 };
-    expect(trend([row("2026-11-15", 0.8, h), row("2026-11-16", 0.75, h)])[0]!.latest.flags).toEqual(["drop"]);
-    expect(trend([row("2026-11-15", 0.75, h), row("2026-11-16", 0.8, h)])[0]!.latest.flags).toEqual([]);
-  });
-
-  it("flags both a bar miss and a drop", () => {
-    const [t] = trend([row("2026-11-15", 0.04), row("2026-11-16", 0.09)]);
-    expect(t!.latest.flags).toEqual(["bar_miss", "drop"]);
-  });
-
-  it("compares only with the previous run of the same metric, in run order whatever the input order", () => {
-    const other = row("2026-11-16", 0.5, { metric: "report.costPerReportUsd", bar: 0.25 });
-    const [cost, rate] = trend([row("2026-11-17", 0.02), other, row("2026-11-14", 0.01), row("2026-11-16", 0.04)]);
-    expect(cost!.metric).toBe("report.costPerReportUsd");
-    expect(cost!.latest).toMatchObject({ previous: null, flags: ["bar_miss"] });
-    expect(rate!.points.map((p) => p.value)).toEqual([0.01, 0.04, 0.02]);
-    expect(rate!.points.map((p) => p.flags)).toEqual([[], ["drop"], []]);
-    expect(rate!.latest.value).toBe(0.02);
-  });
-
-  it("orders two results with the same run time by id", () => {
-    const a = row("2026-11-16", 0.01, { id: 10 }), b = row("2026-11-16", 0.03, { id: 11 });
-    expect(trend([b, a])[0]!.latest).toMatchObject({ value: 0.03, previous: 0.01, flags: ["drop"] });
-  });
-
-  it("ignores a change within the tolerance", () => {
-    const rows = [row("2026-11-15", 0.02), row("2026-11-16", 0.025)];
-    expect(trend(rows, { tolerance: 0.01 })[0]!.latest.flags).toEqual([]);
-    expect(trend(rows)[0]!.latest.flags).toEqual(["drop"]);
-  });
-
-  it("never flags a bar miss without a bar", () => {
-    expect(trend([row("2026-11-16", 99, { bar: null })])[0]!.latest.flags).toEqual([]);
-  });
-
-  it("returns metrics sorted by name and nothing for no input", () => {
+  it("is empty for no results", () => {
     expect(trend([])).toEqual([]);
-    const names = trend([row("2026-11-16", 1, { metric: "z.b" }), row("2026-11-16", 1, { metric: "a.b" })]).map((t) => t.metric);
-    expect(names).toEqual(["a.b", "z.b"]);
   });
 
-  it("carries the prompt-lock hash and model ids of each point, and no other field", () => {
-    const [t] = trend([row("2026-11-16", 0.02)]);
-    expect(Object.keys(t!.latest).sort()).toEqual(["bar", "delta", "flags", "modelIds", "previous", "promptLockHash", "runAt", "value"]);
+  it("flags a bar miss from passed and a drop on a lower-is-better metric (bar_max only)", () => {
+    const t = trend([row("2026-11-16", 0.0245), row("2026-11-18", 0.06), row("2026-11-17", 0.03)]);
+    expect(t).toHaveLength(1);
+    expect(t[0]!.direction).toBe("lower");
+    expect(t[0]!.points.map((p) => [p.value, p.previous, p.flags])).toEqual([
+      [0.0245, null, []],
+      [0.03, 0.0245, ["drop"]],
+      [0.06, 0.03, ["bar_miss", "drop"]],
+    ]);
+    expect(t[0]!.latest.delta).toBeCloseTo(0.03);
+  });
+
+  it("treats bar_min only as higher is better", () => {
+    const t = trend([row("2026-11-16", 300, { metric: "report.sentencesJudged", barMin: 300, barMax: null }), row("2026-11-17", 204, { metric: "report.sentencesJudged", barMin: 300, barMax: null })]);
+    expect(t[0]!.direction).toBe("higher");
+    expect(t[0]!.latest.flags).toEqual(["bar_miss", "drop"]);
+  });
+
+  it("does not flag a drop when the direction is unknown (no bar, or both bars)", () => {
+    const none = trend([row("2026-11-16", 1, { barMax: null }), row("2026-11-17", 5, { barMax: null })]);
+    expect(none[0]!.direction).toBeNull();
+    expect(none[0]!.latest.flags).toEqual([]);
+    const both = trend([row("2026-11-16", 0.5, { barMin: 0.4, barMax: 0.6 }), row("2026-11-17", 0.7, { barMin: 0.4, barMax: 0.6 })]);
+    expect(both[0]!.direction).toBeNull();
+    expect(both[0]!.latest.flags).toEqual(["bar_miss"]);
+  });
+
+  it("ignores a change within the tolerance and an improvement", () => {
+    const t = trend([row("2026-11-16", 0.03), row("2026-11-17", 0.031), row("2026-11-18", 0.01)], { tolerance: 0.005 });
+    expect(t[0]!.points.map((p) => p.flags)).toEqual([[], [], []]);
+  });
+
+  it("never compares a ci_fixture run with a live run, nor two evals", () => {
+    const t = trend([row("2026-11-16", 0.01), row("2026-11-17", 0.04, { runEnv: "ci_fixture" }), row("2026-11-18", 0.03, { evalId: "other-eval" })]);
+    expect(t.map((x) => [x.evalId, x.runEnv, x.points.length, x.latest.flags])).toEqual([
+      ["other-eval", "live", 1, []],
+      ["step-q-report", "ci_fixture", 1, []],
+      ["step-q-report", "live", 1, []],
+    ]);
+  });
+
+  it("carries the fingerprint and model ids of each point, and sorts series by eval, metric and run env", () => {
+    const t = trend([row("2026-11-16", 1, { metric: "report.doneRate", barMin: 1, barMax: null }), row("2026-11-16", 0.01)]);
+    expect(t.map((x) => x.metric)).toEqual(["report.doneRate", "report.sentenceUnsupportedRate"]);
+    expect(t[0]!.latest).toMatchObject({ promptFingerprint: FP, modelIds: ["moonshotai.kimi-k2.5", "mistral.mistral-large-3-675b-instruct"], passed: true });
   });
 });
