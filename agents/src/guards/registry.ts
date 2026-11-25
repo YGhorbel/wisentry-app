@@ -34,5 +34,6 @@ export const AGENT_GUARDS: Record<string, GuardEntry> = {
   "onboarding-infer": { file: "onboarding/agents.ts", reads: "founder", tools: "none", note: "labelled guesses at finalize only; the founder confirms" },
   "brief-suggester": { file: "brief/agents/suggester.ts", reads: "founder", tools: "none", delimiter: "<brief>" },
   "visibility-prompt-suggester": { file: "visibility/prompt-suggester.ts", reads: "founder", tools: "none", delimiter: "<brief>" },
+  "ask-router": { file: "ask-router/choose.ts", reads: "founder", tools: "none", normaliser: true, delimiter: "<ask>", note: "returns a widget id from a fixed enum" },
   hello: { file: "mastra/agents/hello.ts", reads: "internal", tools: "none", note: "development smoke agent" },
 };
