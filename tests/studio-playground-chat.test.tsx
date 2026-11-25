@@ -120,4 +120,34 @@ describe("playground chat (founder chat step 4)", () => {
     expect(await within(log()).findByText("Building the chart did not finish. The answer below leaves it out.")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/AGENT-PROSE|SECRET/);
   });
+
+  it("a stopped answer says so in the thread, as a status with no Try again", async () => {
+    vi.stubGlobal("fetch", heldFetch());
+    render(<PlaygroundView playground={NEW_PLAYGROUND} />);
+    ask("Chart my share of voice");
+    fireEvent.click(await screen.findByRole("button", { name: "Stop answering" }));
+    expect(await within(log()).findByText("Stopped. Nothing was checked.")).toBeTruthy();
+    expect(within(log()).queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("Try again after a mid-stream failure resends the founder's turn, not the half answer", async () => {
+    const failing = chunksFetch([
+      { type: "data-answer-progress", id: "progress", data: { step: "search" } },
+      { type: "error", errorText: "SECRET upstream" },
+    ]);
+    const ok = visualiseFetch({ widgetId: "share" }, { status: "ok", item });
+    const fetchSpy = vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
+      (fetchSpy.mock.calls.length === 1 ? failing : ok)(url, init),
+    );
+    vi.stubGlobal("fetch", fetchSpy);
+    render(<PlaygroundView playground={NEW_PLAYGROUND} />);
+    ask("Chart my share of voice");
+    fireEvent.click(await within(log()).findByRole("button", { name: "Try again" }));
+    expect(await within(log()).findByText("[SAMPLE] Here is share of voice, 30 days.")).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchSpy.mock.calls[1]![1]?.body))).toStrictEqual({ text: "Chart my share of voice" });
+    expect(within(log()).queryByRole("alert")).toBeNull();
+    expect(document.body.textContent).not.toContain("SECRET");
+  });
 });
