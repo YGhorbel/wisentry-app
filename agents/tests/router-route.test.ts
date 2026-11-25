@@ -10,10 +10,12 @@ const CANARY = "CANARY-founder@example.com-how do my reviews compare";
 type Route = { path: string; method: string; handler: (c: unknown) => Promise<Response> };
 type RouteFn = (projectId: string, text: string, signal?: AbortSignal) => Promise<RouteResult>;
 
-function harness(fn?: RouteFn) {
+const DEV = { DEPLOY_ENV: "development" };
+
+function harness(fn?: RouteFn, env: Record<string, string | undefined> = DEV) {
   const seen: { projectId: string; text: string }[] = [];
   const route = fn ?? (async (projectId: string, text: string) => { seen.push({ projectId, text }); return { widgetId: "share", stage: 1, outcome: "hit" } as RouteResult; });
-  const rs = createRouterRoutes({ internalToken: TOKEN, route }) as unknown as Route[];
+  const rs = createRouterRoutes({ internalToken: TOKEN, route, env }) as unknown as Route[];
   const call = async (body: string, headers: Record<string, string> = ID) => {
     const raw = new Request("http://x/studio/route", { method: "POST", body, headers: { "content-type": "application/json", ...headers } });
     const h = new Headers(headers);
@@ -22,7 +24,7 @@ function harness(fn?: RouteFn) {
   return { rs, call, seen };
 }
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 describe("POST /studio/route", () => {
   it("is one POST route on the studio path", () => {
@@ -43,6 +45,28 @@ describe("POST /studio/route", () => {
       expect((await h.call(JSON.stringify({ text: "x" }), hd)).status).toBe(401);
     }
     expect(h.seen).toEqual([]);
+  });
+  it("answers 403 outside DEPLOY_ENV=development, before the identity check, and routes nothing", async () => {
+    const { authorization: _a, ...noToken } = ID;
+    for (const env of [{}, { DEPLOY_ENV: "production" }, { DEPLOY_ENV: "staging" }, { DEPLOY_ENV: "Development" }]) {
+      const h = harness(undefined, env);
+      for (const hd of [ID, noToken]) {
+        const res = await h.call(JSON.stringify({ text: "what is my share of voice" }), hd);
+        expect(res.status, JSON.stringify(env)).toBe(403);
+        expect(await res.json()).toEqual({ error: "Forbidden" });
+      }
+      expect(h.seen).toEqual([]);
+    }
+  });
+  it("reads the process env when no env is passed", async () => {
+    const seen: string[] = [];
+    const rs = createRouterRoutes({ internalToken: TOKEN, route: async (_p, text) => { seen.push(text); return { widgetId: "share", stage: 1, outcome: "hit" } as RouteResult; } }) as unknown as Route[];
+    const raw = new Request("http://x/studio/route", { method: "POST", body: JSON.stringify({ text: "x" }), headers: { "content-type": "application/json", ...ID } });
+    const h = new Headers(ID);
+    const c = { req: { url: raw.url, raw, header: (n: string) => h.get(n) ?? undefined, param: () => undefined }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) };
+    vi.stubEnv("DEPLOY_ENV", "test");
+    expect((await rs[0]!.handler(c)).status).toBe(403);
+    expect(seen).toEqual([]);
   });
   it("answers 400 for a body over 2 KB, a text over 500 characters, an empty text, an extra key, empty or non-JSON", async () => {
     const h = harness();

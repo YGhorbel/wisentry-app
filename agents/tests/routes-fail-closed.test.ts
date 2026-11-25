@@ -7,6 +7,7 @@ import { InMemoryStore } from "@mastra/core/storage";
 import { createHonoServer } from "@mastra/deployer/server";
 import { buildMastra } from "../src/mastra/factory";
 import { mockModel } from "./helpers/mock-model";
+import { createRouterRoutes } from "../src/ask-router/routes";
 import { createCapabilityMissRoutes } from "../src/capability/routes";
 import { createDigestRoutes } from "../src/digest/routes";
 import { createInboxRoutes } from "../src/inbox/routes";
@@ -54,6 +55,8 @@ function spy(calls: Calls, name: string): never {
 type Build = (s: (name: string) => never) => ApiRoute[];
 const FACTORIES: Record<string, Build> = {
   createCapabilityMissRoutes: (s) => createCapabilityMissRoutes({ internalToken: TOKEN, store: s("capability") }),
+  // DEPLOY_ENV=development opens the dev gate, so the identity check is what is probed.
+  createRouterRoutes: (s) => createRouterRoutes({ internalToken: TOKEN, route: s("route"), env: { DEPLOY_ENV: "development" } }),
   createDigestRoutes: (s) => createDigestRoutes({ signin: s("signin"), projects: s("projects"), inbox: s("inbox"), monitor: s("monitor"), prefs: s("prefs"), internalToken: TOKEN }),
   createInboxRoutes: (s) => createInboxRoutes({ svc: s("svc"), internalToken: TOKEN, startExplore: s("startExplore") }),
   createMentionRoutes: (s) => createMentionRoutes({ reader: s("reader"), internalToken: TOKEN }),

@@ -27,11 +27,14 @@ async function readJson(req: Request): Promise<unknown | null> {
 /**
  * POST /studio/route (founder chat step 6): the gateway sends one founder ask and gets back a showable widget id or "none", with the
  * stage that decided and the outcome. The project comes only from the trusted gateway headers. 200 with the result, 400 on a bad body,
- * 401 without a trusted identity, 503 if routing throws. The ask is never logged or echoed. Mounted outside production only.
+ * 401 without a trusted identity, 503 if routing throws. The ask is never logged or echoed. Mounted outside production only, and dev only
+ * like the other studio routes (FC-G1): 403 outside DEPLOY_ENV=development, checked first. `env` defaults to the process env.
  */
-export function createRouterRoutes(d: { internalToken: string; route: (projectId: string, text: string, signal?: AbortSignal) => Promise<RouteResult> }) {
+export function createRouterRoutes(d: { internalToken: string; route: (projectId: string, text: string, signal?: AbortSignal) => Promise<RouteResult>; env?: Record<string, string | undefined> }) {
+  const env = d.env ?? process.env;
   return [
     registerApiRoute("/studio/route", { method: "POST", handler: async (c) => {
+      if (env.DEPLOY_ENV !== "development") return c.json({ error: "Forbidden" }, 403);
       const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), d.internalToken);
       if (!id) return c.json({ error: "Unauthorized" }, 401);
       const parsed = AskBody.safeParse(await readJson(c.req.raw));
