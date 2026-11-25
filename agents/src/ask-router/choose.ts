@@ -53,9 +53,9 @@ export function createRouterAgent(model: MastraModelConfig): Agent {
   });
 }
 
-/** The router's whole model call (stepMs), and one free-chain link's generate inside it: two links fit in one step (fallback-model GENERATE_MS stays 20 s). */
+/** The router's whole model call (stepMs), and one free-chain link's generate inside it: all three router links fit in one step, 3 x 3 s = 9 s (fallback-model GENERATE_MS stays 20 s). */
 export const ROUTER_STEP_MS = 10_000;
-export const ROUTER_GENERATE_MS = 4_000;
+export const ROUTER_GENERATE_MS = 3_000;
 
 /** The router's model: its own free chain in free mode (never cheap's, #262), otherwise MODEL_ROUTER or the Bedrock cheap default. Nothing is called here. */
 export const routerAgentModel = (env: Record<string, string | undefined> = process.env, makeRouter?: Parameters<typeof resolveSlot>[2]): MastraModelConfig =>

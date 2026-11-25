@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { resolveSlot } from "../src/bedrock-model";
-import { ROUTER_GENERATE_MS, routerAgentModel } from "../src/ask-router/choose";
+import { ROUTER_GENERATE_MS, ROUTER_STEP_MS, routerAgentModel } from "../src/ask-router/choose";
 import { GENERATE_MS } from "../src/fallback-model";
 import { FREE_CHAINS, assertFreeOnly, assertNoSilentTraining, freeChain, trainingVendors } from "../src/free-models";
 import { assertFreeChainsIndependent, familyOf, routerModel } from "../src/models";
@@ -94,11 +94,11 @@ describe("the router chain passes step 10a's guards", () => {
   });
 });
 
-/** A fake factory whose head's generate hangs until aborted; every later link answers at once with its own id. Never calls a provider. */
-function hangingHead(head: string) {
+/** A fake factory whose hanging links' generate hangs until aborted; every other link answers at once with its own id. Never calls a provider. */
+function hangingHead(...hanging: string[]) {
   const answered: string[] = [];
   const make = (id: string): MastraModelConfig => {
-    const doGenerate = (o: { abortSignal?: AbortSignal }) => id === head
+    const doGenerate = (o: { abortSignal?: AbortSignal }) => hanging.includes(id)
       ? new Promise((_, reject) => o.abortSignal?.addEventListener("abort", () => reject(o.abortSignal?.reason)))
       : (answered.push(id), Promise.resolve({ content: [{ type: "text", text: id }] }));
     return { specificationVersion: "v2", provider: "fake", modelId: id, supportedUrls: {}, doGenerate, doStream: doGenerate } as unknown as MastraModelConfig;
@@ -134,13 +134,27 @@ describe("resolveSlot: the per-link generate timeout", () => {
     await vi.advanceTimersByTimeAsync(1_500);
     await expect(out).resolves.toMatchObject(second);
   });
-  it("the router agent's model uses ROUTER_GENERATE_MS (about 4 s, so two links fit its 10 s step)", async () => {
-    expect(ROUTER_GENERATE_MS).toBe(4_000);
+  it("the router agent's model uses ROUTER_GENERATE_MS (3 s, so every link of its chain fits its 10 s step)", async () => {
+    expect(ROUTER_GENERATE_MS).toBe(3_000);
     const f = start();
     const out = (routerAgentModel(FREE, f.make) as unknown as Gen).doGenerate({});
     await vi.advanceTimersByTimeAsync(ROUTER_GENERATE_MS - 1);
     expect(f.answered).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
     await expect(out).resolves.toMatchObject(second);
+  });
+  it("links x ROUTER_GENERATE_MS stays under ROUTER_STEP_MS for the router chain, so the last link starts and ends inside the step", () => {
+    expect(FREE_CHAINS.router.length * ROUTER_GENERATE_MS).toBeLessThan(ROUTER_STEP_MS);
+  });
+  it("with every link but the last hanging, the router's last link answers before ROUTER_STEP_MS", async () => {
+    vi.useFakeTimers(); vi.spyOn(console, "warn").mockImplementation(() => {});
+    const chain = FREE_CHAINS.router;
+    const last = chain[chain.length - 1];
+    const f = hangingHead(...chain.slice(0, -1));
+    const out = (routerAgentModel(FREE, f.make) as unknown as Gen).doGenerate({});
+    await vi.advanceTimersByTimeAsync((chain.length - 1) * ROUTER_GENERATE_MS);
+    expect(f.answered).toEqual([last]);
+    expect((chain.length - 1) * ROUTER_GENERATE_MS).toBeLessThan(ROUTER_STEP_MS);
+    await expect(out).resolves.toMatchObject({ content: [{ text: last }] });
   });
 });
