@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setCapabilityOutcome } from "../src/inbox/outcome";
 import { CAPABILITY_OUTCOMES, newInboxId, type GatePayload } from "../src/inbox/schema";
 import { decideItem, reapInbox } from "../src/inbox/service";
-import { memoryInboxStore, pgInboxStore } from "../src/inbox/store";
+import { memoryInboxStore } from "../src/inbox/store";
 import { inboxView } from "../src/inbox/view";
 import { memoryInsightStore } from "../src/insights/store";
 import { memorySpendStore } from "../src/spend/store";
@@ -183,13 +183,7 @@ const clear = async () => { await pool!.query("DELETE FROM app.inbox_items WHERE
 if (pool) { beforeAll(clear); afterAll(async () => { await clear(); await pool.end(); }); }
 
 describe.skipIf(!pool)("capability outcome in Postgres (needs DATABASE_URL and the schema migrated through 0052)", () => {
-  // The bucket write is tested in capability-outcome-threshold.test.ts, the one file that owns pg rows on its topic.
-  it("expireDue skips a request", async () => {
-    const store = pgInboxStore(pool!);
-    const { id } = await store.open({ projectId: `${PREFIX}p1`, runKind: "chat_capability", runId: `r-${Math.random().toString(36).slice(2, 10)}`, now: T0, ...request("why") });
-    await store.expireDue(LATER);
-    expect((await store.get(`${PREFIX}p1`, id))?.status).toBe("open");
-  });
+  // The store's behaviour on Postgres is the shared contract in inbox-capability-contract.ts; only this CHECK stays pg-only here.
   it("the CHECK refuses an outcome on another gate and a value outside the enum", async () => {
     const ins = (gate: string, outcome: string) => pool!.query(
       "INSERT INTO app.inbox_items (id, project_id, gate, detail, resume, run_kind, run_id, created_at, expires_at, outcome) VALUES ($1,$2,$3,$4::jsonb,$5::jsonb,'x',$6,now(),now(),$7)",
