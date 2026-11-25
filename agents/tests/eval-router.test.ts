@@ -1,4 +1,4 @@
-// Founder chat step 6: the router eval, fixture mode only. A bag-of-words fixture embedder, no model stage, no network, no spend.
+// Founder chat step 6: the router eval, fixture mode (live mode: eval-router-live.test.ts). A bag-of-words fixture embedder, no model stage, no network, no spend.
 import { describe, expect, it } from "vitest";
 import bars from "../evals/router-bars.json";
 import { main } from "../scripts/eval-router";
@@ -88,11 +88,12 @@ describe("eval:router CLI", () => {
     const code = await main(argv, { out: (s) => out.push(s), err: (s) => err.push(s) });
     return { code, out, err };
   };
-  it("--live refuses and calls nothing", async () => {
-    const r = await run(["--live"]);
-    expect(r.code).toBe(2);
-    expect(r.out).toEqual([]);
-    expect(r.err.join("\n")).toMatch(/--live is not available/);
+  it("--live runs its guards first: with no keys or credentials it refuses before any call (fake-model runs: eval-router-live.test.ts)", async () => {
+    const out: string[] = [], err: string[] = [];
+    const code = await main(["--live"], { out: (s) => out.push(s), err: (s) => err.push(s), env: {} });
+    expect(code).toBe(2);
+    expect(out).toEqual([]);
+    expect(err.join("\n")).toMatch(/AWS credentials are missing/);
   });
   it("an unknown flag prints the usage", async () => {
     expect((await run(["--nope"])).code).toBe(2);

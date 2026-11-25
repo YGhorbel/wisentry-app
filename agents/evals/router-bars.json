@@ -1,5 +1,6 @@
 {
-  "_status": "PROVISIONAL: regression floors set just under the fixture run (bag-of-words stand-in embedder, no stage 3 model). They guard the keyword map and the examples only. None precision and recall are printed but not barred: with no stage 3 almost nothing is predicted none. Re-set every bar on the real embedder and router model before any launch claim.",
+  "_status": "PROVISIONAL: regression floors set just under the fixture run (bag-of-words stand-in embedder, no stage 3 model). They guard the keyword map and the examples only. None precision and recall are printed but not barred: with no stage 3 almost nothing is predicted none. live.asks.exact_lo is the Wilson 95% lower bound of exact match for eval:router --live (stage 3 model alone on the 50 frozen asks), a placeholder chosen before any live run, open for the founder to set. Re-set every bar on the real embedder and router model before any launch claim.",
   "asks.exact_lo": 0.18,
-  "paraphrases.exact_lo": 0.07
+  "paraphrases.exact_lo": 0.07,
+  "live.asks.exact_lo": 0.7
 }

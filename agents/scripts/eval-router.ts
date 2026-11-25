@@ -1,18 +1,20 @@
-// Founder chat step 6: the ask router eval, fixture mode only. It only prints and never writes:
-//   npm run eval:router
-// 50 frozen asks and their 100 paraphrases (scored apart) go through the real router with a bag-of-words fixture embedder and no
-// stage 3 model, so it makes no call and costs nothing. `--live` is refused: Bedrock is blocked and no paid model is approved, so a
-// live run waits for the founder. Prints counts, rates and widget ids only, never ask text. The bars in evals/router-bars.json are
-// PROVISIONAL (set on these fixtures, to be re-set on the real embedder and model).
+// Founder chat step 6: the ask router eval.
+//   npm run eval:router            fixture mode (default): prints only, never writes, makes no call
+//   npm run eval:router -- --live  live mode: the 50 frozen asks go to the router's real stage 3 model (founder decision 2026-11-25)
+// Fixture mode: 50 frozen asks and their 100 paraphrases (scored apart) go through the real router with a bag-of-words fixture embedder and no
+// stage 3 model, so it costs nothing. Live mode (src/ask-router/live-eval.ts) runs the guards first, then runEvals with an exact-id Quick
+// Check, and writes a result file for the prompt lock. Both print counts, rates and widget ids only, never ask text. The bars in
+// evals/router-bars.json are PROVISIONAL (set on these fixtures, to be re-set on the real embedder and model).
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import bars from "../evals/router-bars.json";
 import { runFixtureEval, type Score } from "../src/ask-router/eval";
+import { runLive, type LiveDeps } from "../src/ask-router/live-eval";
 
-const USAGE = "usage: eval:router            (fixture mode; --live is not available yet)";
-const LIVE_REFUSED = "--live is not available: Bedrock is blocked and no paid model is approved. Fixture mode only; nothing was called.";
+const USAGE = "usage: eval:router [--live]   (fixture mode by default; --live calls the router's model on the 50 frozen asks)";
 
-export type Deps = { out: (s: string) => void; err: (s: string) => void };
+/** `env` defaults to process.env; the rest of LiveDeps is for tests (a fake model, no pacing, a temp result dir). */
+export type Deps = { out: (s: string) => void; err: (s: string) => void; env?: Record<string, string | undefined> } & Partial<Omit<LiveDeps, "out" | "err" | "env" | "bar">>;
 
 const f = (x: number | null) => (x === null ? "n/a" : x.toFixed(3));
 
@@ -41,7 +43,7 @@ export async function main(argv: string[], deps: Deps): Promise<number> {
     deps.err(USAGE);
     return 2;
   }
-  if (live) { deps.err(LIVE_REFUSED); return 2; }
+  if (live) return runLive({ ...deps, env: deps.env ?? process.env, bar: bars["live.asks.exact_lo"] });
 
   const r = await runFixtureEval();
   deps.out(`router eval, fixture mode (embedder ${r.embedder}, no stage 3 model, $${r.dollarsPerAsk.toFixed(4)} per ask)`);
