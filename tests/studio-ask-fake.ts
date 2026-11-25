@@ -23,7 +23,7 @@ export const statusFetch = (status: number) => vi.fn(async () => new Response(JS
 
 /** A fetch fake that streams fixed UI message chunks, as the ask route would, with `start` and `finish` around them. */
 export function chunksFetch(chunks: UIMessageChunk[]) {
-  return vi.fn(async () =>
+  return vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
     createUIMessageStreamResponse({
       stream: createUIMessageStream({
         execute: ({ writer }) => {
