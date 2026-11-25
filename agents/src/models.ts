@@ -12,8 +12,8 @@ type Env = Record<string, string | undefined>;
 /**
  * Step Q (2026-11-16, 04-build-order.md item 124) changed three defaults after live comparisons: the writer (mid and insight) is Kimi K2.5, the Verifier is Mistral Large 3, the read-through (strong) is Claude Sonnet 4.6.
  * Defaults are Amazon Bedrock models (`bedrock/<model id>`, resolved in bedrock-model.ts; credentials are the founder's AWS session). Chosen 2026-11-11 from the
- * models authorized in us-east-1, one family per role so the independence rules below hold: generators are Amazon (cheap, strong) and Mistral (mid, insight);
- * the injection detector is NVIDIA; the Verifier is DeepSeek; the eval judge is Qwen. Only the visibility judge has been measured on Bedrock
+ * models authorized in us-east-1, one family per role so the independence rules below hold. Today (after step Q): cheap is Amazon Nova, mid and insight
+ * are Moonshot Kimi, strong is Anthropic Claude; the injection detector is NVIDIA; the Verifier is Mistral Large 3; the eval judge is Qwen. Only the visibility judge has been measured on Bedrock
  * (docs/agents-system/04-build-order.md item 86); every other tier is untested there until the accuracy replays are re-run (step Q).
  * Any tier can be set to another Bedrock id with MODEL_<TIER>. Full AWS is the default (2026-11-11): a non-Bedrock id fails at boot (assertBedrockOnly).
  */
@@ -90,20 +90,20 @@ export function familyOf(modelId: string): string {
   return `${providerOf(modelId)}:${name.split(/[-:]/)[0]}`;
 }
 
-/** The injection detector must come from a different family than every model that generates text it protects. */
+/** The injection detector must come from a different family than every model that generates text it protects, and than the Verifier (step 10, R4). */
 export function assertJudgeIndependent(env: Env = process.env): void {
   const judge = familyOf(modelFor("judge", env));
-  for (const t of ["cheap", "mid", "strong"] as const) {
-    if (familyOf(modelFor(t, env)) === judge) {
+  for (const [t, id] of [["cheap", modelFor("cheap", env)], ["mid", modelFor("mid", env)], ["strong", modelFor("strong", env)], ["insight", insightModel(env)], ["Verifier", verifierModel(env)]] as const) {
+    if (familyOf(id) === judge) {
       throw new Error(`The judge must use a different model family than the generator (${t} shares "${judge}")`);
     }
   }
 }
 
-/** The eval judge must differ from the extractor (mid, cheap) and from the detector, or they share blind spots. */
+/** The eval judge must differ from the extractor (mid, cheap), the detector and the Verifier (step 10, R4), or they share blind spots. */
 export function assertEvalJudgeIndependent(env: Env = process.env): void {
   const ej = familyOf(evalJudgeModel(env));
-  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["insight modes", insightModel(env)], ["detector", modelFor("judge", env)], ["read-through (strong)", modelFor("strong", env)]] as const) {
+  for (const [name, id] of [["extractor (mid)", modelFor("mid", env)], ["suggester (cheap)", modelFor("cheap", env)], ["insight modes", insightModel(env)], ["detector", modelFor("judge", env)], ["read-through (strong)", modelFor("strong", env)], ["Verifier", verifierModel(env)]] as const) {
     if (familyOf(id) === ej) throw new Error(`The eval judge must use a different model family than the ${name} ("${ej}")`);
   }
 }
@@ -149,7 +149,7 @@ export function assertReadthroughIndependent(env: Env = process.env): void {
 
 /**
  * MR1: in free mode every role has a chain, and any member may answer, so every member's family is checked, not only the head.
- * Same rules as the asserts above: judge vs cheap/mid/strong/insight; Verifier vs cheap/mid/insight; read-through vs cheap/mid/insight/Verifier;
+ * Same rules as the asserts above: judge vs cheap/mid/strong/insight/Verifier; Verifier vs cheap/mid/insight; read-through vs cheap/mid/insight/Verifier;
  * eval judge vs every other role. A MODEL_* override is a one-entry chain. No-op in bedrock mode.
  */
 export function assertFreeChainsIndependent(env: Env = process.env): void {
@@ -158,7 +158,7 @@ export function assertFreeChainsIndependent(env: Env = process.env): void {
   const insight = env.MODEL_INSIGHT?.trim() ? new Set([familyOf(env.MODEL_INSIGHT.trim())]) : fams("mid");
   const roles: Record<string, Set<string>> = { cheap: fams("cheap"), mid: fams("mid"), insight, strong: fams("strong"), judge: fams("judge"), verifier: fams("verifier"), evalJudge: fams("evalJudge"), router: fams("router") };
   const rules: Array<[string, string[]]> = [
-    ["judge", ["cheap", "mid", "strong", "insight"]], ["verifier", ["cheap", "mid", "insight"]],
+    ["judge", ["cheap", "mid", "strong", "insight", "verifier"]], ["verifier", ["cheap", "mid", "insight"]],
     ["strong", ["cheap", "mid", "insight", "verifier"]], ["evalJudge", ["cheap", "mid", "insight", "judge", "strong", "verifier"]],
     ["router", ["verifier"]], // founder chat step 6: the router and the Verifier stay apart (#262)
   ];

@@ -48,7 +48,7 @@ export const SAMPLE_USAGE: { sample: true; usage: Usage } = {
  * Strict, so a stray field (detail, content, a name) fails the whole body. A row holds ids, enums and times only, and the page shows
  * fixed labels for the enums: no text from a row is ever rendered. tests/studio-memory-labels.test.ts fails on drift from H12.
  */
-export const DECISION_GATES = ["quote", "monthly_cap", "brief_change", "alert", "day_cap"] as const;
+export const DECISION_GATES = ["quote", "monthly_cap", "brief_change", "alert", "day_cap", "capability_request"] as const;
 export const DECISION_STATUSES = ["approved", "declined", "expired", "cancelled"] as const;
 export const DECISION_SECTIONS = ["executive", "audience", "geography", "demand_objections", "experiments", "evidence"] as const;
 export const FEEDBACK_REASONS = ["wrong", "unclear", "not_useful", "missing"] as const;
@@ -88,6 +88,10 @@ export const INBOX_DECISION_LABEL: Record<Gate, Record<Status, string>> = {
   },
   brief_change: { approved: "Approved a Brief change", declined: "Declined a Brief change", expired: "Let a Brief change expire", cancelled: "A Brief change was cancelled" },
   alert: { approved: "Acknowledged an alert", declined: "Dismissed an alert", expired: "Let an alert expire", cancelled: "An alert was cancelled" },
+  capability_request: {
+    approved: "The team took up a request", declined: "Withdrew a request to the team",
+    expired: "Let a request to the team expire", cancelled: "A request to the team was cancelled",
+  },
 };
 export const SECTION_LABEL: Record<(typeof DECISION_SECTIONS)[number], string> = {
   executive: "Summary", audience: "Audience", geography: "Geography", demand_objections: "Demand and objections", experiments: "Experiments", evidence: "Evidence",

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { createFallbackModel, isFallbackError, STREAM_START_MS, streamStartMsFromEnv } from "../src/fallback-model";
+import { getEventListeners } from "node:events";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createFallbackModel, GENERATE_MS, generateMsFromEnv, isFallbackError, STREAM_START_MS, streamStartMsFromEnv } from "../src/fallback-model";
 import { resolveModel } from "../src/bedrock-model";
 import { modelFor } from "../src/models";
 
@@ -74,6 +75,159 @@ describe("createFallbackModel", () => {
     await m.doGenerate({ prompt: "my secret idea" });
     expect(JSON.stringify(log)).not.toMatch(/secret|sk-123/);
     expect(log[0]).toMatchObject({ provider: "groq", model: "llama-3.3-70b-versatile", errorClass: "rate_limit" });
+  });
+});
+
+describe("createFallbackModel generate timeout", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  type Seen = { signal?: AbortSignal };
+  // A head whose doGenerate never settles on its own; it only rejects when its signal aborts, as a real fetch would.
+  const hangingGenerate = (calls: string[], seen: Seen): Member => ({
+    modelId: "h/x",
+    doStream: async () => ({ from: "h/x" }),
+    doGenerate: (o) => {
+      calls.push("h/x");
+      const s = (o as { abortSignal: AbortSignal }).abortSignal;
+      seen.signal = s;
+      return new Promise((_, rej) => s.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" }))));
+    },
+  });
+  const chain = (ms: Member[], log: unknown[], opts: Record<string, number>) => createFallbackModel(ms.map((m) => ({ id: m.modelId, model: m as never })), (e) => log.push(e), opts) as unknown as Member;
+
+  it("aborts a head whose generate hangs after the per-link timeout and returns the next model's result", async () => {
+    const calls: string[] = [], log: unknown[] = [], seen: Seen = {};
+    const m = chain([hangingGenerate(calls, seen), member("c/z", calls)], log, { generateMs: 20 });
+    const started = Date.now();
+    expect(await m.doGenerate({})).toEqual({ from: "c/z" });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(calls).toEqual(["h/x", "c/z"]);
+    expect(seen.signal?.aborted).toBe(true);
+    expect(seen.signal?.reason).toMatchObject({ name: "TimeoutError" });
+    expect(log).toEqual([{ provider: "h", model: "x", errorClass: "timeout" }]);
+  }, 2000);
+  it("still falls through when a hung member ignores its abort signal", async () => {
+    const calls: string[] = [];
+    const deaf: Member = { modelId: "d/x", doStream: async () => ({}), doGenerate: () => { calls.push("d/x"); return new Promise(() => {}); } };
+    const m = chain([deaf, member("c/z", calls)], [], { generateMs: 20 });
+    expect(await m.doGenerate({})).toEqual({ from: "c/z" });
+    expect(calls).toEqual(["d/x", "c/z"]);
+  }, 2000);
+  it("lets the caller's abort cancel a hung generate without trying the next member", async () => {
+    const calls: string[] = [], seen: Seen = {};
+    const parent = new AbortController();
+    const m = chain([hangingGenerate(calls, seen), member("c/z", calls)], [], { generateMs: 5000 });
+    const p = m.doGenerate({ abortSignal: parent.signal });
+    parent.abort();
+    await expect(p).rejects.toMatchObject({ name: "AbortError" });
+    expect(calls).toEqual(["h/x"]);
+    expect(seen.signal).not.toBe(parent.signal);
+    expect(seen.signal?.aborted).toBe(true);
+  });
+  it("does not let the generate timeout cut a stream: a slow stream start keeps its own timer", async () => {
+    const calls: string[] = [];
+    const slowStart: Member = { modelId: "s/x", doGenerate: async () => ({}), doStream: () => { calls.push("s/x"); return new Promise((r) => setTimeout(() => r({ from: "s/x" }), 60)); } };
+    const m = chain([slowStart, member("c/z", calls)], [], { generateMs: 10, streamStartMs: 5000 });
+    expect(await m.doStream({})).toEqual({ from: "s/x" });
+    expect(calls).toEqual(["s/x"]);
+  });
+  it("falls through on a stream start timeout even when the member rejects with its own AbortError once aborted", async () => {
+    const calls: string[] = [];
+    const s: Member = { modelId: "s/x", doGenerate: async () => ({}), doStream: (o) => { calls.push("s/x"); const sig = (o as { abortSignal: AbortSignal }).abortSignal; return new Promise((_, rej) => sig.addEventListener("abort", () => rej(Object.assign(new Error("aborted"), { name: "AbortError" })))); } };
+    const m = chain([s, member("c/z", calls)], [], { streamStartMs: 20 });
+    expect(await m.doStream({})).toEqual({ from: "c/z" });
+  }, 2000);
+  it("reads FALLBACK_GENERATE_TIMEOUT_MS when no generateMs option is given", async () => {
+    vi.stubEnv("FALLBACK_GENERATE_TIMEOUT_MS", "20");
+    const calls: string[] = [], seen: Seen = {};
+    const m = chain([hangingGenerate(calls, seen), member("c/z", calls)], [], {});
+    expect(await m.doGenerate({})).toEqual({ from: "c/z" });
+  }, 2000);
+  it("refuses a bad FALLBACK_GENERATE_TIMEOUT_MS when it builds a chain", () => {
+    vi.stubEnv("FALLBACK_GENERATE_TIMEOUT_MS", "soon");
+    expect(() => chain([member("a/x", [])], [], {})).toThrow(/FALLBACK_GENERATE_TIMEOUT_MS must be a positive integer/);
+  });
+  it("reads GUIDE_STREAM_START_TIMEOUT_MS when no streamStartMs option is given", async () => {
+    vi.stubEnv("GUIDE_STREAM_START_TIMEOUT_MS", "20");
+    const calls: string[] = [];
+    const hang: Member = { modelId: "h/x", doGenerate: async () => ({}), doStream: () => { calls.push("h/x"); return new Promise(() => {}); } };
+    const m = chain([hang, member("c/z", calls)], [], {});
+    const started = Date.now();
+    expect(await m.doStream({})).toEqual({ from: "c/z" });
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(calls).toEqual(["h/x", "c/z"]);
+  }, 2000);
+  it("refuses a bad GUIDE_STREAM_START_TIMEOUT_MS when it builds a chain with no streamStartMs option", () => {
+    vi.stubEnv("GUIDE_STREAM_START_TIMEOUT_MS", "soon");
+    expect(() => chain([member("a/x", [])], [], {})).toThrow(/GUIDE_STREAM_START_TIMEOUT_MS must be a positive integer/);
+  });
+});
+
+describe("createFallbackModel abort listeners", () => {
+  const chain = (ms: Member[]) => createFallbackModel(ms.map((m) => ({ id: m.modelId, model: m as never })), () => {}, { streamStartMs: 5000, generateMs: 5000 }) as unknown as Member;
+  const listeners = (s: AbortSignal) => getEventListeners(s, "abort").length;
+  it("leaves no abort listener on the caller's signal after successful generate and stream calls", async () => {
+    const parent = new AbortController();
+    const m = chain([member("a/x", [])]);
+    for (let i = 0; i < 5; i++) {
+      await m.doGenerate({ abortSignal: parent.signal });
+      await m.doStream({ abortSignal: parent.signal });
+    }
+    expect(listeners(parent.signal)).toBe(0);
+  });
+  it("leaves no abort listener after a call that fell back or failed", async () => {
+    const parent = new AbortController();
+    const m = chain([member("a/x", [], err({ statusCode: 429 })), member("c/z", [])]);
+    await m.doGenerate({ abortSignal: parent.signal });
+    await m.doStream({ abortSignal: parent.signal });
+    const bad = chain([member("a/x", [], err({ statusCode: 400 }))]);
+    await expect(bad.doGenerate({ abortSignal: parent.signal })).rejects.toMatchObject({ statusCode: 400 });
+    expect(listeners(parent.signal)).toBe(0);
+  });
+});
+
+describe("createFallbackModel with a member that throws synchronously", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const chain = (ms: Member[]) => createFallbackModel(ms.map((m) => ({ id: m.modelId, model: m as never })), () => {}, { streamStartMs: 5000, generateMs: 5000 }) as unknown as Member;
+  const listeners = (s: AbortSignal) => getEventListeners(s, "abort").length;
+  // Not async: the error is thrown before any promise exists, as a provider that validates its options eagerly would.
+  const syncThrow = (id: string, calls: string[], fail: unknown): Member => ({
+    modelId: id,
+    doGenerate: () => { calls.push(id); throw fail; },
+    doStream: () => { calls.push(id); throw fail; },
+  });
+  it.each(["doGenerate", "doStream"] as const)("%s falls through to the next member and leaves no listener or timer behind", async (method) => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const parent = new AbortController();
+    const m = chain([syncThrow("a/x", calls, err({ statusCode: 429 })), member("c/z", calls)]);
+    expect(await m[method]({ abortSignal: parent.signal })).toEqual({ from: "c/z" });
+    expect(calls).toEqual(["a/x", "c/z"]);
+    expect(listeners(parent.signal)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it.each(["doGenerate", "doStream"] as const)("%s fails fast on a synchronous 400 and leaves no listener or timer behind", async (method) => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const parent = new AbortController();
+    const m = chain([syncThrow("a/x", calls, err({ statusCode: 400 })), member("c/z", calls)]);
+    await expect(m[method]({ abortSignal: parent.signal })).rejects.toMatchObject({ statusCode: 400 });
+    expect(calls).toEqual(["a/x"]);
+    expect(listeners(parent.signal)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("generateMsFromEnv (FALLBACK_GENERATE_TIMEOUT_MS)", () => {
+  it("defaults to 20000 ms when unset or blank", () => {
+    expect(GENERATE_MS).toBe(20_000);
+    expect(generateMsFromEnv({})).toBe(20_000);
+    expect(generateMsFromEnv({ FALLBACK_GENERATE_TIMEOUT_MS: " " })).toBe(20_000);
+  });
+  it("reads a positive integer override", () => {
+    expect(generateMsFromEnv({ FALLBACK_GENERATE_TIMEOUT_MS: "4000" })).toBe(4000);
+  });
+  it.each(["0", "-5", "1.5", "abc", "1e3", "99999999999999999999"])("rejects %j with an error that names the setting", (v) => {
+    expect(() => generateMsFromEnv({ FALLBACK_GENERATE_TIMEOUT_MS: v })).toThrow(/FALLBACK_GENERATE_TIMEOUT_MS must be a positive integer/);
   });
 });
 

@@ -6,6 +6,7 @@ import { ErrorState } from "@/components/app/states";
 const TOOL_LABELS: Readonly<Record<string, string>> = {
   visualise: "Building the chart",
   request_capability: "Sending to the team",
+  answer: "Checking the answer",
 };
 
 type Props = { toolName: string; onRetry?: () => void };

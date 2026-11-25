@@ -74,6 +74,14 @@ describe("inbox approve and decline, per gate", () => {
     expect((await m.decide(b, "dismiss")).body).toEqual({ status: "declined" });
     await expectRecorded(m, a, "approved"); await expectRecorded(m, b, "declined");
   });
+  it("capability_request: dismiss is recorded as declined, nothing runs, and approve is refused (dismiss is its only action)", async () => {
+    const CAPREQ: GatePayload = { gate: "capability_request", detail: { topic_id: "pricing", gap_type: "not_known_yet", widget_group: "none", closest_widget_id: "none", reason: "no_match" }, resume: { kind: "none", actions: ["dismiss"] } };
+    const m = mk(); const id = await m.open(CAPREQ, "chat_capability");
+    expect((await m.decide(id, "approve")).status).toBe(400);
+    expect((await m.decide(id, "dismiss")).body).toEqual({ status: "declined" });
+    await expectRecorded(m, id, "declined");
+    expect(m.resumeWorkflow).not.toHaveBeenCalled();
+  });
   it("a declined item cannot be approved afterwards: the action stays blocked", async () => {
     const m = mk(); const id = await m.open(QUOTE, "insight_explore");
     await m.decide(id, "decline");

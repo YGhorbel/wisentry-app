@@ -186,16 +186,40 @@ export function trainingProvidersAllowed(env: Env = process.env): boolean {
   return true;
 }
 
+/** Vendors in `chain` whose free terms allow training on prompts, after the ZDR exemption, in chain order. Empty when none do. */
+export function trainingVendors(chain: readonly string[], env: Env = process.env): string[] {
+  return [...new Set(chain.filter((id) => trainsOnPrompts(id, env)).map(vendorOf))];
+}
+
+/** Settings that pick a writer. Outside development their override must not train on prompts, whatever the opt-in says (step 10, R2). */
+export const WRITER_SETTINGS = ["MODEL_MID", "MODEL_INSIGHT"] as const;
+export type WriterSetting = (typeof WRITER_SETTINGS)[number];
+
 /**
- * MR1b: a default chain (no MODEL_* override) whose usable members all train on prompts fails at boot unless FREE_MODE_ALLOW_TRAINING_PROVIDERS=true
- * (and, since the free router brief, DEPLOY_ENV=development). The message names providers and key variable names only, never values.
+ * MR1b, widened by step 10 (F11). Free mode boot rules, in this order; messages name settings and vendors only, never values:
+ * 1. Outside DEPLOY_ENV=development, a writer override (WRITER_SETTINGS) that trains on prompts fails, even with the opt-in: writers see Brief fields,
+ *    which may hold idea text, so a training writer is for synthetic data on a developer machine only (R2).
+ * 2. FREE_MODE_ALLOW_TRAINING_PROVIDERS=true (development only, else it throws) accepts the rest.
+ * 3. A default chain (no MODEL_* override) with at least one training member fails: every member trains ("would run only on"), or a clean head
+ *    would silently fall back to a training member ("falls back to"). An explicit override is the founder's choice and is skipped here.
  */
-function assertNoSilentTraining(env: Env): void {
+export function assertNoSilentTraining(env: Env = process.env): void {
+  if (!isDevelopment(env)) {
+    for (const name of WRITER_SETTINGS) {
+      const v = env[name]?.trim();
+      if (!v || !trainsOnPrompts(v, env)) continue;
+      throw new Error(`Free mode: ${name} names a ${vendorOf(v)} model, whose free terms allow training on prompts. A writer sees Brief fields, so it may run only with DEPLOY_ENV=development (synthetic data only). Set ${name} to a model that does not train.`);
+    }
+  }
   if (trainingProvidersAllowed(env)) return;
   for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
     if (env[SLOT_SETTING[slot]]?.trim()) continue; // an explicit override is the founder's choice
     const chain = freeChain(slot, env);
-    if (chain.length === 0 || !chain.every((id) => trainsOnPrompts(id, env))) continue;
+    const training = trainingVendors(chain, env);
+    if (training.length === 0) continue;
+    if (!chain.every((id) => trainsOnPrompts(id, env))) {
+      throw new Error(`Free mode: the ${slot} chain falls back to ${training.join(", ")}, whose free terms allow training on prompts. Set ${SLOT_SETTING[slot]} to one model, or ${ALLOW_TRAINING_ENV}=true (development only).`);
+    }
     const missing = [...new Set(FREE_CHAINS[slot].filter((id) => !trainsOnPrompts(id, env)).flatMap((id) => FREE_KEY_ENV[providerOfFree(id)]))];
     const fix = [...(missing.length ? [`set one of ${missing.join(", ")}`] : []), `set ${SLOT_SETTING[slot]} to a model you choose`, `set ${ALLOW_TRAINING_ENV}=true to accept it`];
     throw new Error(`Free mode: the ${slot} chain would run only on ${[...new Set(chain.map(vendorOf))].join(", ")}, whose free terms allow training on prompts. Either ${fix.join(", or ")}`);

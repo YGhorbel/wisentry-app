@@ -8,7 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useIsMobile } from "@/hooks/use-mobile";
 import { SAMPLE_RUNS, type PanelItem, type PlaygroundView as Playground } from "@/lib/studio";
 import { answerStateMessage, fromPlaygroundMessages, userTextOf, type StudioUIMessage } from "@/lib/studio/chat-parts";
-import { studioTransport, toAskBody } from "@/lib/studio/chat-transport";
+import { studioTransport, toAskBody, UnsendableTurnError } from "@/lib/studio/chat-transport";
 import { allowedSet, allowsWidget } from "@/lib/studio/classes";
 import { closest, matchIntent } from "@/lib/studio/intents";
 import type { AnswerKind } from "./AnswerStates";
@@ -27,6 +27,7 @@ type Props = {
 
 /** HTTP failures, mapped as `askStudio` maps them. The error's own message (the response body) is never shown. */
 function failedKind(error: unknown): AnswerKind {
+  if (error instanceof UnsendableTurnError) return "bad_input";
   const status = (error as { statusCode?: unknown } | null)?.statusCode;
   return status === 400 ? "bad_input" : status === 429 ? "rate_limited" : "error";
 }
@@ -55,7 +56,9 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
     messages: fromPlaygroundMessages(playground.messages),
     onError: (error) => setMessages((prev) => [...prev, answerStateMessage(`local_${generateId()}`, failedKind(error), nearest(lastQuestion.current))]),
     onFinish: ({ message, isAbort, isError }) => {
-      if (isAbort || isError) return;
+      // A stopped answer says so, as a status with no Try again: nothing half-checked is shown as an answer.
+      if (isAbort) return void setMessages((prev) => [...prev, answerStateMessage(`local_${generateId()}`, "stopped")]);
+      if (isError) return;
       const answer = answerOf(message, lastQuestion.current, view);
       // #177 Q17: a partial answer names what it cannot answer first, in the thread; "Open result" opens it.
       if (answer.kind !== "drawn" || answer.missing.length > 0) return;
@@ -129,8 +132,15 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
     if (mobile) close();
     boxRef.current?.focus();
   };
-  /** Sends the last turn again; `regenerate` drops the failed answer first. */
-  const retry = () => void regenerate();
+  /**
+   * Sends the founder's last turn again. `regenerate` from that user message drops everything after it (a half-streamed answer and the
+   * error state), so the request is always the turn itself. A turn the route cannot take is not resent.
+   */
+  const retry = () => {
+    const turn = messages.findLast((m) => m.role === "user");
+    if (!turn || !toAskBody(turn)) return;
+    void regenerate({ messageId: turn.id });
+  };
 
   const content = (back: ReactNode, titleId?: string) =>
     item ? <ResultBody item={item} titleId={titleId} back={back} onAsk={prefill} /> : null;

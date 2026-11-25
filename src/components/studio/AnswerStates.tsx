@@ -91,7 +91,7 @@ export function Suggestions({ ids, onAsk, label }: { ids: readonly WidgetId[]; o
 /** Every panel state other than a drawn widget (#159 section 5, #158 D8.5). `not_in_class`: the project's class hides it (C5). */
 export type AnswerKind =
   | "loading" | "cant_answer" | "bad_input" | "no_brand" | "no_runs" | "no_data" | "error" | "rate_limited" | "undrawable" | "partial"
-  | "not_in_class";
+  | "not_in_class" | "stopped";
 
 /** The state for a part that is not a drawable `ok`. unknown and unsupported widgets read as "can't answer". */
 export function answerKindFor(output: VisualisePart["output"]): AnswerKind {
@@ -189,6 +189,8 @@ export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StatePro
       return status("I could not read that question. Try one of these.", chips);
     case "undrawable":
       return status("This result cannot be drawn yet.");
+    case "stopped":
+      return status("Stopped. Nothing was checked.");
     case "not_in_class": {
       const label = view?.class ? ` (${CLASS_LABELS[view.class]})` : "";
       return status(
