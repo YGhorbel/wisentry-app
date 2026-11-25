@@ -9,7 +9,10 @@ import { WIDGET_GROUP_IDS, WIDGETS_DATA, type MirroredWidgetId } from "../regist
  */
 export const MISS_REASONS = ["no_match", "not_showable", "not_in_class", "router_none"] as const;
 export const MISS_GROUPS = [...WIDGET_GROUP_IDS, "none"] as const;
-/** A cross-project bucket is shown only when at least this many projects share it. The store clamps to it, so a caller cannot go below. */
+/**
+ * A cross-project bucket is shown only when at least this many distinct non-internal owners (app.projects.owner_user_id) share it,
+ * the rule of inbox/store.ts countsAsOwner. The store clamps to it, so a caller cannot go below.
+ */
 export const CROSS_PROJECT_MIN = 5;
 export const CAPABILITY_MISSES_RETENTION_DAYS = 90;
 
@@ -22,14 +25,14 @@ export const MissInputSchema = z.strictObject({
 });
 export type MissInput = z.infer<typeof MissInputSchema>;
 export type MissRow = MissInput & { day: string; n: number };
-export type MissBucket = MissRow & { projects: number };
+export type MissBucket = MissRow & { owners: number };
 
 export const MissProjectId = ProjectId;
 /** Inclusive UTC day range, YYYY-MM-DD. */
 export const DayRange = z.strictObject({ from: z.iso.date(), to: z.iso.date() });
 export type DayRange = z.infer<typeof DayRange>;
-/** The caller's floor for a cross-project bucket; the store still clamps it to CROSS_PROJECT_MIN. */
-export const MinProjects = z.number().int().min(0);
+/** The caller's floor of owners for a cross-project bucket; the store still clamps it to CROSS_PROJECT_MIN. */
+export const MinOwners = z.number().int().min(0);
 export const PruneMisses = z.strictObject({ before: z.date(), limit: z.number().int().min(1).max(50_000) });
 
 /** The UTC day of `now`, YYYY-MM-DD. */
