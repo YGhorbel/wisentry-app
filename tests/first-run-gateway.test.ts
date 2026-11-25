@@ -5,7 +5,7 @@ const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 100
 const dev = { DEPLOY_ENV: "development" };
 const noLimit = { hit: () => true } as never;
 const done = { status: "done", steps: { seed: { state: "done" }, crawl: { state: "skipped", code: "no_site" }, gsc: { state: "skipped", code: "not_connected" } }, startedAt: "2026-11-19T09:00:00.000Z", finishedAt: "2026-11-19T09:01:00.000Z" };
-const req = (method = "GET", headers: Record<string, string> = {}) => new Request("http://web/api/projects/first-run", { method, headers });
+const req = (method = "GET", headers: Record<string, string> = {}) => new Request("http://localhost/api/projects/first-run", { method, headers });
 const d = (fetchFn: unknown, extra = {}) => ({ env: dev, config, fetchFn: fetchFn as typeof fetch, limiter: noLimit, ...extra });
 
 describe("first run gateway", () => {
@@ -108,7 +108,7 @@ describe("first run gateway", () => {
 
 describe("first run class gateway (POST /api/projects/first-run/class)", () => {
   const post = (body: unknown, method = "POST", headers: Record<string, string> = {}) =>
-    new Request("http://web/api/projects/first-run/class", { method, headers: { "content-type": "application/json", ...headers }, ...(method === "GET" ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
+    new Request("http://localhost/api/projects/first-run/class", { method, headers: { "content-type": "application/json", origin: "http://localhost", ...headers }, ...(method === "GET" ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
   const view = { status: "running", steps: {}, startedAt: "2026-11-19T09:00:00.000Z", packRef: "b2b@1" };
 
   it("is not available outside development (no session)", async () => {

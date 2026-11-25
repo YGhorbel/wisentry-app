@@ -4,7 +4,7 @@ import { handleReport } from "@/server/agents/report";
 
 const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
-const req = (method: string, body?: unknown) => new Request("http://web/api/consent", { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const req = (method: string, body?: unknown) => new Request("http://localhost/api/consent", { method, headers: { origin: "http://localhost" }, body: body === undefined ? undefined : JSON.stringify(body) });
 
 describe("consent gateway", () => {
   it("is not available outside development", async () => {
@@ -29,7 +29,7 @@ describe("consent gateway", () => {
 });
 
 describe("report gateway passes the new refusals through", () => {
-  const start = () => new Request("http://web/api/report", { method: "POST", body: JSON.stringify({ insightRunIds: ["irun_abcdefghij0123456789"] }) });
+  const start = () => new Request("http://localhost/api/report", { method: "POST", headers: { origin: "http://localhost" }, body: JSON.stringify({ insightRunIds: ["irun_abcdefghij0123456789"] }) });
   it("409 monthly limit keeps its plain message", async () => {
     const fetchFn = vi.fn(async () => Response.json({ error: "monthly_cap", message: "This project reached its $5.00 monthly limit." }, { status: 409 }));
     const res = await handleReport(start(), [], { env: dev, config, fetchFn });

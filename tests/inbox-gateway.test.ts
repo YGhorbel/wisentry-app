@@ -4,7 +4,7 @@ import { handleInbox } from "@/server/agents/inbox";
 const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
 const ID = "inb_abcdefghij0123456789";
-const req = (method: string, body?: unknown, url = "http://web/api/inbox") => new Request(url, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const req = (method: string, body?: unknown, url = "http://localhost/api/inbox") => new Request(url, { method, headers: { origin: "http://localhost" }, body: body === undefined ? undefined : JSON.stringify(body) });
 const ok = () => vi.fn(async () => Response.json({ items: [] }));
 const noLimit = { hit: () => true } as never;
 
@@ -14,7 +14,7 @@ describe("inbox gateway", () => {
   });
   it("forwards the list with the gateway's identity and never the browser's", async () => {
     const fetchFn = ok();
-    expect((await handleInbox(req("GET", undefined, "http://web/api/inbox?status=open"), [], { env: dev, config, fetchFn, limiter: noLimit })).status).toBe(200);
+    expect((await handleInbox(req("GET", undefined, "http://localhost/api/inbox?status=open"), [], { env: dev, config, fetchFn, limiter: noLimit })).status).toBe(200);
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, { headers: Record<string, string> }];
     expect(url).toBe("http://agents/inbox?status=open");
     expect(init.headers["x-wisentry-user"]).toBe("dev-user");
@@ -22,7 +22,7 @@ describe("inbox gateway", () => {
   });
   it("only valid shapes pass: bad status, bad id, bad action, extra path and other methods stop here", async () => {
     const fetchFn = ok(); const d = { env: dev, config, fetchFn, limiter: noLimit };
-    expect((await handleInbox(req("GET", undefined, "http://web/api/inbox?status=x"), [], d)).status).toBe(400);
+    expect((await handleInbox(req("GET", undefined, "http://localhost/api/inbox?status=x"), [], d)).status).toBe(400);
     expect((await handleInbox(req("POST", { action: "approve" }), ["bad", "decide"], d)).status).toBe(404);
     expect((await handleInbox(req("POST", { action: "explode" }), [ID, "decide"], d)).status).toBe(400);
     expect((await handleInbox(req("POST", { action: "approve", projectId: "evil" }), [ID, "decide"], d)).status).toBe(400);

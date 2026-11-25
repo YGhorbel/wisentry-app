@@ -15,7 +15,7 @@ import { handleAsk } from "@/server/studio/ask";
 const dev = { DEPLOY_ENV: "development" };
 const noLimit = { hit: () => true };
 const ASK = "zebra quokka marmalade";
-const post = (body: unknown) => new Request("http://localhost/api/studio/ask", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const post = (body: unknown) => new Request("http://localhost/api/studio/ask", { method: "POST", headers: { "content-type": "application/json", origin: "http://localhost" }, body: JSON.stringify(body) });
 const deps = (recordMiss?: (s: unknown, m: unknown) => Promise<void>) => ({ env: dev, limiter: noLimit, sourceFor: () => sampleSource, ...(recordMiss ? { recordMiss } : {}) });
 
 async function partOf(res: Response) {

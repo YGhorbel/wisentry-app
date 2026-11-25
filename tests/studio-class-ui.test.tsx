@@ -9,6 +9,7 @@ import type { ClassView } from "@/lib/studio/classes";
 import { NEW_PLAYGROUND } from "@/lib/studio/sample";
 import { sampleSource } from "@/lib/dashboard/source/sample";
 import { handleAsk } from "@/server/studio/ask";
+import { sameOriginInit } from "./studio-ask-fake";
 
 vi.mock("server-only", () => ({}));
 
@@ -66,7 +67,7 @@ describe("studio class filter", () => {
   it("a question for a hidden widget makes one ask call, the server answers not_in_class, and the closest skip hidden widgets", async () => {
     // The real ask handler with the same b2b view on the server side (the C5 check moved off the browser). No network.
     const fetchSpy = vi.fn(async (url: string | URL | Request, init?: RequestInit) =>
-      handleAsk(new Request(new URL(String(url), "http://localhost"), init), {
+      handleAsk(new Request(new URL(String(url), "http://localhost"), sameOriginInit(init)), {
         env: { DEPLOY_ENV: "development" }, limiter: { hit: () => true }, sourceFor: () => sampleSource, classView: async () => b2b,
       }));
     vi.stubGlobal("fetch", fetchSpy);
