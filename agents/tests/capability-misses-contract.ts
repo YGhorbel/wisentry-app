@@ -16,7 +16,9 @@ const B: MissInput = { widgetGroup: "cited", closestWidgetId: "citations", reaso
 export function runMissStoreContract(name: string, make: () => ContractTarget | null) {
   const t = make();
   describe.skipIf(!t)(`CapabilityMissStore contract: ${name}`, () => {
-    const { project, reset } = t!;
+    // describe.skipIf still runs this body when t is null, so read t lazily, only inside hooks and tests.
+    const project = (tag: string) => t!.project(tag);
+    const reset = () => t!.reset();
     const store: CapabilityMissStore = {
       record: (...a) => t!.store.record(...a), forProject: (...a) => t!.store.forProject(...a),
       crossProject: (...a) => t!.store.crossProject(...a), pruneBefore: (...a) => t!.store.pruneBefore(...a),
