@@ -32,7 +32,9 @@ export function createAnswerAgent(model: MastraModelConfig): Agent {
     inputProcessors: [new UnicodeNormalizer({ stripControlChars: true, collapseWhitespace: true }), new RunBudgetGuard(MODEL_OUTPUT_CAP)],
     defaultOptions: {
       maxSteps: 1,
-      modelSettings: { temperature: 0, maxOutputTokens: MODEL_OUTPUT_CAP, timeout: { totalMs: 45_000 } },
+      // stepMs caps each model call and lets a fallback chain move to its next link; totalMs would end the run without trying it.
+      // No totalMs: one step, no tools, so the run is already capped at links x stepMs.
+      modelSettings: { temperature: 0, maxOutputTokens: MODEL_OUTPUT_CAP, timeout: { stepMs: 45_000 } },
     },
   });
 }

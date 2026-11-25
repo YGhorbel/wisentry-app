@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MockLanguageModelV4 } from "ai/test";
 import { createAnswerAgent } from "../src/answer/agent";
 import { answerAsk, askTopics, plainText, type AnswerDeps } from "../src/answer/run";
 import { ChatAnswerSchema } from "../src/answer/schema";
@@ -182,6 +183,26 @@ describe("answerAsk: screening and boundaries", () => {
     const all = lines.join("\n");
     expect(all).toContain('"msg":"answer"');
     for (const bad of [ASK, "flat share", "groceries", "roommates", "stop paying"]) expect(all.toLowerCase()).not.toContain(bad.toLowerCase());
+  });
+});
+
+describe("answerAsk: a hanging head model", () => {
+  afterEach(() => vi.useRealTimers());
+  it("the model timeout is per call, so a head that never answers falls through to the next link of the chain", async () => {
+    const hung = { calls: 0 };
+    const head = new MockLanguageModelV4({
+      doGenerate: (o: { abortSignal?: AbortSignal }) => { hung.calls++; return new Promise((_, reject) => o.abortSignal?.addEventListener("abort", () => reject(o.abortSignal?.reason))); },
+    } as never);
+    const next = scriptedModel((pr) => draft([claim(idsIn(pr).slice(0, 3))]));
+    const t = await setup({ model: { model: [{ model: head, maxRetries: 0 }, { model: next.model, maxRetries: 0 }] as never, state: next.state } });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const pending = t.run();
+    await vi.advanceTimersByTimeAsync(46_000);
+    const r = await pending;
+    expect(hung.calls).toBe(1);
+    expect(next.state.calls).toBe(1);
+    expect(r.stop).toBeUndefined();
+    expect(r.answer.claims).toHaveLength(1);
   });
 });
 
