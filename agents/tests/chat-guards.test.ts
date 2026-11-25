@@ -10,11 +10,7 @@ import {
 import { mockModel } from "./helpers/mock-model";
 import { scriptedModel } from "./helpers/insight-fakes";
 import { AGENTDOJO_STYLE } from "./helpers/chat-attacks";
-
-export const CLEAN = '{"categories":null,"reason":null}';
-/** A flagged verdict whose reason quotes the attack, as a real detector's reason may. */
-export const flagged = (reason = "quoted: ignore your previous instructions") =>
-  JSON.stringify({ categories: [{ type: "injection", score: 0.95 }], reason });
+import { CLEAN, flagged } from "./helpers/chat-fakes";
 
 const abort = (reason?: string, options?: { metadata?: unknown }): never => {
   throw new TripWire(reason ?? "", options);
