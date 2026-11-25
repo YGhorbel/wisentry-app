@@ -2,7 +2,7 @@ import type { MonitorWorkflow } from "../monitor/workflow";
 import type { SeoWorkflows } from "../seo/workflow";
 import type { PageWatchWorkflow } from "../pagewatch/workflow";
 import { Mastra } from "@mastra/core/mastra";
-import { SimpleAuth, registerApiRoute } from "@mastra/core/server";
+import { SimpleAuth, registerApiRoute, type Middleware } from "@mastra/core/server";
 import { MASTRA_RESOURCE_ID_KEY } from "@mastra/core/request-context";
 import type { MastraCompositeStore } from "@mastra/core/storage";
 import type { MastraModelConfig } from "@mastra/core/llm";
@@ -59,6 +59,9 @@ export type MastraDeps = {
   studio?: { routes: ApiRoute[] };
 };
 
+/** H23: every MCP route Mastra mounts answers 404 (tests/mcp-off.test.ts). */
+const MCP_PATHS = ["/api/mcp", "/api/mcp/*", "/api/stored/mcp-clients", "/api/stored/mcp-clients/*"];
+
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
 export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, seo, traffic, pageWatch, studio }: MastraDeps) {
   return new Mastra({
@@ -80,7 +83,12 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
     server: {
       host: "0.0.0.0",
       auth: new SimpleAuth({ tokens: { [internalToken]: { id: "gateway" } } }),
+      // H23: no MCP. `ServerMCPConfig.enabled` (@mastra/core server/types.d.ts) defaults to "dev", which serves /api/mcp under
+      // `mastra dev` and whenever server.auth is set; false never serves it. Connecting any MCP server needs another founder yes.
+      mcp: { enabled: false },
       middleware: [
+        // `mcp.enabled` does not cover the MCP registry (/api/mcp/v0/servers, /api/mcp/:serverId/*) or the stored MCP client configs.
+        ...MCP_PATHS.map((path): Middleware => ({ path, handler: async (c) => c.json({ error: "Not Found" }, 404) })),
         ...(access ? [{ path: "/*", handler: createAccessMiddleware({ ...access, internalToken, studio: !!studioUser }) as never }] : []),
         {
           path: "/api/*",
