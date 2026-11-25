@@ -4,7 +4,8 @@ import type { MastraModelConfig } from "@mastra/core/llm";
  * A language model that tries an ordered chain. It moves to the next member only on rate limits (429), server errors (5xx), timeouts,
  * a dead or withdrawn id (404, 410: free models disappear without notice) and a request too large for that model (413);
  * a 400, a validation error or any content error is thrown at once, because another model would not fix it and would hide the bug.
- * A stream that has not started after `streamStartMs` counts as a timeout and the next member is tried; a caller abort is never retried.
+ * A stream that has not started after `streamStartMs`, or a generate that has not finished after `generateMs`, counts as a timeout: that
+ * member's request is aborted and the next member is tried. A caller abort is never retried.
  * Only the start of a call is covered: an error in the middle of a stream is not retried.
  * Logs carry the provider, the model and the error class, never a prompt, a message or a key.
  */
@@ -12,19 +13,31 @@ type Call = (options: unknown) => Promise<unknown>;
 type Member = { id: string; model: { doGenerate: Call; doStream: Call } };
 export type FallbackEvent = { provider: string; model: string; errorClass: ErrorClass };
 export type ErrorClass = "rate_limit" | "server_error" | "timeout" | "unavailable" | "too_large" | "other";
-export type FallbackOptions = { streamStartMs?: number };
+export type FallbackOptions = { streamStartMs?: number; generateMs?: number };
 /** How long a member may take to start its stream before the next one is tried, unless GUIDE_STREAM_START_TIMEOUT_MS says otherwise. */
 export const STREAM_START_MS = 20_000;
 export const STREAM_START_ENV = "GUIDE_STREAM_START_TIMEOUT_MS";
 
-/** The stream-start timeout from the environment: unset or blank keeps the default; anything but a positive whole number of ms stops the caller. */
-export function streamStartMsFromEnv(env: Record<string, string | undefined> = process.env): number {
-  const raw = env[STREAM_START_ENV]?.trim();
-  if (!raw) return STREAM_START_MS;
+/** A whole number of ms from `env[name]`: unset or blank keeps `fallback`; anything but a positive whole number stops the caller. */
+function positiveMsFromEnv(env: Record<string, string | undefined>, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (!raw) return fallback;
   const n = Number(raw);
-  if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(n) || n <= 0) throw new Error(`${STREAM_START_ENV} must be a positive integer of milliseconds (default ${STREAM_START_MS})`);
+  if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(n) || n <= 0) throw new Error(`${name} must be a positive integer of milliseconds (default ${fallback})`);
   return n;
 }
+
+/** The stream-start timeout from the environment: unset or blank keeps the default; anything but a positive whole number of ms stops the caller. */
+export const streamStartMsFromEnv = (env: Record<string, string | undefined> = process.env): number => positiveMsFromEnv(env, STREAM_START_ENV, STREAM_START_MS);
+
+/**
+ * How long one member's doGenerate may run before it is aborted and the next is tried. 20 s fits inside the answer step cap (45 s, room
+ * for a second link) but not the router's (10 s): a short-step caller passes `generateMs`. A generate is the whole reply, so it is not lower.
+ */
+export const GENERATE_MS = 20_000;
+export const GENERATE_ENV = "FALLBACK_GENERATE_TIMEOUT_MS";
+/** The generate timeout from the environment, validated like the stream-start one. */
+export const generateMsFromEnv = (env: Record<string, string | undefined> = process.env): number => positiveMsFromEnv(env, GENERATE_ENV, GENERATE_MS);
 
 const statusOf = (e: unknown): number | undefined => {
   const o = e as { statusCode?: unknown; status?: unknown; response?: { status?: unknown } } | null;
@@ -49,10 +62,10 @@ export const isFallbackError = (e: unknown): boolean => classifyError(e) !== "ot
 
 const defaultLog = (e: FallbackEvent): void => { console.warn(JSON.stringify({ msg: "model fallback", ...e })); };
 
-const startTimeout = (): Error => Object.assign(new Error("model stream did not start in time"), { name: "TimeoutError" });
+const timeoutError = (what: string): Error => Object.assign(new Error(`model ${what} in time`), { name: "TimeoutError" });
 
-/** Calls doStream with its own abort signal, linked to the caller's, and gives up when the stream has not started in `ms`. */
-async function streamWithStartTimeout(call: Call, options: unknown, ms: number): Promise<unknown> {
+/** Calls a member with its own abort signal, linked to the caller's; after `ms` it aborts that request and rejects with a TimeoutError. */
+async function callWithTimeout(call: Call, options: unknown, ms: number, what: string): Promise<unknown> {
   const parent = (options as { abortSignal?: AbortSignal } | null)?.abortSignal;
   const ctrl = new AbortController();
   if (parent) {
@@ -61,7 +74,8 @@ async function streamWithStartTimeout(call: Call, options: unknown, ms: number):
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { const e = startTimeout(); ctrl.abort(e); reject(e); }, ms);
+    // Reject first, then abort: a member that rejects on abort with its own error must not win the race and hide the timeout.
+    timer = setTimeout(() => { const e = timeoutError(what); reject(e); ctrl.abort(e); }, ms);
   });
   const started = call({ ...(options as object), abortSignal: ctrl.signal });
   started.catch(() => {}); // a member aborted by the timer rejects later; that rejection is expected
@@ -75,14 +89,15 @@ async function streamWithStartTimeout(call: Call, options: unknown, ms: number):
 export function createFallbackModel(members: Array<{ id: string; model: Member["model"] }>, log: (e: FallbackEvent) => void = defaultLog, opts: FallbackOptions = {}): MastraModelConfig {
   if (members.length === 0) throw new Error("A fallback chain needs at least one model");
   const streamStartMs = opts.streamStartMs ?? STREAM_START_MS;
+  const generateMs = opts.generateMs ?? generateMsFromEnv();
   const run = async (method: "doGenerate" | "doStream", options: unknown): Promise<unknown> => {
     let last: unknown;
     const parent = (options as { abortSignal?: AbortSignal } | null)?.abortSignal;
     for (let i = 0; i < members.length; i++) {
       const m = members[i];
       try {
-        if (method === "doStream") return await streamWithStartTimeout((o) => m.model.doStream(o), options, streamStartMs);
-        return await m.model.doGenerate(options);
+        if (method === "doStream") return await callWithTimeout((o) => m.model.doStream(o), options, streamStartMs, "stream did not start");
+        return await callWithTimeout((o) => m.model.doGenerate(o), options, generateMs, "generate did not finish");
       } catch (e) {
         if (parent?.aborted) throw e;
         const errorClass = classifyError(e);
