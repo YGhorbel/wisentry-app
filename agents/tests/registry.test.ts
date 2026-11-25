@@ -196,7 +196,21 @@ describe("buildRegistry", () => {
       }
     });
   });
-  it("every agent tool and every entry is read only", () => {
-    for (const e of entries) expect(e.access, e.id).toBe("read");
+  // Founder chat step 7: request_capability is the one write entry (it opens an inbox item in our own store, after the founder's yes).
+  const WRITE_ALLOWED = ["request_capability"];
+  const writers = (list: RegistryEntry[]) => list.filter((e) => e.access === "write").map((e) => e.id);
+  it("every entry is read only except request_capability", () => {
+    expect(writers(entries)).toEqual(WRITE_ALLOWED);
+    for (const e of entries) if (!WRITE_ALLOWED.includes(e.id)) expect(e.access, e.id).toBe("read");
+  });
+  it("a planted second write entry is caught", () => {
+    expect(writers([...entries, base({ id: "planted-writer", access: "write" })])).not.toEqual(WRITE_ALLOWED);
+  });
+  it("request_capability is an agent tool, own data only, switched on only in a dev deploy", () => {
+    const e = byId.get("request_capability")!;
+    expect(e).toMatchObject({ kind: "agent_tool", access: "write", risk: ["read_founder_data"], envNames: [], hosts: [], runTypes: ["dev"], classes: "all", terms: "ok" });
+    expect(e.enabled({})).toBe(false);
+    expect(e.enabled({ DEPLOY_ENV: "production" })).toBe(false);
+    expect(e.enabled({ DEPLOY_ENV: " development " })).toBe(true);
   });
 });
