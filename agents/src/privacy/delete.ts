@@ -8,7 +8,7 @@ const MAX_ROWS_PER_TABLE = 50_000;
 
 /** Work that is still writing: a delete would be followed by new rows for a project that no longer exists. */
 export class RunInProgress extends Error { constructor() { super("a run is in progress for this project"); this.name = "RunInProgress"; } }
-const RUNNING: Array<[string, string]> = [["listener_runs", "running"], ["insight_runs", "running"], ["reports", "running"], ["vis_runs", "running"]];
+const RUNNING: Array<[string, string]> = [["listener_runs", "running"], ["insight_runs", "running"], ["reports", "running"], ["vis_runs", "running"], ["runs", "running"]];
 
 export type DeleteReceipt = { receiptId: number; counts: Record<string, number> };
 
