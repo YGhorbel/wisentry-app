@@ -55,7 +55,7 @@ describe("composeDigest", () => {
   describe("requests to the team (Q3, #265)", () => {
     const req = (over: Partial<InboxItem> = {}) => item({
       gate: "capability_request", runKind: "chat_capability",
-      detail: { topic_id: "pricing", gap_type: "not_known_yet", widget_group: "none", closest_widget_id: "none", reason: "no_match" },
+      detail: { topic_id: "revenue", gap_type: "not_known_yet", widget_group: "none", closest_widget_id: "none", reason: "no_match" },
       resume: { kind: "none", actions: ["dismiss"] }, ...over,
     });
 

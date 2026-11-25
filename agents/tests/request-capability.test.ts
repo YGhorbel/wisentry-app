@@ -18,7 +18,7 @@ import { turnsModel, type Turn } from "./helpers/insight-fakes";
 const T0 = new Date("2026-11-25T10:00:00Z");
 const WHO = { resourceId: "u-1", threadId: "th-1" };
 const CANARY = "CANARY-founder-idea-7f3a";
-const ASK: ChatAsk = { topicId: "pricing", gapType: "not_known_yet", widgetGroup: "none", closestWidgetId: "none", reason: "no_match" };
+const ASK: ChatAsk = { topicId: "revenue", gapType: "not_known_yet", widgetGroup: "none", closestWidgetId: "none", reason: "no_match" };
 
 function rc(o: { project?: string; ask?: unknown; run?: string } = {}) {
   const r = new RequestContext();
@@ -109,7 +109,7 @@ describe("request_capability: decline and refusals", () => {
     expect(await m.inbox.list("proj-a")).toEqual([]);
   });
   it("a model input that differs from the gap the route set is refused before any approval", async () => {
-    const m = setup([{ tool: REQUEST_CAPABILITY_ID, input: { ...ASK, topicId: "churn" } }, { text: "ok" }]);
+    const m = setup([{ tool: REQUEST_CAPABILITY_ID, input: { ...ASK, topicId: "traffic" } }, { text: "ok" }]);
     const a = await ask(m.agent, rc());
     expect(a.toolCallId).toBeUndefined();
     expect(a.result).toEqual({ status: "mismatch" });
@@ -157,7 +157,7 @@ describe("request_capability: what the approval step can and cannot rely on", ()
   it("when beforeApproval throws, Mastra still asks, and execute still refuses a mismatch", async () => {
     let calls = 0;
     const projectOf = (r: { get(k: string): unknown }) => { if (calls++ === 0) throw new Error("boom"); return r.get(LEDGER_PROJECT_KEY) as string; };
-    const m = setup([{ tool: REQUEST_CAPABILITY_ID, input: { ...ASK, topicId: "churn" } }, { text: "ok" }], { projectOf });
+    const m = setup([{ tool: REQUEST_CAPABILITY_ID, input: { ...ASK, topicId: "traffic" } }, { text: "ok" }], { projectOf });
     const a = await ask(m.agent, rc());
     expect(a.toolCallId).toBeDefined(); // the throw was logged and the call went on to the founder
     await resolveChatApproval(m.agent, WHO, { runId: a.runId, toolCallId: a.toolCallId!, approved: true }, { requestContext: rc() });
