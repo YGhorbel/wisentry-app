@@ -2,7 +2,7 @@
 // The Postgres half needs DATABASE_URL and the migrated schema (npm run db:migrate); without it, it is skipped.
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import { memCrawlStore, type CrawlStore } from "../src/seo/store";
+import { CRAWL_RUN_ID_RE, memCrawlStore, type CrawlStore } from "../src/seo/store";
 import { pgCrawlStore } from "../src/seo/store-pg";
 import type { SiteCrawl } from "../src/seo/types";
 import { memGscStore, type GscPull, type GscStore } from "../src/seo/gsc/store";
@@ -56,6 +56,17 @@ function crawlContract(name: string, make: () => CrawlStore) {
       const s = make(), p = fresh();
       const id = await s.save(p, crawl());
       expect(await s.latest(p)).toEqual({ id, projectId: p, crawl: crawl() });
+    });
+    it("save returns a run id in the crawl_ format the routes accept", async () => {
+      const s = make(), p = fresh();
+      expect(await s.save(p, crawl())).toMatch(CRAWL_RUN_ID_RE);
+    });
+    it("list rows carry counts only, never the crawl itself", async () => {
+      const s = make(), p = fresh();
+      await s.save(p, crawl());
+      const [run] = await s.list(p);
+      expect(run).toBeDefined();
+      expect(run).not.toHaveProperty("crawl");
     });
     it("round-trips the AI access audit, and a crawl without one comes back without one", async () => {
       const s = make(), p = fresh();

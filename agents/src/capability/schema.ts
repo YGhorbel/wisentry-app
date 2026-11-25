@@ -5,7 +5,8 @@ import { WIDGET_GROUP_IDS, WIDGETS_DATA, type MirroredWidgetId } from "../regist
 /**
  * Founder chat step 3: the capability-miss counter (app.capability_misses, 0049). A miss is a group, the closest widget id and a reason:
  * ids and enums only (founder answer Q3), never the ask text, a hash of it or a user id. `router_none` is reserved for the step 6 router;
- * `not_in_class` is decided in the browser today, so the server does not record it yet. The SQL CHECK lists are guarded by a drift test.
+ * `not_in_class` (the project's class hides the widget) is recorded by the Next ask route (src/server/studio/ask.ts, C5) through
+ * POST /studio/capability-misses; the browser repeats the class check but records nothing. The SQL CHECK lists are guarded by a drift test.
  */
 export const MISS_REASONS = ["no_match", "not_showable", "not_in_class", "router_none"] as const;
 export const MISS_GROUPS = [...WIDGET_GROUP_IDS, "none"] as const;
