@@ -79,9 +79,11 @@ async function callWithTimeout(call: Call, options: unknown, ms: number, what: s
     // Reject first, then abort: a member that rejects on abort with its own error must not win the race and hide the timeout.
     timer = setTimeout(() => { const e = timeoutError(what); reject(e); ctrl.abort(e); }, ms);
   });
-  const started = call({ ...(options as object), abortSignal: ctrl.signal });
-  started.catch(() => {}); // a member aborted by the timer rejects later; that rejection is expected
   try {
+    // Called inside the `try`, still synchronously (a member must see a caller abort that follows at once): a member that throws
+    // synchronously is handled like a rejection, and `finally` still clears the timer and the listener.
+    const started = call({ ...(options as object), abortSignal: ctrl.signal });
+    started.catch(() => {}); // a member aborted by the timer rejects later; that rejection is expected
     return await Promise.race([started, timedOut]);
   } finally {
     clearTimeout(timer);
