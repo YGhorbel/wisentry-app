@@ -1,7 +1,7 @@
 "use client";
 
 import type { RunRow } from "@/lib/studio";
-import { userTextOf, type StudioUIMessage } from "@/lib/studio/chat-parts";
+import { progressOf, userTextOf, type StudioUIMessage } from "@/lib/studio/chat-parts";
 import { AnswerState } from "./AnswerStates";
 import { MessageParts } from "./MessageParts";
 import { RunFooter } from "./RunFooter";
@@ -25,6 +25,9 @@ type Props = {
 /** Messages as a polite live log, each through `MessageParts` (founder chat step 4). */
 export function ChatThread({ messages, openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, runs }: Props) {
   const last = messages.at(-1);
+  // A step 5 answer shows its own progress line (or the whole answer) in its bubble, so the chart loading line stays out of the way.
+  const ownProgress =
+    last?.role === "assistant" && last.parts.some((p) => p.type === "data-answer" || progressOf(p) !== null);
   // Each assistant message answers the user turn before it. That text is only compared, never shown.
   const questionFor = new Map<string, string>();
   let question = "";
@@ -54,11 +57,12 @@ export function ChatThread({ messages, openPanelItemId, onToggleCard, onApproval
             onRetry={m === last && !busy ? onRetry : undefined}
             onOpen={onOpen}
             busy={busy}
+            streaming={busy && m === last}
             footer={run ? <RunFooter run={run} /> : undefined}
           />
         );
       })}
-      {busy ? (
+      {busy && !ownProgress ? (
         <div className="flex justify-start">
           <div className="min-w-0 max-w-[85%] break-words rounded-2xl border border-(--app-divider) bg-white px-4 py-3 text-base">
             <AnswerState kind="loading" closest={[]} onAsk={onAsk} />

@@ -4,10 +4,23 @@ import { isToolUIPart, type DynamicToolUIPart } from "ai";
 import { Fragment, type ReactNode } from "react";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import type { PanelItem } from "@/lib/studio";
-import { approvalOf, answerStateOf, isBadVisualise, seedOf, toolErrorOf, visualisePartOf, type StudioPart, type StudioUIMessage } from "@/lib/studio/chat-parts";
+import { PROGRESS_COPY } from "@/lib/studio/chat-answer";
+import {
+  answerDataOf,
+  answerStateOf,
+  approvalOf,
+  isBadVisualise,
+  progressOf,
+  seedOf,
+  toolErrorOf,
+  visualisePartOf,
+  type StudioPart,
+  type StudioUIMessage,
+} from "@/lib/studio/chat-parts";
 import { allowedSet, allowsWidget, type ClassView } from "@/lib/studio/classes";
 import { closest, matchIntent } from "@/lib/studio/intents";
 import { partialAnswer, type NotYetTopic } from "@/lib/studio/partial";
+import { AnswerBlock } from "./AnswerBlock";
 import { AnswerState, answerKindFor, type AnswerKind } from "./AnswerStates";
 import { ApprovalCard } from "./ApprovalCard";
 import { replyFor } from "./ask-client";
@@ -56,6 +69,8 @@ type Props = {
   /** Opens a drawn item from the partial answer's "Open result". */
   onOpen?: (panelItemId: string) => void;
   busy?: boolean;
+  /** This message is the answer still streaming in: its latest progress step shows until the answer lands. */
+  streaming?: boolean;
   footer?: ReactNode;
 };
 
@@ -66,7 +81,7 @@ const line = "text-sm text-(--app-text-muted)";
  * prose, #158 D8.6): the only reply line is `replyFor(item)`. Tool inputs, error text and approval reasons are never shown, and an
  * unknown part renders nothing. Returns null when nothing in the message is visible.
  */
-export function MessageParts({ message, question = "", openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, footer }: Props) {
+export function MessageParts({ message, question = "", openPanelItemId, onToggleCard, onApproval, onAsk, onRetry, onOpen, busy, streaming, footer }: Props) {
   const view = useClassView();
   const nodes: ReactNode[] = [];
   const seed = seedOf(message);
@@ -105,10 +120,20 @@ export function MessageParts({ message, question = "", openPanelItemId, onToggle
   };
 
   let answered = false;
+  // Set inside the loop below: the cast keeps TS from narrowing it to null after the callback.
+  let step = null as keyof typeof PROGRESS_COPY | null;
+  const hasAnswer = message.parts.some((p) => p.type === "data-answer");
   message.parts.forEach((p, i) => {
     const key = `p${i}`;
     if (p.type === "text") {
       if (message.role === "user") nodes.push(<p key={key}>{p.text}</p>);
+      return;
+    }
+    const data = answerDataOf(p);
+    if (data === "bad") return void nodes.push(<ToolErrorCard key={key} toolName="answer" onRetry={onRetry} />);
+    if (data) return void nodes.push(<AnswerBlock key={key} data={data} />);
+    if (p.type === "data-answer-progress") {
+      step = progressOf(p) ?? step;
       return;
     }
     if (isVisualise(p)) {
@@ -139,6 +164,8 @@ export function MessageParts({ message, question = "", openPanelItemId, onToggle
     const decided = decidedLine(p);
     if (decided) nodes.push(<p key={key} role="status" className={line}>{decided}</p>);
   });
+  // Only the steps stream; the answer appears whole once the Verifier is done, and then the step line goes.
+  if (streaming && step && !hasAnswer) nodes.push(<p key="progress" role="status" className={line}>{PROGRESS_COPY[step]}</p>);
   if (nodes.length === 0 && !footer) return null;
 
   const user = message.role === "user";

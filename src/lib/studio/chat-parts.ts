@@ -2,6 +2,7 @@ import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import { z } from "zod";
 import type { AnswerKind } from "@/components/studio/AnswerStates";
 import { WIDGET_REGISTRY, type WidgetId } from "@/lib/dashboard/widget-registry";
+import { AnswerDataSchema, ChatAnswerProgressPartSchema, type AnswerData, type AnswerProgressStep } from "@/lib/studio/chat-answer";
 import { ResultCardSchema, VisualisePartSchema, type PlaygroundMessage, type ResultCard, type VisualisePart } from "@/lib/studio/types";
 
 /**
@@ -15,7 +16,13 @@ export type StudioMetadata = {
   /** A seeded sample message: its fixed text and result cards. Assistant text parts are never rendered, so the seed text lives here. */
   seed?: { text: string; claimIds: string[]; resultCards: ResultCard[] };
 };
-export type StudioDataParts = { "answer-state": { kind: AnswerKind; suggestions?: string[] } }; // suggestions are widget ids
+export type StudioDataParts = {
+  "answer-state": { kind: AnswerKind; suggestions?: string[] }; // suggestions are widget ids
+  /** Founder chat step 5: the Verifier's whole answer, sent once. Checked by `answerDataOf` before anything renders. */
+  answer: AnswerData;
+  /** Founder chat step 5: a step id while the answer is built. The line shown is fixed copy. */
+  "answer-progress": { step: AnswerProgressStep };
+};
 export type StudioTools = { visualise: { input: VisualisePart["input"]; output: VisualisePart["output"] } };
 export type StudioUIMessage = UIMessage<StudioMetadata, StudioDataParts, StudioTools>;
 export type StudioPart = StudioUIMessage["parts"][number];
@@ -49,6 +56,20 @@ export function answerStateOf(p: StudioPart): { kind: AnswerKind; suggestions: W
   if (p.type !== "data-answer-state") return null;
   const ids = (p.data.suggestions ?? []).filter((id): id is WidgetId => Object.hasOwn(WIDGET_REGISTRY, id));
   return { kind: p.data.kind, suggestions: ids };
+}
+
+/** A `data-answer` part's data, checked strictly. "bad" when it fails the schema: shown as a failed step, none of its text. */
+export function answerDataOf(p: StudioPart): AnswerData | "bad" | null {
+  if (p.type !== "data-answer") return null;
+  const parsed = AnswerDataSchema.safeParse(p.data);
+  return parsed.success ? parsed.data : "bad";
+}
+
+/** A `data-answer-progress` part's step, or null for any other part or an unknown step. */
+export function progressOf(p: StudioPart): AnswerProgressStep | null {
+  if (p.type !== "data-answer-progress") return null;
+  const parsed = ChatAnswerProgressPartSchema.shape.data.safeParse(p.data);
+  return parsed.success ? parsed.data.step : null;
 }
 
 /** The seed of a sample message, checked. */
