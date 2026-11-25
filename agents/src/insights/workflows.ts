@@ -19,7 +19,7 @@ import { quoteInsightRun, type ModeCaps } from "./quote";
 import { runMode, type ModeResult } from "./run";
 import { newThemeId, type Gap, type Insight, type InsightMode, type Theme } from "./schema";
 import type { InsightStore } from "./store";
-import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
+import { isCapReason, openProjectBudget, type SpendDeps } from "../spend/project-budget";
 import { Detail, Resume } from "../inbox/schema";
 import type { InboxStore } from "../inbox/store";
 
@@ -80,11 +80,11 @@ const bump = (st: State, k: string, n = 1): void => { st.counts[k] = (st.counts[
 async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReason?: string }): Promise<InsightResult> {
   const insights: Insight[] = st.result?.insights ?? [];
   const rc = st.result?.counts;
-  const capStop = st.skipReason === "monthly_cap" || st.skipReason === "total_cap" ? st.skipReason : undefined;
+  const capStop = isCapReason(st.skipReason) ? st.skipReason : undefined; // H20: a day cap stops the run the same way as a month cap
   const stopReason = st.failed ? st.failed : extra?.stopReason ?? capStop ?? (st.result?.stopReason === "budget" && st.pb?.capped() ? "monthly_cap" : st.result?.stopReason)
     ?? (rc?.answerError ? "answer_error" : rc?.answerFallback ? "answer_fallback" : rc?.guardBlocked ? "guard_blocked" : undefined);
   // guard_blocked is the designed fail-closed outcome (the run is done, with a reason); an unusable or failed answer is a failed run.
-  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || stopReason === "monthly_cap" || stopReason === "total_cap" ? "cancelled" : "done";
+  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || isCapReason(stopReason) ? "cancelled" : "done";
   const gaps = [...st.gaps, ...(st.result?.gaps ?? [])];
   const counts = { ...st.counts, ...Object.fromEntries(Object.entries(st.result?.counts ?? {})) };
   const spent = st.budget.spent();

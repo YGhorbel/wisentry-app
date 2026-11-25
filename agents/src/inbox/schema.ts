@@ -4,13 +4,13 @@ import { z } from "zod";
  * P4: a step that must wait for a person suspends with `{gate, detail, resume}`. The same three fields are one row of the inbox.
  * `detail` holds ids and numbers only (a quote, a limit, a run id), never text from a post, a page or a founder.
  */
-export const GATES = ["quote", "monthly_cap", "brief_change", "alert"] as const;
+export const GATES = ["quote", "monthly_cap", "brief_change", "alert", "day_cap"] as const;
 export const ACTIONS = ["approve", "decline", "raise_limit", "wait", "acknowledge", "dismiss"] as const;
 export const Gate = z.enum(GATES);
 export const Action = z.enum(ACTIONS);
 export const Detail = z.record(z.string().max(40), z.union([z.string().max(80), z.number(), z.boolean(), z.null()]));
 export const Resume = z.object({
-  /** `workflow`: a Mastra run suspended at a step; `limit`: raising the project's monthly limit; `none`: nothing to continue (the decision is only recorded). */
+  /** `workflow`: a Mastra run suspended at a step; `limit`: raising the project's monthly limit, or today's limit for a `day_cap` item; `none`: nothing to continue (the decision is only recorded). */
   kind: z.enum(["workflow", "limit", "none"]),
   workflowId: z.string().max(80).optional(),
   runId: z.string().max(200).optional(),

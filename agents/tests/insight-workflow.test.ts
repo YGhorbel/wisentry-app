@@ -212,6 +212,14 @@ describe("the monthly money limit (P07)", () => {
     expect(w.labelModel.state.calls).toBe(0);
     expect(await s.store.events(w.p)).toEqual([]);
   });
+  it("a project over its day cap (H20) is refused the same way: the run is cancelled and says day_cap", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = { ...s.deps, caps: { ...s.deps.caps, dayProjectUsd: 0, dayTotalUsd: 10 } };
+    const { result } = await start(w, "insightSegments");
+    expect(result).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
+    expect(w.modeModel.state.calls).toBe(0);
+  });
   it("a run inside the limit writes spend events and releases its hold", async () => {
     const w = await world();
     const s = await spendFor(5);
