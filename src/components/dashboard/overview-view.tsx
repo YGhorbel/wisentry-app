@@ -44,6 +44,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
   const [resetOpen, setResetOpen] = useState(false);
   const [board, setBoard] = useState<BoardLayoutV4>(() => emptyBoardState());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingSave = useRef<BoardLayoutV4 | null>(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -59,16 +60,31 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
     return () => window.clearTimeout(id);
   }, []);
 
-  const persist = useCallback((next: BoardLayoutV4) => {
+  const flushSave = useCallback(() => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      try {
-        localStorage.setItem(BOARD_STORAGE_KEY, serializeBoard(next));
-      } catch {
-        // ignore quota
-      }
-    }, SAVE_DEBOUNCE_MS);
+    saveTimer.current = null;
+    const next = pendingSave.current;
+    pendingSave.current = null;
+    if (!next) return;
+    try {
+      localStorage.setItem(BOARD_STORAGE_KEY, serializeBoard(next));
+    } catch {
+      // ignore quota
+    }
   }, []);
+
+  const persist = useCallback(
+    (next: BoardLayoutV4) => {
+      pendingSave.current = next;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      saveTimer.current = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+    },
+    [flushSave],
+  );
+
+  // Leaving the board inside the save window: save the pending change now, so it is not lost, and cancel the timer,
+  // so it cannot land after unmount and overwrite the next board's layout.
+  useEffect(() => flushSave, [flushSave]);
 
   const updateBoard = useCallback(
     (updater: (prev: BoardLayoutV4) => BoardLayoutV4) => {

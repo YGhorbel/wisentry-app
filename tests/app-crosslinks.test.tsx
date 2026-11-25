@@ -152,7 +152,9 @@ describe("Finish setup banner", () => {
             <h1>Page</h1>
           </AppShell>,
         );
-        const link = await screen.findByRole("link", { name: "Finish setup (step 3 of 4)" });
+        // The whole shell renders, then a fetch and a second render show the banner, and each findByRole poll scans the
+        // whole shell: no timer, about 170 ms alone, but a loaded full run can pass findBy's 1 s default, so wait up to 5 s.
+        const link = await screen.findByRole("link", { name: "Finish setup (step 3 of 4)" }, { timeout: 5_000 });
         const main = screen.getByRole("main");
         expect(main.contains(link)).toBe(false);
         expect(link.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

@@ -159,7 +159,9 @@ describe("one primary button per state (O2)", () => {
       url === "/api/projects/first-run" ? Response.json({ status: "running", steps: { seed: { state: "done" } } }) : Response.json({}, { status: 500 })));
     render(<OnboardingShell />);
     // data-slot="button": the global link colour skips only that, so the primary link keeps its white text.
-    expect((await screen.findByRole("link", { name: COPY.sampleBoard })).getAttribute("data-slot")).toBe("button");
+    // The link needs two fetches and four renders (state, card, run status, then the run view back in the shell), with no
+    // timer: about 55 ms alone, but a loaded full run can pass findBy's 1 s default, so this one waits up to 5 s.
+    expect((await screen.findByRole("link", { name: COPY.sampleBoard }, { timeout: 5_000 })).getAttribute("data-slot")).toBe("button");
     expect(primaries()).toEqual([COPY.sampleBoard]);
   });
 

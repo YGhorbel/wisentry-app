@@ -40,12 +40,7 @@ function renderBoard() {
   );
 }
 
-// Each test renders the whole board (react-grid-layout and the 7 starter widgets); that render work, not a timer, is
-// the cost. Alone a test takes 0.3 to 0.6 s, but with the whole suite in parallel on a loaded host it takes 2 to 5+ s,
-// so these tests get 15 s.
-const BOARD = { timeout: 15_000 };
-
-describe("board accessibility", BOARD, () => {
+describe("board accessibility", () => {
   it("labels the loading box as a status named Loading board", () => {
     renderBoard();
     expect(screen.getByRole("status", { name: "Loading board" })).toBeTruthy();
