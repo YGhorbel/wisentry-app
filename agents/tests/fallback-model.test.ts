@@ -185,6 +185,38 @@ describe("createFallbackModel abort listeners", () => {
   });
 });
 
+describe("createFallbackModel with a member that throws synchronously", () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const chain = (ms: Member[]) => createFallbackModel(ms.map((m) => ({ id: m.modelId, model: m as never })), () => {}, { streamStartMs: 5000, generateMs: 5000 }) as unknown as Member;
+  const listeners = (s: AbortSignal) => getEventListeners(s, "abort").length;
+  // Not async: the error is thrown before any promise exists, as a provider that validates its options eagerly would.
+  const syncThrow = (id: string, calls: string[], fail: unknown): Member => ({
+    modelId: id,
+    doGenerate: () => { calls.push(id); throw fail; },
+    doStream: () => { calls.push(id); throw fail; },
+  });
+  it.each(["doGenerate", "doStream"] as const)("%s falls through to the next member and leaves no listener or timer behind", async (method) => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const parent = new AbortController();
+    const m = chain([syncThrow("a/x", calls, err({ statusCode: 429 })), member("c/z", calls)]);
+    expect(await m[method]({ abortSignal: parent.signal })).toEqual({ from: "c/z" });
+    expect(calls).toEqual(["a/x", "c/z"]);
+    expect(listeners(parent.signal)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it.each(["doGenerate", "doStream"] as const)("%s fails fast on a synchronous 400 and leaves no listener or timer behind", async (method) => {
+    vi.useFakeTimers();
+    const calls: string[] = [];
+    const parent = new AbortController();
+    const m = chain([syncThrow("a/x", calls, err({ statusCode: 400 })), member("c/z", calls)]);
+    await expect(m[method]({ abortSignal: parent.signal })).rejects.toMatchObject({ statusCode: 400 });
+    expect(calls).toEqual(["a/x"]);
+    expect(listeners(parent.signal)).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("generateMsFromEnv (FALLBACK_GENERATE_TIMEOUT_MS)", () => {
   it("defaults to 20000 ms when unset or blank", () => {
     expect(GENERATE_MS).toBe(20_000);
