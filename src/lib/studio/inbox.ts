@@ -12,7 +12,7 @@ export type { InboxAction, InboxCost, InboxDecidedBy, InboxItem, InboxList } fro
 const isoDate = z.iso.datetime();
 export const InboxItemSchema = z.object({
   id: z.string().regex(/^inb_[a-z0-9]{20}$/),
-  gate: z.enum(["quote", "monthly_cap", "day_cap", "brief_change", "alert"]),
+  gate: z.enum(["quote", "monthly_cap", "day_cap", "brief_change", "alert", "capability_request"]),
   detail: z.record(z.string().max(40), z.union([z.string().max(80), z.number(), z.boolean(), z.null()])),
   actions: z.array(z.enum(["approve", "decline", "raise_limit", "wait", "acknowledge", "dismiss"])).max(4),
   status: z.enum(["open", "approved", "declined", "expired", "cancelled"]),

@@ -4,7 +4,7 @@ import { z } from "zod";
  * P4: a step that must wait for a person suspends with `{gate, detail, resume}`. The same three fields are one row of the inbox.
  * `detail` holds ids and numbers only (a quote, a limit, a run id), never text from a post, a page or a founder.
  */
-export const GATES = ["quote", "monthly_cap", "brief_change", "alert", "day_cap"] as const;
+export const GATES = ["quote", "monthly_cap", "brief_change", "alert", "day_cap", "capability_request"] as const;
 export const ACTIONS = ["approve", "decline", "raise_limit", "wait", "acknowledge", "dismiss"] as const;
 export const Gate = z.enum(GATES);
 export const Action = z.enum(ACTIONS);
