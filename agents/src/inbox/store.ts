@@ -184,9 +184,10 @@ export function pgInboxStore(pool: pg.Pool, opts: { isInternalOwner?: IsInternal
       const owners = found.rows.map((r) => r.owner as string | null).filter((o) => countsAsOwner(o, isInternal));
       if (owners.length < min) return [];
       const q = await pool.query(
-        `SELECT i.detail->>'topic_id' AS topic_id, i.detail->>'gap_type' AS gap_type, count(DISTINCT p.owner_user_id) AS owners
-         ${TOPIC_ITEMS} AND p.owner_user_id = ANY($3::text[]) GROUP BY 1, 2
-         HAVING count(DISTINCT p.owner_user_id) >= $4 ORDER BY 1 COLLATE "C", 2 COLLATE "C"`,
+        `SELECT topic_id, gap_type, owners FROM (
+           SELECT i.detail->>'topic_id' AS topic_id, i.detail->>'gap_type' AS gap_type, count(DISTINCT p.owner_user_id) AS owners
+           ${TOPIC_ITEMS} AND p.owner_user_id = ANY($3::text[]) GROUP BY 1, 2 HAVING count(DISTINCT p.owner_user_id) >= $4
+         ) t ORDER BY topic_id COLLATE "C", gap_type COLLATE "C"`,
         [since, cutoff, owners, min],
       );
       return q.rows.map((r): TopicBucket => ({ topicId: r.topic_id, gapType: r.gap_type, owners: Number(r.owners) }));
