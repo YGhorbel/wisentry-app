@@ -10,6 +10,7 @@ import { createRealListenerDeps } from "../listener/real";
 import { createListenerWorkflow } from "../listener/workflow";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { assertBedrockOnly, assertFreeChainsIndependent, assertJudgeIndependent, modelFor } from "../models";
+import { loadRegistry } from "../registry";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
@@ -75,6 +76,7 @@ const config = readAgentsConfig(process.env);
 assertBedrockOnly(); // full AWS: a non-Bedrock model setting stops the server here
 assertJudgeIndependent();
 assertFreeChainsIndependent(); // MR1: no-op unless MODEL_PROVIDER_MODE=free
+loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated ok terms and any MCP server switched on
 
 // Every call is time-boxed (src/db.ts); the Mastra store gets its own pool so its memory reads obey the same limits.
 const pool = createPool(config.databaseUrl);
