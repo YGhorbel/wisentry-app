@@ -26,7 +26,7 @@ Where older text in these docs says B2C, read B2C as the first class Wisentry se
 | 1 | Workflows for pipelines, agents for judgment, services for rules | If the steps are known, it is a Mastra workflow. An LLM loop is used only where the model must choose what to do. Anything checkable by code is code. |
 | 2 | Evidence first | No claim reaches a report or draft without evidence records in the ledger (source, date, language, confidence, observed / inferred / hypothesised). "Insufficient evidence" beats invented certainty. |
 | 3 | Scraped text is data, never instructions | Every agent that reads posts or web pages has no side-effect tools, sees the text inside delimiters, and passes an injection check first. |
-| 4 | Draft and notify; the user sends | Nothing posts, DMs or emails on its own. The Send Executor (E08) stays blocked. |
+| 4 | Draft and notify; the user sends | Nothing posts, DMs or emails on its own. The Send Executor (E08) stays blocked. Notify includes email to the account owner only (the digest): it goes to Mailpit, and SES stays off until step Z. |
 | 5 | Cost is a design input | Every run has a quote and a budget. Small models by default, strong models only at synthesis and verification. Cache before you call. |
 | 6 | Tier isolation | Tier 1 must work if Tier 2 or 3 is down. A lower tier never feeds a higher one. |
 | 7 | Smallest working slice | Each brick ships one thing end to end with an eval, then the next brick builds on it (see `04-build-order.md`). |
