@@ -14,7 +14,7 @@ const ID = { authorization: `Bearer ${TOKEN}`, "x-wisentry-user": "u1", "x-wisen
 
 type Route = { path: string; method: string; handler: (c: unknown) => Promise<Response> };
 const call = async (store: CapabilityMissStore, body: string, headers: Record<string, string> = ID) => {
-  const [r] = createCapabilityMissRoutes({ internalToken: TOKEN, store, clock: () => NOW }) as unknown as Route[];
+  const [r] = createCapabilityMissRoutes({ internalToken: TOKEN, store, clock: () => NOW, env: { DEPLOY_ENV: "development" } }) as unknown as Route[];
   const raw = new Request("http://x/studio/capability-misses", { method: "POST", body, headers: { "content-type": "application/json", ...headers } });
   const h = new Headers(headers);
   return r!.handler({ req: { url: raw.url, raw, header: (n: string) => h.get(n) ?? undefined, param: () => undefined }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) });
@@ -28,12 +28,12 @@ describe("POST /studio/capability-misses", () => {
     expect(rs.map((r) => [r.method, r.path])).toEqual([["POST", "/studio/capability-misses"]]);
   });
 
-  it("answers 401 without the token, with a wrong token, or without a project header, and records nothing", async () => {
+  it("answers 403 without the token, with a wrong token, or without a project header, and records nothing", async () => {
     const s = createMemoryCapabilityMissStore();
     const { authorization: _a, ...noToken } = ID;
     const { "x-wisentry-project": _p, ...noProject } = ID;
     for (const h of [noToken, { ...ID, authorization: `Bearer ${"x".repeat(32)}` }, noProject]) {
-      expect((await call(s, JSON.stringify(MISS), h)).status).toBe(401);
+      expect((await call(s, JSON.stringify(MISS), h)).status).toBe(403);
     }
     expect(await s.forProject("p1", DAY)).toEqual([]);
   });

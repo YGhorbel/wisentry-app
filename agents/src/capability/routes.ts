@@ -26,14 +26,18 @@ async function readJson(req: Request): Promise<unknown | null> {
 /**
  * POST /studio/capability-misses (founder chat step 3): the gateway counts one ask the chat could not answer, as a group, the closest
  * widget id and a reason. The project comes only from the trusted gateway headers (internal bearer token), never the body.
- * 204 on success, 400 on a bad body, 401 without a trusted identity, 503 when the store fails. The log line holds reason and group only.
+ * Dev only (FC-G1): 403 outside DEPLOY_ENV=development, checked first. `env` defaults to the process env.
+ * 204 on success, 400 on a bad body, 403 without a trusted identity (as the studio and inbox routes), 503 when the store fails.
+ * The log line holds reason and group only.
  */
-export function createCapabilityMissRoutes(d: { internalToken: string; store: CapabilityMissStore; clock?: () => Date }) {
+export function createCapabilityMissRoutes(d: { internalToken: string; store: CapabilityMissStore; clock?: () => Date; env?: Record<string, string | undefined> }) {
   const clock = d.clock ?? (() => new Date());
+  const env = d.env ?? process.env;
   return [
     registerApiRoute("/studio/capability-misses", { method: "POST", handler: async (c) => {
+      if (env.DEPLOY_ENV !== "development") return c.json({ error: "Forbidden" }, 403);
       const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), d.internalToken);
-      if (!id) return c.json({ error: "Unauthorized" }, 401);
+      if (!id) return c.json({ error: "Forbidden" }, 403);
       const parsed = MissInputSchema.safeParse(await readJson(c.req.raw));
       if (!parsed.success) return c.json({ error: "Invalid request" }, 400);
       try { await d.store.record(id.projectId, parsed.data, clock()); }
