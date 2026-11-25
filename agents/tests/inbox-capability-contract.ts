@@ -4,9 +4,9 @@
 // `store` is read on every call, so a target may swap it in `reset`. `own` gives a project its owner (an app.projects row).
 import { afterEach, describe, expect, it } from "vitest";
 import type { GatePayload } from "../src/inbox/schema";
-import type { InboxStore, IsInternalOwner, OutcomeStore } from "../src/inbox/store";
+import type { InboxStore, IsInternalOwner, OutcomeStore, OutcomeTopicStore } from "../src/inbox/store";
 
-type Store = InboxStore & OutcomeStore;
+type Store = InboxStore & OutcomeStore & OutcomeTopicStore;
 export type InboxContractTarget = {
   store: Store;
   project: (tag: string) => string;
@@ -29,6 +29,8 @@ const request = (topic = TOPIC): GatePayload => ({
 });
 const quote: GatePayload = { gate: "quote", detail: { calls: 3, usd: 0.1 }, resume: { kind: "none", actions: ["approve", "decline"] } };
 const BUCKET = { topicId: TOPIC, gapType: "not_known_yet" } as const;
+/** The `list --topics` window: April 2001 up to NEXT_DAY, so no other file's 2001 rows (the script test uses April 9) fall in it. */
+const WINDOW = { since: at(1, 0), now: NEXT_DAY };
 
 export function runInboxCapabilityContract(name: string, make: () => InboxContractTarget | null) {
   const t = make();
@@ -138,6 +140,46 @@ export function runInboxCapabilityContract(name: string, make: () => InboxContra
       expect(await store().setOutcomeForBucket(BUCKET, "added", NEXT_DAY)).toBe("applied");
       expect(await store().get(op, other)).toMatchObject({ status: "open" });
       expect((await store().get(op, other))?.outcome).toBeUndefined();
+    });
+
+    it("topicBuckets: four owners give nothing, even asked for one; a fifth gives the bucket and its owner count, ordered by topic", async () => {
+      await many(4);
+      expect(await store().topicBuckets(WINDOW)).toEqual([]);
+      expect(await store().topicBuckets(WINDOW, 1)).toEqual([]);
+      await ask("p4", "own-4");
+      for (let i = 0; i < 5; i++) await ask(`why${i}`, `own-${i}`, T0, store(), "why");
+      expect(await store().topicBuckets(WINDOW)).toEqual([
+        { ...BUCKET, owners: 5 },
+        { topicId: "why", gapType: "not_known_yet", owners: 5 },
+      ]);
+    });
+
+    it("topicBuckets counts owners, not projects, and never a project with no owner or an internal owner", async () => {
+      const strict = t!.withInternal((o) => o.startsWith("team-"));
+      await many(5, (i) => `own-${Math.min(i, 3)}`, strict);
+      await ask("dev", null, T0, strict);
+      await ask("team", "team-a", T0, strict);
+      expect(await strict.topicBuckets(WINDOW)).toEqual([]);
+      await ask("p5", "own-5", T0, strict);
+      expect(await strict.topicBuckets(WINDOW)).toEqual([{ ...BUCKET, owners: 5 }]);
+    });
+
+    it("topicBuckets reads only open requests made in the window, before the call's UTC day", async () => {
+      await many(4);
+      await ask("today", "own-today", at(3, 0));
+      await ask("early", "own-early", new Date(WINDOW.since.getTime() - 1));
+      await store().open({ projectId: t!.project("quote"), runKind: "report", runId: "q1", now: T0, ...quote });
+      expect(await store().topicBuckets(WINDOW)).toEqual([]);
+      await ask("p4", "own-4");
+      expect(await store().topicBuckets(WINDOW)).toEqual([{ ...BUCKET, owners: 5 }]);
+      expect(await store().setOutcomeForBucket(BUCKET, "not_planned", NEXT_DAY)).toBe("applied");
+      expect(await store().topicBuckets(WINDOW)).toEqual([]);
+    });
+
+    it("topicBuckets refuses a bad window before reading", async () => {
+      await expect(store().topicBuckets({ since: new Date("x"), now: NEXT_DAY })).rejects.toThrow();
+      await expect(store().topicBuckets({ ...WINDOW, extra: 1 } as never)).rejects.toThrow();
+      await expect(store().topicBuckets(WINDOW, -1)).rejects.toThrow();
     });
 
     it("a repeated outcome keeps its first time, and reopen clears the outcome", async () => {
