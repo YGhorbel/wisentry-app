@@ -1,10 +1,10 @@
-import { AbandonStale, DEFAULT_LIST_LIMIT, ListOptions, ProjectId, RunFinish, RunStart, StepRow, type AbandonedRun, type RunCost, type RunRecord, type RunStore, type RunSweepStore } from "./store";
+import { AbandonStale, DEFAULT_LIST_LIMIT, ListOptions, ProjectId, PruneSteps, RunFinish, RunStart, StepRow, type AbandonedRun, type RunCost, type RunRecord, type RunStepsPruneStore, type RunStore, type RunSweepStore } from "./store";
 
 /**
  * An in-memory run store with the same rules as the pg store. Costs come from `costs` when given (there is no spend log here). `clock` stamps the
  * progress time on resume and on step writes, as `now()` does in Postgres.
  */
-export function memoryRunStore(o: { costs?: (projectId: string, runId: string) => RunCost | undefined; clock?: () => Date } = {}): RunStore & RunSweepStore {
+export function memoryRunStore(o: { costs?: (projectId: string, runId: string) => RunCost | undefined; clock?: () => Date } = {}): RunStore & RunSweepStore & RunStepsPruneStore {
   const clock = o.clock ?? (() => new Date());
   const runs = new Map<string, RunRecord>();
   const steps = new Map<string, StepRow[]>();
@@ -23,7 +23,7 @@ export function memoryRunStore(o: { costs?: (projectId: string, runId: string) =
     async finish(projectId, runId, input) {
       const f = RunFinish.parse(input);
       const r = own(projectId, runId);
-      if (!r) return false;
+      if (!r || r.status === "abandoned") return false;
       r.status = f.status;
       if (f.stopReason) r.stopReason = f.stopReason; else delete r.stopReason;
       r.counts = structuredClone(f.counts ?? {});
@@ -65,6 +65,21 @@ export function memoryRunStore(o: { costs?: (projectId: string, runId: string) =
         r.status = "abandoned"; r.stopReason = a.stopReason; r.finishedAt = a.now;
         return { runId: r.runId, projectId: r.projectId, ...(r.moduleRunId ? { moduleRunId: r.moduleRunId } : {}) };
       });
+    },
+    async pruneSteps(input) {
+      const o = PruneSteps.parse(input);
+      let deleted = 0;
+      for (const [runId, list] of steps) {
+        const started = runs.get(runId)?.startedAt;
+        const keep = list.filter((s) => {
+          const age = s.endedAt ?? s.startedAt ?? started;
+          if (deleted >= o.limit || !age || age >= o.before) return true;
+          deleted += 1;
+          return false;
+        });
+        steps.set(runId, keep);
+      }
+      return deleted;
     },
   };
 }
