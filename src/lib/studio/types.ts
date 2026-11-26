@@ -2,7 +2,8 @@
  * Data contract for Wisentry Studio (brick ST1, issue #129). The team builds every screen (UI bricks); this file is only the shapes the
  * agents server will return (playground threads, result cards, panel items, schedule rows, plugin rows, library items).
  * Same pattern as `src/lib/dashboard/report.ts`: types, zod schemas for boundaries, and labelled SAMPLE data in `sample.ts`.
- * The agent never invents layout: it picks a `widgetId` from `src/lib/dashboard/widget-registry.ts` and fills `data`.
+ * The agent never invents layout or data: it picks a showable `widgetId` (`AskSelectionSchema`, `src/lib/studio/ask.ts`) and our
+ * code fills `data` in `visualise()` (#158 D8.2).
  */
 import { z } from "zod";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
