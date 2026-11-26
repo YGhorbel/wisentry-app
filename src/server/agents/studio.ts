@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InboxListSchema } from "@/lib/studio/inbox";
+import { SpendUsageSchema } from "@/lib/studio/usage";
 import { PluginRowSchema, ScheduleRowSchema } from "@/lib/studio/types";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
@@ -15,7 +16,7 @@ const PageWatchesBody = z.strictObject({
 });
 
 /**
- * Gateway for Studio's read-only lists (ST3b). Only GET /studio/schedules, GET /studio/plugins, GET /studio/inbox (UI6) and GET /page-watches (count only, UI10-L) pass.
+ * Gateway for Studio's read-only lists (ST3b). Only GET /studio/schedules, GET /studio/plugins, GET /studio/inbox (UI6), GET /studio/usage (spend, H22) and GET /page-watches (count only, UI10-L) pass.
  * Like the monitor gateway it checks the (development) session, rate-limits and sets identity itself;
  * the upstream body is validated against ST1's row schemas, so a stray field (key, path, env name) never reaches the browser.
  */
@@ -24,6 +25,8 @@ const ROUTES = {
   plugins: { path: "/studio/plugins", schema: z.object({ rows: z.array(PluginRowSchema) }) },
   /** UI6: the approval inbox, read only. The decide and explore routes stay in the separate inbox gateway. */
   inbox: { path: "/inbox", schema: InboxListSchema },
+  /** H22: today's spend and caps for Settings > Usage. Strict, so only numbers, the UTC day and the cap item id pass. */
+  usage: { path: "/studio/usage", schema: SpendUsageSchema },
 } as const satisfies Record<string, { path: string; schema: z.ZodType; map?: (b: never) => unknown }>;
 /** UI10-L: the watch count for Settings > Usage. URLs and ids never leave the gateway. */
 const PAGE_WATCHES = { path: "/page-watches", schema: PageWatchesBody, map: (b: z.infer<typeof PageWatchesBody>) => ({ count: b.watches.length }) };

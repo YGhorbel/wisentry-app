@@ -44,7 +44,7 @@ const MAX_ITEMS_PER_PERIOD = 100;
 
 /** The item's run id in its period: the first is `cap-day-YYYY-MM-DD` (or `cap-YYYY-MM`), the next ones `...#2`, `...#3`. */
 const nthRunId = (base: string, n: number): string => (n === 1 ? base : `${base}#${n}`);
-const inPeriod = (runId: string, base: string): boolean => runId === base || runId.startsWith(`${base}#`);
+export const inPeriod = (runId: string, base: string): boolean => runId === base || runId.startsWith(`${base}#`);
 
 /**
  * H21: opens the cap item for a refused run. Called by openProjectBudget, so every run that opens a budget through spend deps with an inbox
