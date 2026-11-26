@@ -74,7 +74,7 @@ export async function enrichCompany(deps: EnrichDeps, projectId: string, company
   const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd() });
   if (!pb.ok) {
     console.warn(JSON.stringify({ level: "warn", step: "enrich.capped", reason: pb.reason })); // ids and rule names only
-    return { status: "budget", facts: [], counts: { monthlyCap: 1 } };
+    return { status: "budget", facts: [], counts: { [pb.reason]: 1 } }; // H21b: day_cap, total_day_cap, monthly_cap or total_cap
   }
   try {
     return await enrichInner({ ...deps, budget: bothBudgets(deps.budget, pb.budget) }, projectId, company);

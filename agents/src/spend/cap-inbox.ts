@@ -35,10 +35,38 @@ export function capInboxItem(reason: CapReason, now: Date): CapItem {
   };
 }
 
+/** What openCapItem needs from the inbox. */
+export type CapInbox = Pick<InboxStore, "open" | "list" | "get" | "decide">;
+/** Who closes a cap item that a later refusal replaced (decided_by). */
+export const CAP_REPLACED_BY = "system";
+/** Answered items looked past in one period before giving up: each answer is one raise, and the overall caps end the raises long before. */
+const MAX_ITEMS_PER_PERIOD = 100;
+
+/** The item's run id in its period: the first is `cap-day-YYYY-MM-DD` (or `cap-YYYY-MM`), the next ones `...#2`, `...#3`. */
+const nthRunId = (base: string, n: number): string => (n === 1 ? base : `${base}#${n}`);
+const inPeriod = (runId: string, base: string): boolean => runId === base || runId.startsWith(`${base}#`);
+
 /**
  * H21: opens the cap item for a refused run. Called by openProjectBudget, so every run that opens a budget through spend deps with an inbox
  * gets it. Never throws: a failed write is logged by step and error class only, and the refusal stands.
+ *
+ * H21b: at most one cap item is open per project, gate and period, and it offers what the latest refusal allows. An open item for the
+ * same reason is kept. An open item for the other reason (wait only at an overall cap, raise or wait at a project cap) is cancelled and a
+ * fresh one opened. An answered item (raised, waited, expired, cancelled) is never reused, so a new refusal opens the next item of the
+ * period, and one item never gives a second raise.
  */
-export async function openCapItem(inbox: Pick<InboxStore, "open">, projectId: string, reason: CapReason, now: Date): Promise<void> {
-  await inbox.open({ projectId, runKind: CAP_RUN_KIND, now, ...capInboxItem(reason, now) }).catch((e) => { logFailure("spend.cap_inbox", e); });
+export async function openCapItem(inbox: CapInbox, projectId: string, reason: CapReason, now: Date): Promise<void> {
+  try {
+    const want = capInboxItem(reason, now);
+    const open = (await inbox.list(projectId, "open")).filter((x) => x.runKind === CAP_RUN_KIND && x.gate === want.gate && inPeriod(x.runId, want.runId));
+    if (open.some((x) => x.detail.reason === want.detail.reason)) return;
+    for (const x of open) await inbox.decide(projectId, x.id, "cancelled", CAP_REPLACED_BY, now);
+    for (let n = 1; n <= MAX_ITEMS_PER_PERIOD; n++) {
+      const r = await inbox.open({ projectId, runKind: CAP_RUN_KIND, now, ...want, runId: nthRunId(want.runId, n) });
+      if (r.created || (await inbox.get(projectId, r.id))?.status === "open") return; // open already: another refusal opened it just now
+    }
+    logFailure("spend.cap_inbox", new RangeError("too many cap items in one period"));
+  } catch (e) {
+    logFailure("spend.cap_inbox", e);
+  }
 }

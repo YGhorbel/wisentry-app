@@ -1,6 +1,5 @@
-import type { InboxStore } from "../inbox/store";
 import type { Budget, Estimate, RunBudget, SpendKind, Spent } from "../listener/budget";
-import { openCapItem } from "./cap-inbox";
+import { openCapItem, type CapInbox } from "./cap-inbox";
 import { usdOf } from "./prices";
 import { dayOf, monthOf, type SpendStore } from "./store";
 
@@ -20,7 +19,7 @@ export type SpendDeps = {
   /** Used to price a model call whose estimate names no model. */
   defaultModelId?: string;
   /** H21: where a refused run opens the cap item (raise or wait). Left out (tests, local runs), a refusal opens nothing. */
-  inbox?: Pick<InboxStore, "open">;
+  inbox?: CapInbox;
 };
 export type OpenInput = { projectId: string; runKind: string; runId: string; /** The run's quote in dollars: held for the run and the run's ceiling. */ holdUsd: number };
 export type ProjectBudget = { ok: true; budget: Budget; /** True once a quote was refused because the run's hold or the spend record ran out: the run was stopped by the money limit. */ capped(): boolean;
@@ -52,7 +51,9 @@ type Room = { day: string; month: string; projectDayCap: number; totalDayCap: nu
 async function bindingCap(store: SpendStore, projectId: string, r: Room): Promise<StopCap> {
   if (r.projectDayCap === Infinity && r.totalDayCap === Infinity) return "monthly_cap";
   const [dayP, dayT, monthP, monthT] = await Promise.all([store.daySpend(projectId, r.day), store.totalDaySpend(r.day), store.monthSpend(projectId, r.month), store.totalSpend(r.month)]);
-  const rooms: [StopCap, number][] = [["day_cap", r.projectDayCap - dayP], ["total_day_cap", r.totalDayCap - dayT], ["monthly_cap", r.projectCap - monthP], ["monthly_cap", r.totalCap - monthT]];
+  // H21b: a project day cap clamped to the overall one is the overall cap, so it is not named as the project's.
+  const projectDay: [StopCap, number][] = r.projectDayCap < r.totalDayCap ? [["day_cap", r.projectDayCap - dayP]] : [];
+  const rooms: [StopCap, number][] = [...projectDay, ["total_day_cap", r.totalDayCap - dayT], ["monthly_cap", r.projectCap - monthP], ["monthly_cap", r.totalCap - monthT]];
   return rooms.reduce((best, x) => (x[1] < best[1] ? x : best))[0];
 }
 
@@ -78,7 +79,9 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
     month, projectCapUsd: projectCap, totalCapUsd: deps.caps.totalUsd, now, ttlMs: HOLD_TTL_MS,
   });
   if (!held.ok) {
-    const r = held.reason;
+    // H21b: when the project day cap is clamped to the overall one (or equals it), the overall cap is what binds and a raise cannot help:
+    // the refusal is total_day_cap, wait only.
+    const r: CapReason = held.reason === "day_cap" && projectDayCap >= totalDayCap ? "total_day_cap" : held.reason;
     const message = r === "day_cap" || r === "total_day_cap" ? dayCapMessage(r, r === "total_day_cap" ? totalDayCap : projectDayCap) : monthlyCapMessage(r, r === "total_cap" ? deps.caps.totalUsd : projectCap, now);
     if (deps.inbox) await openCapItem(deps.inbox, input.projectId, r, now); // H21: one item per project and period, whatever kind of run
     return { ok: false, reason: r, message };

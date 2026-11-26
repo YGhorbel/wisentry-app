@@ -74,13 +74,13 @@ describe("openProjectBudget with day caps", () => {
     expect(await open(d, "rep-4")).toMatchObject({ ok: true });
     expect(await open(d, "rep-5")).toMatchObject({ ok: false, reason: "day_cap", message: expect.stringContaining("$1.00 limit for today") });
   });
-  it("the project day cap with its raise never goes above the total day cap", async () => {
+  it("the project day cap with its raise never goes above the total day cap, and the refusal names the total day cap (H21b)", async () => {
     const d = mk({ ...FOUNDER, dayTotalUsd: 1.5 });
     await d.store.raiseDay("p1", "2026-11-18", 5);
     await d.store.append(paid("p1", 0.9));
     const r = await open(d, "rep-x", 0.75);
-    expect(r).toMatchObject({ ok: false, reason: "day_cap" });
-    if (!r.ok) expect(r.message).toContain("$1.50 limit for today");
+    expect(r).toMatchObject({ ok: false, reason: "total_day_cap" });
+    if (!r.ok) expect(r.message).toContain("overall limit of $1.50 for today");
   });
   it("uses a per-project day limit when one is set", async () => {
     const d = mk();
