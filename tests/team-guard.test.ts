@@ -61,6 +61,78 @@ describe("team guard hook", () => {
     expect(bash(command)).toBeNull();
   });
 
+  it.each([
+    ["gh pr merge 162 --repo YGhorbel/wisentry-app --merge", /PR merges/],
+    ["gh pr merge", /PR merges/],
+    ["gh pr merge --auto --merge 5 --repo YGhorbel/wisentry-app", /PR merges/],
+    ["gh pr merge feat/x --repo YGhorbel/wisentry-app", /PR merges/],
+    ["gh pr --repo YGhorbel/wisentry-app merge 5", /PR merges/],
+    ["cd agents && gh pr merge 5 --repo YGhorbel/wisentry-app", /PR merges/],
+    ["bash -c 'gh pr merge 5 --repo YGhorbel/wisentry-app'", /PR merges/],
+    ["/usr/bin/gh pr merge 5 --repo YGhorbel/wisentry-app", /PR merges/],
+    ["gh alias set m 'pr merge'", /PR merges/],
+    ["gh api -X PUT repos/YGhorbel/wisentry-app/pulls/5/merge", /PR merges/],
+    ["gh api --method=PUT repos/YGhorbel/wisentry-app/pulls/5/merge -f merge_method=merge", /PR merges/],
+    ["gh api repos/YGhorbel/wisentry-app/pulls/5/merge --method PUT", /PR merges/],
+    ["gh api repos/YGhorbel/wisentry-app/merges -f base=main -f head=feat/x", /PR merges/],
+    ["gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'", /PR merges/],
+    ["gh api -X PATCH repos/YGhorbel/wisentry-app/git/refs/heads/main -f sha=abc", /main/],
+  ])("blocks merging through gh: %s", (command, reason) => {
+    expect(bash(command)).toMatch(reason);
+  });
+
+  it.each([
+    "gh pr list --repo YGhorbel/wisentry-app --base main",
+    "gh pr view 162 --repo YGhorbel/wisentry-app --json mergeable,mergedAt",
+    "gh pr checks 5 --repo YGhorbel/wisentry-app",
+    'gh pr list --repo YGhorbel/wisentry-app --search "merge"',
+    "gh api repos/YGhorbel/wisentry-app/pulls/5",
+    "gh api repos/YGhorbel/wisentry-app/git/refs/heads/main",
+    "gh api -X PATCH repos/YGhorbel/wisentry-app/pulls/5 -f base=integration/overnight",
+    "git merge --no-ff feat/x -m 'Merge feat/x into integration/overnight'",
+    "git commit -m 'block gh pr merge into main'",
+    "git log --grep 'merge main'",
+  ])("allows %s", (command) => {
+    expect(bash(command)).toBeNull();
+  });
+
+  it("blocks the GitHub MCP merge tool when the matcher passes it in", () => {
+    const mcp = (tool_name: string) => decide({ tool_name, tool_input: { owner: "YGhorbel", repo: "wisentry-app", pull_number: 5 } });
+    expect(mcp("mcp__plugin_ecc_github__merge_pull_request")).toMatch(/PR merges/);
+    expect(mcp("mcp__plugin_ecc_github__get_pull_request")).toBeNull();
+  });
+
+  it.each([
+    ["git push --prune origin 'refs/heads/*:refs/heads/*'", /[Ww]ildcard/],
+    ["git push origin 'refs/heads/*:refs/heads/*'", /[Ww]ildcard/],
+    ["git push origin '*:*'", /[Ww]ildcard/],
+    ["git push origin 'feat/*'", /[Ww]ildcard/],
+    ["git push origin refs/heads/*", /[Ww]ildcard/],
+    ["git push origin :", /matching/],
+    ["git -c push.default=matching push origin", /config|explicitly/],
+    ["git -c push.default=matching push origin feat/x", /config/],
+    ["git -c remote.origin.push=refs/heads/*:refs/heads/* push origin", /config|explicitly/],
+    ["git push origin", /explicitly/],
+    ["git push -u origin", /explicitly/],
+    ["git push --repo=origin", /explicitly/],
+    ["git push --repo origin", /explicitly/],
+    ["git push origin HEAD", /HEAD/],
+    ["git push -u origin @", /HEAD/],
+    ["git push origin feat/x:heads/main", /main/],
+  ])("closes push gaps: %s", (command, reason) => {
+    expect(bash(command)).toMatch(reason);
+  });
+
+  it.each([
+    "git push origin HEAD:integration/overnight",
+    "git push -u origin HEAD:feat/x",
+    "git push origin feat/x",
+    "git push --repo=origin feat/x",
+    "git -c user.name=x commit -m 'main'",
+  ])("allows %s", (command) => {
+    expect(bash(command)).toBeNull();
+  });
+
   it("allows pushing a feat branch to the fork", () => {
     expect(bash("git push -u origin feat/team-setup")).toBeNull();
     expect(bash("cd agents && npm test")).toBeNull();
