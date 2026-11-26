@@ -220,6 +220,20 @@ describe("the monthly money limit (P07)", () => {
     expect(result).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
     expect(w.modeModel.state.calls).toBe(0);
   });
+  it("H21: a run refused by the day cap opens the day cap inbox item, and a run stopped mid-way names the day cap", async () => {
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const inbox = memoryInboxStore();
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = { ...s.deps, caps: { ...s.deps.caps, dayProjectUsd: 0, dayTotalUsd: 10 }, inbox };
+    await start(w, "insightSegments");
+    expect((await inbox.list(w.p)).map((i) => [i.gate, i.runId])).toEqual([["day_cap", `cap-day-${NOW.toISOString().slice(0, 10)}`]]);
+    const w2 = await world();
+    const broken = { ...s.store, append: async () => { throw new Error("write failed"); } }; // fail closed: the next quote is refused
+    w2.deps.spend = { ...s.deps, store: broken, caps: { ...s.deps.caps, dayProjectUsd: 1, dayTotalUsd: 10 } };
+    const { result } = await start(w2, "insightSegments");
+    expect(result).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
+  });
   it("a run inside the limit writes spend events and releases its hold", async () => {
     const w = await world();
     const s = await spendFor(5);

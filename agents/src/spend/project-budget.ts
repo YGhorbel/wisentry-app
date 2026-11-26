@@ -1,8 +1,12 @@
+import type { InboxStore } from "../inbox/store";
 import type { Budget, Estimate, RunBudget, SpendKind, Spent } from "../listener/budget";
+import { openCapItem } from "./cap-inbox";
 import { usdOf } from "./prices";
 import { dayOf, monthOf, type SpendStore } from "./store";
 
 export type CapReason = "day_cap" | "total_day_cap" | "monthly_cap" | "total_cap";
+/** The reason a run stopped mid-way by a money cap ends with (H21): the day cap that binds, or `monthly_cap` for either month cap. */
+export type StopCap = "day_cap" | "total_day_cap" | "monthly_cap";
 const CAP_REASONS: readonly string[] = ["day_cap", "total_day_cap", "monthly_cap", "total_cap"] satisfies CapReason[];
 /** True for a reason a money cap refused the run with: a run stopped by one is cancelled, not done or failed. */
 export const isCapReason = (s: string | undefined): s is CapReason => s !== undefined && CAP_REASONS.includes(s);
@@ -15,9 +19,13 @@ export type SpendDeps = {
   caps: { projectUsd: number; totalUsd: number; dayProjectUsd?: number; dayTotalUsd?: number };
   /** Used to price a model call whose estimate names no model. */
   defaultModelId?: string;
+  /** H21: where a refused run opens the cap item (raise or wait). Left out (tests, local runs), a refusal opens nothing. */
+  inbox?: Pick<InboxStore, "open">;
 };
 export type OpenInput = { projectId: string; runKind: string; runId: string; /** The run's quote in dollars: held for the run and the run's ceiling. */ holdUsd: number };
-export type ProjectBudget = { ok: true; budget: Budget; /** True once a quote was refused because the run's hold or the spend record ran out: the run was stopped by the money limit. */ capped(): boolean; /** Writes the last events and releases the hold. Call once, in a finally. */ close(): Promise<void> } | { ok: false; reason: CapReason; message: string };
+export type ProjectBudget = { ok: true; budget: Budget; /** True once a quote was refused because the run's hold or the spend record ran out: the run was stopped by the money limit. */ capped(): boolean;
+  /** The reason to end a capped run with (H21): undefined until capped, then the cap with the least room left when the run opened. */ stopReason(): StopCap | undefined;
+  /** Writes the last events and releases the hold. Call once, in a finally. */ close(): Promise<void> } | { ok: false; reason: CapReason; message: string };
 
 const HOLD_TTL_MS = 60 * 60 * 1000; // a run that dies without close() frees its dollars after an hour
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -36,6 +44,18 @@ export function dayCapMessage(reason: "day_cap" | "total_day_cap", limitUsd: num
   return `This project reached its ${money(limitUsd)} limit for today. Nothing more runs until 00:00 UTC unless the limit is raised.`;
 }
 
+type Room = { day: string; month: string; projectDayCap: number; totalDayCap: number; projectCap: number; totalCap: number };
+/**
+ * H21: the cap a mid-way stop is named after: the one with the least room left (ties in the order the hold checks them). With no day cap
+ * set only month caps can bind, so the spend record is not read.
+ */
+async function bindingCap(store: SpendStore, projectId: string, r: Room): Promise<StopCap> {
+  if (r.projectDayCap === Infinity && r.totalDayCap === Infinity) return "monthly_cap";
+  const [dayP, dayT, monthP, monthT] = await Promise.all([store.daySpend(projectId, r.day), store.totalDaySpend(r.day), store.monthSpend(projectId, r.month), store.totalSpend(r.month)]);
+  const rooms: [StopCap, number][] = [["day_cap", r.projectDayCap - dayP], ["total_day_cap", r.totalDayCap - dayT], ["monthly_cap", r.projectCap - monthP], ["monthly_cap", r.totalCap - monthT]];
+  return rooms.reduce((best, x) => (x[1] < best[1] ? x : best))[0];
+}
+
 const NO_CAPS: RunBudget = { maxModelCalls: Infinity, maxInputTokens: Infinity, maxOutputTokens: Infinity, maxPages: Infinity, maxPaidCalls: Infinity, maxEmbedTexts: Infinity, maxUsd: Infinity };
 
 /**
@@ -52,6 +72,7 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
   const totalDayCap = deps.caps.dayTotalUsd ?? Infinity;
   const dl = await deps.store.dayLimit(input.projectId, day);
   const projectDayCap = Math.min((dl.maxUsd ?? deps.caps.dayProjectUsd ?? Infinity) + dl.raiseUsd, totalDayCap);
+  const binding = await bindingCap(deps.store, input.projectId, { day, month, projectDayCap, totalDayCap, projectCap, totalCap: deps.caps.totalUsd });
   const held = await deps.store.hold({
     runId: input.runId, projectId: input.projectId, usd: input.holdUsd, day, projectDayCapUsd: projectDayCap, totalDayCapUsd: totalDayCap,
     month, projectCapUsd: projectCap, totalCapUsd: deps.caps.totalUsd, now, ttlMs: HOLD_TTL_MS,
@@ -59,6 +80,7 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
   if (!held.ok) {
     const r = held.reason;
     const message = r === "day_cap" || r === "total_day_cap" ? dayCapMessage(r, r === "total_day_cap" ? totalDayCap : projectDayCap) : monthlyCapMessage(r, r === "total_cap" ? deps.caps.totalUsd : projectCap, now);
+    if (deps.inbox) await openCapItem(deps.inbox, input.projectId, r, now); // H21: one item per project and period, whatever kind of run
     return { ok: false, reason: r, message };
   }
 
@@ -91,5 +113,5 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
     spent: () => ({ ...s }),
     costUsd: () => usd,
   };
-  return { ok: true, budget, capped: () => capped, close: async () => { await Promise.all(pending); await deps.store.release(input.runId); } };
+  return { ok: true, budget, capped: () => capped, stopReason: () => (capped ? binding : undefined), close: async () => { await Promise.all(pending); await deps.store.release(input.runId); } };
 }

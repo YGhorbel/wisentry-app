@@ -43,7 +43,7 @@ export type ReportInput = {
   /** Evaluation only: make this section's writer fail, to prove a failed section does not fail the report. */
   forceFail?: SectionId;
   onSection?: (s: SectionResult) => void;
-  /** Returns "monthly_cap" once the monthly money limit stopped this run: gaps that say "budget" then name the real cause (P07). */
+  /** Returns the cap reason (`monthly_cap`, or `day_cap` / `total_day_cap` when a day cap binds, H21) once a money limit stopped this run: gaps that say "budget" then name the real cause (P07). */
   stoppedBy?: () => string | undefined;
 };
 

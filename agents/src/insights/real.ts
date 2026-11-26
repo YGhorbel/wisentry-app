@@ -43,7 +43,7 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
     miner: createQuoteMiner(modelFor("cheap", env), knownIds),
     judge: makeJudge(createJudgeAgent(judgeModel), judgeModel),
     clock: () => new Date(), caps, price,
-    spend: spendDepsFrom(pgSpendStore(opts.pool), env, insightModel(env)),
+    spend: spendDepsFrom(pgSpendStore(opts.pool), env, insightModel(env), pgInboxStore(opts.pool)), // H21: a cap refusal opens the cap item
     inbox: pgInboxStore(opts.pool),
   };
 }

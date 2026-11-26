@@ -73,7 +73,7 @@ type State = {
   counts: Record<string, number>; gaps: Gap[]; candidates: string[];
   themes: Theme[]; packed: Map<string, Packed[]>; shortlists: Map<string, Array<{ id: string; quote: string }>>; result?: ModeResult; failed?: string; skipReason?: string;
   /** The run's slice of the monthly limit, closed in finalize. */
-  pb?: { close(): Promise<void>; capped(): boolean };
+  pb?: { close(): Promise<void>; capped(): boolean; stopReason(): string | undefined };
 };
 const bump = (st: State, k: string, n = 1): void => { st.counts[k] = (st.counts[k] ?? 0) + n; };
 
@@ -81,7 +81,7 @@ async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReas
   const insights: Insight[] = st.result?.insights ?? [];
   const rc = st.result?.counts;
   const capStop = isCapReason(st.skipReason) ? st.skipReason : undefined; // H20: a day cap stops the run the same way as a month cap
-  const stopReason = st.failed ? st.failed : extra?.stopReason ?? capStop ?? (st.result?.stopReason === "budget" && st.pb?.capped() ? "monthly_cap" : st.result?.stopReason)
+  const stopReason = st.failed ? st.failed : extra?.stopReason ?? capStop ?? (st.result?.stopReason === "budget" && st.pb?.capped() ? st.pb.stopReason() ?? "monthly_cap" : st.result?.stopReason)
     ?? (rc?.answerError ? "answer_error" : rc?.answerFallback ? "answer_fallback" : rc?.guardBlocked ? "guard_blocked" : undefined);
   // guard_blocked is the designed fail-closed outcome (the run is done, with a reason); an unusable or failed answer is a failed run.
   const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || isCapReason(stopReason) ? "cancelled" : "done";

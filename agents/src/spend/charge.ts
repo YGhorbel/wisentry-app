@@ -25,7 +25,7 @@ export async function charged<T>(spend: SpendDeps | undefined, i: ChargeInput, c
   if (!pb.ok) return { ok: false, reason: pb.reason };
   try {
     const modelId = i.modelId ?? spend.defaultModelId;
-    if (!pb.budget.quote("model", { ...i.estimate, ...(modelId ? { modelId } : {}) })) return { ok: false, reason: "monthly_cap" };
+    if (!pb.budget.quote("model", { ...i.estimate, ...(modelId ? { modelId } : {}) })) return { ok: false, reason: pb.stopReason() ?? "monthly_cap" }; // H21: the cap that binds
     const value = await call();
     const u = usageOf(value);
     if (u) pb.budget.spend("model", { inputTokens: u.inputTokens, outputTokens: u.outputTokens, ...(modelId ? { modelId } : {}) });

@@ -20,4 +20,6 @@ export function spendCapsFromEnv(env: Record<string, string | undefined> = proce
 /** Dollars held in the monthly record for one call or run of a kind: the named variable if it is a number above 0, else the default. */
 export const holdUsdFromEnv = (env: Record<string, string | undefined>, name: string, dflt: number): number => { const n = num(env[name]); return n !== undefined && n > 0 ? n : dflt; };
 
-export const spendDepsFrom = (store: SpendStore, env: Record<string, string | undefined>, defaultModelId?: string): SpendDeps => ({ store, clock: () => new Date(), caps: spendCapsFromEnv(env), ...(defaultModelId ? { defaultModelId } : {}) });
+/** Production spend deps. With an inbox, a run refused by a cap opens the cap item (raise or wait) there (H21). */
+export const spendDepsFrom = (store: SpendStore, env: Record<string, string | undefined>, defaultModelId?: string, inbox?: SpendDeps["inbox"]): SpendDeps =>
+  ({ store, clock: () => new Date(), caps: spendCapsFromEnv(env), ...(defaultModelId ? { defaultModelId } : {}), ...(inbox ? { inbox } : {}) });

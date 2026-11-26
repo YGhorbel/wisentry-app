@@ -6,6 +6,7 @@ import { bedrockEmbedder } from "../ledger/embed";
 import { pgLedgerStore } from "../ledger/store";
 import { embedModelId, modelFor } from "../models";
 import { spendDepsFrom } from "../spend/config";
+import { pgInboxStore } from "../inbox/store";
 import { pgSpendStore } from "../spend/store-pg";
 import { budgetFromEnv } from "./budget";
 import { createClassifierAgent, makeClassify } from "./classifier";
@@ -59,7 +60,7 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     clock,
     budget,
     price,
-    spend: spendDepsFrom(pgSpendStore(opts.pool), env, model),
+    spend: spendDepsFrom(pgSpendStore(opts.pool), env, model, pgInboxStore(opts.pool)), // H21: a cap refusal opens the cap item
     plainQueries: adapters.some((a) => a.id.startsWith("linkup:")),
   };
 }

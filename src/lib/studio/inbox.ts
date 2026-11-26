@@ -6,7 +6,7 @@
 import { z } from "zod";
 import type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
-export { INBOX_ACTION_LABEL, INBOX_GATE_LABEL } from "@/lib/dashboard/inbox";
+export { INBOX_ACTION_LABEL, INBOX_GATE_LABEL, inboxActionLabel } from "@/lib/dashboard/inbox";
 export type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
 const isoDate = z.iso.datetime();

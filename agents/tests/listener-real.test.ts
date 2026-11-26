@@ -31,6 +31,7 @@ describe("Linkup wiring", () => {
     expect(deps?.adapters).toHaveLength(4);
     expect(deps?.budget.maxUsd).toBe(0.2);
     expect(JSON.stringify(deps?.adapters)).not.toContain(KEY);
+    expect(deps?.spend?.inbox).toBeDefined(); // H21: a run refused by a cap opens the cap inbox item
   });
 
   it("LISTENER_SOURCES is a comma list; other names are ignored", () => {

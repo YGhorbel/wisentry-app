@@ -75,7 +75,7 @@ export const runClassify = (deps: ListenerDeps, st: RunState): Promise<void> =>
  */
 export async function finishRun(deps: ListenerDeps, st: RunState): Promise<RunRecord | undefined> {
   if (st.leaseLost) { await st.pb?.close(); return undefined; }
-  if (st.stop === "budget" && st.pb?.capped()) st.stop = "monthly_cap";
+  if (st.stop === "budget" && st.pb?.capped()) st.stop = st.pb.stopReason() ?? "monthly_cap"; // H21: the cap that binds
   const spent = st.budget.spent();
   const failures = FAILURE_KEYS.reduce((n, k) => n + (st.counts[k] ?? 0), 0);
   const status = st.failed || failures > 0 ? "failed" : st.stop ? "cancelled" : "done";
