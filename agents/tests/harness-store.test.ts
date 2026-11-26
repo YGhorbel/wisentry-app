@@ -56,12 +56,15 @@ function contract(name: string, make: () => RunStore & RunSweepStore & RunStepsP
     });
     it("finish never changes a run the abandon sweep already ended (H3), and says so", async () => {
       // 1999 dates: the sweep and the prune act across projects, so these rows are older than any other test's.
+      // On Postgres the sweep in harness-abandon-pg.test.ts (2001 cut-off) may claim this row first when the files
+      // run in parallel, so the test does not care which sweep ended it, only that it ended and finish leaves it alone.
       const s = make(), p = fresh(), r = start(p, { startedAt: new Date("1999-01-01T00:00:00Z") });
       await s.start(r);
-      const swept = await s.abandonStale({ before: new Date("1999-01-01T00:01:00Z"), now: new Date("1999-01-01T00:02:00Z"), stopReason: "abandoned_no_heartbeat", limit: 1000 });
-      expect(swept.map((x) => x.runId)).toContain(r.runId);
+      await s.abandonStale({ before: new Date("1999-01-01T00:01:00Z"), now: new Date("1999-01-01T00:02:00Z"), stopReason: "abandoned_no_heartbeat", limit: 1000 });
+      const ended = await s.get(p, r.runId);
+      expect(ended).toMatchObject({ status: "abandoned", stopReason: "abandoned_no_heartbeat", finishedAt: expect.any(Date) });
       expect(await s.finish(p, r.runId, { status: "success", stopReason: "baseline_run", finishedAt: at(5) })).toBe(false);
-      expect(await s.get(p, r.runId)).toMatchObject({ status: "abandoned", stopReason: "abandoned_no_heartbeat", finishedAt: new Date("1999-01-01T00:02:00Z") });
+      expect(await s.get(p, r.runId)).toEqual(ended);
     });
     it("pruneSteps drops step rows that ended before the cut, at most limit, and keeps newer ones", async () => {
       const s = make(), p = fresh(), r = start(p, { startedAt: new Date("1999-01-01T00:00:00Z") });
