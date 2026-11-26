@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { MEMORY_KIND_LABEL, SAMPLE_MEMORY, SAMPLE_USAGE, WatchCountSchema } from "@/lib/studio";
 import { SampleBadge } from "./SampleBadge";
+import { SpendUsage } from "./SpendUsage";
 
 const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-[#d9e6fa] bg-white p-4";
 const note = "text-sm text-[#4a5878]";
@@ -82,8 +83,10 @@ function UsageSection() {
   ];
   return (
     <section aria-labelledby="use-h" className={card}>
+      <h2 id="use-h" className="text-xl">Usage</h2>
+      <SpendUsage />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="use-h" className="text-xl">Usage</h2>
+        <h3 className="text-lg">Activity</h3>
         <SampleBadge />
       </div>
       <p className={note}>[PLACEHOLDER: usage upstream route] These counts are examples, not your usage, except the watch count, which is read live when available. {CAP_NOTE}</p>
@@ -114,7 +117,7 @@ function NotificationsSection() {
   );
 }
 
-/** Studio settings on labelled sample data: no memory or usage route exists upstream yet. */
+/** Studio settings: spend is read live (H22); memory and the activity counts are labelled sample data, no route exists upstream for them yet. */
 export function SettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">
