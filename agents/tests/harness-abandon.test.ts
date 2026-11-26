@@ -123,7 +123,7 @@ describe("sweepAbandoned on the memory stores", () => {
     const s = stores(), spend = memorySpendStore();
     const dead = start("p1", { moduleRunId: "lr_dead" }), alive = start("p1", { startedAt: at(20) });
     await s.runs.start(dead); await s.runs.start(alive);
-    const hold = (runId: string, usd: number) => spend.hold({ runId, projectId: "p1", usd, month: "2026-11", projectCapUsd: 5, totalCapUsd: 50, now: T0, ttlMs: 60 * MIN });
+    const hold = (runId: string, usd: number) => spend.hold({ runId, projectId: "p1", usd, day: "2026-11-18", projectDayCapUsd: 100, totalDayCapUsd: 1000, month: "2026-11", projectCapUsd: 5, totalCapUsd: 50, now: T0, ttlMs: 60 * MIN });
     await hold(dead.runId, 2); await hold("lr_dead", 2); await hold(alive.runId, 1);
     expect(await hold("probe", 0.5)).toEqual({ ok: false, reason: "monthly_cap" }); // 5 of 5 held
     s.setNow(at(31));
