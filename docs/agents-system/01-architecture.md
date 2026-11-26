@@ -258,7 +258,7 @@ Delegation between LLM agents (supervisor pattern) is a fifth channel we deliber
 | `projectId`, `userId` | Session on the server | Every query is scoped by them; memory `resource` is derived from `userId` |
 | `runId`, `traceId` | Workflow run | Logs, ledger rows, cost rows |
 | `briefVersion` | Brief table | Reproducibility: a report records the Brief it used |
-| `budget` (tokens, calls, euro cap) and `spent` | Cost service quote | Processors and steps stop at the cap |
+| `budget` (tokens, calls, dollar cap) and `spent` | Cost service quote | Processors and steps stop at the cap |
 | `locale` | Brief | Query language, report language |
 
 ## 8. Cross-cutting controls

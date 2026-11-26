@@ -34,6 +34,12 @@ describe("studio gateway: inbox (UI6)", () => {
     expect((await handleStudio(req("GET"), ["inbox", "inb_abcdefghij0123456789", "decide"], d)).status).toBe(404);
     expect(fetchFn).not.toHaveBeenCalled();
   });
+  it("passes a day cap item (H20) through", async () => {
+    const day = { ...item, gate: "day_cap", detail: { reason: "day_cap", raiseUsd: 1 }, actions: ["raise_limit", "wait"], runKind: "report", runId: "cap-day-2026-11-18" };
+    const r = await handleStudio(req("GET"), ["inbox"], { env: dev, config, fetchFn: ok([day]) as never, limiter: noLimit });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ items: [day] });
+  });
   it("answers 502 on a bad upstream body and leaks no stray field", async () => {
     const bad = vi.fn(async () => Response.json({ items: [{ ...item, gate: "nope" }] }));
     expect((await handleStudio(req("GET"), ["inbox"], { env: dev, config, fetchFn: bad as never, limiter: noLimit })).status).toBe(502);

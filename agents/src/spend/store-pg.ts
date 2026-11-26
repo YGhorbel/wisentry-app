@@ -1,16 +1,19 @@
 import type pg from "pg";
 import type { SpendEvent, SpendStore } from "./store";
 
-const monthStart = (m: string) => `${m}-01T00:00:00Z`;
-const nextMonthStart = (m: string) => { const [y, mo] = m.split("-").map(Number) as [number, number]; return new Date(Date.UTC(y, mo, 1)).toISOString(); };
+type Range = { from: string; to: string };
+const monthRange = (m: string): Range => { const [y, mo] = m.split("-").map(Number) as [number, number]; return { from: new Date(Date.UTC(y, mo - 1, 1)).toISOString(), to: new Date(Date.UTC(y, mo, 1)).toISOString() }; };
+const dayRange = (d: string): Range => { const t = Date.parse(`${d}T00:00:00Z`); return { from: new Date(t).toISOString(), to: new Date(t + 86_400_000).toISOString() }; };
+type Q = Pick<pg.Pool, "query">;
+
+const spentIn = async (db: Q, r: Range, projectId?: string): Promise<number> => {
+  const res = projectId === undefined
+    ? await db.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2", [r.from, r.to])
+    : await db.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2 AND project_id = $3", [r.from, r.to, projectId]);
+  return Number(res.rows[0].s);
+};
 
 export function pgSpendStore(pool: pg.Pool): SpendStore {
-  const sum = async (month: string, projectId?: string): Promise<number> => {
-    const r = projectId === undefined
-      ? await pool.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2", [monthStart(month), nextMonthStart(month)])
-      : await pool.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE project_id = $3 AND at >= $1 AND at < $2", [monthStart(month), nextMonthStart(month), projectId]);
-    return Number(r.rows[0].s);
-  };
   return {
     async append(e) {
       await pool.query("INSERT INTO app.spend_events (project_id, run_kind, run_id, kind, model_id, input_tokens, output_tokens, usd, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
@@ -20,14 +23,31 @@ export function pgSpendStore(pool: pg.Pool): SpendStore {
       const r = await pool.query("SELECT * FROM app.spend_events WHERE project_id = $1 ORDER BY id", [projectId]);
       return r.rows.map((x: any): SpendEvent => ({ projectId: x.project_id, runKind: x.run_kind, runId: x.run_id, kind: x.kind, ...(x.model_id ? { modelId: x.model_id } : {}), inputTokens: x.input_tokens, outputTokens: x.output_tokens, usd: Number(x.usd), at: x.at }));
     },
-    monthSpend: (p, month) => sum(month, p),
-    totalSpend: (month) => sum(month),
+    monthSpend: (p, month) => spentIn(pool, monthRange(month), p),
+    totalSpend: (month) => spentIn(pool, monthRange(month)),
+    daySpend: (p, day) => spentIn(pool, dayRange(day), p),
+    totalDaySpend: (day) => spentIn(pool, dayRange(day)),
     async limit(p) {
       const r = await pool.query("SELECT max_usd_month FROM app.project_limits WHERE project_id = $1", [p]);
-      return r.rows[0] ? Number(r.rows[0].max_usd_month) : undefined;
+      const v = r.rows[0]?.max_usd_month;
+      return v === null || v === undefined ? undefined : Number(v); // NULL: the row holds only day settings (0036)
     },
     async setLimit(p, v) {
       await pool.query("INSERT INTO app.project_limits (project_id, max_usd_month) VALUES ($1,$2) ON CONFLICT (project_id) DO UPDATE SET max_usd_month = EXCLUDED.max_usd_month, updated_at = now()", [p, v]);
+    },
+    async dayLimit(p, day) {
+      // The raise is compared to the day in SQL, so no date value is parsed in node.
+      const r = await pool.query("SELECT max_usd_day, CASE WHEN day_raise_on = $2::date THEN day_raise_usd ELSE 0 END AS raise FROM app.project_limits WHERE project_id = $1", [p, day]);
+      const x = r.rows[0];
+      return { ...(x?.max_usd_day !== null && x?.max_usd_day !== undefined ? { maxUsd: Number(x.max_usd_day) } : {}), raiseUsd: x ? Number(x.raise) : 0 };
+    },
+    async setDayLimit(p, v) {
+      await pool.query("INSERT INTO app.project_limits (project_id, max_usd_day) VALUES ($1,$2) ON CONFLICT (project_id) DO UPDATE SET max_usd_day = EXCLUDED.max_usd_day, updated_at = now()", [p, v]);
+    },
+    async raiseDay(p, day, usd) {
+      await pool.query(
+        "INSERT INTO app.project_limits (project_id, day_raise_usd, day_raise_on) VALUES ($1,$3,$2::date) ON CONFLICT (project_id) DO UPDATE SET day_raise_usd = CASE WHEN app.project_limits.day_raise_on = EXCLUDED.day_raise_on THEN app.project_limits.day_raise_usd + EXCLUDED.day_raise_usd ELSE EXCLUDED.day_raise_usd END, day_raise_on = EXCLUDED.day_raise_on, updated_at = now()",
+        [p, day, usd]);
     },
     async hold(a) {
       const c = await pool.connect();
@@ -35,18 +55,19 @@ export function pgSpendStore(pool: pg.Pool): SpendStore {
         await c.query("BEGIN");
         await c.query("SELECT pg_advisory_xact_lock(hashtext('app.spend_hold'))"); // one holder at a time: two runs cannot both read the same room
         await c.query("DELETE FROM app.spend_holds WHERE run_id = $1 OR expires_at <= $2", [a.runId, a.now]);
-        const from = monthStart(a.month), to = nextMonthStart(a.month);
-        const q = async (project: boolean) => {
-          const spent = project
-            ? await c.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2 AND project_id = $3", [from, to, a.projectId])
-            : await c.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2", [from, to]);
-          const held = project
-            ? await c.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_holds WHERE expires_at > $1 AND project_id = $2", [a.now, a.projectId])
-            : await c.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_holds WHERE expires_at > $1", [a.now]);
-          return Number(spent.rows[0].s) + Number(held.rows[0].s);
-        };
-        if ((await q(true)) + a.usd > a.projectCapUsd + 1e-9) { await c.query("ROLLBACK"); return { ok: false, reason: "monthly_cap" } as const; }
-        if ((await q(false)) + a.usd > a.totalCapUsd + 1e-9) { await c.query("ROLLBACK"); return { ok: false, reason: "total_cap" } as const; }
+        const held = async (project: boolean) => Number((project
+          ? await c.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_holds WHERE expires_at > $1 AND project_id = $2", [a.now, a.projectId])
+          : await c.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_holds WHERE expires_at > $1", [a.now])).rows[0].s);
+        // Every live hold counts toward the day and the month: a hold lives an hour at most, so it belongs to the day it was taken.
+        const room = async (r: Range, project: boolean) => (await spentIn(c, r, project ? a.projectId : undefined)) + (await held(project));
+        const day = dayRange(a.day), month = monthRange(a.month);
+        const checks = [
+          [day, true, a.projectDayCapUsd, "day_cap"], [day, false, a.totalDayCapUsd, "total_day_cap"],
+          [month, true, a.projectCapUsd, "monthly_cap"], [month, false, a.totalCapUsd, "total_cap"],
+        ] as const;
+        for (const [r, project, cap, reason] of checks) {
+          if ((await room(r, project)) + a.usd > cap + 1e-9) { await c.query("ROLLBACK"); return { ok: false, reason } as const; }
+        }
         await c.query("INSERT INTO app.spend_holds (run_id, project_id, usd, expires_at) VALUES ($1,$2,$3,$4)", [a.runId, a.projectId, a.usd, new Date(a.now.getTime() + a.ttlMs)]);
         await c.query("COMMIT");
         return { ok: true } as const;

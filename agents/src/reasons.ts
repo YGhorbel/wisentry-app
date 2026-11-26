@@ -95,6 +95,9 @@ const CORE: Reason[] = [
   r("baseline_run", "gap", "Baseline run", "the first monitor run only records the starting state and raises no alerts"),
   r("abandoned_no_heartbeat", "stop", "Abandoned", "the run showed no progress for longer than the abandon threshold, so its process is taken as dead (H19 sweep)"),
   r("unknown", "stop", "Unknown", "a run stopped with a reason that is not in this list; the raw value is never stored (H2 run record)"),
+  // Added for the per-day spend caps (H20, ADR #158 D3), UTC day
+  r("day_cap", "stop", "Day cap", "today's spend for the project would pass its day cap"),
+  r("total_day_cap", "stop", "Overall day cap", "today's spend across all projects would pass the overall day cap"),
 ];
 
 // Verifier rules and quote-miner drop rules keep their own ids; they are registered here so run stats count them the same way.

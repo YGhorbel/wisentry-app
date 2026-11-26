@@ -1,12 +1,14 @@
 import { logFailure } from "../brief/log";
 import type { InsightStore } from "../insights/store";
-import type { SpendStore } from "../spend/store";
+import { DAY_RAISE_USD } from "../spend/cap-inbox";
+import type { SpendDeps } from "../spend/project-budget";
+import { dayOf, type SpendStore } from "../spend/store";
 import type { ActionId as Action, InboxItem } from "./schema";
 import type { InboxStore } from "./store";
 
 export type InboxDeps = {
   inbox: InboxStore; insights: InsightStore; spend: SpendStore;
-  caps: { projectUsd: number; totalUsd: number };
+  caps: SpendDeps["caps"];
   clock: () => Date;
   /** Continues a suspended Mastra run from its stored snapshot, so it works after a restart. */
   resumeWorkflow(a: { projectId: string; workflowId: string; runId: string; stepId: string; resumeData: Record<string, unknown> }): Promise<void>;
@@ -30,6 +32,10 @@ export async function decideItem(deps: InboxDeps, a: { projectId: string; userId
       const { workflowId, runId, stepId } = item.resume;
       if (!workflowId || !runId || !stepId) throw new Error("inbox item has no workflow to continue");
       await deps.resumeWorkflow({ projectId: a.projectId, workflowId, runId, stepId, resumeData: { approve: a.action === "approve" } });
+    } else if (item.resume.kind === "limit" && a.action === "raise_limit" && item.gate === "day_cap") {
+      // H20: a day raise counts for the UTC day of the decision only; the cap it lifts is clamped to the overall day cap when a run opens.
+      const raise = typeof item.detail.raiseUsd === "number" && item.detail.raiseUsd > 0 ? item.detail.raiseUsd : DAY_RAISE_USD;
+      await deps.spend.raiseDay(a.projectId, dayOf(deps.clock()), raise);
     } else if (item.resume.kind === "limit" && a.action === "raise_limit") {
       const current = (await deps.spend.limit(a.projectId)) ?? deps.caps.projectUsd;
       const raise = typeof item.detail.raiseUsd === "number" && item.detail.raiseUsd > 0 ? item.detail.raiseUsd : DEFAULT_RAISE_USD;
