@@ -2,6 +2,7 @@ import { logFailure } from "../brief/log";
 import type { InsightStore } from "../insights/store";
 import { DAY_RAISE_USD } from "../spend/cap-inbox";
 import type { SpendDeps } from "../spend/project-budget";
+import { raiseAllowed } from "../spend/raise-guard";
 import { dayOf, type SpendStore } from "../spend/store";
 import type { ActionId as Action, InboxItem } from "./schema";
 import type { InboxStore } from "./store";
@@ -26,6 +27,14 @@ export async function decideItem(deps: InboxDeps, a: { projectId: string; userId
   const item = await deps.inbox.get(a.projectId, a.id);
   if (!item) return { ok: false, error: "not_found" };
   if (!item.resume.actions.includes(a.action)) return { ok: false, error: "bad_action" };
+  if (item.resume.kind === "limit" && a.action === "raise_limit") {
+    // H21d: a raise only where it can help (the project's own cap binds), also for a stale or legacy item that still lists it. Checked
+    // before the claim, so a refused raise leaves the item open for "wait".
+    let allowed: boolean;
+    try { allowed = await raiseAllowed(deps.spend, deps.caps, item, deps.clock()); }
+    catch (e) { logFailure("inbox.decide.raise_check", e); return { ok: false, error: "failed" }; }
+    if (!allowed) return { ok: false, error: "bad_action" };
+  }
   if (!(await deps.inbox.decide(a.projectId, a.id, OUTCOME[a.action], a.userId, deps.clock()))) return { ok: false, error: "not_open" };
   try {
     if (item.resume.kind === "workflow") {
