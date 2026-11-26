@@ -118,11 +118,11 @@ The run types follow the terms (`runTypesFor`): ok runs in dev, internal_test an
 - A new row starts as needs_review (or internal_test_only for a test-only source). Never mark your own row ok.
 - `ok` needs a dated terms check and an arch review. **Planned (H24)**: a review lock, a test that pins the ids allowed to hold ok outside the feed manifest, so a self-marked ok fails CI until arch reviews it.
 - The visibility stub engine is ok in code today (checked 2026-11-18, dev runs only). **Planned (H24)**: it becomes internal_test_only.
-- GSC, Bing, GA4 and Linkup are needs_review ("terms of the provider not yet checked and dated") and stay so until the founder signs off. **Planned (H32)**: research's dated terms check, then the founder's sign-off.
+- GSC and GA4 are ok since H24: the founder signed them off himself on 2026-11-18, recorded as "founder sign-off 2026-11-18" with the conditions in the row's note (`PLUGIN_TERMS` in `agents/src/registry/index.ts`). Bing and Linkup are needs_review ("terms of the provider not yet checked and dated") and stay so until the founder signs off. **Planned (H32)**: research's dated terms check, then the founder's sign-off.
 
 ### Steps for a new plugin
 
-1. Agents: add the id to `PLUGIN_IDS`, its loader and metadata in `agents/src/studio/lists.ts` (test: `agents/tests/studio-lists.test.ts`), and its row metadata (risk, envNames, hosts, optional price and freshness) in `PLUGIN_META`; `plugins()` in `agents/src/registry/index.ts` sets terms to needs_review for every plugin.
+1. Agents: add the id to `PLUGIN_IDS`, its loader and metadata in `agents/src/studio/lists.ts` (test: `agents/tests/studio-lists.test.ts`), and its row metadata (risk, envNames, hosts, optional price and freshness) in `PLUGIN_META`; `plugins()` in `agents/src/registry/index.ts` sets terms to needs_review for every plugin not in `PLUGIN_TERMS`.
 2. Next: add the id to `PLUGIN_IDS` in `src/lib/studio/types.ts` (the two lists must match), its docs entry in `src/lib/studio/plugin-docs.ts`, and a connect page in `content/plugins/` (filename = id), rendered by `src/app/studio/plugins/[id]/page.tsx`.
 3. Root tests: `tests/studio-plugin-pages.test.tsx` and `tests/studio-contract.test.ts`.
 4. If the plugin reads untrusted text, scan it (`scanForInjection` in `agents/src/brief/injection.ts`) and add the guard entry (section 2, step 5).
