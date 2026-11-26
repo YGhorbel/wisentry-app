@@ -33,7 +33,8 @@ export interface SpendStore {
   raiseDay(projectId: string, day: string, usd: number): Promise<void>;
   /**
    * Reserve `usd` for one run, atomically against today's and this month's spend and the other open holds, so two runs cannot both take the last dollars.
-   * Checks the project day cap, the total day cap, the project month cap, then the total month cap. Every live hold counts toward the day.
+   * Checks the total day cap, the project day cap, the project month cap, then the total month cap. Every live hold counts toward the day.
+   * H21c: the total day cap comes first, so when both day caps are full the refusal is total_day_cap (wait only), not day_cap (raise).
    * Re-holding the same run replaces its hold.
    */
   hold(a: HoldInput): Promise<HoldResult>;
@@ -71,8 +72,8 @@ export function memorySpendStore(): SpendStore {
     async hold(a) {
       holds.delete(a.runId);
       const now = a.now.getTime();
-      if (spentDay(a.day, a.projectId) + held(now, a.projectId) + a.usd > a.projectDayCapUsd + 1e-9) return { ok: false, reason: "day_cap" };
       if (spentDay(a.day) + held(now) + a.usd > a.totalDayCapUsd + 1e-9) return { ok: false, reason: "total_day_cap" };
+      if (spentDay(a.day, a.projectId) + held(now, a.projectId) + a.usd > a.projectDayCapUsd + 1e-9) return { ok: false, reason: "day_cap" };
       if (spent(a.month, a.projectId) + held(now, a.projectId) + a.usd > a.projectCapUsd + 1e-9) return { ok: false, reason: "monthly_cap" };
       if (spent(a.month) + held(now) + a.usd > a.totalCapUsd + 1e-9) return { ok: false, reason: "total_cap" };
       holds.set(a.runId, { projectId: a.projectId, usd: a.usd, until: now + a.ttlMs });

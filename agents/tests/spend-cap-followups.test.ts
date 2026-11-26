@@ -53,6 +53,15 @@ describe("the overall day cap is named when the clamp binds (H21b)", () => {
     expect(await open(d, "r1")).toMatchObject({ ok: false, reason: "day_cap" });
     expect((await openItems(d))[0]?.resume.actions).toEqual(["raise_limit", "wait"]);
   });
+  it("the project at $1 of $1 and all projects at $10 of $10: the refusal is total_day_cap, wait only (H21c)", async () => {
+    const d = mk();
+    await d.store.append(paid("p1", 1));
+    for (let i = 0; i < 9; i++) await d.store.append(paid(`q${i}`, 1));
+    const pb = await open(d, "r1");
+    expect(pb).toMatchObject({ ok: false, reason: "total_day_cap" });
+    if (!pb.ok) expect(pb.message).toBe("Wisentry reached its overall limit of $10.00 for today. Nothing more runs until 00:00 UTC.");
+    expect((await openItems(d)).map((i) => [i.gate, i.detail.reason, i.resume.actions])).toEqual([["day_cap", "total_day_cap", ["wait"]]]);
+  });
   it("a run stopped mid-way under the clamp names total_day_cap, even when only this project spent today", async () => {
     const d = mk({ ...FOUNDER, dayProjectUsd: 3, dayTotalUsd: 2 });
     await d.store.append(paid("p1", 0.5));

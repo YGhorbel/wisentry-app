@@ -79,6 +79,12 @@ function contract(name: string, make: () => { store: SpendStore; project: string
       const today = await store.totalDaySpend("2026-11-15");
       expect(await store.hold(hold("t2", project, 0.5, 5, 1e9, { project: 1, total: today + 0.4 }))).toEqual({ ok: false, reason: "total_day_cap" });
     });
+    it("checks the total day cap before the project day cap: both full is total_day_cap (H21c)", async () => {
+      const { store, project } = make();
+      await store.append(ev(project, 1)); // the project at $1 of its $1
+      const today = await store.totalDaySpend("2026-11-15"); // and all projects at the total day cap
+      expect(await store.hold(hold("c1", project, 0.1, 5, 1e9, { project: 1, total: today }))).toEqual({ ok: false, reason: "total_day_cap" });
+    });
     it("checks the day caps before the month caps", async () => {
       const { store, project } = make();
       await store.append(ev(project, 4.9)); // over the day and nearly at the month cap

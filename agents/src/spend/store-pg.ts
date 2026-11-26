@@ -62,7 +62,7 @@ export function pgSpendStore(pool: pg.Pool): SpendStore {
         const room = async (r: Range, project: boolean) => (await spentIn(c, r, project ? a.projectId : undefined)) + (await held(project));
         const day = dayRange(a.day), month = monthRange(a.month);
         const checks = [
-          [day, true, a.projectDayCapUsd, "day_cap"], [day, false, a.totalDayCapUsd, "total_day_cap"],
+          [day, false, a.totalDayCapUsd, "total_day_cap"], [day, true, a.projectDayCapUsd, "day_cap"], // H21c: the total day cap first
           [month, true, a.projectCapUsd, "monthly_cap"], [month, false, a.totalCapUsd, "total_cap"],
         ] as const;
         for (const [r, project, cap, reason] of checks) {
