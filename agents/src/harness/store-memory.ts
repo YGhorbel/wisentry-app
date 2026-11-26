@@ -1,9 +1,14 @@
-import { DEFAULT_LIST_LIMIT, ListOptions, ProjectId, RunFinish, RunStart, StepRow, type RunCost, type RunRecord, type RunStore } from "./store";
+import { AbandonStale, DEFAULT_LIST_LIMIT, ListOptions, ProjectId, RunFinish, RunStart, StepRow, type AbandonedRun, type RunCost, type RunRecord, type RunStore, type RunSweepStore } from "./store";
 
-/** An in-memory run store with the same rules as the pg store. Costs come from `costs` when given (there is no spend log here). */
-export function memoryRunStore(o: { costs?: (projectId: string, runId: string) => RunCost | undefined } = {}): RunStore {
+/**
+ * An in-memory run store with the same rules as the pg store. Costs come from `costs` when given (there is no spend log here). `clock` stamps the
+ * progress time on resume and on step writes, as `now()` does in Postgres.
+ */
+export function memoryRunStore(o: { costs?: (projectId: string, runId: string) => RunCost | undefined; clock?: () => Date } = {}): RunStore & RunSweepStore {
+  const clock = o.clock ?? (() => new Date());
   const runs = new Map<string, RunRecord>();
   const steps = new Map<string, StepRow[]>();
+  const beat = new Map<string, Date>(); // heartbeat_at (0038), kept off the record as in the pg store
   const own = (projectId: string, runId: string) => { ProjectId.parse(projectId); const r = runs.get(runId); return r && r.projectId === projectId ? r : undefined; };
   const copy = (r: RunRecord): RunRecord => ({ ...r, counts: structuredClone(r.counts) });
   const startOrder = (a: StepRow, b: StepRow) => (a.startedAt?.getTime() ?? Infinity) - (b.startedAt?.getTime() ?? Infinity) || a.stepId.localeCompare(b.stepId) || a.attempt - b.attempt;
@@ -12,6 +17,7 @@ export function memoryRunStore(o: { costs?: (projectId: string, runId: string) =
       const r = RunStart.parse(input);
       if (runs.has(r.runId)) return { created: false };
       runs.set(r.runId, { ...r, status: "running", attempt: 1, counts: {} });
+      beat.set(r.runId, r.startedAt);
       return { created: true };
     },
     async finish(projectId, runId, input) {
@@ -27,7 +33,7 @@ export function memoryRunStore(o: { costs?: (projectId: string, runId: string) =
     async resume(projectId, runId) {
       const r = own(projectId, runId);
       if (!r || (r.status !== "suspended" && r.status !== "running")) return false;
-      r.status = "running"; r.attempt += 1; delete r.finishedAt;
+      r.status = "running"; r.attempt += 1; delete r.finishedAt; beat.set(runId, clock());
       return true;
     },
     async get(projectId, runId) { const r = own(projectId, runId); return r && copy(r); },
@@ -46,8 +52,19 @@ export function memoryRunStore(o: { costs?: (projectId: string, runId: string) =
         if (i >= 0) list[i] = { ...s }; else list.push({ ...s });
       }
       steps.set(runId, list);
+      if (rows.length) beat.set(runId, clock());
     },
     async steps(projectId, runId) { return own(projectId, runId) ? [...(steps.get(runId) ?? [])].sort(startOrder).map((s) => ({ ...s })) : []; },
     async cost(projectId, runId) { ProjectId.parse(projectId); return o.costs?.(projectId, runId); },
+    async abandonStale(input) {
+      const a = AbandonStale.parse(input);
+      // No await between the check and the write, so two sweeps in one process never claim the same row.
+      const stale = [...runs.values()].filter((r) => r.status === "running" && (beat.get(r.runId) ?? r.startedAt) < a.before)
+        .sort((x, y) => x.startedAt.getTime() - y.startedAt.getTime()).slice(0, a.limit);
+      return stale.map((r): AbandonedRun => {
+        r.status = "abandoned"; r.stopReason = a.stopReason; r.finishedAt = a.now;
+        return { runId: r.runId, projectId: r.projectId, ...(r.moduleRunId ? { moduleRunId: r.moduleRunId } : {}) };
+      });
+    },
   };
 }

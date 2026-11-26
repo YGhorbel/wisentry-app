@@ -72,3 +72,17 @@ export interface RunStore {
   steps(projectId: string, runId: string): Promise<StepRow[]>;
   cost(projectId: string, runId: string): Promise<RunCost | undefined>;
 }
+
+/** H19: a run the sweep marked abandoned, with the ids its spend hold may be held under. */
+export type AbandonedRun = { runId: string; projectId: string; moduleRunId?: string };
+export const AbandonStale = z.object({ before: z.date(), now: z.date(), stopReason: ReasonCode, limit: z.number().int().min(1).max(1000) }).strict();
+export type AbandonStale = z.infer<typeof AbandonStale>;
+
+/**
+ * H19: the abandon sweep's one write, across all projects. A `running` row whose last progress (heartbeat_at, 0038, set by start, resume and
+ * putSteps; started_at for rows from before 0038) is older than `before` becomes `abandoned`, with `stopReason` and the end time `now`.
+ * Suspended and ended rows are never touched. Each row is claimed by one caller only, so two servers sweeping at once never both return it.
+ */
+export interface RunSweepStore {
+  abandonStale(o: AbandonStale): Promise<AbandonedRun[]>;
+}

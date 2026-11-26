@@ -23,7 +23,7 @@ The standing rules in [session-rules.md](session-rules.md) still apply: test fir
 ### Planned workflow-harness work
 
 - **H18 (planned)** passes the workflow run id to spend, so spend rows join the run record through `spend_events.wf_run_id` (the column already exists, see section 3).
-- **H19 (planned)** sets `autoRestartActiveRuns` explicitly per workflow and adds a `restart_abandoned` sweep.
+- **H19 (built)** sweeps `running` rows with no progress for `RUN_ABANDON_AFTER_MINUTES` (default 30) to `abandoned` and releases their spend hold (`agents/src/harness/abandon.ts`, started in `agents/src/mastra/index.ts`). Progress is `heartbeat_at` (`agents/migrations/0038_runs_heartbeat.sql`), stamped by the run store on start, resume and step writes. A new workflow needs nothing extra. Setting `autoRestartActiveRuns` per workflow is still open.
 
 ## 3. The run record
 

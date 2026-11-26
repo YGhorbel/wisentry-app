@@ -32,6 +32,7 @@ import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
 import { resumeWithRecord, type RunRecordDeps } from "../harness/run-record";
 import { pgRunStore } from "../harness/store-pg";
+import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
@@ -75,6 +76,7 @@ import { pgSpendStore } from "../spend/store-pg";
 
 installModelCallProfiler(); // no-op unless PROFILE_STAGES=1 outside production
 const config = readAgentsConfig(process.env);
+const abandonAfterMs = abandonAfterMsFromEnv(process.env); // H19: a bad RUN_ABANDON_AFTER_MINUTES stops boot here
 assertBedrockOnly(); // full AWS: a non-Bedrock model setting stops the server here
 assertJudgeIndependent();
 assertFreeChainsIndependent(); // MR1: no-op unless MODEL_PROVIDER_MODE=free
@@ -84,7 +86,8 @@ loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated 
 const pool = createPool(config.databaseUrl);
 const storage = createStorage(config.databaseUrl, { pool: createPool(config.databaseUrl) });
 // H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
-const rec: RunRecordDeps = { store: pgRunStore(pool) };
+const runStore = pgRunStore(pool);
+const rec: RunRecordDeps = { store: runStore };
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
 const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"));
 const brief = createRealBriefDeps({ pool, spend: smallCallSpend });
@@ -192,4 +195,6 @@ export const mastra = buildMastra({
   access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
+// H19: runs whose process died (no progress for RUN_ABANDON_AFTER_MINUTES) become `abandoned` and free their hold; at boot, then every 5 minutes.
+startAbandonSweeper({ runs: runStore, spend: pgSpendStore(pool), clock: () => new Date(), afterMs: abandonAfterMs });
 mastraRef = mastra;

@@ -18,6 +18,10 @@ const ALL_COLUMNS: Record<string, string[]> = {
   runs: [...TEXT_COLUMNS.runs!, "quote_usd", "ceiling_usd", "attempt", "started_at", "finished_at"],
   run_steps: [...TEXT_COLUMNS.run_steps!, "attempt", "started_at", "ended_at"],
 };
+/** Columns later migrations add: 0038 (H19) adds the progress time the abandon sweep reads, a timestamp and no text. */
+const sql0038 = readFileSync(new URL("../migrations/0038_runs_heartbeat.sql", import.meta.url), "utf8");
+const LATER_COLUMNS: Record<string, string[]> = { runs: ["heartbeat_at"], run_steps: [] };
+const LIVE_COLUMNS = (t: string) => [...ALL_COLUMNS[t]!, ...LATER_COLUMNS[t]!];
 const columnsOf = (table: string) => {
   const body = sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS app\\.${table} \\(([\\s\\S]*?)\\n\\);`))?.[1] ?? "";
   return body.split("\n").map((l) => l.trim().match(/^([a-z_]+)\s+([a-z]+)/)).filter((m): m is RegExpMatchArray => !!m && m[1] !== "primary")
@@ -36,6 +40,10 @@ describe("migration 0035 keeps run records free of text", () => {
     expect(sql).toMatch(/ALTER TABLE app\.spend_events ADD COLUMN IF NOT EXISTS wf_run_id text NULL/);
     expect(sql).toMatch(/CREATE INDEX IF NOT EXISTS spend_events_wf_run_idx ON app\.spend_events \(wf_run_id\) WHERE wf_run_id IS NOT NULL/);
     expect(sql).toMatch(/CREATE OR REPLACE VIEW app\.run_costs AS/);
+  });
+  it("0038 only adds app.runs.heartbeat_at, a nullable timestamptz", () => {
+    const stmts = sql0038.split("\n").filter((l) => l.trim() && !l.startsWith("--"));
+    expect(stmts).toEqual(["ALTER TABLE app.runs ADD COLUMN IF NOT EXISTS heartbeat_at timestamptz NULL;"]);
   });
   it("states the 30 day run_steps retention and that no cron job runs it", () => {
     expect(sql).toMatch(/run_steps.*kept 30 days/i);
@@ -56,7 +64,7 @@ describe.skipIf(!pool)("run tables in Postgres (needs DATABASE_URL and the migra
     const r = await pool!.query("SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'app' AND table_name IN ('runs','run_steps')");
     for (const t of ["runs", "run_steps"]) {
       const rows = r.rows.filter((x) => x.table_name === t);
-      expect(rows.map((x) => x.column_name).sort()).toEqual([...ALL_COLUMNS[t]!].sort());
+      expect(rows.map((x) => x.column_name).sort()).toEqual(LIVE_COLUMNS(t).sort());
       expect(rows.filter((x) => /text|char|json/.test(x.data_type)).map((x) => x.column_name).sort()).toEqual([...TEXT_COLUMNS[t]!].sort());
     }
   });
