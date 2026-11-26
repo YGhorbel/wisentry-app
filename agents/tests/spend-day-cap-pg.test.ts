@@ -38,16 +38,20 @@ describe("pgSpendStore day caps", () => {
     const f = fakePool((c) => (/spend_events/.test(c.text) && isDay(c) && !forProject(c) ? 9.5 : 0));
     expect(await pgSpendStore(f.pool).hold(args(0.75))).toEqual({ ok: false, reason: "total_day_cap" });
   });
+  it("names total_day_cap when the project day cap and the total day cap are both full (H21c)", async () => {
+    const f = fakePool((c) => (/spend_events/.test(c.text) && isDay(c) ? (forProject(c) ? 1 : 10) : 0));
+    expect(await pgSpendStore(f.pool).hold(args(0.1))).toEqual({ ok: false, reason: "total_day_cap" });
+  });
   it("counts live holds toward the day", async () => {
     const f = fakePool((c) => (/spend_holds/.test(c.text) && forProject(c) ? 0.75 : 0));
     expect(await pgSpendStore(f.pool).hold(args(0.75))).toEqual({ ok: false, reason: "day_cap" });
   });
-  it("checks project day, total day, project month, total month, then inserts the hold and commits", async () => {
+  it("checks total day, project day, project month, total month, then inserts the hold and commits", async () => {
     const f = fakePool();
     expect(await pgSpendStore(f.pool).hold(args(0.75))).toEqual({ ok: true });
     const events = f.calls.filter((c) => /FROM app\.spend_events/.test(c.text));
     expect(events.map((c) => [c.params[0], c.params[2] ?? null])).toEqual([
-      [DAY_FROM, "p1"], [DAY_FROM, null], ["2026-11-01T00:00:00.000Z", "p1"], ["2026-11-01T00:00:00.000Z", null],
+      [DAY_FROM, null], [DAY_FROM, "p1"], ["2026-11-01T00:00:00.000Z", "p1"], ["2026-11-01T00:00:00.000Z", null],
     ]);
     expect(events.every((c) => /at >= \$1 AND at < \$2/.test(c.text))).toBe(true);
     expect(f.calls.at(-1)!.text).toBe("COMMIT");
