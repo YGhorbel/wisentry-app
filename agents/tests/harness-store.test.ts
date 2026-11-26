@@ -16,6 +16,15 @@ const at = (min: number) => new Date(T0.getTime() + min * 60_000);
 const start = (projectId: string, over: Partial<RunStart> = {}): RunStart => ({
   runId: `run-${rid()}${rid()}`, projectId, workflowId: "listenerRun", runKind: "listener", trigger: "schedule", startedAt: T0, ...over,
 });
+/** Reads the row until it is no longer `running`, for at most `ms`, and returns the last read. */
+async function notRunning<T extends { status: string } | undefined>(read: () => Promise<T>, ms = 5_000): Promise<T> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const row = await read();
+    if (row?.status !== "running" || Date.now() >= until) return row;
+    await new Promise((ok) => setTimeout(ok, 25));
+  }
+}
 
 function contract(name: string, make: () => RunStore & RunSweepStore & RunStepsPruneStore) {
   describe(name, () => {
@@ -56,12 +65,17 @@ function contract(name: string, make: () => RunStore & RunSweepStore & RunStepsP
     });
     it("finish never changes a run the abandon sweep already ended (H3), and says so", async () => {
       // 1999 dates: the sweep and the prune act across projects, so these rows are older than any other test's.
+      // On Postgres the sweep in harness-abandon-pg.test.ts (2001 cut-off) may claim this row first when the files
+      // run in parallel, so the test does not care which sweep ended it, only that it ended and finish leaves it alone.
+      // If that sweep holds the row lock but has not committed yet, ours skips the row (SKIP LOCKED) and get still
+      // reads `running`, so wait (bounded) for the other commit before checking finish.
       const s = make(), p = fresh(), r = start(p, { startedAt: new Date("1999-01-01T00:00:00Z") });
       await s.start(r);
-      const swept = await s.abandonStale({ before: new Date("1999-01-01T00:01:00Z"), now: new Date("1999-01-01T00:02:00Z"), stopReason: "abandoned_no_heartbeat", limit: 1000 });
-      expect(swept.map((x) => x.runId)).toContain(r.runId);
+      await s.abandonStale({ before: new Date("1999-01-01T00:01:00Z"), now: new Date("1999-01-01T00:02:00Z"), stopReason: "abandoned_no_heartbeat", limit: 1000 });
+      const ended = await notRunning(() => s.get(p, r.runId));
+      expect(ended).toMatchObject({ status: "abandoned", stopReason: "abandoned_no_heartbeat", finishedAt: expect.any(Date) });
       expect(await s.finish(p, r.runId, { status: "success", stopReason: "baseline_run", finishedAt: at(5) })).toBe(false);
-      expect(await s.get(p, r.runId)).toMatchObject({ status: "abandoned", stopReason: "abandoned_no_heartbeat", finishedAt: new Date("1999-01-01T00:02:00Z") });
+      expect(await s.get(p, r.runId)).toEqual(ended);
     });
     it("pruneSteps drops step rows that ended before the cut, at most limit, and keeps newer ones", async () => {
       const s = make(), p = fresh(), r = start(p, { startedAt: new Date("1999-01-01T00:00:00Z") });
