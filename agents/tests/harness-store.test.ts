@@ -2,7 +2,7 @@
 // The Postgres half needs DATABASE_URL and the migrated schema (npm run db:migrate); without it, it is skipped.
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
-import type { RunStart, RunStore } from "../src/harness/store";
+import type { RunStart, RunStepsPruneStore, RunStore, RunSweepStore } from "../src/harness/store";
 import { memoryRunStore } from "../src/harness/store-memory";
 import { pgRunStore } from "../src/harness/store-pg";
 
@@ -17,7 +17,7 @@ const start = (projectId: string, over: Partial<RunStart> = {}): RunStart => ({
   runId: `run-${rid()}${rid()}`, projectId, workflowId: "listenerRun", runKind: "listener", trigger: "schedule", startedAt: T0, ...over,
 });
 
-function contract(name: string, make: () => RunStore) {
+function contract(name: string, make: () => RunStore & RunSweepStore & RunStepsPruneStore) {
   describe(name, () => {
     it("start writes a running row at attempt 1 with empty counts, and get reads it back", async () => {
       const s = make(), p = fresh(), r = start(p, { moduleRunId: "lr_1", quoteUsd: 0.25, ceilingUsd: 0.5 });
@@ -53,6 +53,29 @@ function contract(name: string, make: () => RunStore) {
       await s.finish(p, r.runId, { status: "success", finishedAt: at(1) });
       expect(await s.resume(p, r.runId)).toBe(false);
       expect(await s.get(p, r.runId)).toMatchObject({ status: "success", attempt: 1 });
+    });
+    it("finish never changes a run the abandon sweep already ended (H3), and says so", async () => {
+      // 1999 dates: the sweep and the prune act across projects, so these rows are older than any other test's.
+      const s = make(), p = fresh(), r = start(p, { startedAt: new Date("1999-01-01T00:00:00Z") });
+      await s.start(r);
+      const swept = await s.abandonStale({ before: new Date("1999-01-01T00:01:00Z"), now: new Date("1999-01-01T00:02:00Z"), stopReason: "abandoned_no_heartbeat", limit: 1000 });
+      expect(swept.map((x) => x.runId)).toContain(r.runId);
+      expect(await s.finish(p, r.runId, { status: "success", stopReason: "baseline_run", finishedAt: at(5) })).toBe(false);
+      expect(await s.get(p, r.runId)).toMatchObject({ status: "abandoned", stopReason: "abandoned_no_heartbeat", finishedAt: new Date("1999-01-01T00:02:00Z") });
+    });
+    it("pruneSteps drops step rows that ended before the cut, at most limit, and keeps newer ones", async () => {
+      const s = make(), p = fresh(), r = start(p, { startedAt: new Date("1999-01-01T00:00:00Z") });
+      const old = new Date("1999-01-01T00:05:00Z");
+      await s.start(r);
+      await s.putSteps(p, r.runId, [
+        { stepId: "a", attempt: 1, status: "success", startedAt: old, endedAt: old },
+        { stepId: "b", attempt: 1, status: "canceled" }, // no times: the run's start decides
+        { stepId: "c", attempt: 1, status: "success", startedAt: old, endedAt: at(0) },
+      ]);
+      const before = new Date("1999-01-02T00:00:00Z");
+      expect(await s.pruneSteps({ before, limit: 1 })).toBe(1);
+      expect(await s.pruneSteps({ before, limit: 1000 })).toBeGreaterThanOrEqual(1);
+      expect((await s.steps(p, r.runId)).map((x) => x.stepId)).toEqual(["c"]);
     });
     it("list returns this project's runs newest first, honours since and limit", async () => {
       const s = make(), p = fresh(), other = fresh();

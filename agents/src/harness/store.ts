@@ -59,7 +59,10 @@ export const DEFAULT_LIST_LIMIT = 100;
 export interface RunStore {
   /** Inserts the `running` row at attempt 1. A second start of the same run id changes nothing. */
   start(r: RunStart): Promise<{ created: boolean }>;
-  /** Writes the status, stop reason and counts. False when the project has no such run. */
+  /**
+   * Writes the status, stop reason and counts. False when the project has no such run, or when the run is `abandoned` (H3): the abandon sweep
+   * already released its hold and ended it, so a late onFinish from a process that was only slow never reopens or relabels it.
+   */
   finish(projectId: string, runId: string, f: RunFinish): Promise<boolean>;
   /** A suspended (or still running) run starts again: status `running`, attempt + 1, no end time. False when it already ended or is not this project's. */
   resume(projectId: string, runId: string): Promise<boolean>;
@@ -85,4 +88,15 @@ export type AbandonStale = z.infer<typeof AbandonStale>;
  */
 export interface RunSweepStore {
   abandonStale(o: AbandonStale): Promise<AbandonedRun[]>;
+}
+
+export const PruneSteps = z.object({ before: z.date(), limit: z.number().int().min(1).max(50_000) }).strict();
+export type PruneSteps = z.infer<typeof PruneSteps>;
+
+/**
+ * H3: the run_steps age sweep, across all projects. Deletes at most `limit` step rows whose age (ended_at, else started_at, else the run's
+ * started_at) is older than `before`, and returns how many went. The runs rows stay.
+ */
+export interface RunStepsPruneStore {
+  pruneSteps(o: PruneSteps): Promise<number>;
 }

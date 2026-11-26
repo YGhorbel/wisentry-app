@@ -1,5 +1,5 @@
 import type pg from "pg";
-import { AbandonStale, DEFAULT_LIST_LIMIT, ListOptions, ProjectId, RunFinish, RunStart, StepRow, type RunRecord, type RunStore, type RunSweepStore } from "./store";
+import { AbandonStale, DEFAULT_LIST_LIMIT, ListOptions, ProjectId, PruneSteps, RunFinish, RunStart, StepRow, type RunRecord, type RunStepsPruneStore, type RunStore, type RunSweepStore } from "./store";
 
 const num = (v: unknown) => (v === null || v === undefined ? undefined : Number(v));
 
@@ -19,7 +19,7 @@ const toStep = (x: any): StepRow => ({
 });
 
 /** The run store on app.runs, app.run_steps and the app.run_costs view (0035). Every query filters by project_id. */
-export function pgRunStore(pool: pg.Pool): RunStore & RunSweepStore {
+export function pgRunStore(pool: pg.Pool): RunStore & RunSweepStore & RunStepsPruneStore {
   return {
     async start(input) {
       const r = RunStart.parse(input);
@@ -32,7 +32,8 @@ export function pgRunStore(pool: pg.Pool): RunStore & RunSweepStore {
     async finish(projectId, runId, input) {
       ProjectId.parse(projectId);
       const f = RunFinish.parse(input);
-      const q = await pool.query("UPDATE app.runs SET status = $3, stop_reason = $4, counts = $5, finished_at = $6 WHERE run_id = $1 AND project_id = $2",
+      // H3: an abandoned row is final (the sweep already released its hold), so a late onFinish leaves it as it is.
+      const q = await pool.query("UPDATE app.runs SET status = $3, stop_reason = $4, counts = $5, finished_at = $6 WHERE run_id = $1 AND project_id = $2 AND status <> 'abandoned'",
         [runId, projectId, f.status, f.stopReason ?? null, JSON.stringify(f.counts ?? {}), f.status === "suspended" ? null : f.finishedAt]);
       return (q.rowCount ?? 0) > 0;
     },
@@ -90,6 +91,17 @@ export function pgRunStore(pool: pg.Pool): RunStore & RunSweepStore {
          RETURNING r.run_id, r.project_id, r.module_run_id`,
         [a.before, a.now, a.stopReason, a.limit]);
       return q.rows.map((x) => ({ runId: x.run_id, projectId: x.project_id, ...(x.module_run_id ? { moduleRunId: x.module_run_id } : {}) }));
+    },
+    async pruneSteps(input) {
+      const o = PruneSteps.parse(input);
+      // One batch, matched on the primary key. No index on the age: a daily pass over a table this size is a cheap sequential scan (H3 row).
+      const q = await pool.query(
+        `DELETE FROM app.run_steps s USING (
+           SELECT x.run_id, x.step_id, x.attempt FROM app.run_steps x JOIN app.runs r ON r.run_id = x.run_id
+           WHERE coalesce(x.ended_at, x.started_at, r.started_at) < $1 LIMIT $2) d
+         WHERE s.run_id = d.run_id AND s.step_id = d.step_id AND s.attempt = d.attempt`,
+        [o.before, o.limit]);
+      return q.rowCount ?? 0;
     },
   };
 }
