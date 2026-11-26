@@ -4,9 +4,10 @@ import { OverviewView } from "@/components/dashboard/overview-view";
 import { DashboardShell } from "@/components/dashboard/shell";
 import { DEFAULT_WIDGET_IDS, WIDGET_REGISTRY } from "@/lib/dashboard/widget-registry";
 
+/** A fresh browser starts on an empty board (H27 AF2). */
 async function waitForBoard() {
   await waitFor(() => {
-    expect(screen.getAllByText(WIDGET_REGISTRY.kpis.title).length).toBeGreaterThan(0);
+    expect(screen.getByText("Empty board")).toBeTruthy();
   });
 }
 
@@ -111,7 +112,7 @@ describe("sample dashboard", () => {
     fireEvent.click(screen.getAllByRole("button", { name: /Added · Remove/i })[0]!);
   });
 
-  it("resets the board to the default widget set", async () => {
+  it("resets the board to the starter widget set", async () => {
     render(
       <DashboardShell>
         <OverviewView />
@@ -119,7 +120,8 @@ describe("sample dashboard", () => {
     );
     await waitForBoard();
     fireEvent.click(screen.getByRole("button", { name: /Edit layout/i }));
-    fireEvent.click(screen.getByRole("button", { name: /Reset/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Reset$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the starter set" }));
     for (const id of DEFAULT_WIDGET_IDS) {
       expect(screen.getAllByText(WIDGET_REGISTRY[id].title).length).toBeGreaterThan(0);
     }

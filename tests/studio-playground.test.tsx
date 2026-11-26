@@ -124,12 +124,22 @@ describe("pin to board (UI8)", () => {
     fireEvent.click(pin);
     expect(within(panel).getByText(/Pinned to your board/)).toBeTruthy();
     expect((within(panel).getByRole("button", { name: "Pinned" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(localStorage.getItem("wisentry.dash.myBoard.v3")).toContain("fanout");
+    expect(localStorage.getItem("wisentry.dash.myBoard.v4")).toContain("fanout");
+  });
+
+  it("pins share on a fresh browser, whose board starts empty (H27 AF2)", () => {
+    const panel = open(SAMPLE_PLAYGROUND);
+    fireEvent.click(within(panel).getByRole("button", { name: "Pin to board" }));
+    expect(within(panel).getByRole("status").textContent).toContain("Pinned to your board");
   });
 
   it("says already on board for a widget the board has, and makes no fetch call", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
+    localStorage.setItem(
+      "wisentry.dash.myBoard.v4",
+      JSON.stringify({ version: 4, seeded: true, items: [{ i: "share", x: 0, y: 0, w: 6, h: 6 }] }),
+    );
     const panel = open(SAMPLE_PLAYGROUND);
     fireEvent.click(within(panel).getByRole("button", { name: "Pin to board" }));
     expect(within(panel).getByRole("status").textContent).toContain("Already on your board");

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverviewView } from "@/components/dashboard/overview-view";
 import { DashboardShell } from "@/components/dashboard/shell";
+import { BOARD_STORAGE_KEY, serializeBoard, starterBoardState } from "@/lib/dashboard/board-layout";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard",
@@ -46,6 +47,7 @@ describe("board accessibility", () => {
   });
 
   it("uses Tailwind 4 outline classes, not ring-dashed, in edit mode", async () => {
+    localStorage.setItem(BOARD_STORAGE_KEY, serializeBoard(starterBoardState()));
     const { container } = renderBoard();
     const edit = await screen.findByRole("button", { name: /Edit layout/i });
     fireEvent.click(edit);
