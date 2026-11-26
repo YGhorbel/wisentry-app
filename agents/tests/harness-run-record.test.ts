@@ -5,6 +5,7 @@ import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { RUN_TRIGGER_KEY, mapStatus, resumeWithRecord, runRecordOptions, stopReasonOf, type RunRecordDeps } from "../src/harness/run-record";
+import { createStepTracker } from "../src/harness/run-steps";
 import type { RunStore } from "../src/harness/store";
 import { memoryRunStore } from "../src/harness/store-memory";
 
@@ -131,6 +132,73 @@ describe("H2 run record", () => {
     await store.finish("p1", "r1", { status: "suspended", finishedAt: T0 });
     await expect(resumeWithRecord(rec, { projectId: "p1", runId: "r1" }, async () => { throw new Error("nope"); })).rejects.toThrow("nope");
     expect(await store.get("p1", "r1")).toMatchObject({ status: "suspended", attempt: 2 });
+  });
+
+  it("H3: writes a run_steps row per step and attempt on a real run, the resumed gate at attempt 2", async () => {
+    const store = memoryRunStore();
+    const rec = { store, clock: () => T0 };
+    const m = mastraFor(planted(rec, { gate: true }));
+    const run = await m.getWorkflow("plantedRun").createRun();
+    await run.start({ inputData: { projectId: "p1" } });
+    expect((await store.steps("p1", run.runId)).map((s) => [s.stepId, s.attempt, s.status])).toEqual([["gate", 1, "suspended"]]);
+    await resumeWithRecord(rec, { projectId: "p1", runId: run.runId }, async () => {
+      await (await m.getWorkflow("plantedRun").createRun({ runId: run.runId })).resume({ step: "gate", resumeData: { approve: true } });
+    });
+    const steps = await store.steps("p1", run.runId);
+    expect(steps.map((s) => [s.stepId, s.attempt, s.status]).sort()).toEqual([["finish", 2, "success"], ["gate", 1, "suspended"], ["gate", 2, "success"]]);
+    for (const s of steps) expect(s.startedAt).toBeInstanceOf(Date);
+    expect(steps.find((s) => s.stepId === "finish")?.endedAt).toBeInstanceOf(Date);
+  });
+
+  it("H3: a failed step keeps its error class and never its message", async () => {
+    const store = memoryRunStore();
+    const m = mastraFor(planted({ store }, { fail: true }));
+    const run = await m.getWorkflow("plantedRun").createRun();
+    await run.start({ inputData: { projectId: "p1" } });
+    const steps = await store.steps("p1", run.runId);
+    expect(steps.map((s) => [s.stepId, s.status, s.errorCode]).sort()).toEqual([["finish", "failed", "Error"], ["gate", "success", undefined]]);
+    expect(JSON.stringify(steps)).not.toContain("idea text");
+  });
+
+  it("H3: a tracked live run writes its running step mid-run (the heartbeat), and the sweep's abandoned row survives onFinish", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const store = memoryRunStore();
+    const tracker = createStepTracker({ store });
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const slow = createStep({ id: "slow", inputSchema: z.object({ projectId: z.string() }), outputSchema: Out, execute: async () => { await held; return { status: "done", counts: {} }; } });
+    const wf = createWorkflow({ id: "plantedRun", inputSchema: z.object({ projectId: z.string() }), outputSchema: Out, options: runRecordOptions({ store, tracker }, { runKind: "planted" }) }).then(slow).commit();
+    const m = new Mastra({ workflows: { plantedRun: wf }, storage: new InMemoryStore(), logger: false });
+    const run = await m.getWorkflow("plantedRun").createRun();
+    const done = run.start({ inputData: { projectId: "p1" } });
+    await vi.waitFor(async () => { await tracker.poll(); expect((await store.steps("p1", run.runId)).map((s) => [s.stepId, s.status])).toEqual([["slow", "running"]]); });
+    expect(tracker.size()).toBe(1);
+
+    await store.abandonStale({ before: new Date(Date.now() + 60_000), now: new Date(), stopReason: "abandoned_no_heartbeat", limit: 10 });
+    release();
+    expect((await done).status).toBe("success");
+    expect(await store.get("p1", run.runId)).toMatchObject({ status: "abandoned", stopReason: "abandoned_no_heartbeat" });
+    expect((await store.steps("p1", run.runId)).map((s) => [s.stepId, s.status])).toEqual([["slow", "success"]]);
+    expect(tracker.size()).toBe(0);
+    expect(info.mock.calls.map((c) => String(c[0])).join("\n")).toContain("run_finished_after_abandon");
+    tracker.stop();
+  });
+
+  it("H3: a resume with a reader is tracked again until it finishes", async () => {
+    const store = memoryRunStore();
+    const tracker = createStepTracker({ store });
+    const track = vi.spyOn(tracker, "track");
+    const rec = { store, tracker };
+    await store.start({ runId: "r1", projectId: "p1", workflowId: "w", runKind: "k", trigger: "founder", startedAt: T0 });
+    await store.finish("p1", "r1", { status: "suspended", finishedAt: T0 });
+    const read = async () => ({});
+    await resumeWithRecord(rec, { projectId: "p1", runId: "r1", read }, async () => {
+      expect(tracker.size()).toBe(1);
+    });
+    expect(track).toHaveBeenCalledWith({ projectId: "p1", runId: "r1", read });
+    await expect(resumeWithRecord(rec, { projectId: "p1", runId: "r1", read }, async () => { throw new Error("nope"); })).rejects.toThrow("nope");
+    expect(tracker.size()).toBe(0);
+    tracker.stop();
   });
 
   it("maps Mastra statuses and inner result statuses", () => {

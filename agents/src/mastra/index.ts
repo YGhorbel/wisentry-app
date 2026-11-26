@@ -31,6 +31,7 @@ import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
 import { resumeWithRecord, type RunRecordDeps } from "../harness/run-record";
+import { createStepTracker, runStepsPrunable, snapshotReader } from "../harness/run-steps";
 import { pgRunStore } from "../harness/store-pg";
 import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
@@ -86,8 +87,9 @@ loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated 
 const pool = createPool(config.databaseUrl);
 const storage = createStorage(config.databaseUrl, { pool: createPool(config.databaseUrl) });
 // H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
+// H3: its steps go to app.run_steps; a live run's steps are polled every 5 minutes, which is also its heartbeat for the abandon sweep.
 const runStore = pgRunStore(pool);
-const rec: RunRecordDeps = { store: runStore };
+const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }) };
 // The approval inbox (P10). Every spend deps below carries it, so a run refused by a money cap opens the cap item (raise or wait, H21).
 const inboxStore = pgInboxStore(pool);
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
@@ -130,7 +132,7 @@ const inboxRoutes = insightDeps
       internalToken: config.internalToken,
       svc: {
         inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
-        resumeWorkflow: (a) => resumeWithRecord(rec, a, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
+        resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
       },
       startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
     })
@@ -196,6 +198,7 @@ export const mastra = buildMastra({
   access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
+startSweeper(runStepsPrunable(runStore)); // H3: run_steps rows older than RUN_STEPS_RETENTION_DAYS (30), on the same daily pattern
 // H19: runs whose process died (no progress for RUN_ABANDON_AFTER_MINUTES) become `abandoned` and free their hold; at boot, then every 5 minutes.
 startAbandonSweeper({ runs: runStore, spend: pgSpendStore(pool), clock: () => new Date(), afterMs: abandonAfterMs });
 mastraRef = mastra;

@@ -1,6 +1,7 @@
 import type { WorkflowErrorCallbackInfo, WorkflowFinishCallbackResult, WorkflowRunStatus, WorkflowStartCallbackInfo } from "@mastra/core/workflows";
 import { logFailure } from "../brief/log";
 import { isReasonId } from "../reasons";
+import { snapshotReader, writeSteps, type StepReader, type StepTracker } from "./run-steps";
 import { RUN_TRIGGERS, type RunCounts, type RunStatus, type RunStore, type RunTrigger } from "./store";
 
 /**
@@ -10,9 +11,11 @@ import { RUN_TRIGGERS, type RunCounts, type RunStatus, type RunStore, type RunTr
  *    caught. It fires only on a first start, never on resume, restart or time travel: resumes go through `resumeWithRecord`.
  *  - onFinish(result: WorkflowFinishCallbackResult) (:366, :569): success, failed, suspended and tripwire; Mastra catches its throws.
  *  - onError(info: WorkflowErrorCallbackInfo) (:398, :575): after onFinish, failed or tripwire only; here a backstop for a lost onFinish write.
- * The row holds ids, enums and counts only: never the input, the result text, step output or an error message. No run_steps rows (H3).
+ * The row holds ids, enums and counts only: never the input, the result text, step output or an error message.
+ * H3: onFinish also writes the run_steps rows (run-steps.ts), before the run row. With a `tracker`, onStart and a resume put the run on the
+ * step poll, which writes its live steps and so its heartbeat; onFinish takes it off first, so a late poll never lands after the final rows.
  */
-export type RunRecordDeps = { store: RunStore; clock?: () => Date };
+export type RunRecordDeps = { store: RunStore; clock?: () => Date; tracker?: StepTracker };
 export type RunRecordConfig = { runKind: string; /** used when neither the request context nor the input names a trigger */ trigger?: RunTrigger };
 
 /** The request-context key a caller sets to name the trigger (a RUN_TRIGGERS value; anything else is ignored). */
@@ -90,15 +93,23 @@ export function runRecordOptions(deps: RunRecordDeps | undefined, cfg: RunRecord
       await safely(() => deps.store.start({
         runId: info.runId, projectId, workflowId: info.workflowId, runKind: cfg.runKind, trigger: triggerOf(info.requestContext, input, fallback), startedAt: now(),
       }));
+      const read = deps.tracker && snapshotReader(info.mastra, info.workflowId, info.runId);
+      if (read) deps.tracker!.track({ projectId, runId: info.runId, read });
     },
-    onFinish: async (r: WorkflowFinishCallbackResult): Promise<void> => {
+    onFinish: async (r: WorkflowFinishCallbackResult<1 | 2>): Promise<void> => {
       if (!deps) return;
       const projectId = projectIdOf(initData(r.getInitData));
       const status = mapStatus(r.status, r.result);
       if (!projectId || !status) return;
+      await safely(async () => deps.tracker?.untrack(r.runId));
+      await safely(async () => writeSteps(deps.store, projectId, r.runId, typeof r.steps === "function" ? await r.steps() : r.steps));
       const stopReason = status === "suspended" ? undefined : stopReasonOf(r.result);
       const counts = countsOf(r.result);
-      await safely(() => deps.store.finish(projectId, r.runId, { status, finishedAt: now(), ...(stopReason ? { stopReason } : {}), ...(counts ? { counts } : {}) }));
+      await safely(async () => {
+        if (await deps.store.finish(projectId, r.runId, { status, finishedAt: now(), ...(stopReason ? { stopReason } : {}), ...(counts ? { counts } : {}) })) return;
+        // The abandon sweep ended this run while it was still going: the row stays abandoned (store.ts finish). Counted, no ids.
+        if ((await deps.store.get(projectId, r.runId))?.status === "abandoned") console.info(JSON.stringify({ event: "run_finished_after_abandon" }));
+      });
     },
     onError: async (e: WorkflowErrorCallbackInfo): Promise<void> => {
       if (!deps) return;
@@ -114,11 +125,14 @@ export function runRecordOptions(deps: RunRecordDeps | undefined, cfg: RunRecord
 /**
  * The resume path (inbox approve): onStart does not fire on resume, so the row goes back to `running` with attempt + 1 here, then the
  * workflow resumes and onFinish writes the end state. A resume that throws before it runs puts the row back to `suspended` and rethrows.
+ * With a tracker and a `read` (snapshotReader), the resumed run is back on the step poll until onFinish takes it off.
  */
-export async function resumeWithRecord<T>(deps: RunRecordDeps | undefined, a: { projectId: string; runId: string }, fn: () => Promise<T>): Promise<T> {
+export async function resumeWithRecord<T>(deps: RunRecordDeps | undefined, a: { projectId: string; runId: string; read?: StepReader }, fn: () => Promise<T>): Promise<T> {
   let moved = false;
   if (deps) await safely(async () => { moved = await deps.store.resume(a.projectId, a.runId); });
+  if (deps?.tracker && a.read && moved) deps.tracker.track({ projectId: a.projectId, runId: a.runId, read: a.read });
   try { return await fn(); } catch (e) {
+    await safely(async () => deps?.tracker?.untrack(a.runId));
     if (deps && moved) {
       await safely(async () => {
         if ((await deps.store.get(a.projectId, a.runId))?.status === "running") await deps.store.finish(a.projectId, a.runId, { status: "suspended", finishedAt: (deps.clock ?? (() => new Date()))() });
