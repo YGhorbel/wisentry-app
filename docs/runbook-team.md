@@ -61,7 +61,7 @@ Nine Claude Code agents run in one long-running session on the founder's PC. The
 
 `.claude/team-settings.json` applies only to the team session; normal sessions in this repo are unchanged. Its guard hook blocks:
 - `.env` access
-- pushing `main`, force-pushes, pushes without a named branch, and `upstream`
+- pushing `main` (also `HEAD:main`, `--all`, `--mirror`), force-pushes, pushes without a named branch, and `upstream`. It reads each `git push` command on its own, so `main` in another command (`gh pr list --base main`, `git log origin/main`) or in a commit message is not blocked.
 - any `gh` call aimed at a repo other than `YGhorbel/wisentry-app`
 - `aws`, `cdk deploy`, `prompt-lock:update`, `rm -rf`, `npm publish`
 - Telegram replies over 500 characters
