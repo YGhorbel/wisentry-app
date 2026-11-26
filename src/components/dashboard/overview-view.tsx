@@ -9,15 +9,16 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/s
 import {
   BOARD_STORAGE_KEY,
   COLS,
-  defaultBoardState,
+  emptyBoardState,
   findOpenSlot,
   layoutHas,
   migrateFromLegacyStorage,
   packWidgets,
   removeFromLayout,
   serializeBoard,
+  starterBoardState,
   withConstraints,
-  type BoardLayoutV3,
+  type BoardLayoutV4,
   type Breakpoint,
   type LayoutItem,
 } from "@/lib/dashboard/board-layout";
@@ -36,18 +37,25 @@ export function OverviewView() {
   const [ready, setReady] = useState(false);
   const [editing, setEditing] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [board, setBoard] = useState<BoardLayoutV3>(() => defaultBoardState());
+  const [resetOpen, setResetOpen] = useState(false);
+  const [board, setBoard] = useState<BoardLayoutV4>(() => emptyBoardState());
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      setBoard(migrateFromLegacyStorage((key) => localStorage.getItem(key)));
+      let loaded = emptyBoardState();
+      try {
+        loaded = migrateFromLegacyStorage((key) => localStorage.getItem(key));
+      } catch {
+        // blocked storage: show the empty board
+      }
+      setBoard(loaded);
       setReady(true);
     }, 0);
     return () => window.clearTimeout(id);
   }, []);
 
-  const persist = useCallback((next: BoardLayoutV3) => {
+  const persist = useCallback((next: BoardLayoutV4) => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       try {
@@ -59,7 +67,7 @@ export function OverviewView() {
   }, []);
 
   const updateBoard = useCallback(
-    (updater: (prev: BoardLayoutV3) => BoardLayoutV3) => {
+    (updater: (prev: BoardLayoutV4) => BoardLayoutV4) => {
       setBoard((prev) => {
         const next = updater(prev);
         persist(next);
@@ -79,7 +87,7 @@ export function OverviewView() {
         const items = withConstraints(nextLayouts.lg ?? nextLayouts[active] ?? prev.items, COLS.lg);
         return {
           ...prev,
-          version: 3,
+          version: 4,
           items,
           layouts: {
             ...prev.layouts,
@@ -107,7 +115,7 @@ export function OverviewView() {
           layoutsNext[bp] = [...list, findOpenSlot(list, id, COLS[bp])];
         }
         const items = layoutsNext.lg ?? current;
-        return { ...prev, version: 3, items, layouts: layoutsNext };
+        return { ...prev, version: 4, items, layouts: layoutsNext };
       });
     },
     [updateBoard],
@@ -123,7 +131,7 @@ export function OverviewView() {
         }
         return {
           ...prev,
-          version: 3,
+          version: 4,
           items: layoutsNext.lg ?? removeFromLayout(prev.items, id),
           layouts: layoutsNext,
         };
@@ -132,18 +140,22 @@ export function OverviewView() {
     [updateBoard],
   );
 
-  const resetBoard = useCallback(() => {
-    const next = defaultBoardState();
-    setBoard(next);
-    persist(next);
-  }, [persist]);
+  const resetBoard = useCallback(
+    (choice: "empty" | "starter") => {
+      const next = choice === "starter" ? starterBoardState() : emptyBoardState();
+      setBoard(next);
+      persist(next);
+      setResetOpen(false);
+    },
+    [persist],
+  );
 
   return (
     <>
       <PageHeader
         title="My board"
         subtitle="Compose your analytics workspace from every section. Edit to drag and resize within each widget’s limits."
-        info="Widgets come from Mentions, Answers, Sources, Searches, SEO, and Overview. Layout saves in this browser (v3). Min/max grid sizes prevent broken layouts."
+        info="Widgets come from Mentions, Answers, Sources, Searches, SEO, and Overview. Layout saves in this browser (v4). Min/max grid sizes prevent broken layouts."
       >
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -158,11 +170,36 @@ export function OverviewView() {
           </Button>
           {editing ? (
             <>
-              <Button type="button" variant="secondary" size="sm" className="gap-1.5" onClick={resetBoard}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="gap-1.5"
+                aria-expanded={resetOpen}
+                aria-controls="board-reset-choices"
+                onClick={() => setResetOpen((open) => !open)}
+              >
                 <IconRefresh className="size-4" />
                 Reset
               </Button>
-              <Button type="button" size="sm" onClick={() => setEditing(false)}>
+              {resetOpen ? (
+                <div id="board-reset-choices" role="group" aria-label="Reset board" className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={() => resetBoard("empty")}>
+                    Start empty
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={() => resetBoard("starter")}>
+                    Use the starter set
+                  </Button>
+                </div>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setResetOpen(false);
+                  setEditing(false);
+                }}
+              >
                 Done
               </Button>
             </>

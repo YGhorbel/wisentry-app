@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BOARD_STORAGE_KEY, layoutHas, parseStoredBoard } from "@/lib/dashboard/board-layout";
+import { BOARD_STORAGE_KEY, COLS, LEGACY_BOARD_V3, layoutHas, packWidgets, parseStoredBoard } from "@/lib/dashboard/board-layout";
+import { DEFAULT_WIDGET_IDS } from "@/lib/dashboard/widget-registry";
 import { PIN_STORAGE_KEY, listPins, pinToBoard, type PinStorage } from "@/lib/studio/pins";
 import { SAMPLE_PLAYGROUND, type PanelItem } from "@/lib/studio";
 
@@ -26,8 +27,15 @@ describe("pinToBoard", () => {
     expect(listPins(s)).toHaveLength(1);
   });
 
-  it("reports already when the widget is on the default board", () => {
+  it("pins share on fresh storage, since a fresh board is empty (H27 AF2)", () => {
     const s = memory();
+    expect(pinToBoard({ ...item, widgetId: "share" }, s)).toEqual({ status: "pinned" });
+    expect(parseStoredBoard(s.data.get(BOARD_STORAGE_KEY) ?? null).items.map((i) => i.i)).toEqual(["share"]);
+  });
+
+  it("reports already when the widget is on a stored board", () => {
+    const s = memory();
+    s.data.set(LEGACY_BOARD_V3, JSON.stringify({ version: 3, items: packWidgets(DEFAULT_WIDGET_IDS, COLS.lg) }));
     expect(pinToBoard({ ...item, widgetId: "share" }, s).status).toBe("already");
   });
 
