@@ -27,7 +27,11 @@ export type InboxDecision = { status: "approved" | "declined" };
 
 /** Plain labels for the buttons and gates, so the page does not invent wording. */
 export const INBOX_GATE_LABEL: Record<InboxGate, string> = { quote: "Approve the cost of this run", monthly_cap: "Monthly limit reached", day_cap: "Daily limit reached", brief_change: "Review a change to your Brief", alert: "Something moved" };
-export const INBOX_ACTION_LABEL: Record<InboxAction, string> = { approve: "Approve", decline: "Decline", raise_limit: "Raise the limit", wait: "Wait until next month", acknowledge: "Got it", dismiss: "Dismiss" };
+export const INBOX_ACTION_LABEL: Record<InboxAction, string> = { approve: "Approve", decline: "Decline", raise_limit: "Raise the limit", wait: "Wait", acknowledge: "Got it", dismiss: "Dismiss" };
+/** "Wait" names when the cap resets: a day cap at midnight UTC, a month cap on the 1st. */
+const WAIT_LABEL: Partial<Record<InboxGate, string>> = { day_cap: "Wait until tomorrow (UTC)", monthly_cap: "Wait until next month" };
+/** The button label for an action on an item of this gate. Use this rather than INBOX_ACTION_LABEL for cap items. */
+export const inboxActionLabel = (gate: InboxGate, action: InboxAction): string => (action === "wait" ? WAIT_LABEL[gate] : undefined) ?? INBOX_ACTION_LABEL[action];
 
 /** Readable names for the detail keys the three producers write. An unknown key is shown as it is. */
 export const INBOX_DETAIL_LABEL: Record<string, string> = { calls: "Model calls", usd: "Estimated cost", mode: "Mode", rule: "Rule", before: "Before", after: "After", reason: "Reason", raiseUsd: "Amount to add" };
