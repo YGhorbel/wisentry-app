@@ -38,12 +38,23 @@ const PLUGIN_META: Record<PluginId, Meta> = {
   ga4: { risk: ["read_founder_data"], envNames: ["GA4_KEY_FILE", "GA4_PROPERTY_ID"], hosts: ["oauth2.googleapis.com", "analyticsdata.googleapis.com"] },
   linkup: { risk: ["read_public", "read_untrusted_text", "paid_call"], envNames: ["LINKUP_API_KEY"], hosts: LINKUP_HOSTS, price: LINKUP_PRICE },
 };
+/**
+ * H24: the founder signed off GSC and GA4 himself on 2026-11-18 (Telegram msg 374), in place of the arch review a self-marked ok needs.
+ * The conditions ride in the note (300 characters at most). Bing and Linkup stay needs_review.
+ */
+const GOOGLE_CONDITIONS = "OAuth consent; read-only scopes; privacy policy; consent before any LLM use; delete on disconnect, plus export; Google app verification before launch";
+const SIGNED_OFF = "founder sign-off 2026-11-18. conditions:";
+const PLUGIN_TERMS: Partial<Record<PluginId, Pick<RegistryEntry, "terms" | "termsCheckedOn" | "note">>> = {
+  gsc: { terms: "ok", termsCheckedOn: "2026-11-18", note: `${SIGNED_OFF} ${GOOGLE_CONDITIONS}` },
+  ga4: { terms: "ok", termsCheckedOn: "2026-11-18", note: `${SIGNED_OFF} ${GOOGLE_CONDITIONS}; GA logo, linkback, data labelled as GA` },
+};
+const UNCHECKED = { terms: "needs_review", note: "terms of the provider not yet checked and dated" } as const;
+
 function plugins(readFile: (path: string) => string): RegistryEntry[] {
   const rows = listPlugins({}, readFile);
   return PLUGIN_IDS.map((id) => {
     const row = rows.find((r) => r.id === id)!;
-    return entry({ id, kind: "plugin", name: row.name, description: row.description, terms: "needs_review", ...PLUGIN_META[id],
-      note: "terms of the provider not yet checked and dated",
+    return entry({ id, kind: "plugin", name: row.name, description: row.description, ...PLUGIN_META[id], ...(PLUGIN_TERMS[id] ?? UNCHECKED),
       enabled: (env) => listPlugins(env, readFile).find((r) => r.id === id)?.status === "configured" });
   });
 }

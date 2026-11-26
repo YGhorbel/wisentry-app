@@ -117,6 +117,41 @@ describe("buildRegistry", () => {
     expect(byId.get("openai")!.envNames).toContain("OPENAI_API_KEY");
     expect(byId.get("ga4")!.envNames).toEqual(["GA4_KEY_FILE", "GA4_PROPERTY_ID"]);
   });
+  describe("plugin terms (H24, founder sign-off 2026-11-18)", () => {
+    const shared = ["OAuth consent", "read-only scopes", "privacy policy", "consent before any LLM use", "delete on disconnect, plus export", "Google app verification before launch"];
+    const gaOnly = ["GA logo", "linkback", "data labelled as GA"];
+
+    it("GSC and GA4 are ok, dated, and run in customer runs", () => {
+      for (const id of ["gsc", "ga4"]) {
+        expect(byId.get(id), id).toMatchObject({ terms: "ok", termsCheckedOn: "2026-11-18", runTypes: ["dev", "internal_test", "customer"] });
+      }
+    });
+    it("GSC and GA4 record the founder sign-off and list the shared conditions", () => {
+      for (const id of ["gsc", "ga4"]) {
+        const note = byId.get(id)!.note!;
+        expect(note, id).toContain("founder sign-off 2026-11-18");
+        for (const c of shared) expect(note, `${id}: ${c}`).toContain(c);
+      }
+    });
+    it("only GA4 adds the GA attribution conditions", () => {
+      for (const c of gaOnly) {
+        expect(byId.get("ga4")!.note, c).toContain(c);
+        expect(byId.get("gsc")!.note, c).not.toContain(c);
+      }
+    });
+    it("Bing and Linkup stay needs_review, undated", () => {
+      for (const id of ["bing", "linkup"]) {
+        expect(byId.get(id), id).toMatchObject({ terms: "needs_review", note: "terms of the provider not yet checked and dated" });
+        expect(byId.get(id)!.termsCheckedOn, id).toBeUndefined();
+      }
+    });
+    it("keeps the hosts of the four plugins as they were", () => {
+      expect(byId.get("gsc")!.hosts).toEqual(["oauth2.googleapis.com", "www.googleapis.com", "searchconsole.googleapis.com"]);
+      expect(byId.get("ga4")!.hosts).toEqual(["oauth2.googleapis.com", "analyticsdata.googleapis.com"]);
+      expect(byId.get("bing")!.hosts).toEqual(["ssl.bing.com"]);
+      expect(byId.get("linkup")!.hosts).toEqual(["api.linkup.so"]);
+    });
+  });
   it("every agent tool and every entry is read only", () => {
     for (const e of entries) expect(e.access, e.id).toBe("read");
   });
