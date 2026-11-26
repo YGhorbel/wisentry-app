@@ -2,7 +2,7 @@ import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import type { MastraModelConfig } from "@mastra/core/llm";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
-import { FREE_CHAINS, freeChain, isAllowedFreeModel, isFreeMode, type FreeSlot } from "./free-models";
+import { FREE_CHAINS, freeChain, isAllowedFreeModel, isFreeMode, isPaidOverrideModel, type FreeSlot } from "./free-models";
 import { createFallbackModel } from "./fallback-model";
 
 /**
@@ -19,9 +19,9 @@ type Factory = typeof createAmazonBedrock;
 type RouterFactory = (id: string) => MastraModelConfig;
 const routerModel: RouterFactory = (id) => new ModelRouterLanguageModel(id as never) as unknown as MastraModelConfig;
 
-/** MR1 free mode: an id that is the head of a slot's chain becomes that whole chain; any other allowlisted id is a single model. */
+/** MR1 free mode: an id that is the head of a slot's chain becomes that whole chain; any other allowlisted id, or a paid override-only id (#164), is a single model. */
 function resolveFree(id: string, env: Env, makeRouter: RouterFactory): MastraModelConfig {
-  if (!isAllowedFreeModel(id)) throw new Error(`"${id}" is not in the free-model allowlist (src/free-models.ts)`);
+  if (!isAllowedFreeModel(id) && !isPaidOverrideModel(id)) throw new Error(`"${id}" is not in the free-model allowlist (src/free-models.ts)`);
   const slot = (Object.keys(FREE_CHAINS) as FreeSlot[]).find((s) => freeChain(s, env)[0] === id && freeChain(s, env).length > 1);
   const chain = slot ? freeChain(slot, env) : [id];
   if (chain.length === 1) return makeRouter(chain[0]);
