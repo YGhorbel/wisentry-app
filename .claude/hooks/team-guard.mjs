@@ -34,11 +34,9 @@ export function isEnvFile(p) {
 export function checkBash(cmd) {
   const c = cmd.replace(/\s+/g, " ");
   if (/(^|[^\w.-])\.env(\.(?!example)[\w.-]+)?(?=$|[\s"'`;|&)>])/.test(c)) return "Commands that touch .env files are forbidden for the team.";
-  if (/\bgit\b[^;&|]*\bpush\b/.test(c)) {
-    if (/\s(--force|--force-with-lease|-f)(\s|=|$)/.test(c) || /\s\+\S/.test(c)) return "Force-push is forbidden.";
-    if (/\bpush\b(?:\s+\S+)*\s+(\S+:)?(refs\/heads\/)?main(\s|$)/.test(c)) return "Pushing main is forbidden; merge through a PR in the fork.";
-    if (/\bpush\b(?:\s+-\S+)*\s*$/.test(c)) return "Name the remote and a feat/* branch explicitly: git push -u origin feat/<name>.";
-    if (/\bupstream\b/.test(c)) return "Pushing to upstream (the org repo) is forbidden.";
+  for (const words of shellSegments(cmd)) {
+    const reason = checkGitPush(words);
+    if (reason) return reason;
   }
   // The local checkout lives at ~/wisentry/wisentry-app, so drop local paths before looking for the org repo name.
   const repoRefs = c.replace(/(~|\/home\/[^\s/]+)(\/[^\s/"']+)*?\/wisentry\/wisentry-app\b/gi, "<local-checkout>");
@@ -50,6 +48,84 @@ export function checkBash(cmd) {
   if (/prompt-lock:update/.test(c)) return "prompt-lock:update needs a live eval and the founder's yes.";
   if (/\brm\s+(-\w*r\w*f|-\w*f\w*r)\b/.test(c)) return "rm -rf is forbidden; ask the founder.";
   if (/\bnpm\s+publish\b/.test(c)) return "npm publish is forbidden.";
+  return null;
+}
+
+/**
+ * Splits a shell command into simple commands (word lists), cutting at ; & | ( ) ` and newlines outside quotes.
+ * Quoted text stays one word, so a commit message or `--base main` in another command is never read as a push;
+ * the quoted text is also parsed on its own, so `bash -c 'git push origin main'` and "$(...)" are still checked.
+ */
+export function shellSegments(cmd, depth = 0) {
+  const segments = [];
+  const nested = [];
+  let words = [];
+  let word = null;
+  const endWord = () => { if (word !== null) words.push(word); word = null; };
+  const endSegment = () => { endWord(); if (words.length) segments.push(words); words = []; };
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i];
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      let text = "";
+      while (j < cmd.length && cmd[j] !== ch) {
+        if (ch === '"' && cmd[j] === "\\" && j + 1 < cmd.length) j++;
+        text += cmd[j++];
+      }
+      word = (word ?? "") + text;
+      nested.push(text);
+      i = j;
+    } else if (ch === "\\" && i + 1 < cmd.length) {
+      word = (word ?? "") + cmd[++i];
+    } else if (ch === "$" && cmd[i + 1] === "(") {
+      endSegment();
+    } else if (/[;&|()`\n\r]/.test(ch)) {
+      endSegment();
+    } else if (/\s/.test(ch)) {
+      endWord();
+    } else {
+      word = (word ?? "") + ch;
+    }
+  }
+  endSegment();
+  if (depth < 3) for (const text of nested) if (/[\s;&|()`$]/.test(text)) segments.push(...shellSegments(text, depth + 1));
+  return segments;
+}
+
+// Words that can come before the real command in a simple command.
+const PREFIX_WORDS = new Set(["sudo", "command", "exec", "env", "time", "nohup", "builtin", "xargs", "if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
+const GIT_OPTS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix", "--exec-path"]);
+const PUSH_OPTS_WITH_VALUE = new Set(["-o", "--push-option", "--repo", "--receive-pack", "--exec"]);
+const isMainRef = (ref) => ref === "main" || ref === "refs/heads/main";
+
+/** Checks one simple command; only `git [global options] push ...` is looked at. */
+export function checkGitPush(words) {
+  let i = 0;
+  while (i < words.length && (PREFIX_WORDS.has(words[i]) || /^\w+=/.test(words[i]))) i++;
+  if ((words[i] ?? "").split("/").pop() !== "git") return null;
+  for (i++; i < words.length && words[i].startsWith("-"); i++) if (GIT_OPTS_WITH_VALUE.has(words[i])) i++;
+  if (words[i] !== "push") return null;
+
+  const args = words.slice(i + 1);
+  const positionals = [];
+  let force = false, everything = false, repoOption = false, optionsDone = false;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (/^\d*[<>]/.test(a)) { if (/^\d*[<>]+&?$/.test(a)) k++; continue; }
+    if (optionsDone || !a.startsWith("-") || a === "-") { positionals.push(a); continue; }
+    if (a === "--") { optionsDone = true; continue; }
+    const name = a.split("=")[0];
+    if (/^--force(-with-lease|-if-includes)?$/.test(name) || /^-[a-zA-Z]*f[a-zA-Z]*$/.test(a)) force = true;
+    if (name === "--all" || name === "--mirror" || name === "--branches") everything = true;
+    if (name === "--repo") repoOption = true;
+    if (PUSH_OPTS_WITH_VALUE.has(a)) k++;
+  }
+
+  if (force || positionals.some((p) => p.startsWith("+"))) return "Force-push is forbidden.";
+  if (everything) return "Pushing all branches includes main; push one feat/* branch.";
+  if (positionals.some((p) => isMainRef(p.replace(/^\+/, "").split(":").pop()))) return "Pushing main is forbidden; merge through a PR in the fork.";
+  if (positionals.length === 0 && !repoOption) return "Name the remote and a feat/* branch explicitly: git push -u origin feat/<name>.";
+  if (args.some((a) => /\bupstream\b/.test(a))) return "Pushing to upstream (the org repo) is forbidden.";
   return null;
 }
 
