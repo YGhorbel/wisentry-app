@@ -65,6 +65,17 @@ describe("company enrichment is charged to the monthly record", () => {
     expect((await inbox.list(p)).map((i) => [i.gate, i.detail.reason, i.resume.actions])).toEqual([["day_cap", "total_day_cap", ["wait"]]]);
   });
 
+  it("H21b: a refusal is counted under the cap that refused it, not always the monthly one", async () => {
+    const day = rig({ projectUsd: 5, totalUsd: 50, dayProjectUsd: 1, dayTotalUsd: 10 });
+    const p = pid();
+    await day.store.append({ projectId: p, runKind: "report", runId: "old", kind: "paid", inputTokens: 0, outputTokens: 0, usd: 0.9, at: NOW });
+    expect(await enrichCompany(day.deps, p, { name: "Acme", domain: "acme.com" })).toMatchObject({ status: "budget", counts: { day_cap: 1 } });
+    const month = rig();
+    const q = pid();
+    await month.store.append({ projectId: q, runKind: "report", runId: "old", kind: "paid", inputTokens: 0, outputTokens: 0, usd: 4.99, at: NOW });
+    expect((await enrichCompany(month.deps, q, { name: "Acme", domain: "acme.com" })).counts).toEqual({ monthly_cap: 1 });
+  });
+
   it("without a spend record it behaves as before", async () => {
     const r = rig(undefined, false);
     const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
