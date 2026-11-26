@@ -23,7 +23,6 @@ import { runReport, type ReportDeps } from "./run";
 import { pgReportStore } from "./store";
 import { openProjectBudget } from "../spend/project-budget";
 import { spendDepsFrom } from "../spend/config";
-import { capInboxItem } from "../spend/cap-inbox";
 import { pgSpendStore } from "../spend/store-pg";
 import { pgInboxStore } from "../inbox/store";
 import { liveRate, reportScoreLine, sampled } from "./live-score";
@@ -75,19 +74,15 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
     ...(gapFill ? { gapFill } : {}), clock: () => new Date(),
   };
   // Monthly money limits (P07): the run default is the writer model; the read-through and the contradiction labeller name their own model on every call (8-a). The run's hold is the ceiling.
-  const spend = spendDepsFrom(pgSpendStore(opts.pool), env, writerModel);
+  // A refused run opens one inbox item per project and month (or UTC day, H20) through these deps, so a founder can raise the limit or wait (P10, H21).
+  const spend = spendDepsFrom(pgSpendStore(opts.pool), env, writerModel, pgInboxStore(opts.pool));
   const holdUsd = reportHoldUsd(env);
-  const inbox = pgInboxStore(opts.pool);
   return createReportRoutes({
     reports, ledger, briefs, internalToken: opts.internalToken, entities: (projectId) => pgVisStore(opts.pool).listEntities(projectId),
     events: pgEventStore(opts.pool), watches: pgPageWatchStore(opts.pool),
     admit: async (projectId) => {
       const probe = await openProjectBudget(spend, { projectId, runKind: "report", runId: `probe-${projectId}-${Date.now()}`, holdUsd });
-      if (!probe.ok) { // one inbox item per project and month (or UTC day, H20), so a founder can raise the limit or wait (P10)
-        const now = new Date();
-        await inbox.open({ projectId, runKind: "report", now, ...capInboxItem(probe.reason, now) }).catch((e) => logFailure("report.inbox", e));
-        return probe;
-      }
+      if (!probe.ok) return probe; // the cap item was opened by openProjectBudget
       await probe.close();
       return { ok: true };
     },
@@ -99,7 +94,7 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
           return;
         }
         try {
-          const done = await runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price, pb.budget), stoppedBy: () => (pb.capped() ? "monthly_cap" : undefined) });
+          const done = await runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price, pb.budget), stoppedBy: () => (pb.capped() ? pb.stopReason() ?? "monthly_cap" : undefined) });
           if (sampled(liveRate(env))) console.info(JSON.stringify(reportScoreLine(done))); // counts only
         } finally { await pb.close(); }
       })().catch((e) => logFailure("report.run", e));

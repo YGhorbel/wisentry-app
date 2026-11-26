@@ -88,8 +88,10 @@ const storage = createStorage(config.databaseUrl, { pool: createPool(config.data
 // H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
 const runStore = pgRunStore(pool);
 const rec: RunRecordDeps = { store: runStore };
+// The approval inbox (P10). Every spend deps below carries it, so a run refused by a money cap opens the cap item (raise or wait, H21).
+const inboxStore = pgInboxStore(pool);
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
-const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"));
+const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"), inboxStore);
 const brief = createRealBriefDeps({ pool, spend: smallCallSpend });
 
 const onboardingAgents = createOnboardingAgents();
@@ -109,7 +111,7 @@ const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "inte
 const visTargets = buildTargets(process.env);
 const visStore = pgVisStore(pool);
 const visRunDeps = {
-  spend: spendDepsFrom(pgSpendStore(pool), process.env), store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
+  spend: spendDepsFrom(pgSpendStore(pool), process.env, undefined, inboxStore), store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
   resolveTargets: (engineIds: string[], runType: RunType) => runnableTargets(visTargets, engineIds, process.env, runType),
 };
 const visibilityRoutes = createVisibilityRoutes({
@@ -122,8 +124,7 @@ if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibil
 
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
 
-// The approval inbox (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
-const inboxStore = pgInboxStore(pool);
+// The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
 const inboxRoutes = insightDeps
   ? createInboxRoutes({
       internalToken: config.internalToken,
