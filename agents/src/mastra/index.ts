@@ -192,7 +192,8 @@ export const mastra = buildMastra({
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   // H22: Settings > Usage reads the spend record and today's cap item; the raise itself goes through the inbox decide route.
-  studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() } }) },
+  studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
+    runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
