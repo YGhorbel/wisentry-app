@@ -258,6 +258,7 @@ export function OverviewView() {
         added={added}
         onAdd={addWidget}
         onRemove={removeWidget}
+        editing={editing}
       />
 
       <p className="text-center text-xs text-muted-foreground">
