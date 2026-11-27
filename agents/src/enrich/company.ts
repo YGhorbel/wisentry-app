@@ -52,6 +52,8 @@ export type EnrichDeps = {
   client: LinkupClient; domains: DomainEntry[]; ledger: LedgerStore; cache: EnrichCache; extract: Extract; budget: Budget; clock: Clock; model: string; signal?: AbortSignal;
   /** Monthly spend record (P07). When set, each lookup is charged to it and refused at the limit. */
   spend?: SpendDeps;
+  /** The caller's Mastra workflow run id, written on each spend event (H18). No workflow runs enrichment yet. */
+  wfRunId?: string;
 };
 
 const CachedDomain = z.object({ facts: z.array(z.object({ field: z.string(), value: z.string(), evidenceId: z.string() })) });
@@ -71,7 +73,7 @@ export const enrichHoldUsd = (env: Record<string, string | undefined> = process.
  */
 export async function enrichCompany(deps: EnrichDeps, projectId: string, company: { name: string; domain?: string }): Promise<EnrichResult> {
   if (!deps.spend) return enrichInner(deps, projectId, company);
-  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd() });
+  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd(), ...(deps.wfRunId ? { wfRunId: deps.wfRunId } : {}) });
   if (!pb.ok) {
     console.warn(JSON.stringify({ level: "warn", step: "enrich.capped", reason: pb.reason })); // ids and rule names only
     return { status: "budget", facts: [], counts: { [pb.reason]: 1 } }; // H21b: day_cap, total_day_cap, monthly_cap or total_cap

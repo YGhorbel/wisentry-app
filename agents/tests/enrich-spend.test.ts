@@ -81,4 +81,16 @@ describe("company enrichment is charged to the monthly record", () => {
     const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
     expect(out.status).toBe("ok");
   });
+  it("H18: a caller's wfRunId is written on every enrich event; without one the field stays absent", async () => {
+    const r = rig(); const p = pid();
+    expect((await enrichCompany({ ...r.deps, wfRunId: "wf-enrich-1" }, p, { name: "Acme", domain: "acme.com" })).status).toBe("ok");
+    const ev = await r.store.events(p);
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-enrich-1")).toBe(true);
+    const plain = rig(); const q = pid();
+    await enrichCompany(plain.deps, q, { name: "Acme", domain: "acme.com" });
+    const ev2 = await plain.store.events(q);
+    expect(ev2.length).toBeGreaterThan(0);
+    expect(ev2.every((e) => !("wfRunId" in e))).toBe(true);
+  });
 });
