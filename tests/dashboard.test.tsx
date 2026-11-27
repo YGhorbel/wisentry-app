@@ -93,8 +93,30 @@ describe("sample dashboard", () => {
     await waitForBoard();
     fireEvent.click(screen.getByRole("button", { name: /Add widget/i }));
     expect(screen.getByRole("heading", { name: /Widget library/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Mentions" }));
     expect(screen.getAllByText(WIDGET_REGISTRY.landscape.title).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("tab", { name: "SEO" }));
     expect(screen.getAllByText(WIDGET_REGISTRY.keywords.title).length).toBeGreaterThan(0);
+  });
+
+  it("shows widget size labels in the library only in Edit layout (H29)", async () => {
+    render(
+      <DashboardShell>
+        <OverviewView />
+      </DashboardShell>,
+    );
+    await waitForBoard();
+    fireEvent.click(screen.getByRole("button", { name: /Add widget/i }));
+    fireEvent.click(screen.getByRole("tab", { name: "SEO" }));
+    expect(document.body.textContent).not.toMatch(/min \d+×\d+/);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: /Widget library/i })).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: /Edit layout/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Add widget/i }));
+    fireEvent.click(screen.getByRole("tab", { name: "SEO" }));
+    expect(document.body.textContent).toMatch(/min \d+×\d+/);
+    // The open sheet is modal, so the page behind it is aria-hidden; count every h1 anyway.
+    expect(screen.getAllByRole("heading", { level: 1, hidden: true })).toHaveLength(1);
   });
 
   it("adds and removes a widget from the library", async () => {
@@ -105,6 +127,7 @@ describe("sample dashboard", () => {
     );
     await waitForBoard();
     fireEvent.click(screen.getByRole("button", { name: /Add widget/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Am I showing up\?/ }));
     const addButtons = screen.getAllByRole("button", { name: /^Add$/i });
     expect(addButtons.length).toBeGreaterThan(0);
     fireEvent.click(addButtons[0]!);
