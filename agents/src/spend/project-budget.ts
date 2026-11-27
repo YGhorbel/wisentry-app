@@ -45,15 +45,16 @@ export function dayCapMessage(reason: "day_cap" | "total_day_cap", limitUsd: num
 
 type Room = { day: string; month: string; projectDayCap: number; totalDayCap: number; projectCap: number; totalCap: number };
 /**
- * H21: the cap a mid-way stop is named after: the one with the least room left (ties in the order the hold checks them). With no day cap
- * set only month caps can bind, so the spend record is not read.
+ * H21: the cap a mid-way stop is named after: the one with the least room left (ties in the order the hold checks them: total day, project day,
+ * then the months). With no day cap set only month caps can bind, so the spend record is not read.
  */
 async function bindingCap(store: SpendStore, projectId: string, r: Room): Promise<StopCap> {
   if (r.projectDayCap === Infinity && r.totalDayCap === Infinity) return "monthly_cap";
   const [dayP, dayT, monthP, monthT] = await Promise.all([store.daySpend(projectId, r.day), store.totalDaySpend(r.day), store.monthSpend(projectId, r.month), store.totalSpend(r.month)]);
   // H21b: a project day cap clamped to the overall one is the overall cap, so it is not named as the project's.
   const projectDay: [StopCap, number][] = r.projectDayCap < r.totalDayCap ? [["day_cap", r.projectDayCap - dayP]] : [];
-  const rooms: [StopCap, number][] = [...projectDay, ["total_day_cap", r.totalDayCap - dayT], ["monthly_cap", r.projectCap - monthP], ["monthly_cap", r.totalCap - monthT]];
+  // H21d: the total day cap comes first, as in the hold (H21c), so equal room on both day caps names total_day_cap (a raise cannot help).
+  const rooms: [StopCap, number][] = [["total_day_cap", r.totalDayCap - dayT], ...projectDay, ["monthly_cap", r.projectCap - monthP], ["monthly_cap", r.totalCap - monthT]];
   return rooms.reduce((best, x) => (x[1] < best[1] ? x : best))[0];
 }
 

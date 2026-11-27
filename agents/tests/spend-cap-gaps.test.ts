@@ -86,6 +86,15 @@ describe("a run stopped mid-way names the cap that binds (H21)", () => {
     await d.store.append(paid("other", 9.2));
     expect(overHold(await open(d, "listener", "r1", 0.5)).stopReason()).toBe("total_day_cap");
   });
+  it("equal room left on both day caps: total_day_cap, because a raise cannot help (H21d)", async () => {
+    const d = mk();
+    await d.store.append(paid("other", 9)); // all projects: $1 left of $10; this project: $1 left of $1
+    expect(overHold(await open(d, "listener", "r1", 0.5)).stopReason()).toBe("total_day_cap");
+  });
+  it("equal room on the project day cap and a month cap keeps day_cap first (H21d leaves that order)", async () => {
+    const d = mk({ projectUsd: 1, totalUsd: 50, dayProjectUsd: 1, dayTotalUsd: 10 });
+    expect(overHold(await open(d, "listener", "r1", 0.5)).stopReason()).toBe("day_cap");
+  });
   it("the month cap binds first: monthly_cap is kept", async () => {
     const d = mk({ projectUsd: 1.2, totalUsd: 50, dayProjectUsd: 3, dayTotalUsd: 10 });
     await d.store.append({ ...paid("p1", 0.6), at: new Date("2026-11-02T09:00:00Z") });
