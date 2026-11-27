@@ -1,41 +1,47 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
+import { ASK_GROUPS, NEW_PLAYGROUND } from "@/lib/studio/sample";
 import { Composer } from "./Composer";
+import { PlaygroundView } from "./PlaygroundView";
 import { ProjectPluginsTray } from "./ProjectPluginsTray";
 import { PromptChips } from "./PromptChips";
 
-/** Studio home. v1 has no agent behind it, so sending shows a fixed sample notice and makes no network call. */
+/**
+ * Studio home. Sending opens a new in-memory playground that asks the v0 ask route (H28); the question is kept in state only.
+ * The playground replaces the home, so the page still has exactly one h1.
+ */
 export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
   const [value, setValue] = useState(initialValue);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [asked, setAsked] = useState<string | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
+  if (asked !== null) return <PlaygroundView playground={NEW_PLAYGROUND} firstQuestion={asked} />;
+
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-3xl flex-col justify-center gap-5 px-4 py-8">
+    <div className="mx-auto flex min-h-[calc(100dvh-8rem)] w-full min-w-0 max-w-3xl flex-col justify-center gap-5 px-4 py-8">
       <h1 className="text-center text-3xl sm:text-4xl">What do you want to know?</h1>
-      <Composer
-        ref={boxRef}
-        value={value}
-        onChange={(next) => {
-          setValue(next);
-          setNotice(null);
-        }}
-        onSubmit={() => setNotice("[SAMPLE] Playground replies are not connected yet.")}
-      />
+      <Composer ref={boxRef} value={value} onChange={setValue} onSubmit={(text) => setAsked(text)} />
       <ProjectPluginsTray />
       <PromptChips
         onPick={(prompt) => {
           setValue(prompt);
-          setNotice(null);
           boxRef.current?.focus();
         }}
       />
-      {notice ? (
-        <p role="status" className="text-sm text-[#4a5878]">
-          {notice}
-        </p>
-      ) : null}
+      <nav aria-label="You can also ask" className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 text-sm">
+        <span className="text-[#4a5878]">You can also ask:</span>
+        {ASK_GROUPS.map((g) => (
+          <Link
+            key={g.intentId}
+            href={`/studio?intent=${g.intentId}`}
+            className="inline-flex min-h-11 items-center break-words text-[#0a6cff] underline underline-offset-4 sm:min-h-8"
+          >
+            {g.label}
+          </Link>
+        ))}
+      </nav>
       <p className="text-sm text-[#4a5878]">Sample data. Connect real data in Plugins.</p>
     </div>
   );
