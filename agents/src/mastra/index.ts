@@ -33,6 +33,7 @@ import { createStorage } from "./storage";
 import { resumeWithRecord, type RunRecordDeps } from "../harness/run-record";
 import { createStepTracker, runStepsPrunable, snapshotReader } from "../harness/run-steps";
 import { pgRunStore } from "../harness/store-pg";
+import { pgDecisionLogStore } from "../decisions/store-pg";
 import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
 import { createInboxRoutes } from "../inbox/routes";
@@ -193,7 +194,7 @@ export const mastra = buildMastra({
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
   // H22: Settings > Usage reads the spend record and today's cap item; the raise itself goes through the inbox decide route.
   studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
-    runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() } }) },
+    runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
