@@ -131,11 +131,11 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
 
   const start = createStep({
     id: "start", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData }) => {
+    execute: async ({ inputData, runId: wfRunId }) => {
       const caps = deps.caps(mode);
       const projectId = inputData.projectId;
       const now = deps.clock();
-      const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: `insight_${mode}`, runId: `ins-${crypto.randomUUID()}`, holdUsd: insightHoldUsd() }) : undefined;
+      const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: `insight_${mode}`, runId: `ins-${crypto.randomUUID()}`, holdUsd: insightHoldUsd(), wfRunId }) : undefined; // H18: the Mastra run id tags the spend
       const budget = createBudget(caps.budget, deps.price, pb?.ok ? pb.budget : undefined);
       const st: State = { projectId, runId: "", mode, budget, caps, counts: { themes: 0 }, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map(), ...(pb?.ok ? { pb } : {}) };
       if (pb && !pb.ok) { st.skipReason = pb.reason; st.gaps.push({ reason: pb.reason }); }
@@ -268,10 +268,10 @@ function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
 
   const explore = createStep({
     id: "explore", inputSchema: Mid, outputSchema: Result,
-    execute: async ({ inputData, abortSignal }) => {
+    execute: async ({ inputData, abortSignal, runId: wfRunId }) => {
       const { projectId, runId } = inputData;
       const caps = deps.caps(mode);
-      const pb = deps.spend && !inputData.skip ? await openProjectBudget(deps.spend, { projectId, runKind: "insight_explore", runId, holdUsd: insightHoldUsd() }) : undefined;
+      const pb = deps.spend && !inputData.skip ? await openProjectBudget(deps.spend, { projectId, runKind: "insight_explore", runId, holdUsd: insightHoldUsd(), wfRunId }) : undefined; // H18: the Mastra run id tags the spend
       const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price, pb?.ok ? pb.budget : undefined), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map(), ...(pb?.ok ? { pb } : {}) };
       if (pb && !pb.ok) { st.skipReason = pb.reason; st.gaps.push({ reason: pb.reason }); return finalize(deps, st); }
       if (inputData.skip) {

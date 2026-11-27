@@ -16,7 +16,7 @@ const Result = z.object({
 });
 
 export function createMonitorWorkflow(deps: MonitorDeps, rec?: RunRecordDeps) {
-  const run = createStep({ id: "run", inputSchema: Input, outputSchema: Result, execute: async ({ inputData }) => runMonitor(deps, inputData) });
+  const run = createStep({ id: "run", inputSchema: Input, outputSchema: Result, execute: async ({ inputData, runId }) => runMonitor(deps, { ...inputData, wfRunId: runId }) }); // H18: the run id tags its spend
   return createWorkflow({ id: WORKFLOW, inputSchema: Input, outputSchema: Result, options: runRecordOptions(rec, { runKind: "monitor", trigger: "schedule" }) }).then(run).commit();
 }
 export type MonitorWorkflow = ReturnType<typeof createMonitorWorkflow>;
