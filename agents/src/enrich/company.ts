@@ -3,6 +3,7 @@ import { newSourceId } from "../ledger/schema";
 import type { LedgerStore } from "../ledger/store";
 import { BudgetRefused, type LinkupClient } from "../linkup/client";
 import { fetchMarkdown } from "../linkup/fetch-page";
+import { linkupQuery } from "../linkup/query-guard";
 import type { Brief } from "../brief/schema";
 import { admitEvidence } from "../ledger/admit";
 import { scanForInjection } from "../brief/injection";
@@ -125,7 +126,7 @@ async function enrichInner(deps: EnrichDeps, projectId: string, company: { name:
   // 2. One search: finds the site when no domain is given, and the pricing and about pages either way.
   if (competitors.length === 0 || (domain && !competitors.some((d) => d.domain === domain))) return done("domain_not_allowed");
   try {
-    results = await deps.client.search({ q: `${company.name} pricing plans about company`, depth: "standard", outputType: "searchResults", includeDomains: domain ? [domain] : competitors.map((d) => d.domain), maxResults: 10 }, pay, deps.signal);
+    results = await deps.client.search({ q: linkupQuery([{ field: "competitor", text: company.name }, { field: "fixed", text: "pricing plans about company" }]), depth: "standard", outputType: "searchResults", includeDomains: domain ? [domain] : competitors.map((d) => d.domain), maxResults: 10 }, pay, deps.signal);
   } catch (e) {
     const s = failure(e, "search");
     return done(s ?? "failed");
