@@ -114,23 +114,24 @@ const fail = (s: S, reason: NeedsDescriptionReason): S => ({ ...s, failure: reas
 const addUsage = (m: BriefMetrics, u?: Usage): BriefMetrics => ({ ...m, inputTokens: m.inputTokens + (u?.inputTokens ?? 0), outputTokens: m.outputTokens + (u?.outputTokens ?? 0) });
 
 export function createBriefFromSiteWorkflow(deps: BriefDeps, rec?: RunRecordDeps) {
-  type StepFn = (s: S, abort?: AbortSignal) => Promise<S>;
-  const timed = (name: string, fn: StepFn) => async (s: S, abort?: AbortSignal): Promise<S> => {
+  /** `wfRunId` is the Mastra run id, passed to the spend record (H18). */
+  type StepFn = (s: S, abort?: AbortSignal, wfRunId?: string) => Promise<S>;
+  const timed = (name: string, fn: StepFn) => async (s: S, abort?: AbortSignal, wfRunId?: string): Promise<S> => {
     if (s.failure) return s; // a failed run skips the remaining steps
     const t0 = Date.now();
-    const out = await fn(s, abort);
+    const out = await fn(s, abort, wfRunId);
     return { ...out, metrics: { ...out.metrics, steps: [...out.metrics.steps, { name, ms: Date.now() - t0 }] } };
   };
   const step = (id: string, fn: StepFn) =>
-    createStep({ id, inputSchema: State, outputSchema: State, execute: async ({ inputData, abortSignal }) => timed(id, fn)(inputData, abortSignal) });
+    createStep({ id, inputSchema: State, outputSchema: State, execute: async ({ inputData, abortSignal, runId }) => timed(id, fn)(inputData, abortSignal, runId) });
   /** A step that must finish inside what is left of the site budget; otherwise the run ends as `needs_description: timeout`. */
   const siteMs = deps.limits?.siteMs ?? DEFAULT_SITE_MS;
-  const capped = (id: string, fn: (s: S, signal: AbortSignal) => Promise<S>) =>
-    step(id, async (s, abort) => {
+  const capped = (id: string, fn: (s: S, signal: AbortSignal, wfRunId?: string) => Promise<S>) =>
+    step(id, async (s, abort, wfRunId) => {
       const left = siteMs - (Date.now() - (s.startedAt ?? Date.now()));
       if (left <= 0) return { ...fail(s, "timeout"), metrics: { ...s.metrics, failureCause: `timeout:${id}` } }; // out of budget: do not even start
       try {
-        return await within(left, (signal) => fn(s, signal), abort);
+        return await within(left, (signal) => fn(s, signal, wfRunId), abort);
       } catch (e) {
         if (!(e instanceof Overrun)) throw e;
         logFailure("brief.timeout", { code: id });
@@ -192,8 +193,8 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps, rec?: RunRecordDeps
 
   const guard = step("injectionCheck", async (s) => (scanForInjection(s.text!).length > 0 ? fail(s, "injection_suspected") : s));
 
-  const extractStep = capped("extract", async (s, signal) => {
-    const c = await chargeBrief(deps.spend, s.projectId, "extract", deps.models?.extractor, () => deps.extract({ text: s.text!, lang: s.lang }, { signal }), (o) => o.usage);
+  const extractStep = capped("extract", async (s, signal, wfRunId) => {
+    const c = await chargeBrief(deps.spend, s.projectId, "extract", deps.models?.extractor, () => deps.extract({ text: s.text!, lang: s.lang }, { signal }), (o) => o.usage, wfRunId);
     if (!c.ok) return { ...fail(s, "extraction_failed"), metrics: { ...s.metrics, failureCause: c.reason } }; // at the limit: no model call, the founder describes the product
     const out = c.value;
     const spent = addUsage(s.metrics, out.usage);
@@ -211,12 +212,12 @@ export function createBriefFromSiteWorkflow(deps: BriefDeps, rec?: RunRecordDeps
     draft: buildDraft({ projectId: s.projectId, sourceUrl: s.finalUrl ?? s.normalizedUrl!, lang: s.lang, extraction: s.extraction!, fetchedAt: s.fetchedAt! }),
   }));
 
-  const suggest = step("suggestSources", async (s, abort) => {
+  const suggest = step("suggestSources", async (s, abort, wfRunId) => {
     const v = (f: { value?: unknown }) => (typeof f.value === "string" ? f.value : undefined);
     const d = s.brief!;
     // Suggestions are optional, so a slow model costs the founder nothing: the draft is already out and stays as it is.
     const c = await chargeBrief(deps.spend, s.projectId, "suggest", deps.models?.suggester, () => within(deps.limits?.suggestMs ?? DEFAULT_SUGGEST_MS, (signal) => deps.suggest({ product: v(d.product), oneLiner: v(d.oneLiner), audience: v(d.audience), problem: v(d.problem) }, { signal }), abort)
-      .catch((e) => (e instanceof Overrun ? { kind: "error" as const, cause: "timeout" } : Promise.reject(e))) as Promise<SuggestOutcome>, (o) => o.usage);
+      .catch((e) => (e instanceof Overrun ? { kind: "error" as const, cause: "timeout" } : Promise.reject(e))) as Promise<SuggestOutcome>, (o) => o.usage, wfRunId);
     if (!c.ok) return { ...s, metrics: { ...s.metrics, failureCause: `suggest:${c.reason}` } }; // at the limit: the Brief goes out without suggestions
     const out = c.value;
     // Suggestions are optional: if they fail the Brief is still returned, without them.

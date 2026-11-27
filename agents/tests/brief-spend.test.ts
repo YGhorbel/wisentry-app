@@ -28,8 +28,8 @@ function setup(caps = { projectUsd: 5, totalUsd: 50 }, extractTokens = 1000) {
     spend: { store, clock: () => T0, caps },
   };
   const wf = createBriefFromSiteWorkflow(deps);
-  const run = async (): Promise<BriefFromSiteResult> => {
-    const r = await (await wf.createRun()).start({ inputData: { projectId: "p1", url: "https://acme.test/" } });
+  const run = async (runId?: string): Promise<BriefFromSiteResult> => {
+    const r = await (await wf.createRun(runId ? { runId } : {})).start({ inputData: { projectId: "p1", url: "https://acme.test/" } });
     if (r.status !== "success") throw new Error(`workflow ${r.status}`);
     return r.result as BriefFromSiteResult;
   };
@@ -63,5 +63,11 @@ describe("the Brief extractor and suggester are charged to the monthly record", 
     expect(calls.suggest).toBe(0);
     expect(r.status).toBe("brief");
     expect(r.metrics.failureCause).toBe("suggest:monthly_cap");
+  });
+  it("H18: the extractor and suggester events carry the Mastra runId as wfRunId", async () => {
+    const { store, run } = setup();
+    expect((await run("wf-brief-1")).status).toBe("brief");
+    const ev = await store.events("p1");
+    expect(ev.map((e) => [e.runKind, e.wfRunId])).toEqual([["brief_extract", "wf-brief-1"], ["brief_suggest", "wf-brief-1"]]);
   });
 });
