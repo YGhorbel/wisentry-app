@@ -244,6 +244,35 @@ describe("the monthly money limit (P07)", () => {
     const again = await (await import("../src/spend/project-budget")).openProjectBudget(s.deps, { projectId: w.p, runKind: "x", runId: "x1", holdUsd: 5 - (await s.store.monthSpend(w.p, "2026-11")) });
     expect(again.ok).toBe(true); // nothing is still held
   });
+  it("H18: a segments run tags every spend event with the Mastra runId", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = s.deps;
+    const r = await (await createInsightWorkflows(w.deps).insightSegments.createRun({ runId: "wf-seg-1" })).start({ inputData: { projectId: w.p } });
+    expect(r.status).toBe("success");
+    const ev = await s.store.events(w.p);
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-seg-1" && e.runKind === "insight_segments")).toBe(true);
+  });
+  it("H18: an explore run tags its spend with the Mastra runId across the suspend and resume; the spend runId stays the insight run id", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = s.deps;
+    let ids: string[] = [];
+    const m = turnsModel([{ tool: "searchEvidence", input: { k: 5 } }, { text: () => JSON.stringify({ claims: [claimFor(ids, "demand", "People want rent splitting help")] }) }]);
+    const tools = createInsightTools({ ledger: w.ledger, listener: w.listener, briefs: w.deps.briefs, budget: createBudget({ ...DEFAULT_BUDGET, maxEmbedTexts: 0 }) });
+    w.deps.agents = createInsightAgents(m.model, { knownIds: w.ledger.knownIds.bind(w.ledger), tools });
+    ids = w.rows.slice(0, 3).map((r) => r.id);
+    const mastra = new Mastra({ workflows: { insightExplore: createInsightWorkflows(w.deps).insightExplore }, storage: new InMemoryStore() });
+    const run = await mastra.getWorkflow("insightExplore").createRun({ runId: "wf-exp-1" });
+    expect((await run.start({ inputData: { projectId: w.p } })).status).toBe("suspended");
+    const r = await run.resume({ step: "quote", resumeData: { approve: true } });
+    expect(r.status).toBe("success");
+    const result = (r as { result: InsightResult }).result;
+    const ev = (await s.store.events(w.p)).filter((e) => e.runKind === "insight_explore");
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-exp-1" && e.runId === result.runId)).toBe(true);
+  });
 });
 
 describe("the approval inbox survives a restart (P10, rule P4)", () => {

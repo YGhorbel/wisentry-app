@@ -16,12 +16,12 @@ const spentIn = async (db: Q, r: Range, projectId?: string): Promise<number> => 
 export function pgSpendStore(pool: pg.Pool): SpendStore {
   return {
     async append(e) {
-      await pool.query("INSERT INTO app.spend_events (project_id, run_kind, run_id, kind, model_id, input_tokens, output_tokens, usd, at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
-        [e.projectId, e.runKind, e.runId, e.kind, e.modelId ?? null, Math.round(e.inputTokens), Math.round(e.outputTokens), e.usd, e.at]);
+      await pool.query("INSERT INTO app.spend_events (project_id, run_kind, run_id, kind, model_id, input_tokens, output_tokens, usd, at, wf_run_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+        [e.projectId, e.runKind, e.runId, e.kind, e.modelId ?? null, Math.round(e.inputTokens), Math.round(e.outputTokens), e.usd, e.at, e.wfRunId ?? null]);
     },
     async events(projectId) {
       const r = await pool.query("SELECT * FROM app.spend_events WHERE project_id = $1 ORDER BY id", [projectId]);
-      return r.rows.map((x: any): SpendEvent => ({ projectId: x.project_id, runKind: x.run_kind, runId: x.run_id, kind: x.kind, ...(x.model_id ? { modelId: x.model_id } : {}), inputTokens: x.input_tokens, outputTokens: x.output_tokens, usd: Number(x.usd), at: x.at }));
+      return r.rows.map((x: any): SpendEvent => ({ projectId: x.project_id, runKind: x.run_kind, runId: x.run_id, kind: x.kind, ...(x.model_id ? { modelId: x.model_id } : {}), inputTokens: x.input_tokens, outputTokens: x.output_tokens, usd: Number(x.usd), at: x.at, ...(x.wf_run_id ? { wfRunId: x.wf_run_id } : {}) }));
     },
     monthSpend: (p, month) => spentIn(pool, monthRange(month), p),
     totalSpend: (month) => spentIn(pool, monthRange(month)),

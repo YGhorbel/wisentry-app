@@ -29,8 +29,8 @@ export function createListenerWorkflow(deps: ListenerDeps, rec?: RunRecordDeps) 
 
   const claim = createStep({
     id: "claim", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData }) => {
-      const p = await prepareRun(deps, inputData.projectId);
+    execute: async ({ inputData, runId }) => {
+      const p = await prepareRun(deps, inputData.projectId, runId); // H18: the Mastra run id tags the run's spend
       if (p.kind === "duplicate") return { projectId: inputData.projectId, runId: p.runId, skip: true, skipStatus: "duplicate" as const };
       if (p.kind === "capped") return { projectId: inputData.projectId, runId: "-", skip: true, skipStatus: "capped" as const };
       states.set(p.state.runId, p.state);

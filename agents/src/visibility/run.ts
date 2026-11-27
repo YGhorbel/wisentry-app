@@ -30,7 +30,8 @@ export type VisRunDeps = {
   concurrency?: number;
   askTimeoutMs?: number;
 };
-export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal };
+/** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow (runVisibility). */
+export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal; wfRunId?: string };
 export type RunStatus = "duplicate" | "locked" | "capped" | "done" | "failed" | "cancelled";
 export type RunResult = { runId?: string; status: RunStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null; quoteUsd: number };
 
@@ -89,7 +90,7 @@ export async function prepareRun(deps: VisRunDeps, input: RunInput): Promise<Pre
     if (plan.refusal) { await release(); return { kind: "skip", result: skipResult("capped", plan.refusal, plan) }; }
     const claim = await deps.store.claimRun({ projectId: input.projectId, runKey: sha256(`${input.projectId}|${utcDay(now)}|${input.trigger}`), triggeredBy: input.trigger, now });
     if (claim.kind === "duplicate") { await release(); return { kind: "skip", result: skipResult("duplicate", undefined, plan, claim.runId) }; }
-    const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId: input.projectId, runKind: "visibility", runId: claim.runId, holdUsd: plan.quoteUsd }) : undefined;
+    const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId: input.projectId, runKind: "visibility", runId: claim.runId, holdUsd: plan.quoteUsd, ...(input.wfRunId ? { wfRunId: input.wfRunId } : {}) }) : undefined;
     if (pb && !pb.ok) { // the shared monthly limit is spent: the run is recorded as capped, nothing is asked
       await deps.store.finishRun(input.projectId, claim.runId, { status: "capped", stopReason: pb.reason, quote: { usd: plan.quoteUsd, jobs: plan.jobs.length }, costUsd: 0, counts: { [pb.reason]: 1 }, now });
       await release();

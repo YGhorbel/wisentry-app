@@ -54,7 +54,8 @@ export type MonitorDeps = {
   /** A scheduled run asks this first: false (the owner withdrew consent, or the project is gone) means the run does nothing. */
   mayRun?(projectId: string): Promise<boolean>;
 };
-export type MonitorInput = { projectId: string; trigger: "schedule" | "manual" };
+/** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow. */
+export type MonitorInput = { projectId: string; trigger: "schedule" | "manual"; wfRunId?: string };
 export type MonitorStatus = "done" | "failed" | "duplicate" | "locked" | "capped" | "refused";
 export type MonitorResult = { runId?: string; status: MonitorStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null };
 
@@ -77,7 +78,7 @@ export async function runMonitor(deps: MonitorDeps, input: MonitorInput): Promis
     const runId = claim.runId;
     const counts: Record<string, number> = {};
     if (deps.spend) {
-      pb = await openProjectBudget(deps.spend, { projectId, runKind: "monitor", runId, holdUsd: monitorHoldUsd() });
+      pb = await openProjectBudget(deps.spend, { projectId, runKind: "monitor", runId, holdUsd: monitorHoldUsd(), ...(input.wfRunId ? { wfRunId: input.wfRunId } : {}) });
       if (!pb.ok) {
         await deps.store.finishRun(projectId, runId, { status: "cancelled", stopReason: pb.reason, counts: { [pb.reason]: 1 }, costUsd: null, now: deps.clock() });
         return { runId, status: "capped", stopReason: pb.reason, counts: { [pb.reason]: 1 }, costUsd: null };

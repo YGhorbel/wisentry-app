@@ -112,3 +112,18 @@ describe("ensureListenerSchedule (P15)", () => {
     expect(scheduleIdFor("x".repeat(100) + "a")).not.toBe(scheduleIdFor("x".repeat(100) + "b"));
   });
 });
+
+describe("H18: listener spend carries the workflow run id", () => {
+  it("every spend event of a run has the Mastra runId as wfRunId; the spend runId stays per attempt", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const store = memorySpendStore(); const p = pid();
+    const d = makeDeps();
+    d.deps.spend = { store, clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50 } };
+    const r = await (await createListenerWorkflow(d.deps).createRun({ runId: "wf-listener-1" })).start({ inputData: { projectId: p } });
+    expect(r.status).toBe("success");
+    const ev = await store.events(p);
+    expect(ev.length).toBeGreaterThan(0);
+    expect(new Set(ev.map((e) => e.wfRunId))).toEqual(new Set(["wf-listener-1"]));
+    expect(ev.every((e) => /:1$/.test(e.runId))).toBe(true);
+  });
+});

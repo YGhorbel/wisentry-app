@@ -1,7 +1,12 @@
+import type { RunCost } from "../harness/store";
 import type { SpendKind } from "../listener/budget";
 
 /** One spend, ids and numbers only: never text. */
-export type SpendEvent = { projectId: string; runKind: string; runId: string; kind: SpendKind; modelId?: string; inputTokens: number; outputTokens: number; usd: number; at: Date };
+export type SpendEvent = {
+  projectId: string; runKind: string; runId: string; kind: SpendKind; modelId?: string; inputTokens: number; outputTokens: number; usd: number; at: Date;
+  /** H18: the Mastra workflow run the spend belongs to (spend_events.wf_run_id, read by app.run_costs). Absent for old rows and runs outside a workflow. */
+  wfRunId?: string;
+};
 export type HoldResult = { ok: true } | { ok: false; reason: "day_cap" | "total_day_cap" | "monthly_cap" | "total_cap" };
 /** A project's day settings (H20): its own day cap if one was set, and the dollars added for one UTC day from the inbox (0 on any other day). */
 export type DayLimit = { maxUsd?: number; raiseUsd: number };
@@ -39,6 +44,15 @@ export interface SpendStore {
    */
   hold(a: HoldInput): Promise<HoldResult>;
   release(runId: string): Promise<void>;
+}
+
+/** H18: what the app.run_costs view (0035) returns for one workflow run of one project, over events already read. Undefined when the run has none. */
+export function runCostOf(events: SpendEvent[], projectId: string, wfRunId: string): RunCost | undefined {
+  const mine = events.filter((e) => e.projectId === projectId && e.wfRunId === wfRunId);
+  if (mine.length === 0) return undefined;
+  const n = (k: SpendKind) => mine.filter((e) => e.kind === k).length;
+  const sum = (f: (e: SpendEvent) => number) => mine.reduce((s, e) => s + f(e), 0);
+  return { usd: sum((e) => e.usd), inputTokens: sum((e) => e.inputTokens), outputTokens: sum((e) => e.outputTokens), modelCalls: n("model"), pages: n("page"), paidCalls: n("paid") };
 }
 
 export const monthOf = (d: Date): string => d.toISOString().slice(0, 7);

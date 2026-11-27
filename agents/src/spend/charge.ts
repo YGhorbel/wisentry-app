@@ -6,6 +6,7 @@ export type ChargeInput = {
   projectId: string; runKind: string; /** Dollars held for this one call and its ceiling. */ holdUsd: number;
   /** The model that makes the call (priced from the price list); falls back to the deps' default model. */ modelId?: string;
   /** Worst-case tokens, quoted before the call: a call that cannot fit its hold is not made. */ estimate: Usage;
+  /** H18: the Mastra workflow run the call belongs to, written on its spend event. */ wfRunId?: string;
 };
 
 /** A quote must fit both budgets and a spend lands in both: a run's own ceilings plus the monthly record. */
@@ -21,7 +22,7 @@ export type Charged<T> = { ok: true; value: T } | { ok: false; reason: CapReason
  */
 export async function charged<T>(spend: SpendDeps | undefined, i: ChargeInput, call: () => Promise<T>, usageOf: (v: T) => Usage | undefined): Promise<Charged<T>> {
   if (!spend) return { ok: true, value: await call() };
-  const pb = await openProjectBudget(spend, { projectId: i.projectId, runKind: i.runKind, runId: `${i.runKind}:${crypto.randomUUID()}`, holdUsd: i.holdUsd });
+  const pb = await openProjectBudget(spend, { projectId: i.projectId, runKind: i.runKind, runId: `${i.runKind}:${crypto.randomUUID()}`, holdUsd: i.holdUsd, ...(i.wfRunId !== undefined ? { wfRunId: i.wfRunId } : {}) });
   if (!pb.ok) return { ok: false, reason: pb.reason };
   try {
     const modelId = i.modelId ?? spend.defaultModelId;
