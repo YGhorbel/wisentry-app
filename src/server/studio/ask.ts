@@ -56,7 +56,8 @@ export async function handleAsk(request: Request, d: AskDeps): Promise<Response>
   const body = AskBodySchema.safeParse(parsedJson);
   if (!body.success) return json({ error: "Could not read that question." }, 400);
 
-  const intent = "text" in body.data ? matchIntent(body.data.text) : (INTENTS.find((i) => i.id === body.data.intentId) ?? null);
+  const data = body.data;
+  const intent = "text" in data ? matchIntent(data.text) : (INTENTS.find((i) => i.id === data.intentId) ?? null);
   const { input, output } = await answer(intent, body.data.range, session, d);
   const detail = output.status === "ok" ? output.item.widgetId : output.status === "empty" ? output.reason : output.code;
   console.info("studio ask:", output.status, intent?.id ?? "none", detail);
