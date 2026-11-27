@@ -41,13 +41,12 @@ const PLUGIN_META: Record<PluginId, Meta> = {
 };
 /**
  * H24: the founder signed off GSC and GA4 himself on 2026-11-18 (Telegram msg 374), in place of the arch review a self-marked ok needs.
- * The conditions ride in the note (300 characters at most). Bing and Linkup stay needs_review.
+ * H32b: the conditions live in docs/agents-system/terms-conditions.md; the note is one line pointing there. Bing and Linkup stay needs_review.
  */
-const GOOGLE_CONDITIONS = "OAuth consent; read-only scopes; privacy policy; consent before any LLM use; delete on disconnect, plus export; Google app verification before launch";
-const SIGNED_OFF = "founder sign-off 2026-11-18. conditions:";
+const signedOff = (anchor: "gsc" | "ga4") => `Founder sign-off 2026-11-18; conditions: docs/agents-system/terms-conditions.md#${anchor}`;
 const PLUGIN_TERMS: Partial<Record<PluginId, Pick<RegistryEntry, "terms" | "termsCheckedOn" | "note">>> = {
-  gsc: { terms: "ok", termsCheckedOn: "2026-11-18", note: `${SIGNED_OFF} ${GOOGLE_CONDITIONS}` },
-  ga4: { terms: "ok", termsCheckedOn: "2026-11-18", note: `${SIGNED_OFF} ${GOOGLE_CONDITIONS}; GA logo, linkback, data labelled as GA` },
+  gsc: { terms: "ok", termsCheckedOn: "2026-11-18", note: signedOff("gsc") },
+  ga4: { terms: "ok", termsCheckedOn: "2026-11-18", note: signedOff("ga4") },
 };
 const UNCHECKED = { terms: "needs_review", note: "terms of the provider not yet checked and dated" } as const;
 

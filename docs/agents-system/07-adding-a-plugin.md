@@ -118,7 +118,7 @@ The run types follow the terms (`runTypesFor`): ok runs in dev, internal_test an
 - A new row starts as needs_review (or internal_test_only for a test-only source). Never mark your own row ok.
 - `ok` needs a dated terms check and an arch review. **Planned (H24)**: a review lock, a test that pins the ids allowed to hold ok outside the feed manifest, so a self-marked ok fails CI until arch reviews it.
 - The visibility stub engine is ok in code today (checked 2026-11-18, dev runs only). **Planned (H24)**: it becomes internal_test_only.
-- GSC and GA4 are ok since H24: the founder signed them off himself on 2026-11-18, recorded as "founder sign-off 2026-11-18" with the conditions in the row's note (`PLUGIN_TERMS` in `agents/src/registry/index.ts`). Bing and Linkup are needs_review ("terms of the provider not yet checked and dated") and stay so until the founder signs off. **Planned (H32)**: research's dated terms check, then the founder's sign-off.
+- GSC and GA4 are ok since H24: the founder signed them off himself on 2026-11-18, recorded in the row's note (`PLUGIN_TERMS` in `agents/src/registry/index.ts`) as one line pointing to their conditions in [`terms-conditions.md`](terms-conditions.md) (H32b). Bing and Linkup are needs_review ("terms of the provider not yet checked and dated") and stay so until the founder signs off. **Planned (H32)**: research's dated terms check, then the founder's sign-off.
 
 ### Steps for a new plugin
 

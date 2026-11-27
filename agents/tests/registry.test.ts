@@ -128,26 +128,29 @@ describe("buildRegistry", () => {
     expect(byId.get("openai")!.envNames).toContain("OPENAI_API_KEY");
     expect(byId.get("ga4")!.envNames).toEqual(["GA4_KEY_FILE", "GA4_PROPERTY_ID"]);
   });
-  describe("plugin terms (H24, founder sign-off 2026-11-18)", () => {
-    const shared = ["OAuth consent", "read-only scopes", "privacy policy", "consent before any LLM use", "delete on disconnect, plus export", "Google app verification before launch"];
-    const gaOnly = ["GA logo", "linkback", "data labelled as GA"];
+  describe("plugin terms (H24 and H32b, founder sign-off 2026-11-18)", () => {
+    const doc = () => readFileSync(new URL("../../docs/agents-system/terms-conditions.md", import.meta.url), "utf8");
 
     it("GSC and GA4 are ok, dated, and run in customer runs", () => {
       for (const id of ["gsc", "ga4"]) {
         expect(byId.get(id), id).toMatchObject({ terms: "ok", termsCheckedOn: "2026-11-18", runTypes: ["dev", "internal_test", "customer"] });
       }
     });
-    it("GSC and GA4 record the founder sign-off and list the shared conditions", () => {
+    it("GSC and GA4 carry one short line pointing to their section of the conditions doc", () => {
+      expect(byId.get("gsc")!.note).toBe("Founder sign-off 2026-11-18; conditions: docs/agents-system/terms-conditions.md#gsc");
+      expect(byId.get("ga4")!.note).toBe("Founder sign-off 2026-11-18; conditions: docs/agents-system/terms-conditions.md#ga4");
+    });
+    it("the conditions doc has the section each note links to", () => {
       for (const id of ["gsc", "ga4"]) {
-        const note = byId.get(id)!.note!;
-        expect(note, id).toContain("founder sign-off 2026-11-18");
-        for (const c of shared) expect(note, `${id}: ${c}`).toContain(c);
+        const anchor = byId.get(id)!.note!.split("#")[1];
+        expect(doc(), anchor).toMatch(new RegExp(`^## ${anchor}$`, "im"));
       }
     });
-    it("only GA4 adds the GA attribution conditions", () => {
-      for (const c of gaOnly) {
-        expect(byId.get("ga4")!.note, c).toContain(c);
-        expect(byId.get("gsc")!.note, c).not.toContain(c);
+    it("the doc lists the GA attribution conditions in the GA4 section only", () => {
+      const section = (name: string) => doc().split(/^## /m).find((s) => s.startsWith(`${name}\n`)) ?? "";
+      for (const c of ["Google Analytics logo", "link back to Google Analytics", "from Google Analytics"]) {
+        expect(section("GA4"), c).toContain(c);
+        expect(section("GSC"), c).not.toContain(c);
       }
     });
     it("Bing and Linkup stay needs_review, undated", () => {
