@@ -78,14 +78,21 @@ describe("studio shell and home (UI1)", () => {
     expect(screen.queryByText(/not connected yet/i)).toBeNull();
   });
 
-  it("Enter sends with a sample notice, Shift+Enter does not", () => {
+  it("Enter asks the route and opens a playground with one h1, Shift+Enter does not (H28)", async () => {
+    const fetchSpy = vi.fn(() => new Promise<Response>(() => {}));
+    vi.stubGlobal("fetch", fetchSpy);
     renderHome();
     const box = screen.getByRole("textbox");
     fireEvent.change(box, { target: { value: "hello" } });
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("What do you want to know?");
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(screen.getByRole("status").textContent).toMatch(/\[SAMPLE\].*not connected yet/);
+    expect(await screen.findByText("Building your chart...")).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("complementary", { name: "Result" }).getAttribute("aria-busy")).toBe("true");
+    vi.unstubAllGlobals();
   });
 
   it("disables attach and shows the sample badge and footer line", () => {
