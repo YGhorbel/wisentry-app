@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Budget, Estimate, RunBudget, SpendKind, Spent } from "../listener/budget";
 import { openCapItem, type CapInbox } from "./cap-inbox";
 import { usdOf } from "./prices";
@@ -21,7 +22,13 @@ export type SpendDeps = {
   /** H21: where a refused run opens the cap item (raise or wait). Left out (tests, local runs), a refusal opens nothing. */
   inbox?: CapInbox;
 };
-export type OpenInput = { projectId: string; runKind: string; runId: string; /** The run's quote in dollars: held for the run and the run's ceiling. */ holdUsd: number };
+export type OpenInput = {
+  projectId: string; runKind: string; /** The spend run id: keys the hold, one per attempt. */ runId: string;
+  /** The run's quote in dollars: held for the run and the run's ceiling. */ holdUsd: number;
+  /** H18: the Mastra workflow run id, written on every event as spend_events.wf_run_id. Left out (runs outside a workflow), the column stays NULL. */
+  wfRunId?: string;
+};
+const WfRunId = z.string().min(1).max(200);
 export type ProjectBudget = { ok: true; budget: Budget; /** True once a quote was refused because the run's hold or the spend record ran out: the run was stopped by the money limit. */ capped(): boolean;
   /** The reason to end a capped run with (H21): undefined until capped, then the cap with the least room left when the run opened. */ stopReason(): StopCap | undefined;
   /** Writes the last events and releases the hold. Call once, in a finally. */ close(): Promise<void> } | { ok: false; reason: CapReason; message: string };
@@ -66,6 +73,7 @@ const NO_CAPS: RunBudget = { maxModelCalls: Infinity, maxInputTokens: Infinity, 
  * Fail closed: if the record cannot be written, the next quote is refused.
  */
 export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Promise<ProjectBudget> {
+  const wfRunId = input.wfRunId === undefined ? undefined : WfRunId.parse(input.wfRunId); // refused before any hold is taken
   const now = deps.clock();
   const month = monthOf(now);
   const day = dayOf(now);
@@ -111,7 +119,7 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
       else if (kind === "page") s.pages++;
       else s.embedTexts += actual.n ?? 0;
       if (cost === 0 && kind !== "model") return; // pages and free embeds cost nothing: no event
-      pending.push(deps.store.append({ projectId: input.projectId, runKind: input.runKind, runId: input.runId, kind, ...(kind === "model" ? { modelId: actual.modelId ?? deps.defaultModelId } : {}), inputTokens: actual.inputTokens ?? 0, outputTokens: actual.outputTokens ?? 0, usd: cost, at: deps.clock() })
+      pending.push(deps.store.append({ projectId: input.projectId, runKind: input.runKind, runId: input.runId, kind, ...(kind === "model" ? { modelId: actual.modelId ?? deps.defaultModelId } : {}), inputTokens: actual.inputTokens ?? 0, outputTokens: actual.outputTokens ?? 0, usd: cost, at: deps.clock(), ...(wfRunId ? { wfRunId } : {}) })
         .catch(() => { failed = true; }));
     },
     spent: () => ({ ...s }),
