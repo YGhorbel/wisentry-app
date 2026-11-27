@@ -10,9 +10,20 @@ const base = (over: Partial<RegistryEntry> = {}): RegistryEntry => ({
 const noFile = () => { throw new Error("no file"); };
 
 describe("registry schema (D2)", () => {
-  it("accepts every D2 kind plus the reserved widget kind", () => {
+  it("accepts every D2 kind plus the widget kind", () => {
     expect(REGISTRY_KINDS).toEqual(["plugin", "source", "answer_engine", "agent_tool", "mcp_server", "widget"]);
-    for (const kind of REGISTRY_KINDS) expect(RegistryEntrySchema.safeParse(base({ kind })).success, kind).toBe(true);
+    const widget = { group: "showing-up", studio: "dashboard_only" } as const;
+    for (const kind of REGISTRY_KINDS) expect(RegistryEntrySchema.safeParse(base({ kind, ...(kind === "widget" ? { widget } : {}) })).success, kind).toBe(true);
+  });
+  it("H26: a widget entry needs its widget object and no hosts; no other kind has one; ids may hold a dot", () => {
+    const widget = { group: "customers", studio: "dashboard_only" } as const;
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget" })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget, hosts: ["example.com"] })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "plugin", widget })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget: { group: "nope", studio: "showable" } as never })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget: { ...widget, studio: "maybe" } as never })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget: { ...widget, extra: 1 } as never })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ id: "studio.visualise", kind: "agent_tool" })).success).toBe(true);
   });
   it("refuses an unknown kind, risk or terms word, and an env value in place of a name", () => {
     expect(RegistryEntrySchema.safeParse({ ...base(), kind: "scraper" }).success).toBe(false);
@@ -77,8 +88,8 @@ describe("buildRegistry", () => {
     for (const id of ["replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news"]) expect(byId.get(id)?.kind, id).toBe("source");
     for (const id of ["searchEvidence", "getSignals", "getBrief"]) expect(byId.get(id)?.kind, id).toBe("agent_tool");
   });
-  it("has no widget and no MCP server entry yet", () => {
-    expect(entries.filter((e) => e.kind === "widget")).toEqual([]);
+  it("has the 33 mirrored widgets (H26) and no MCP server entry yet", () => {
+    expect(entries.filter((e) => e.kind === "widget")).toHaveLength(33);
     expect(entries.filter((e) => e.kind === "mcp_server")).toEqual([]);
   });
   it("maps a cleared feed to ok with its date, a pending feed to needs_review, and a blocked feed to blocked", () => {

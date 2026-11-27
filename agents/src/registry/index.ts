@@ -10,6 +10,7 @@ import { listPlugins, PLUGIN_IDS, type PluginId } from "../studio/lists";
 import { findEngine } from "../visibility/engines";
 import { buildTargets, type AnswerTarget } from "../visibility/targets";
 import { RegistryEntrySchema, runTypesFor, safeEnabled, type Env, type RegistryEntry, type RegistryTerms, type Risk } from "./schema";
+import { visualiseToolEntry, widgetEntries, widgetRefusal } from "./widgets";
 
 export { RegistryEntrySchema, safeEnabled, type RegistryEntry } from "./schema";
 
@@ -119,16 +120,19 @@ function agentTools(): RegistryEntry[] {
     note: "reads this project's own store; no outside service (checked when H6 was built)", enabled: () => true }));
 }
 
-/** Every entry, from what exists. MCP servers and widgets: none yet (an MCP server needs a founder yes, a guard entry and a terms review). */
+/**
+ * Every entry, from what exists, plus the widgets mirrored from Next and the reserved `studio.visualise` tool (H26, both in `widgets.ts`).
+ * MCP servers: none yet (an MCP server needs a founder yes, a guard entry and a terms review).
+ */
 export function buildRegistry(opts: Opts = {}): RegistryEntry[] {
   const readFile = opts.readFile ?? ((p: string) => readFileSync(p, "utf8"));
-  return [...plugins(readFile), ...sources(opts.feeds ?? FEED_MANIFEST), ...engines(), ...agentTools()];
+  return [...plugins(readFile), ...sources(opts.feeds ?? FEED_MANIFEST), ...engines(), ...agentTools(), visualiseToolEntry(), ...widgetEntries()];
 }
 
 /**
  * Refuses the list at boot, as `assertBedrockOnly` does: a bad entry is a deploy mistake. Throws on the first problem, naming the entry id
  * only (never an env value). Refused: a shape error, a repeated id, write_external or code_exec, a banned host, ok terms without the date
- * of the check, and an MCP server that is switched on.
+ * of the check, an MCP server that is switched on, and a widget the mirror does not hold (a showable one first, H26).
  */
 export function assertRegistry(entries: RegistryEntry[], env: Env = process.env): RegistryEntry[] {
   const seen = new Set<string>();
@@ -141,6 +145,8 @@ export function assertRegistry(entries: RegistryEntry[], env: Env = process.env)
     for (const h of e.hosts) if (isBannedHost(`https://${h}/`)) throw new Error(`registry entry "${e.id}" calls a banned host (rule R5)`);
     if (e.terms === "ok" && !e.termsCheckedOn) throw new Error(`registry entry "${e.id}" has ok terms without termsCheckedOn`);
     if (e.kind === "mcp_server" && safeEnabled(e.enabled)(env)) throw new Error(`registry entry "${e.id}" is an mcp_server switched on: MCP servers are listed for review only`);
+    const widget = widgetRefusal(e);
+    if (widget) throw new Error(widget);
   }
   return entries;
 }

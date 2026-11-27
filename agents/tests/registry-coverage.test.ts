@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FEED_MANIFEST } from "../src/feeds/manifest";
 import { LINKUP_TYPES } from "../src/listener/real";
-import { buildRegistry } from "../src/registry";
+import { assertRegistry, buildRegistry, loadRegistry, type RegistryEntry } from "../src/registry";
 import type { RegistryKind } from "../src/registry/schema";
+import { SHOWABLE_WIDGET_IDS, WIDGETS_DATA } from "../src/registry/widgets-data";
 import { PLUGIN_IDS } from "../src/studio/lists";
 import { buildTargets } from "../src/visibility/targets";
 
@@ -50,7 +51,13 @@ const runtime: Found = [
   ...buildTargets({}, noFetch).map((t) => ({ id: t.id, kind: "answer_engine" as const })),
   ...PLUGIN_IDS.map((id) => ({ id, kind: "plugin" as const })),
   ...FEED_MANIFEST.map((f) => ({ id: `feed:${f.id}`, kind: "source" as const })),
+  ...WIDGETS_DATA.map((w) => ({ id: `widget:${w.id}`, kind: "widget" as const })),
 ];
+/**
+ * Listed before the code exists, so the registry names the tool from the start (#158 D8.1). Each one stays off in every env until its
+ * brick builds it: H31 (D8.7) adds the `visualise` createTool, turns `studio.visualise` on for dev and takes it out of this list.
+ */
+const RESERVED: Found = [{ id: "studio.visualise", kind: "agent_tool" }];
 
 const registry = new Map(buildRegistry({ readFile: () => { throw new Error("no file"); } }).map((e) => [e.id, e.kind]));
 const missing = (found: Found, reg: Map<string, RegistryKind>): string[] =>
@@ -69,7 +76,7 @@ describe("every tool and adapter in the code is in the registry", () => {
   });
 
   it("the registry lists nothing that is not in the code", () => {
-    const real = new Set(found.map((f) => `${f.kind} ${f.id}`));
+    const real = new Set([...found, ...RESERVED].map((f) => `${f.kind} ${f.id}`));
     const stale = [...registry].filter(([id, kind]) => !real.has(`${kind} ${id}`)).map(([id, kind]) => `${kind} ${id}`);
     expect(stale).toEqual([]);
   });
@@ -94,6 +101,65 @@ describe("every tool and adapter in the code is in the registry", () => {
       const wrong = new Map(registry);
       wrong.set("getBrief", "plugin");
       expect(missing(scan(SOURCES), wrong).filter((m) => !before.has(m))).toEqual(["agent_tool getBrief"]);
+    });
+  });
+});
+
+describe("widgets and reserved tools (H26, #158 D8.1)", () => {
+  const entries = buildRegistry({ readFile: () => { throw new Error("no file"); } });
+  const widgets = entries.filter((e) => e.kind === "widget");
+  const envs = [{}, { DEPLOY_ENV: "development" }, { DEPLOY_ENV: "production" }];
+
+  it("each reserved tool is listed and off in every env", () => {
+    for (const r of RESERVED) {
+      const e = entries.find((x) => x.id === r.id);
+      expect(e?.kind, r.id).toBe(r.kind);
+      for (const env of envs) expect(e!.enabled(env), `${r.id} ${JSON.stringify(env)}`).toBe(false);
+    }
+  });
+
+  it("studio.visualise reads founder data, read only, terms ok and dated, dev runs only", () => {
+    expect(entries.find((e) => e.id === "studio.visualise")).toMatchObject({
+      risk: ["read_founder_data"], access: "read", terms: "ok", termsCheckedOn: "2026-11-18", envNames: [], hosts: [], runTypes: ["dev"],
+    });
+  });
+
+  it("lists one widget entry per mirrored widget, built from widgets-data.ts", () => {
+    expect(widgets.map((e) => e.id)).toEqual(WIDGETS_DATA.map((w) => `widget:${w.id}`));
+    for (const w of WIDGETS_DATA) expect(widgets.find((e) => e.id === `widget:${w.id}`)!.widget, w.id).toEqual({ group: w.group, studio: w.studio });
+  });
+
+  it("each widget entry reads our own tables: no host, no env, no price, terms ok and dated, every run type, on", () => {
+    for (const e of widgets) {
+      expect(e, e.id).toMatchObject({ risk: ["read_founder_data"], access: "read", envNames: [], hosts: [], terms: "ok", termsCheckedOn: "2026-11-18",
+        runTypes: ["dev", "internal_test", "customer"] });
+      expect(e.price, e.id).toBeUndefined();
+      for (const env of envs) expect(e.enabled(env), e.id).toBe(true);
+    }
+  });
+
+  it("the mirror marks share, visibility and sentiment showable, and 15 at most", () => {
+    expect([...SHOWABLE_WIDGET_IDS]).toEqual(["visibility", "share", "sentiment"]);
+    expect(SHOWABLE_WIDGET_IDS.length).toBeLessThanOrEqual(15);
+  });
+
+  describe("the loader refuses a widget the mirror does not know", () => {
+    const planted = (over: Partial<RegistryEntry>): RegistryEntry => ({ ...widgets.find((e) => e.id === "widget:share")!, ...over });
+
+    it("the committed list passes", () => {
+      expect(() => loadRegistry({})).not.toThrow();
+    });
+    it("a planted showable widget that is not showable in the mirror", () => {
+      const e = planted({ id: "widget:persona-cards", widget: { group: "customers", studio: "showable" } });
+      expect(() => assertRegistry([...entries.filter((x) => x.id !== e.id), e], {})).toThrow(/showable/);
+    });
+    it("a planted showable widget that is not in the mirror at all", () => {
+      expect(() => assertRegistry([...entries, planted({ id: "widget:planted-chart", widget: { group: "showing-up", studio: "showable" } })], {})).toThrow(/showable/);
+    });
+    it("a planted widget that is not in the mirror, or sits in another group", () => {
+      expect(() => assertRegistry([...entries, planted({ id: "widget:planted-chart", widget: { group: "showing-up", studio: "dashboard_only" } })], {})).toThrow(/mirror/);
+      const moved = planted({ widget: { group: "google", studio: "showable" } });
+      expect(() => assertRegistry([...entries.filter((x) => x.id !== moved.id), moved], {})).toThrow(/mirror/);
     });
   });
 });

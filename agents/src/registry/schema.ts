@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { WIDGET_GROUP_IDS, WIDGET_STUDIO } from "./widgets-data";
 
 /**
  * H6 (ADR D2, issue #158): one entry shape for everything the agents can call or read: Studio plugins, Listener and feed sources, answer
- * engines, agent tools and, listed for review only, MCP servers. `widget` is reserved for the generative-UI work (founder, 2026-11-18): it
- * is defined here, and no entry uses it yet.
+ * engines, agent tools and, listed for review only, MCP servers. H26 (D8.1): `widget` entries mirror the Next widget registry and carry a
+ * `widget: { group, studio }` object, which no other kind may have, and no hosts (a widget draws data our own tables already hold).
  *
  * `terms` is the visibility vocabulary (`visibility/engines.ts`), so there is one terms vocabulary, not two. `envNames` holds variable
  * names only, never their values. `hosts` (additive to D2) lists the hostnames an entry calls, so the boot assert can refuse banned ones.
@@ -25,8 +26,8 @@ const HOSTNAME = /^(?=.{3,253}$)[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9
 const usd = z.number().finite().min(0);
 
 export const RegistryEntrySchema = z.object({
-  /** Stable and additive, like reason ids: an id is never reused for something else. */
-  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9:_-]{0,63}$/),
+  /** Stable and additive, like reason ids: an id is never reused for something else. A dot is allowed for namespaced tools (`studio.visualise`). */
+  id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9.:_-]{0,63}$/),
   kind: z.enum(REGISTRY_KINDS),
   name: z.string().min(1).max(80),
   description: z.string().min(1).max(1000),
@@ -43,7 +44,13 @@ export const RegistryEntrySchema = z.object({
   note: z.string().max(300).optional(),
   /** Never throws; only a boolean leaves (wrap with `safeEnabled`). */
   enabled: z.custom<Enabled>((v) => typeof v === "function", "enabled must be a function"),
-}).strict();
+  /** Required when `kind` is "widget", refused otherwise (H26). */
+  widget: z.strictObject({ group: z.enum(WIDGET_GROUP_IDS), studio: z.enum(WIDGET_STUDIO) }).optional(),
+}).strict().superRefine((e, ctx) => {
+  if (e.kind === "widget" && !e.widget) ctx.addIssue({ code: "custom", path: ["widget"], message: "a widget entry needs its widget object" });
+  if (e.kind !== "widget" && e.widget) ctx.addIssue({ code: "custom", path: ["widget"], message: "only a widget entry has a widget object" });
+  if (e.kind === "widget" && e.hosts.length > 0) ctx.addIssue({ code: "custom", path: ["hosts"], message: "a widget calls no host" });
+});
 export type RegistryEntry = z.infer<typeof RegistryEntrySchema>;
 
 /** Wraps an `enabled` check so it never throws and returns true only for a real `true` (not a truthy value, not a promise). */
