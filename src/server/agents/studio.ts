@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InboxListSchema } from "@/lib/studio/inbox";
+import { DecisionLogSchema } from "@/lib/studio/settings";
 import { SinceCursor, UpstreamRunDetailSchema, UpstreamRunListSchema, isRunId, toRunDetail, toRunList } from "@/lib/studio/runs";
 import { SpendUsageSchema } from "@/lib/studio/usage";
 import { PluginRowSchema, ScheduleRowSchema } from "@/lib/studio/types";
@@ -18,7 +19,7 @@ const PageWatchesBody = z.strictObject({
 
 /**
  * Gateway for Studio's read-only lists (ST3b). Only GET /studio/schedules, GET /studio/plugins, GET /studio/inbox (UI6), GET /studio/usage (spend, H22),
- * GET /page-watches (count only, UI10-L) and GET /studio/runs[/:runId] (H5) pass.
+ * GET /page-watches (count only, UI10-L), GET /studio/runs[/:runId] (H5) and GET /studio/memory (decision log, H13) pass.
  * Like the monitor gateway it checks the (development) session, rate-limits and sets identity itself;
  * the upstream body is validated against ST1's row schemas, so a stray field (key, path, env name) never reaches the browser.
  */
@@ -32,7 +33,12 @@ const ROUTES = {
 } as const satisfies Record<string, { path: string; schema: z.ZodType; map?: (b: never) => unknown }>;
 /** UI10-L: the watch count for Settings > Usage. URLs and ids never leave the gateway. */
 const PAGE_WATCHES = { path: "/page-watches", schema: PageWatchesBody, map: (b: z.infer<typeof PageWatchesBody>) => ({ count: b.watches.length }) };
-type Route = { path: string; schema: z.ZodType; map?: (b: never) => unknown; runs?: "list" | "detail" };
+type Route = { path: string; schema: z.ZodType; map?: (b: never) => unknown; runs?: "list" | "detail"; memory?: true };
+/**
+ * H13 (ADR #158 D5 step 1): the decision log for Settings, from H12. The body is checked against a strict mirror of the H12 schema, so only
+ * ids, enums and times pass. No query is forwarded. Upstream 403 (agents server not in dev, or no identity) stays 403; any other failure is 503.
+ */
+const MEMORY: Route = { path: "/studio/memory", schema: DecisionLogSchema, memory: true };
 /**
  * H5 (ADR #158 D1): GET /studio/runs?since and GET /studio/runs/:runId from H4, mapped onto RunRow so only RunRow fields reach the browser.
  * A bad cursor or run id is refused here (400) and never sent upstream. Upstream 404 on one run stays 404 (unknown or another project's run); every other failure is 503.
@@ -51,7 +57,7 @@ function runsRoute(segs: string[], url: URL): Route | "bad" {
 const json = (body: unknown, status: number) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 export type StudioGatewayDeps = { env: Record<string, string | undefined>; config: AgentsClientConfig | null; fetchFn?: typeof fetch; limiter?: RateLimiter };
 const defaultLimiter = createRateLimiter({ max: 60, windowMs: 10 * 60_000 });
-const unavailable = (route?: Route) => json({ error: "Studio is not available. Try again." }, route?.runs ? 503 : 502);
+const unavailable = (route?: Route) => json({ error: "Studio is not available. Try again." }, route?.runs || route?.memory ? 503 : 502);
 
 export async function handleStudio(request: Request, segs: string[], d: StudioGatewayDeps): Promise<Response> {
   const session = await requestSession(request, d.env);
@@ -60,7 +66,7 @@ export async function handleStudio(request: Request, segs: string[], d: StudioGa
     request.method !== "GET" ? null
       : segs[0] === "runs" && (segs.length === 1 || segs.length === 2) ? runsRoute(segs, new URL(request.url))
       : segs.length !== 1 ? null
-      : segs[0] === "page-watches" ? PAGE_WATCHES : Object.hasOwn(ROUTES, segs[0]!) ? ROUTES[segs[0] as keyof typeof ROUTES] : null;
+      : segs[0] === "page-watches" ? PAGE_WATCHES : segs[0] === "memory" ? MEMORY : Object.hasOwn(ROUTES, segs[0]!) ? ROUTES[segs[0] as keyof typeof ROUTES] : null;
   if (route === "bad") return json({ error: "Bad request" }, 400);
   if (!route) return json({ error: "Not found" }, 404);
   if (!d.config) return json({ error: "Agents server is not configured" }, 503);
@@ -71,6 +77,7 @@ export async function handleStudio(request: Request, segs: string[], d: StudioGa
       headers: { authorization: `Bearer ${d.config.token}`, "x-wisentry-user": session.userId, "x-wisentry-project": session.projectId },
     });
     if (route.runs === "detail" && res.status === 404) return json({ error: "Not found" }, 404);
+    if (route.memory && res.status === 403) return json({ error: "Not available" }, 403);
     if (!res.ok) { console.error("studio gateway: upstream", res.status); return unavailable(route); }
     const parsed = route.schema.safeParse(await res.json().catch(() => null));
     if (!parsed.success) { console.error("studio gateway: upstream body failed validation"); return unavailable(route); }
