@@ -33,13 +33,13 @@ describe("settings schemas (UI10)", () => {
 });
 
 describe("studio settings page (UI10)", () => {
-  it("has one h1, the Sample badge and reads only the watch count and the spend (H22)", () => {
+  it("has one h1, the Sample badge and reads only the watch count, the spend (H22) and the decision log (H13)", () => {
     const f = failing();
     vi.stubGlobal("fetch", f);
     render(<SettingsPage />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getAllByText("Sample data").length).toBeGreaterThan(0);
-    expect(f.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual(["/api/studio/page-watches", "/api/studio/usage"]);
+    expect(f.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual(["/api/studio/memory", "/api/studio/page-watches", "/api/studio/usage"]);
   });
   it("shows the live watch count with the cap placeholder", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ count: 7 })));
