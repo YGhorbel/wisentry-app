@@ -8,7 +8,7 @@ const run = async (request: Request, ctx: Ctx) => {
   const { path } = await ctx.params;
   return handleStudio(request, path ?? [], { env: process.env, config: readAgentsClientConfig(process.env) });
 };
-// Read-only (lists, usage, page-watch count, runs and one run): every other method falls through to a 404 inside the handler.
+// Read-only (lists, usage, page-watch count, runs and one run, the decision log): every other method falls through to a 404 inside the handler.
 export const GET = run;
 export const POST = run;
 export const PUT = run;
