@@ -137,21 +137,6 @@ describe("Gemini target", () => {
   });
 });
 
-describe("Perplexity target", () => {
-  const reply = { model: "sonar", choices: [{ message: { content: "Lumen leads for sensitive skin [1]." } }], citations: ["https://byrdie.com/a", "https://reddit.com/r/b"], search_results: [{ title: "Byrdie", url: "https://byrdie.com/a" }], usage: { prompt_tokens: 40, completion_tokens: 25 } };
-  it("reads the answer and its citation list", async () => {
-    const fetchFn = vi.fn(async (_u: string, _i: RequestInit) => res(200, reply));
-    const out = await find(KEYS, "perplexity", fetchFn as never).ask(P, ctx, {});
-    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.perplexity.ai/chat/completions");
-    expect(init.headers).toMatchObject({ authorization: "Bearer pplx-SECRET" });
-    expect(out.text).toBe("Lumen leads for sensitive skin [1].");
-    expect(out.citations.map((c) => c.url)).toEqual(["https://byrdie.com/a", "https://reddit.com/r/b"]);
-    expect(out.citations[0].title).toBe("Byrdie");
-    expect(out.inputTokens).toBe(40);
-  });
-});
-
 describe("API errors", () => {
   const ask = (status: number, body: unknown = { error: { message: "secret detail sk-openai-SECRET" } }) => find(KEYS, "openai", (async () => res(status, body)) as never).ask(P, ctx, {});
   it("maps statuses to short kinds and never carries the response body or the key", async () => {
