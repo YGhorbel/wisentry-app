@@ -151,4 +151,19 @@ describe("no render path can skip the label", () => {
       expect(readFileSync(f, "utf8"), f).toMatch(/import \{[^}]*\bEngineLabel\b[^}]*\} from "\.\/engine-answer"/);
     }
   });
+
+  it("every component that draws citation URLs links them through the shared ExternalLink", () => {
+    const walk = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".tsx") ? [join(dir, e.name)] : [],
+      );
+    const users = walk("src").filter((f) => {
+      const src = readFileSync(f, "utf8");
+      return src.includes("CITATION_URLS") && /\.url\b/.test(src);
+    });
+    expect(users).toContain(join("src", "components", "dashboard", "board-widgets.tsx"));
+    for (const f of users) {
+      expect(readFileSync(f, "utf8"), f).toMatch(/import \{[^}]*\bExternalLink\b[^}]*\} from "\.\/engine-answer"/);
+    }
+  });
 });

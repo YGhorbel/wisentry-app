@@ -53,7 +53,7 @@ import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { cn } from "@/lib/utils";
 import { ChartFilters, HeadlineCards, Mark, ModelGrid, Panel, Spark, TrendChart } from "./chrome";
 import { CompetitorChangesWidget } from "./competitor-changes";
-import { EngineLabel } from "./engine-answer";
+import { EngineLabel, ExternalLink } from "./engine-answer";
 import { PersonaCardsWidget } from "./persona-cards";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
@@ -747,9 +747,9 @@ function CitationUrlsWidget() {
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
         {CITATION_URLS.slice(0, n).map((row) => (
           <li key={row.url} className="flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate font-mono text-xs" title={row.url}>
-              {row.url.replace(/^https?:\/\//, "")}
-            </span>
+            <ExternalLink href={row.url} className="min-w-0 truncate font-mono text-xs hover:underline">
+              <span title={row.url}>{row.url.replace(/^https?:\/\//, "")}</span>
+            </ExternalLink>
             <span className="shrink-0 tabular-nums text-muted-foreground">{row.count}</span>
           </li>
         ))}
