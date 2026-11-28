@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BudgetRefused, SourceError } from "../listener/sources/types";
 export { BudgetRefused };
 import { DEFAULT_PRICES, type LinkupOp } from "./prices";
+import type { LinkupQuery } from "./query-guard";
 
 /**
  * The only code that talks to Linkup. Fixed host, key held in a closure (never a property, never logged, never in an error),
@@ -13,8 +14,9 @@ const HOST = "https://api.linkup.so/v1";
 const SEARCH_TIMEOUT_MS = 30_000;
 const FETCH_TIMEOUT_MS = 60_000;
 
+/** `q` is built only by `linkupQuery` (query-guard.ts, H32b): never customer-private data. */
 export type SearchBody = {
-  q: string; depth: "fast" | "standard" | "deep"; outputType: "searchResults";
+  q: LinkupQuery; depth: "fast" | "standard" | "deep"; outputType: "searchResults";
   includeDomains?: string[]; excludeDomains?: string[]; fromDate?: string; toDate?: string; maxResults?: number;
 };
 export type FetchBody = { url: string; mode?: "standard" | "pro"; renderJs?: boolean };

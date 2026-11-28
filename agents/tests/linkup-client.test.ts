@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { BudgetRefused, createLinkupClient, linkupKeyFromEnv, type Transport } from "../src/linkup/client";
 import { DEFAULT_PRICES, pricesFromEnv } from "../src/linkup/prices";
+import { linkupQuery } from "../src/linkup/query-guard";
 import { SourceError } from "../src/listener/sources/types";
 
 const KEY = "lk_test_SECRETSECRET1234567890";
 const ok = (body: unknown): Transport => async () => ({ status: 200, json: async () => body });
 const status = (code: number, body: unknown = {}): Transport => async () => ({ status: code, json: async () => body });
 const yes = () => true;
-const search = { q: "x", depth: "standard", outputType: "searchResults" } as const;
+const search = { q: linkupQuery([{ field: "keyword", text: "x" }]), depth: "standard", outputType: "searchResults" } as const;
 const fetchBody = { url: "https://example.com/a" } as const;
 
 function fakeTime() {
