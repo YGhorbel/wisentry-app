@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FREE_CHAINS, FREE_KEY_ENV, assertFreeOnly, freeChain, isAllowedFreeModel, providerMode } from "../src/free-models";
+import { DEAD_FREE_IDS, FREE_ALLOWLIST, FREE_CHAINS, FREE_KEY_ENV, PAID_OVERRIDE_ONLY, TRAINING_PROVIDERS, assertFreeOnly, freeChain, isAllowedFreeModel, isPaidOverrideModel, providerMode, trainsOnPrompts, vendorOf } from "../src/free-models";
+import { assertReadthroughIndependent } from "../src/models";
 import { assertBedrockOnly, assertFreeChainsIndependent, assertJudgeIndependent, familyOf, modelFor, verifierModel, evalJudgeModel } from "../src/models";
 import { priceModel, usdOf } from "../src/spend/prices";
 
 const ALL_KEYS = { OPENROUTER_API_KEY: "k", GROQ_API_KEY: "k", GOOGLE_GENERATIVE_AI_API_KEY: "k", HF_TOKEN: "k", OLLAMA_API_KEY: "k" };
-const FREE = { MODEL_PROVIDER_MODE: "free", ...ALL_KEYS };
+// #164: judge, Verifier, visJudge and strong default chains only hold training vendors, so boot needs the MR1b opt-in (tested below without it).
+const FREE = { MODEL_PROVIDER_MODE: "free", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", ...ALL_KEYS };
 
 describe("MR1 provider mode", () => {
   it("defaults to bedrock and rejects an unknown value", () => {
@@ -95,7 +97,6 @@ describe("MR1 free-plan defaults (research #136)", () => {
   const providers = (id: string): string => id.split("/")[0];
   it("no default chain uses Hugging Face or Ollama Cloud, but both stay recognised for an explicit override", () => {
     for (const chain of Object.values(FREE_CHAINS)) for (const id of chain) expect(["huggingface", "ollama-cloud"]).not.toContain(providers(id));
-    expect(isAllowedFreeModel("huggingface/Qwen/Qwen3.6-27B")).toBe(true);
     expect(() => assertFreeOnly({ ...FREE, MODEL_MID: "huggingface/Qwen/Qwen3.6-27B" })).not.toThrow();
     expect(Object.keys(FREE_KEY_ENV)).toEqual(expect.arrayContaining(["huggingface", "ollama-cloud"]));
   });
@@ -131,6 +132,68 @@ describe("MR1 free-plan defaults (research #136)", () => {
   it("Gemma and Gemini are separate families, as in familyOf (both Google, so independence between them is nominal)", () => {
     expect(familyOf("openrouter/google/gemma-4-31b-it:free")).toBe("google-gemma");
     expect(familyOf("google/gemini-3.8-flash")).toBe("google-gemini");
+  });
+});
+
+describe("free chains from research #164", () => {
+  const ALL_SLOTS = Object.values(FREE_CHAINS).flat();
+  const providers = (id: string): string => id.split("/")[0];
+  it("removes the dead ids from every chain and rejects them as an override", () => {
+    const dead = ["ollama-cloud/nemotron-3-nano:30b", "ollama-cloud/mistral-large-3:675b", "openrouter/xingchen-agi/xing4.0-29b-a4b:free", "openrouter/liquid/lfm-2.5-2.6b:free"];
+    expect(DEAD_FREE_IDS).toEqual(expect.arrayContaining(dead));
+    for (const id of dead) {
+      expect(ALL_SLOTS, id).not.toContain(id);
+      expect(isAllowedFreeModel(id), id).toBe(false);
+      expect(() => assertFreeOnly({ ...FREE, MODEL_EVAL_JUDGE: id }), id).toThrow(/allowlist/);
+    }
+  });
+  it("Hugging Face and Ollama Cloud have no free plan: out of the free allowlist, Hugging Face kept as a paid override only", () => {
+    expect(FREE_ALLOWLIST).not.toHaveProperty("huggingface");
+    expect(FREE_ALLOWLIST).not.toHaveProperty("ollama-cloud");
+    expect(isAllowedFreeModel("huggingface/Qwen/Qwen3.6-27B")).toBe(false);
+    expect(PAID_OVERRIDE_ONLY.huggingface).toContain("Qwen/Qwen3.6-27B");
+    expect(isPaidOverrideModel("huggingface/Qwen/Qwen3.6-27B")).toBe(true);
+    expect(isPaidOverrideModel("groq/openai/gpt-oss-20b")).toBe(false);
+    expect(usdOf("huggingface/Qwen/Qwen3.6-27B", 1e6, 0)).toBeGreaterThan(0); // marked paid: spend caps count it
+    for (const id of ALL_SLOTS) expect(isPaidOverrideModel(id), id).toBe(false);
+  });
+  it("free mode never picks a paid provider for a default chain, even with every key set", () => {
+    for (const slot of Object.keys(FREE_CHAINS) as Array<keyof typeof FREE_CHAINS>) {
+      for (const id of freeChain(slot, FREE)) expect(["huggingface", "ollama-cloud"], `${slot}: ${id}`).not.toContain(providers(id));
+    }
+  });
+  it("flags training by the model's vendor segment: Google, NVIDIA and Thinking Machines", () => {
+    expect(TRAINING_PROVIDERS).toEqual(expect.arrayContaining(["google", "nvidia", "thinkingmachines"]));
+    expect(vendorOf("openrouter/nvidia/nemotron-3.5-lightning:free")).toBe("nvidia");
+    expect(vendorOf("google/gemini-3.8-flash")).toBe("google");
+    expect(vendorOf("groq/openai/gpt-oss-120b")).toBe("openai");
+    expect(trainsOnPrompts("openrouter/nvidia/nemotron-3.5-lightning:free")).toBe(true);
+    expect(trainsOnPrompts("openrouter/nvidia/nemotron-3.5-super-vl:free")).toBe(true);
+    expect(trainsOnPrompts("openrouter/thinkingmachines/inkling-2-small:free")).toBe(true);
+    expect(trainsOnPrompts("google/gemini-3.8-flash")).toBe(true);
+    expect(trainsOnPrompts("openrouter/google/gemma-4-31b-it:free")).toBe(true);
+    expect(trainsOnPrompts("groq/openai/gpt-oss-20b")).toBe(false);
+    expect(trainsOnPrompts("openrouter/liquid/lfm-3-1.7b:free")).toBe(false);
+  });
+  it("matches the whole vendor segment, not a prefix of the id", () => {
+    expect(trainsOnPrompts("openrouter/nvidiax/model:free")).toBe(false);
+    expect(trainsOnPrompts("openrouter/googlefork/model:free")).toBe(false);
+    expect(trainsOnPrompts("groq/openai/nvidia-tuned")).toBe(false);
+  });
+  it("mid falls back to gpt-oss-120b, evalJudge uses cohere north-mini-code, visJudge adds nemotron-3.5-super-vl", () => {
+    expect(FREE_CHAINS.mid).toEqual(["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b"]);
+    expect(FREE_CHAINS.evalJudge).toEqual(["openrouter/recursive/flint-v1.0:free", "openrouter/cohere/north-mini-code:free"]);
+    expect(FREE_CHAINS.visJudge).toEqual(["openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", "openrouter/nvidia/nemotron-3.5-super-vl:free"]);
+  });
+  it("strong cannot take gpt-oss-120b: as the read-through it must not share the gpt-oss family with cheap", () => {
+    expect(FREE_CHAINS.strong).not.toContain("groq/openai/gpt-oss-120b");
+    const env = { ...FREE, MODEL_STRONG: "groq/openai/gpt-oss-120b" };
+    expect(() => assertFreeChainsIndependent(env)).toThrow(/strong chain shares the model family "openai-oss"/);
+    expect(() => assertReadthroughIndependent(env)).toThrow(/different family/);
+  });
+  it("without the MR1b opt-in, a default chain of training vendors only stops boot and names the override", () => {
+    const { FREE_MODE_ALLOW_TRAINING_PROVIDERS: _o, ...noOptIn } = FREE;
+    expect(() => assertFreeOnly(noOptIn)).toThrow(/strong chain .*training on prompts.*MODEL_STRONG.*FREE_MODE_ALLOW_TRAINING_PROVIDERS/);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { LinkupClient } from "../../linkup/client";
 import { fetchMarkdown } from "../../linkup/fetch-page";
+import { linkupQuery } from "../../linkup/query-guard";
 import { absoluteDate } from "../freshness";
 import { normalisePostText } from "../normalise";
 import { blockedDomains, entryForUrl, isQueryable, queryable, type DomainEntry, type DomainType } from "./domains";
@@ -54,7 +55,8 @@ export function linkupAdapter(o: LinkupAdapterOpts): SourceAdapter {
       const exclude = blockedDomains(o.domains, o.type);
       const now = o.clock();
       const results = await o.client.search({
-        q: q.community ? `${q.community} ${q.text}` : q.text,
+        // H32b: the query words come from the Brief (keywords and target communities), public inputs only.
+        q: linkupQuery([...(q.community ? [{ field: "community" as const, text: q.community }] : []), { field: "keyword", text: q.text }]),
         depth: o.depth ?? "standard", outputType: "searchResults",
         includeDomains: include, ...(exclude.length ? { excludeDomains: exclude } : {}),
         fromDate: opts.fromDate ?? ymd(new Date(now.getTime() - 14 * DAY_MS)), toDate: ymd(now), maxResults,

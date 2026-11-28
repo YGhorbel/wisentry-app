@@ -29,12 +29,12 @@ function writerEmit(w: Writer, signal?: AbortSignal): Emit {
 export function createOnboardingTurnWorkflow(deps: TurnDeps, rec?: RunRecordDeps) {
   const prepare = createStep({
     id: "prepare", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData, writer, abortSignal }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, inputData.ctx as Ctx, inputData.input, writerEmit(writer as unknown as Writer, abortSignal))) }),
+    execute: async ({ inputData, writer, abortSignal, runId }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, { ...(inputData.ctx as Ctx), wfRunId: runId }, inputData.input, writerEmit(writer as unknown as Writer, abortSignal))) }),
   });
   const complete = createStep({
     id: "complete", inputSchema: Mid, outputSchema: Out,
-    execute: async ({ inputData, writer, abortSignal }) => {
-      const r = await completeTurn(deps, inputData.ctx as Ctx, inputData.prepared, writerEmit(writer as unknown as Writer, abortSignal));
+    execute: async ({ inputData, writer, abortSignal, runId }) => {
+      const r = await completeTurn(deps, { ...(inputData.ctx as Ctx), wfRunId: runId }, inputData.prepared, writerEmit(writer as unknown as Writer, abortSignal));
       return { reply: r.reply, finalized: r.finalized };
     },
   });

@@ -7,7 +7,7 @@ const T0 = new Date("2026-11-17T10:00:00Z");
 const MODEL = "bedrock/deepseek.v3.2";
 const mk = (caps = { projectUsd: 5, totalUsd: 50 }) => { const store = memorySpendStore(); return { store, deps: { store, clock: () => T0, caps, defaultModelId: MODEL } }; };
 const input = { projectId: "p1", runKind: "onboarding", holdUsd: 0.05, estimate: { inputTokens: 2000, outputTokens: 500 } };
-const freeRoom = (d: ReturnType<typeof mk>) => d.store.hold({ runId: "other", projectId: "p1", usd: 4.99, month: "2026-11", projectCapUsd: 5, totalCapUsd: 50, now: T0, ttlMs: 1000 });
+const freeRoom = (d: ReturnType<typeof mk>) => d.store.hold({ runId: "other", projectId: "p1", usd: 4.99, day: T0.toISOString().slice(0, 10), projectDayCapUsd: 50, totalDayCapUsd: 50, month: "2026-11", projectCapUsd: 5, totalCapUsd: 50, now: T0, ttlMs: 1000 });
 
 describe("charged: one small model call charged to the monthly record", () => {
   it("runs the call, writes one spend event priced from the usage and releases the hold", async () => {

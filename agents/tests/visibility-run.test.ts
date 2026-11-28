@@ -292,4 +292,15 @@ describe("the shared monthly money limit (P07)", () => {
     expect(r.status).toBe("done");
     expect(await spendStore.monthSpend(p, "2026-11")).toBeCloseTo(0.04, 6);
   });
+  it("H18: a workflow run tags its spend with the Mastra runId; the spend runId stays the visibility run id", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const { store, p } = await setup({ engines: ["chatgpt"], prompts: 2 });
+    const spendStore = memorySpendStore();
+    const wf = createVisibilityWorkflow(mkDeps(store, () => paid("chatgpt"), { spend: { store: spendStore, clock: () => NOW, caps: { projectUsd: 5, totalUsd: 50 } } }));
+    const r = await (await wf.createRun({ runId: "wf-vis-1" })).start({ inputData: { projectId: p, trigger: "manual" } });
+    if (r.status !== "success") throw new Error(`workflow ${r.status}`);
+    const ev = await spendStore.events(p);
+    expect(ev).toHaveLength(2);
+    expect(ev.every((e) => e.wfRunId === "wf-vis-1" && e.runId === r.result.runId)).toBe(true);
+  });
 });

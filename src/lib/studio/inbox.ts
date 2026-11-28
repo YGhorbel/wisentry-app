@@ -6,13 +6,13 @@
 import { z } from "zod";
 import type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
-export { INBOX_ACTION_LABEL, INBOX_GATE_LABEL } from "@/lib/dashboard/inbox";
+export { INBOX_ACTION_LABEL, INBOX_GATE_LABEL, inboxActionLabel } from "@/lib/dashboard/inbox";
 export type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
 const isoDate = z.iso.datetime();
 export const InboxItemSchema = z.object({
   id: z.string().regex(/^inb_[a-z0-9]{20}$/),
-  gate: z.enum(["quote", "monthly_cap", "brief_change", "alert"]),
+  gate: z.enum(["quote", "monthly_cap", "day_cap", "brief_change", "alert"]),
   detail: z.record(z.string().max(40), z.union([z.string().max(80), z.number(), z.boolean(), z.null()])),
   actions: z.array(z.enum(["approve", "decline", "raise_limit", "wait", "acknowledge", "dismiss"])).max(4),
   status: z.enum(["open", "approved", "declined", "expired", "cancelled"]),

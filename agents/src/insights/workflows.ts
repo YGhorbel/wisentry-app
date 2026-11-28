@@ -19,7 +19,7 @@ import { quoteInsightRun, type ModeCaps } from "./quote";
 import { runMode, type ModeResult } from "./run";
 import { newThemeId, type Gap, type Insight, type InsightMode, type Theme } from "./schema";
 import type { InsightStore } from "./store";
-import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
+import { isCapReason, openProjectBudget, type SpendDeps } from "../spend/project-budget";
 import { Detail, Resume } from "../inbox/schema";
 import type { InboxStore } from "../inbox/store";
 
@@ -73,18 +73,18 @@ type State = {
   counts: Record<string, number>; gaps: Gap[]; candidates: string[];
   themes: Theme[]; packed: Map<string, Packed[]>; shortlists: Map<string, Array<{ id: string; quote: string }>>; result?: ModeResult; failed?: string; skipReason?: string;
   /** The run's slice of the monthly limit, closed in finalize. */
-  pb?: { close(): Promise<void>; capped(): boolean };
+  pb?: { close(): Promise<void>; capped(): boolean; stopReason(): string | undefined };
 };
 const bump = (st: State, k: string, n = 1): void => { st.counts[k] = (st.counts[k] ?? 0) + n; };
 
 async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReason?: string }): Promise<InsightResult> {
   const insights: Insight[] = st.result?.insights ?? [];
   const rc = st.result?.counts;
-  const capStop = st.skipReason === "monthly_cap" || st.skipReason === "total_cap" ? st.skipReason : undefined;
-  const stopReason = st.failed ? st.failed : extra?.stopReason ?? capStop ?? (st.result?.stopReason === "budget" && st.pb?.capped() ? "monthly_cap" : st.result?.stopReason)
+  const capStop = isCapReason(st.skipReason) ? st.skipReason : undefined; // H20: a day cap stops the run the same way as a month cap
+  const stopReason = st.failed ? st.failed : extra?.stopReason ?? capStop ?? (st.result?.stopReason === "budget" && st.pb?.capped() ? st.pb.stopReason() ?? "monthly_cap" : st.result?.stopReason)
     ?? (rc?.answerError ? "answer_error" : rc?.answerFallback ? "answer_fallback" : rc?.guardBlocked ? "guard_blocked" : undefined);
   // guard_blocked is the designed fail-closed outcome (the run is done, with a reason); an unusable or failed answer is a failed run.
-  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || stopReason === "monthly_cap" || stopReason === "total_cap" ? "cancelled" : "done";
+  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || isCapReason(stopReason) ? "cancelled" : "done";
   const gaps = [...st.gaps, ...(st.result?.gaps ?? [])];
   const counts = { ...st.counts, ...Object.fromEntries(Object.entries(st.result?.counts ?? {})) };
   const spent = st.budget.spent();
@@ -131,11 +131,11 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
 
   const start = createStep({
     id: "start", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData }) => {
+    execute: async ({ inputData, runId: wfRunId }) => {
       const caps = deps.caps(mode);
       const projectId = inputData.projectId;
       const now = deps.clock();
-      const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: `insight_${mode}`, runId: `ins-${crypto.randomUUID()}`, holdUsd: insightHoldUsd() }) : undefined;
+      const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: `insight_${mode}`, runId: `ins-${crypto.randomUUID()}`, holdUsd: insightHoldUsd(), wfRunId }) : undefined; // H18: the Mastra run id tags the spend
       const budget = createBudget(caps.budget, deps.price, pb?.ok ? pb.budget : undefined);
       const st: State = { projectId, runId: "", mode, budget, caps, counts: { themes: 0 }, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map(), ...(pb?.ok ? { pb } : {}) };
       if (pb && !pb.ok) { st.skipReason = pb.reason; st.gaps.push({ reason: pb.reason }); }
@@ -268,10 +268,10 @@ function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
 
   const explore = createStep({
     id: "explore", inputSchema: Mid, outputSchema: Result,
-    execute: async ({ inputData, abortSignal }) => {
+    execute: async ({ inputData, abortSignal, runId: wfRunId }) => {
       const { projectId, runId } = inputData;
       const caps = deps.caps(mode);
-      const pb = deps.spend && !inputData.skip ? await openProjectBudget(deps.spend, { projectId, runKind: "insight_explore", runId, holdUsd: insightHoldUsd() }) : undefined;
+      const pb = deps.spend && !inputData.skip ? await openProjectBudget(deps.spend, { projectId, runKind: "insight_explore", runId, holdUsd: insightHoldUsd(), wfRunId }) : undefined; // H18: the Mastra run id tags the spend
       const st: State = { projectId, runId, mode, budget: createBudget(caps.budget, deps.price, pb?.ok ? pb.budget : undefined), caps, counts: {}, gaps: [], candidates: [], themes: [], packed: new Map(), shortlists: new Map(), ...(pb?.ok ? { pb } : {}) };
       if (pb && !pb.ok) { st.skipReason = pb.reason; st.gaps.push({ reason: pb.reason }); return finalize(deps, st); }
       if (inputData.skip) {

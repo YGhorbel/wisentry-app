@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx scripts/migrate.ts",
     "privacy:sweep": "tsx scripts/privacy-sweep.ts",
+    "obs:report": "tsx scripts/obs-report.ts",
     "gsc:pull": "tsx scripts/gsc-pull.ts",
     "ga4:pull": "tsx scripts/ga4-pull.ts",
     "bing:pull": "tsx scripts/bing-pull.ts",

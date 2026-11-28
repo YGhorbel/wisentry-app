@@ -212,6 +212,28 @@ describe("the monthly money limit (P07)", () => {
     expect(w.labelModel.state.calls).toBe(0);
     expect(await s.store.events(w.p)).toEqual([]);
   });
+  it("a project over its day cap (H20) is refused the same way: the run is cancelled and says day_cap", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = { ...s.deps, caps: { ...s.deps.caps, dayProjectUsd: 0, dayTotalUsd: 10 } };
+    const { result } = await start(w, "insightSegments");
+    expect(result).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
+    expect(w.modeModel.state.calls).toBe(0);
+  });
+  it("H21: a run refused by the day cap opens the day cap inbox item, and a run stopped mid-way names the day cap", async () => {
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const inbox = memoryInboxStore();
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = { ...s.deps, caps: { ...s.deps.caps, dayProjectUsd: 0, dayTotalUsd: 10 }, inbox };
+    await start(w, "insightSegments");
+    expect((await inbox.list(w.p)).map((i) => [i.gate, i.runId])).toEqual([["day_cap", `cap-day-${NOW.toISOString().slice(0, 10)}`]]);
+    const w2 = await world();
+    const broken = { ...s.store, append: async () => { throw new Error("write failed"); } }; // fail closed: the next quote is refused
+    w2.deps.spend = { ...s.deps, store: broken, caps: { ...s.deps.caps, dayProjectUsd: 1, dayTotalUsd: 10 } };
+    const { result } = await start(w2, "insightSegments");
+    expect(result).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
+  });
   it("a run inside the limit writes spend events and releases its hold", async () => {
     const w = await world();
     const s = await spendFor(5);
@@ -221,6 +243,35 @@ describe("the monthly money limit (P07)", () => {
     expect((await s.store.events(w.p)).length).toBeGreaterThan(0);
     const again = await (await import("../src/spend/project-budget")).openProjectBudget(s.deps, { projectId: w.p, runKind: "x", runId: "x1", holdUsd: 5 - (await s.store.monthSpend(w.p, "2026-11")) });
     expect(again.ok).toBe(true); // nothing is still held
+  });
+  it("H18: a segments run tags every spend event with the Mastra runId", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = s.deps;
+    const r = await (await createInsightWorkflows(w.deps).insightSegments.createRun({ runId: "wf-seg-1" })).start({ inputData: { projectId: w.p } });
+    expect(r.status).toBe("success");
+    const ev = await s.store.events(w.p);
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-seg-1" && e.runKind === "insight_segments")).toBe(true);
+  });
+  it("H18: an explore run tags its spend with the Mastra runId across the suspend and resume; the spend runId stays the insight run id", async () => {
+    const w = await world();
+    const s = await spendFor(5);
+    w.deps.spend = s.deps;
+    let ids: string[] = [];
+    const m = turnsModel([{ tool: "searchEvidence", input: { k: 5 } }, { text: () => JSON.stringify({ claims: [claimFor(ids, "demand", "People want rent splitting help")] }) }]);
+    const tools = createInsightTools({ ledger: w.ledger, listener: w.listener, briefs: w.deps.briefs, budget: createBudget({ ...DEFAULT_BUDGET, maxEmbedTexts: 0 }) });
+    w.deps.agents = createInsightAgents(m.model, { knownIds: w.ledger.knownIds.bind(w.ledger), tools });
+    ids = w.rows.slice(0, 3).map((r) => r.id);
+    const mastra = new Mastra({ workflows: { insightExplore: createInsightWorkflows(w.deps).insightExplore }, storage: new InMemoryStore() });
+    const run = await mastra.getWorkflow("insightExplore").createRun({ runId: "wf-exp-1" });
+    expect((await run.start({ inputData: { projectId: w.p } })).status).toBe("suspended");
+    const r = await run.resume({ step: "quote", resumeData: { approve: true } });
+    expect(r.status).toBe("success");
+    const result = (r as { result: InsightResult }).result;
+    const ev = (await s.store.events(w.p)).filter((e) => e.runKind === "insight_explore");
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-exp-1" && e.runId === result.runId)).toBe(true);
   });
 });
 

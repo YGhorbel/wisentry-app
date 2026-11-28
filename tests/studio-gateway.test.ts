@@ -100,4 +100,45 @@ describe("studio gateway", () => {
       spy.mockRestore();
     });
   });
+
+  describe("spend usage (H22)", () => {
+    const usage = {
+      day: "2026-11-18", month: "2026-11",
+      project: { spentUsd: 0.4, capUsd: 1, raiseUsd: 0 }, total: { spentUsd: 2.5, capUsd: 10 },
+      monthSpentUsd: 3.2, state: "ok", capItem: null,
+    };
+    const up = (body: unknown) => vi.fn(async () => Response.json(body));
+    const d = (f: unknown) => ({ env: dev, config, fetchFn: f as typeof fetch, limiter: noLimit });
+    const u = (m = "GET") => req(m, "http://web/api/studio/usage");
+    it("forwards GET /studio/usage with the gateway's identity and returns the body", async () => {
+      const f = up({ ...usage, state: "project_cap", capItem: { id: `inb_${"a".repeat(20)}`, actions: ["raise_limit", "wait"] } });
+      const r = await handleStudio(u(), ["usage"], d(f));
+      expect(r.status).toBe(200);
+      expect((await r.json()).capItem.actions).toEqual(["raise_limit", "wait"]);
+      const call = (f.mock.calls as unknown as Array<[string, { method: string; headers: Record<string, string> }]>)[0]!;
+      expect(call[0]).toBe("http://agents/studio/usage");
+      expect(call[1].method).toBe("GET");
+      expect(call[1].headers["x-wisentry-project"]).toBe("dev-project");
+    });
+    it("refuses writes and is dev only", async () => {
+      const f = up(usage);
+      for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect((await handleStudio(u(m), ["usage"], d(f))).status).toBe(404);
+      expect((await handleStudio(u(), ["usage"], { env: { DEPLOY_ENV: "production" }, config })).status).toBe(404);
+      expect(f).not.toHaveBeenCalled();
+    });
+    it("returns 502 on a stray field, a negative or missing number, a bad item id or state", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const bad = [
+        { ...usage, email: "founder@example.com" },
+        { ...usage, project: { ...usage.project, spentUsd: -1 } },
+        { ...usage, total: { capUsd: 10 } },
+        { ...usage, capItem: { id: "x", actions: ["wait"] } },
+        { ...usage, capItem: { id: `inb_${"a".repeat(20)}`, actions: ["approve"] } },
+        { ...usage, state: "maybe" },
+      ];
+      for (const b of bad) expect((await handleStudio(u(), ["usage"], d(up(b)))).status).toBe(502);
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/founder|example/);
+      spy.mockRestore();
+    });
+  });
 });

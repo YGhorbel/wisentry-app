@@ -255,6 +255,25 @@ describe("the monthly money limit (P07)", () => {
     expect(r.counts.monthly_cap).toBe(1);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
+  it("H21: a project over its day cap ends cancelled with day_cap and opens the day cap inbox item", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const inbox = memoryInboxStore(); const p = pid();
+    const d = makeDeps();
+    d.deps.spend = { store: memorySpendStore(), clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50, dayProjectUsd: 0, dayTotalUsd: 10 }, inbox };
+    expect(await run(d, p)).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
+    expect((await inbox.list(p)).map((i) => [i.gate, i.resume.actions])).toEqual([["day_cap", ["raise_limit", "wait"]]]);
+  });
+  it("H21: a run stopped mid-way while the day cap binds says day_cap, not monthly_cap", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const store = memorySpendStore();
+    const broken = { ...store, append: async () => { throw new Error("write failed"); } }; // fail closed: the next quote is refused
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const d = makeDeps();
+    d.deps.spend = { store: broken, clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50, dayProjectUsd: 1, dayTotalUsd: 10 } };
+    expect(await run(d, pid())).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
+    warn.mockRestore();
+  });
   it("a run inside the limit finishes as before and releases its hold", async () => {
     const { memorySpendStore } = await import("../src/spend/store");
     const store = memorySpendStore();

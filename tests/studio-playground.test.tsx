@@ -5,6 +5,9 @@ import PlaygroundPage, { generateStaticParams, metadata } from "@/app/studio/p/[
 import { PlaygroundView } from "@/components/studio/PlaygroundView";
 import { StudioShell } from "@/components/studio/StudioShell";
 import { SAMPLE_PLAYGROUND } from "@/lib/studio";
+import { askFetch } from "./studio-ask-fake";
+
+vi.mock("server-only", () => ({}));
 
 const notFound = vi.fn(() => {
   throw new Error("NEXT_NOT_FOUND");
@@ -124,12 +127,22 @@ describe("pin to board (UI8)", () => {
     fireEvent.click(pin);
     expect(within(panel).getByText(/Pinned to your board/)).toBeTruthy();
     expect((within(panel).getByRole("button", { name: "Pinned" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(localStorage.getItem("wisentry.dash.myBoard.v3")).toContain("fanout");
+    expect(localStorage.getItem("wisentry.dash.myBoard.v4")).toContain("fanout");
+  });
+
+  it("pins share on a fresh browser, whose board starts empty (H27 AF2)", () => {
+    const panel = open(SAMPLE_PLAYGROUND);
+    fireEvent.click(within(panel).getByRole("button", { name: "Pin to board" }));
+    expect(within(panel).getByRole("status").textContent).toContain("Pinned to your board");
   });
 
   it("says already on board for a widget the board has, and makes no fetch call", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
+    localStorage.setItem(
+      "wisentry.dash.myBoard.v4",
+      JSON.stringify({ version: 4, seeded: true, items: [{ i: "share", x: 0, y: 0, w: 6, h: 6 }] }),
+    );
     const panel = open(SAMPLE_PLAYGROUND);
     fireEvent.click(within(panel).getByRole("button", { name: "Pin to board" }));
     expect(within(panel).getByRole("status").textContent).toContain("Already on your board");
@@ -148,18 +161,19 @@ describe("pin to board (UI8)", () => {
 });
 
 describe("studio playground (UI3) continued", () => {
-  it("sending appends the user message and the fixed sample reply with no fetch call", () => {
-    const fetchSpy = vi.fn();
+  it("sending asks our own route and appends the fixed reply with a new result card (H28)", async () => {
+    const fetchSpy = askFetch();
     vi.stubGlobal("fetch", fetchSpy);
     view();
     const box = screen.getByRole("textbox", { name: "Your question" });
-    fireEvent.change(box, { target: { value: "Another question" } });
+    fireEvent.change(box, { target: { value: "Chart my share of voice" } });
     fireEvent.keyDown(box, { key: "Enter" });
     const log = screen.getByRole("log");
-    expect(within(log).getByText("Another question")).toBeTruthy();
-    expect(within(log).getByText("[SAMPLE] Playground replies are not connected yet.")).toBeTruthy();
+    expect(within(log).getByText("Chart my share of voice")).toBeTruthy();
     expect((box as HTMLTextAreaElement).value).toBe("");
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(await within(log).findByText("[SAMPLE] Here is share of voice, 30 days.")).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledWith("/api/studio/ask", expect.objectContaining({ method: "POST" }));
+    expect(screen.getAllByRole("button", { name: /Share of voice, 30 days/ })).toHaveLength(2);
   });
 
   it("on a 375px screen the panel is a full-screen sheet with Back to chat", async () => {

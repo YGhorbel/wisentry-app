@@ -65,6 +65,21 @@ describe("monitorRun workflow and schedules", () => {
     const again = await (await wf.createRun()).start({ inputData: { projectId: p, trigger: "schedule" } });
     expect((again as { result: { status: string } }).result.status).toBe("duplicate");
   });
+  it("H18: the run's spend carries the Mastra runId; the spend runId stays the monitor run id", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const w = makeWorld(); const p = w.project(); const spend = memorySpendStore();
+    await w.add(p, [post(1, 1, "2026-11-10", "a.example"), post(1, 2, "2026-11-10", "b.example"), post(1, 3, "2026-11-10", "c.example")]);
+    const nameTheme = async ({ budget }: { budget: { spend: (k: "model", e: { inputTokens: number; outputTokens: number; usd: number }) => void } }) => {
+      budget.spend("model", { inputTokens: 100, outputTokens: 10, usd: 0.001 }); return "label"; // a fake labeller: no model
+    };
+    const wf = createMonitorWorkflow({ ...w.deps, nameTheme, spend: { store: spend, clock: w.deps.clock, caps: { projectUsd: 5, totalUsd: 50 } } });
+    const r = await (await wf.createRun({ runId: "wf-mon-1" })).start({ inputData: { projectId: p, trigger: "schedule" } });
+    expect(r.status).toBe("success");
+    const runId = (r as { result: { runId: string } }).result.runId;
+    const ev = await spend.events(p);
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-mon-1" && e.runId === runId)).toBe(true);
+  });
   it("creates one schedule per project at 09:00 UTC, once, even when called twice at the same time", async () => {
     const w = makeWorld();
     const mastra = new Mastra({ workflows: { monitorRun: createMonitorWorkflow(w.deps) }, storage: new InMemoryStore() });

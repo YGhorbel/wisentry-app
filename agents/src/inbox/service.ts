@@ -1,12 +1,15 @@
 import { logFailure } from "../brief/log";
 import type { InsightStore } from "../insights/store";
-import type { SpendStore } from "../spend/store";
+import { DAY_RAISE_USD } from "../spend/cap-inbox";
+import type { SpendDeps } from "../spend/project-budget";
+import { raiseAllowed } from "../spend/raise-guard";
+import { dayOf, type SpendStore } from "../spend/store";
 import type { ActionId as Action, InboxItem } from "./schema";
 import type { InboxStore } from "./store";
 
 export type InboxDeps = {
   inbox: InboxStore; insights: InsightStore; spend: SpendStore;
-  caps: { projectUsd: number; totalUsd: number };
+  caps: SpendDeps["caps"];
   clock: () => Date;
   /** Continues a suspended Mastra run from its stored snapshot, so it works after a restart. */
   resumeWorkflow(a: { projectId: string; workflowId: string; runId: string; stepId: string; resumeData: Record<string, unknown> }): Promise<void>;
@@ -24,12 +27,24 @@ export async function decideItem(deps: InboxDeps, a: { projectId: string; userId
   const item = await deps.inbox.get(a.projectId, a.id);
   if (!item) return { ok: false, error: "not_found" };
   if (!item.resume.actions.includes(a.action)) return { ok: false, error: "bad_action" };
+  if (item.resume.kind === "limit" && a.action === "raise_limit") {
+    // H21d: a raise only where it can help (the project's own cap binds), also for a stale or legacy item that still lists it. Checked
+    // before the claim, so a refused raise leaves the item open for "wait".
+    let allowed: boolean;
+    try { allowed = await raiseAllowed(deps.spend, deps.caps, item, deps.clock()); }
+    catch (e) { logFailure("inbox.decide.raise_check", e); return { ok: false, error: "failed" }; }
+    if (!allowed) return { ok: false, error: "bad_action" };
+  }
   if (!(await deps.inbox.decide(a.projectId, a.id, OUTCOME[a.action], a.userId, deps.clock()))) return { ok: false, error: "not_open" };
   try {
     if (item.resume.kind === "workflow") {
       const { workflowId, runId, stepId } = item.resume;
       if (!workflowId || !runId || !stepId) throw new Error("inbox item has no workflow to continue");
       await deps.resumeWorkflow({ projectId: a.projectId, workflowId, runId, stepId, resumeData: { approve: a.action === "approve" } });
+    } else if (item.resume.kind === "limit" && a.action === "raise_limit" && item.gate === "day_cap") {
+      // H20: a day raise counts for the UTC day of the decision only; the cap it lifts is clamped to the overall day cap when a run opens.
+      const raise = typeof item.detail.raiseUsd === "number" && item.detail.raiseUsd > 0 ? item.detail.raiseUsd : DAY_RAISE_USD;
+      await deps.spend.raiseDay(a.projectId, dayOf(deps.clock()), raise);
     } else if (item.resume.kind === "limit" && a.action === "raise_limit") {
       const current = (await deps.spend.limit(a.projectId)) ?? deps.caps.projectUsd;
       const raise = typeof item.detail.raiseUsd === "number" && item.detail.raiseUsd > 0 ? item.detail.raiseUsd : DEFAULT_RAISE_USD;

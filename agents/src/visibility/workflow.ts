@@ -30,8 +30,8 @@ export function createVisibilityWorkflow(deps: VisRunDeps, rec?: RunRecordDeps) 
   };
   const claim = createStep({
     id: "claim", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData }) => {
-      const p = await prepareRun(deps, { projectId: inputData.projectId, trigger: inputData.trigger });
+    execute: async ({ inputData, runId }) => {
+      const p = await prepareRun(deps, { projectId: inputData.projectId, trigger: inputData.trigger, wfRunId: runId }); // H18: the run id tags its spend
       if (p.kind === "skip") return { projectId: inputData.projectId, runId: p.result.runId ?? "-", skip: true, skipResult: p.result };
       states.set(p.state.runId, p.state);
       return { projectId: inputData.projectId, runId: p.state.runId, skip: false };

@@ -2,10 +2,12 @@
  * Data contract for Wisentry Studio (brick ST1, issue #129). The team builds every screen (UI bricks); this file is only the shapes the
  * agents server will return (playground threads, result cards, panel items, schedule rows, plugin rows, library items).
  * Same pattern as `src/lib/dashboard/report.ts`: types, zod schemas for boundaries, and labelled SAMPLE data in `sample.ts`.
- * The agent never invents layout: it picks a `widgetId` from `src/lib/dashboard/widget-registry.ts` and fills `data`.
+ * The agent never invents layout or data: it picks a showable `widgetId` (`AskSelectionSchema`, `src/lib/studio/ask.ts`) and our
+ * code fills `data` in `visualise()` (#158 D8.2).
  */
 import { z } from "zod";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
+import { AskSelectionSchema } from "./ask";
 
 const isoDate = z.iso.datetime();
 const widgetId = z.custom<WidgetId>((v) => typeof v === "string" && (WIDGET_IDS as string[]).includes(v), "unknown widget id");
@@ -74,3 +76,40 @@ export type StudioPlaygrounds = Sample & { rows: PlaygroundSummary[] };
 export type StudioSchedules = Sample & { rows: ScheduleRow[] };
 export type StudioPlugins = Sample & { rows: PluginRow[] };
 export type StudioLibrary = Sample & { items: LibraryItem[] };
+
+/**
+ * The v0 ask route (H28, #158 D8.4 to D8.6). The body is the founder's question (or a known intent id), never a project id: that
+ * comes from the session. The answer is one `tool-visualise` part, streamed with no model; `AskReplySchema` is the same part as JSON.
+ */
+export const ASK_MAX_TEXT = 500;
+const askRange = z.union([z.literal(7), z.literal(30), z.literal(90)]).optional();
+export const AskBodySchema = z.union([
+  z.strictObject({ text: z.string().trim().min(1).max(ASK_MAX_TEXT), range: askRange }),
+  z.strictObject({ intentId: z.string().min(1).max(60), range: askRange }),
+]);
+export type AskBody = z.infer<typeof AskBodySchema>;
+
+/** `visualise()`'s result as it crosses the wire. Codes and reasons only, never text. */
+export const VisualiseOutputSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("ok"), item: PanelItemSchema }),
+  z.strictObject({ status: z.literal("empty"), reason: z.enum(["no_brand", "no_runs", "no_data"]) }),
+  z.strictObject({
+    status: z.literal("error"),
+    code: z.enum(["unknown_widget", "unsupported_widget", "bad_input", "unavailable", "rate_limited", "bad_data"]),
+  }),
+]);
+
+/** The selection when the question matched a showable widget, otherwise `{}` (no match, or a widget the Studio cannot show). */
+export const AskPartInputSchema = z.union([AskSelectionSchema, z.strictObject({})]);
+
+export const VisualisePartSchema = z.object({
+  type: z.literal("tool-visualise"), toolCallId: z.string().min(1), state: z.literal("output-available"),
+  input: AskPartInputSchema, output: VisualiseOutputSchema,
+});
+export type VisualisePart = z.infer<typeof VisualisePartSchema>;
+
+/** JSON form of the same answer (the D8.4 fallback, and what the client checks after reading the stream). */
+export const AskReplySchema = z.object({
+  message: z.object({ id: z.string().min(1), role: z.literal("assistant"), parts: z.tuple([VisualisePartSchema]) }),
+});
+export type AskReply = z.infer<typeof AskReplySchema>;

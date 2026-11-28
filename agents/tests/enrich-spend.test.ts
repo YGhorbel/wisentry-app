@@ -11,7 +11,7 @@ const NOW = new Date("2026-11-17T12:00:00Z");
 const HOME = "Acme helps couples track shared expenses in one simple budgeting app. Acme is built for young couples and flat shares who split bills. " + "Filler about the product and how it works. ".repeat(12);
 const FACTS = [{ field: "what_it_does", value: "track shared expenses in a budgeting app", quote: "Acme helps couples track shared expenses in one simple budgeting app" }];
 
-function rig(caps = { projectUsd: 5, totalUsd: 50 }, withSpend = true) {
+function rig(caps: { projectUsd: number; totalUsd: number; dayProjectUsd?: number; dayTotalUsd?: number } = { projectUsd: 5, totalUsd: 50 }, withSpend = true) {
   const calls: string[] = [];
   const transport: Transport = async (url, init) => {
     const path = new URL(url).pathname; calls.push(path);
@@ -53,9 +53,44 @@ describe("company enrichment is charged to the monthly record", () => {
     expect(r.extract).not.toHaveBeenCalled();
   });
 
+  it("H21: over the overall day cap nothing is sent and the day cap inbox item offers wait only", async () => {
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const inbox = memoryInboxStore();
+    const r = rig({ projectUsd: 5, totalUsd: 50, dayProjectUsd: 1, dayTotalUsd: 10 });
+    r.deps.spend = { ...r.deps.spend!, inbox };
+    const p = pid();
+    await r.store.append({ projectId: "other", runKind: "report", runId: "old", kind: "paid", inputTokens: 0, outputTokens: 0, usd: 9.9, at: NOW });
+    expect((await enrichCompany(r.deps, p, { name: "Acme", domain: "acme.com" })).status).toBe("budget");
+    expect(r.calls).toHaveLength(0);
+    expect((await inbox.list(p)).map((i) => [i.gate, i.detail.reason, i.resume.actions])).toEqual([["day_cap", "total_day_cap", ["wait"]]]);
+  });
+
+  it("H21b: a refusal is counted under the cap that refused it, not always the monthly one", async () => {
+    const day = rig({ projectUsd: 5, totalUsd: 50, dayProjectUsd: 1, dayTotalUsd: 10 });
+    const p = pid();
+    await day.store.append({ projectId: p, runKind: "report", runId: "old", kind: "paid", inputTokens: 0, outputTokens: 0, usd: 0.9, at: NOW });
+    expect(await enrichCompany(day.deps, p, { name: "Acme", domain: "acme.com" })).toMatchObject({ status: "budget", counts: { day_cap: 1 } });
+    const month = rig();
+    const q = pid();
+    await month.store.append({ projectId: q, runKind: "report", runId: "old", kind: "paid", inputTokens: 0, outputTokens: 0, usd: 4.99, at: NOW });
+    expect((await enrichCompany(month.deps, q, { name: "Acme", domain: "acme.com" })).counts).toEqual({ monthly_cap: 1 });
+  });
+
   it("without a spend record it behaves as before", async () => {
     const r = rig(undefined, false);
     const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });
     expect(out.status).toBe("ok");
+  });
+  it("H18: a caller's wfRunId is written on every enrich event; without one the field stays absent", async () => {
+    const r = rig(); const p = pid();
+    expect((await enrichCompany({ ...r.deps, wfRunId: "wf-enrich-1" }, p, { name: "Acme", domain: "acme.com" })).status).toBe("ok");
+    const ev = await r.store.events(p);
+    expect(ev.length).toBeGreaterThan(0);
+    expect(ev.every((e) => e.wfRunId === "wf-enrich-1")).toBe(true);
+    const plain = rig(); const q = pid();
+    await enrichCompany(plain.deps, q, { name: "Acme", domain: "acme.com" });
+    const ev2 = await plain.store.events(q);
+    expect(ev2.length).toBeGreaterThan(0);
+    expect(ev2.every((e) => !("wfRunId" in e))).toBe(true);
   });
 });

@@ -3,6 +3,7 @@ import { newSourceId } from "../ledger/schema";
 import type { LedgerStore } from "../ledger/store";
 import { BudgetRefused, type LinkupClient } from "../linkup/client";
 import { fetchMarkdown } from "../linkup/fetch-page";
+import { linkupQuery } from "../linkup/query-guard";
 import type { Brief } from "../brief/schema";
 import { admitEvidence } from "../ledger/admit";
 import { scanForInjection } from "../brief/injection";
@@ -52,6 +53,8 @@ export type EnrichDeps = {
   client: LinkupClient; domains: DomainEntry[]; ledger: LedgerStore; cache: EnrichCache; extract: Extract; budget: Budget; clock: Clock; model: string; signal?: AbortSignal;
   /** Monthly spend record (P07). When set, each lookup is charged to it and refused at the limit. */
   spend?: SpendDeps;
+  /** The caller's Mastra workflow run id, written on each spend event (H18). No workflow runs enrichment yet. */
+  wfRunId?: string;
 };
 
 const CachedDomain = z.object({ facts: z.array(z.object({ field: z.string(), value: z.string(), evidenceId: z.string() })) });
@@ -71,10 +74,10 @@ export const enrichHoldUsd = (env: Record<string, string | undefined> = process.
  */
 export async function enrichCompany(deps: EnrichDeps, projectId: string, company: { name: string; domain?: string }): Promise<EnrichResult> {
   if (!deps.spend) return enrichInner(deps, projectId, company);
-  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd() });
+  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd(), ...(deps.wfRunId ? { wfRunId: deps.wfRunId } : {}) });
   if (!pb.ok) {
     console.warn(JSON.stringify({ level: "warn", step: "enrich.capped", reason: pb.reason })); // ids and rule names only
-    return { status: "budget", facts: [], counts: { monthlyCap: 1 } };
+    return { status: "budget", facts: [], counts: { [pb.reason]: 1 } }; // H21b: day_cap, total_day_cap, monthly_cap or total_cap
   }
   try {
     return await enrichInner({ ...deps, budget: bothBudgets(deps.budget, pb.budget) }, projectId, company);
@@ -123,7 +126,7 @@ async function enrichInner(deps: EnrichDeps, projectId: string, company: { name:
   // 2. One search: finds the site when no domain is given, and the pricing and about pages either way.
   if (competitors.length === 0 || (domain && !competitors.some((d) => d.domain === domain))) return done("domain_not_allowed");
   try {
-    results = await deps.client.search({ q: `${company.name} pricing plans about company`, depth: "standard", outputType: "searchResults", includeDomains: domain ? [domain] : competitors.map((d) => d.domain), maxResults: 10 }, pay, deps.signal);
+    results = await deps.client.search({ q: linkupQuery([{ field: "competitor", text: company.name }, { field: "fixed", text: "pricing plans about company" }]), depth: "standard", outputType: "searchResults", includeDomains: domain ? [domain] : competitors.map((d) => d.domain), maxResults: 10 }, pay, deps.signal);
   } catch (e) {
     const s = failure(e, "search");
     return done(s ?? "failed");

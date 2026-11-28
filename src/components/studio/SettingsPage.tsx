@@ -3,15 +3,76 @@
 import { Trash2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import { MEMORY_KIND_LABEL, SAMPLE_MEMORY, SAMPLE_USAGE, WatchCountSchema } from "@/lib/studio";
+import {
+  DECISION_LOG_LIMIT, DECISION_SOURCE_LABEL, DecisionLogSchema, MEMORY_KIND_LABEL, SAMPLE_MEMORY, SAMPLE_USAGE, WatchCountSchema, decisionText,
+  type DecisionRow,
+} from "@/lib/studio";
 import { SampleBadge } from "./SampleBadge";
+import { SpendUsage } from "./SpendUsage";
 
 const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-[#d9e6fa] bg-white p-4";
 const note = "text-sm text-[#4a5878]";
 /** Fixed UTC format so server and client render the same text. */
 const day = (iso: string) => iso.slice(0, 10);
 
+/**
+ * H13: the decision log, read from GET /api/studio/memory (dev only). null means loading, failed, not configured or outside dev:
+ * the caller keeps the labelled sample. A body that fails the strict schema is treated as failed, so no stray text can render.
+ */
+function useDecisionLog() {
+  const [rows, setRows] = useState<DecisionRow[] | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    (async () => {
+      try {
+        const res = await fetch("/api/studio/memory", { signal: ctl.signal, headers: { accept: "application/json" } });
+        if (!res.ok) return;
+        const parsed = DecisionLogSchema.safeParse(await res.json().catch(() => null));
+        if (parsed.success && !ctl.signal.aborted) setRows(parsed.data.rows);
+      } catch {
+        /* keep the sample */
+      }
+    })();
+    return () => ctl.abort();
+  }, []);
+  return rows;
+}
+
+/** Read only: fixed labels for each enum, the day and the source. No row text, no id, no edit or delete. */
+function DecisionLog({ rows }: { rows: DecisionRow[] }) {
+  return (
+    <section aria-labelledby="mem-h" className={card}>
+      <h2 id="mem-h" className="text-xl">What Wisentry remembers</h2>
+      <p className={note}>Your last {DECISION_LOG_LIMIT} decisions, newest first. This list is read only.</p>
+      {rows.length === 0 ? (
+        <p className={note}>No decisions yet. Approvals, report feedback and Brief versions show here.</p>
+      ) : (
+        <ul aria-label="What Wisentry remembers" className="m-0 flex list-none flex-col gap-2 p-0">
+          {rows.map((r) => {
+            const t = decisionText(r);
+            return (
+              <li key={`${r.source}:${r.id}`} className="flex min-w-0 flex-col gap-1 rounded-lg border border-[#d9e6fa] p-3">
+                <p className="break-words text-[#07122b]">{t.label}</p>
+                <p className={note}>
+                  <Badge variant="outline" className="mr-2 border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]">{DECISION_SOURCE_LABEL[r.source]}</Badge>
+                  <time dateTime={r.at}>{day(r.at)}</time>
+                  {t.detail && <span className="ml-2">{t.detail}</span>}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function MemorySection() {
+  const live = useDecisionLog();
+  return live === null ? <SampleMemory /> : <DecisionLog rows={live} />;
+}
+
+function SampleMemory() {
   const [items, setItems] = useState(SAMPLE_MEMORY.items);
   return (
     <section aria-labelledby="mem-h" className={card}>
@@ -82,8 +143,10 @@ function UsageSection() {
   ];
   return (
     <section aria-labelledby="use-h" className={card}>
+      <h2 id="use-h" className="text-xl">Usage</h2>
+      <SpendUsage />
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="use-h" className="text-xl">Usage</h2>
+        <h3 className="text-lg">Activity</h3>
         <SampleBadge />
       </div>
       <p className={note}>[PLACEHOLDER: usage upstream route] These counts are examples, not your usage, except the watch count, which is read live when available. {CAP_NOTE}</p>
@@ -114,7 +177,7 @@ function NotificationsSection() {
   );
 }
 
-/** Studio settings on labelled sample data: no memory or usage route exists upstream yet. */
+/** Studio settings: spend is read live (H22) and, in dev, the decision log (H13); otherwise memory and the activity counts are labelled sample data. */
 export function SettingsPage() {
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">

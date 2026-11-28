@@ -53,7 +53,7 @@ export type RunState = {
   attempt: number;
   stop?: string;
   /** This run's slice of the monthly limit, closed when the run is finished. */
-  pb?: { close(): Promise<void>; capped(): boolean };
+  pb?: { close(): Promise<void>; capped(): boolean; stopReason(): string | undefined };
   /** Error class of an unexpected throw in a step. The run is recorded as failed and can be resumed. */
   failed?: string;
   leaseLost?: boolean;

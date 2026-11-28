@@ -32,12 +32,12 @@ describe("run formatting and schema (UI7)", () => {
 });
 
 describe("studio runs page (UI7)", () => {
-  it("has one h1, the Sample badge, the placeholder and a spend line", () => {
+  it("has one h1, the Sample badge, the sample note and a spend line", () => {
     render(<RunsPage />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Runs");
     expect(screen.getAllByText("Sample data").length).toBeGreaterThan(0);
-    expect(screen.getByText(/\[PLACEHOLDER: run-list upstream route\]/)).toBeTruthy();
+    expect(screen.getByText(/These rows are examples, not your runs/)).toBeTruthy();
     expect(screen.getByText(/Spend this month/)).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(SAMPLE_RUNS.rows.length);
   });

@@ -59,7 +59,10 @@ export const DEFAULT_LIST_LIMIT = 100;
 export interface RunStore {
   /** Inserts the `running` row at attempt 1. A second start of the same run id changes nothing. */
   start(r: RunStart): Promise<{ created: boolean }>;
-  /** Writes the status, stop reason and counts. False when the project has no such run. */
+  /**
+   * Writes the status, stop reason and counts. False when the project has no such run, or when the run is `abandoned` (H3): the abandon sweep
+   * already released its hold and ended it, so a late onFinish from a process that was only slow never reopens or relabels it.
+   */
   finish(projectId: string, runId: string, f: RunFinish): Promise<boolean>;
   /** A suspended (or still running) run starts again: status `running`, attempt + 1, no end time. False when it already ended or is not this project's. */
   resume(projectId: string, runId: string): Promise<boolean>;
@@ -71,4 +74,29 @@ export interface RunStore {
   /** In start order (steps with no start time last), then by step id. */
   steps(projectId: string, runId: string): Promise<StepRow[]>;
   cost(projectId: string, runId: string): Promise<RunCost | undefined>;
+}
+
+/** H19: a run the sweep marked abandoned, with the ids its spend hold may be held under. */
+export type AbandonedRun = { runId: string; projectId: string; moduleRunId?: string };
+export const AbandonStale = z.object({ before: z.date(), now: z.date(), stopReason: ReasonCode, limit: z.number().int().min(1).max(1000) }).strict();
+export type AbandonStale = z.infer<typeof AbandonStale>;
+
+/**
+ * H19: the abandon sweep's one write, across all projects. A `running` row whose last progress (heartbeat_at, 0038, set by start, resume and
+ * putSteps; started_at for rows from before 0038) is older than `before` becomes `abandoned`, with `stopReason` and the end time `now`.
+ * Suspended and ended rows are never touched. Each row is claimed by one caller only, so two servers sweeping at once never both return it.
+ */
+export interface RunSweepStore {
+  abandonStale(o: AbandonStale): Promise<AbandonedRun[]>;
+}
+
+export const PruneSteps = z.object({ before: z.date(), limit: z.number().int().min(1).max(50_000) }).strict();
+export type PruneSteps = z.infer<typeof PruneSteps>;
+
+/**
+ * H3: the run_steps age sweep, across all projects. Deletes at most `limit` step rows whose age (ended_at, else started_at, else the run's
+ * started_at) is older than `before`, and returns how many went. The runs rows stay.
+ */
+export interface RunStepsPruneStore {
+  pruneSteps(o: PruneSteps): Promise<number>;
 }

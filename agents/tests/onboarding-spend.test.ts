@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runTurn } from "../src/onboarding/turn";
+import { createOnboardingTurnWorkflow } from "../src/onboarding/workflow";
 import { memorySpendStore } from "../src/spend/store";
 import { CTX, makeDeps } from "./helpers/onboarding-fakes";
 
@@ -67,5 +68,14 @@ describe("onboarding turns are charged to the monthly record", () => {
     await runTurn(deps, CTX, { message: "Busy parents" });
     expect(calls.plain).toBe(1);
     expect(calls.respond).toBe(1);
+  });
+
+  it("H18: through the workflow, every charge of the turn carries the Mastra runId as wfRunId", async () => {
+    const { deps, store } = withSpend({ script: { "Busy parents": { intent: "answer", briefPatch: { audience: "Busy parents" } } } });
+    const r = await (await createOnboardingTurnWorkflow(deps).createRun({ runId: "wf-onb-1" })).start({ inputData: { ctx: CTX, input: { message: "Busy parents" } } });
+    expect(r.status).toBe("success");
+    const ev = await store.events(CTX.projectId);
+    expect(ev).toHaveLength(2);
+    expect(ev.every((e) => e.wfRunId === "wf-onb-1")).toBe(true);
   });
 });

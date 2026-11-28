@@ -31,7 +31,10 @@ import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
 import { createStorage } from "./storage";
 import { resumeWithRecord, type RunRecordDeps } from "../harness/run-record";
+import { createStepTracker, runStepsPrunable, snapshotReader } from "../harness/run-steps";
 import { pgRunStore } from "../harness/store-pg";
+import { pgDecisionLogStore } from "../decisions/store-pg";
+import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
@@ -75,6 +78,7 @@ import { pgSpendStore } from "../spend/store-pg";
 
 installModelCallProfiler(); // no-op unless PROFILE_STAGES=1 outside production
 const config = readAgentsConfig(process.env);
+const abandonAfterMs = abandonAfterMsFromEnv(process.env); // H19: a bad RUN_ABANDON_AFTER_MINUTES stops boot here
 assertBedrockOnly(); // full AWS: a non-Bedrock model setting stops the server here
 assertJudgeIndependent();
 assertFreeChainsIndependent(); // MR1: no-op unless MODEL_PROVIDER_MODE=free
@@ -84,9 +88,13 @@ loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated 
 const pool = createPool(config.databaseUrl);
 const storage = createStorage(config.databaseUrl, { pool: createPool(config.databaseUrl) });
 // H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
-const rec: RunRecordDeps = { store: pgRunStore(pool) };
+// H3: its steps go to app.run_steps; a live run's steps are polled every 5 minutes, which is also its heartbeat for the abandon sweep.
+const runStore = pgRunStore(pool);
+const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }) };
+// The approval inbox (P10). Every spend deps below carries it, so a run refused by a money cap opens the cap item (raise or wait, H21).
+const inboxStore = pgInboxStore(pool);
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
-const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"));
+const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("cheap"), inboxStore);
 const brief = createRealBriefDeps({ pool, spend: smallCallSpend });
 
 const onboardingAgents = createOnboardingAgents();
@@ -106,7 +114,7 @@ const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "inte
 const visTargets = buildTargets(process.env);
 const visStore = pgVisStore(pool);
 const visRunDeps = {
-  spend: spendDepsFrom(pgSpendStore(pool), process.env), store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
+  spend: spendDepsFrom(pgSpendStore(pool), process.env, undefined, inboxStore), store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
   resolveTargets: (engineIds: string[], runType: RunType) => runnableTargets(visTargets, engineIds, process.env, runType),
 };
 const visibilityRoutes = createVisibilityRoutes({
@@ -119,14 +127,13 @@ if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibil
 
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
 
-// The approval inbox (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
-const inboxStore = pgInboxStore(pool);
+// The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
 const inboxRoutes = insightDeps
   ? createInboxRoutes({
       internalToken: config.internalToken,
       svc: {
         inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
-        resumeWorkflow: (a) => resumeWithRecord(rec, a, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
+        resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
       },
       startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
     })
@@ -185,11 +192,16 @@ export const mastra = buildMastra({
   seo: { routes: createSeoRoutes({ gsc: pgGscStore(pool), crawl: pgCrawlStore(pool), internalToken: config.internalToken, crawlerLogs: pgCrawlerStore(pool), rankPrompts: (i) => rankPrompts({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty), production: process.env.DEPLOY_ENV === "production", pullGsc: withRefresh((i) => runGscPull({ ...seoGscDeps, checkAccessible: true }, i), refreshPrompts), refreshPrompts, runners: { match: (i) => runPromptMatch({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), candidates: (i) => runPromptCandidates({ ...i, gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool) }), leases: pgLeases(pool) }, crawlProject: (projectId) => runCrawlForProject(seoCrawlDeps, projectId) }), ...(seoSchedules ? { workflows: { seoCrawlRun: createSeoCrawlWorkflow(seoCrawlDeps, rec), gscPullRun: createGscPullWorkflow(seoGscDeps, refreshPrompts, rec), bingPullRun: createBingPullWorkflow(seoBingDeps, rec) } } : {}) },
   // The GA4 key is read per request; with GA4_KEY_FILE or GA4_PROPERTY_ID unset the pull route answers "not_configured" and calls nothing. No vendor IP ranges are loaded, so uploaded hits count as claimed.
   traffic: { routes: createTrafficRoutes({ internalToken: config.internalToken, crawler: pgCrawlerStore(pool), ranges: {}, pullGa4: (i) => runGa4Pull({ env: process.env, readFile: (p) => readFileSync(p, "utf8"), transport: fetchTransport, store: pgGa4Store(pool), leases: pgLeases(pool) }, i) }) },
-  studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8") }) },
+  // H22: Settings > Usage reads the spend record and today's cap item; the raise itself goes through the inbox decide route.
+  studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
+    runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
   access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
 });
 startSweeper(storage); // traces older than 30 days are dropped daily, the first pass 10 minutes after boot
+startSweeper(runStepsPrunable(runStore)); // H3: run_steps rows older than RUN_STEPS_RETENTION_DAYS (30), on the same daily pattern
+// H19: runs whose process died (no progress for RUN_ABANDON_AFTER_MINUTES) become `abandoned` and free their hold; at boot, then every 5 minutes.
+startAbandonSweeper({ runs: runStore, spend: pgSpendStore(pool), clock: () => new Date(), afterMs: abandonAfterMs });
 mastraRef = mastra;

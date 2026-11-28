@@ -30,7 +30,8 @@ export type VisRunDeps = {
   concurrency?: number;
   askTimeoutMs?: number;
 };
-export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal };
+/** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow (runVisibility). */
+export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal; wfRunId?: string };
 export type RunStatus = "duplicate" | "locked" | "capped" | "done" | "failed" | "cancelled";
 export type RunResult = { runId?: string; status: RunStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null; quoteUsd: number };
 
@@ -70,7 +71,7 @@ export async function planRun(deps: VisRunDeps, projectId: string): Promise<Plan
 
 export type RunState = {
   projectId: string; runId: string; holder: string; plan: Plan; budget: Budget; counts: Record<string, number>; days: Set<string>;
-  pb?: { close(): Promise<void>; capped(): boolean }; stop?: "budget" | "lease_lost" | "cancelled" | "auth"; failed: number; signal?: AbortSignal; trigger: RunInput["trigger"];
+  pb?: { close(): Promise<void>; capped(): boolean; stopReason(): string | undefined }; stop?: "budget" | "lease_lost" | "cancelled" | "auth"; failed: number; signal?: AbortSignal; trigger: RunInput["trigger"];
 };
 export type Prepared = { kind: "skip"; result: RunResult } | { kind: "go"; state: RunState };
 
@@ -89,7 +90,7 @@ export async function prepareRun(deps: VisRunDeps, input: RunInput): Promise<Pre
     if (plan.refusal) { await release(); return { kind: "skip", result: skipResult("capped", plan.refusal, plan) }; }
     const claim = await deps.store.claimRun({ projectId: input.projectId, runKey: sha256(`${input.projectId}|${utcDay(now)}|${input.trigger}`), triggeredBy: input.trigger, now });
     if (claim.kind === "duplicate") { await release(); return { kind: "skip", result: skipResult("duplicate", undefined, plan, claim.runId) }; }
-    const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId: input.projectId, runKind: "visibility", runId: claim.runId, holdUsd: plan.quoteUsd }) : undefined;
+    const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId: input.projectId, runKind: "visibility", runId: claim.runId, holdUsd: plan.quoteUsd, ...(input.wfRunId ? { wfRunId: input.wfRunId } : {}) }) : undefined;
     if (pb && !pb.ok) { // the shared monthly limit is spent: the run is recorded as capped, nothing is asked
       await deps.store.finishRun(input.projectId, claim.runId, { status: "capped", stopReason: pb.reason, quote: { usd: plan.quoteUsd, jobs: plan.jobs.length }, costUsd: 0, counts: { [pb.reason]: 1 }, now });
       await release();
@@ -155,9 +156,10 @@ export async function settleRun(deps: VisRunDeps, st: RunState): Promise<RunResu
     }
     for (const day of st.days) { try { await deps.store.rebuildDaily(st.projectId, day); } catch { bump(st.counts, "engine_error", 0); } }
     const cost = st.budget.costUsd();
-    if (st.stop === "budget" && st.pb?.capped()) st.counts.monthly_cap = 1;
+    const capStop = st.stop === "budget" && st.pb?.capped() ? st.pb.stopReason() ?? "monthly_cap" : undefined; // H21: the cap that binds
+    if (capStop) st.counts[capStop] = 1;
     const status: RunStatus = st.stop === "cancelled" ? "cancelled" : st.stop === "lease_lost" ? "failed" : st.stop === "budget" ? "capped" : st.failed > 0 ? "failed" : "done";
-    const stopReason = st.stop === "auth" ? "engine_error" : st.stop === "budget" && st.pb?.capped() ? "monthly_cap" : st.stop ?? (st.failed > 0 ? "engine_error" : undefined);
+    const stopReason = st.stop === "auth" ? "engine_error" : capStop ?? st.stop ?? (st.failed > 0 ? "engine_error" : undefined);
     const costUsd = cost === null ? 0 : round6(cost);
     await deps.store.finishRun(st.projectId, st.runId, { status, ...(stopReason ? { stopReason } : {}), quote: { usd: st.plan.quoteUsd, jobs: st.plan.jobs.length }, costUsd, counts: st.counts, now: deps.clock() });
     console.info(JSON.stringify({ event: "vis_run", projectId: st.projectId, runId: st.runId, status, stopReason, asked: st.counts.asked ?? 0, ok: st.counts.ok ?? 0, failed: st.failed, costUsd }));

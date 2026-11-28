@@ -17,7 +17,8 @@ import { DEFAULT_OBJECTIVE, ONBOARDING_LIMITS, PANEL_FIELDS, PATCH_FIELDS, PlanS
 import { StaleRecordError, type OnboardingStore } from "./store";
 import type { Transcript } from "./transcript";
 
-export type Ctx = { userId: string; projectId: string };
+/** `wfRunId` is the Mastra run id of the turn, written on its spend events (H18); absent outside a workflow. */
+export type Ctx = { userId: string; projectId: string; wfRunId?: string };
 
 /** Where a turn writes its output: reply text as it is produced, and typed data parts for the panel, chips and progress. */
 export type Emit = {
@@ -209,7 +210,7 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
         else if (!urlOnly) {
           const useGuard = deps.guardPolicy === "always" || g.needsModelGuard;
           const run = useGuard ? deps.understand.guarded : deps.understand.plain;
-          const paid = await chargeOnboarding(deps.spend, ctx.projectId, "understand", () => timeStage("turn.understand", () => run({ message: g.text, context: understandContext(brief, record.lastPlan?.field, history) })), (o) => o.usage);
+          const paid = await chargeOnboarding(deps.spend, ctx.projectId, "understand", () => timeStage("turn.understand", () => run({ message: g.text, context: understandContext(brief, record.lastPlan?.field, history) })), (o) => o.usage, ctx.wfRunId);
           const out: UnderstandOutcome = paid.ok ? paid.value : { kind: "error", cause: paid.reason, usage: { inputTokens: 0, outputTokens: 0 } }; // over the monthly limit: no model call, form-style prompts
           usage = addUsage(usage, out.usage);
           if (out.kind === "tripwire") {
@@ -278,7 +279,7 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
     await emit.text(reply);
   } else {
     const respond = deps.respond;
-    const paid = await chargeOnboarding(deps.spend, ctx.projectId, "respond", () => timeStage("turn.respond", () => wordReply(respond, thePlan, brief, p.history, emit, p.userLabel)), (x) => x.usage);
+    const paid = await chargeOnboarding(deps.spend, ctx.projectId, "respond", () => timeStage("turn.respond", () => wordReply(respond, thePlan, brief, p.history, emit, p.userLabel)), (x) => x.usage, ctx.wfRunId);
     if (paid.ok) {
       reply = paid.value.reply;
       usage = addUsage(usage, paid.value.usage);
@@ -413,7 +414,7 @@ export async function finalizeBrief(deps: TurnDeps, ctx: Ctx, brief: Brief, reco
   const filled: PatchField[] = [];
   const hasInput = brief.sourceUrl !== undefined || (["product", "oneLiner", "audience", "problem"] as const).some((f) => brief[f].status !== "missing");
   if (hasInput) {
-    const paid = await chargeOnboarding(deps.spend, ctx.projectId, "infer", () => deps.infer({ context: inferContext(brief, history) }), (o) => o.usage);
+    const paid = await chargeOnboarding(deps.spend, ctx.projectId, "infer", () => deps.infer({ context: inferContext(brief, history) }), (o) => o.usage, ctx.wfRunId);
     const inf = paid.ok ? paid.value : undefined; // over the monthly limit: nothing is inferred, the default goal still fills in below
     if (inf) usage = addUsage(usage, inf.usage);
     if (inf?.kind === "ok") {

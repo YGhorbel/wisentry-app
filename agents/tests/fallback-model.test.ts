@@ -65,6 +65,12 @@ describe("resolveModel in free mode", () => {
     expect(made.some((id) => id.startsWith("groq/"))).toBe(false);
     expect(m).toBeDefined();
   });
+  it("resolves a paid override-only id (#164: Hugging Face) as a single model, and refuses a dead id", () => {
+    const made: string[] = [];
+    resolveModel("huggingface/Qwen/Qwen3.6-27B", env, (() => { throw new Error("bedrock must not be called"); }) as never, (id: string) => { made.push(id); return { modelId: id } as never; });
+    expect(made).toEqual(["huggingface/Qwen/Qwen3.6-27B"]);
+    expect(() => resolveModel("openrouter/xingchen-agi/xing4.0-29b-a4b:free", env)).toThrow(/allowlist/);
+  });
   it("refuses a non-allowlisted string in free mode and a free string in bedrock mode", () => {
     expect(() => resolveModel("groq/not-listed", env)).toThrow(/allowlist/);
     expect(() => resolveModel("groq/llama-3.3-70b-versatile", {})).toThrow(/Amazon Bedrock only/);

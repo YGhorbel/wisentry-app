@@ -134,6 +134,15 @@ describe("monitor run (replayed data, no network, no model)", () => {
     expect(await runMonitor({ ...w.deps, mayRun: async () => false }, input(p))).toMatchObject({ status: "refused", stopReason: "consent_required" });
   });
 
+  it("H21: a run refused by the day cap says day_cap and opens the day cap inbox item", async () => {
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const w = makeWorld(); const p = w.project();
+    const inbox = memoryInboxStore();
+    const capped = await runMonitor({ ...w.deps, spend: { store: memorySpendStore(), clock: w.deps.clock, caps: { projectUsd: 5, totalUsd: 50, dayProjectUsd: 0, dayTotalUsd: 10 }, inbox } }, input(p));
+    expect(capped).toMatchObject({ status: "capped", stopReason: "day_cap" });
+    expect((await inbox.list(p)).map((i) => [i.gate, i.runKind, i.resume.actions])).toEqual([["day_cap", "spend_cap", ["raise_limit", "wait"]]]);
+  });
+
   it("a failed run is taken over by the next fire the same day", async () => {
     const w = makeWorld(); const p = w.project();
     await w.add(p, [post(1, 1, "2026-11-10", "a.example"), post(1, 2, "2026-11-10", "b.example"), post(1, 3, "2026-11-10", "c.example")]);

@@ -10,9 +10,20 @@ const base = (over: Partial<RegistryEntry> = {}): RegistryEntry => ({
 const noFile = () => { throw new Error("no file"); };
 
 describe("registry schema (D2)", () => {
-  it("accepts every D2 kind plus the reserved widget kind", () => {
+  it("accepts every D2 kind plus the widget kind", () => {
     expect(REGISTRY_KINDS).toEqual(["plugin", "source", "answer_engine", "agent_tool", "mcp_server", "widget"]);
-    for (const kind of REGISTRY_KINDS) expect(RegistryEntrySchema.safeParse(base({ kind })).success, kind).toBe(true);
+    const widget = { group: "showing-up", studio: "dashboard_only" } as const;
+    for (const kind of REGISTRY_KINDS) expect(RegistryEntrySchema.safeParse(base({ kind, ...(kind === "widget" ? { widget } : {}) })).success, kind).toBe(true);
+  });
+  it("H26: a widget entry needs its widget object and no hosts; no other kind has one; ids may hold a dot", () => {
+    const widget = { group: "customers", studio: "dashboard_only" } as const;
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget" })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget, hosts: ["example.com"] })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "plugin", widget })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget: { group: "nope", studio: "showable" } as never })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget: { ...widget, studio: "maybe" } as never })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ kind: "widget", widget: { ...widget, extra: 1 } as never })).success).toBe(false);
+    expect(RegistryEntrySchema.safeParse(base({ id: "studio.visualise", kind: "agent_tool" })).success).toBe(true);
   });
   it("refuses an unknown kind, risk or terms word, and an env value in place of a name", () => {
     expect(RegistryEntrySchema.safeParse({ ...base(), kind: "scraper" }).success).toBe(false);
@@ -77,8 +88,8 @@ describe("buildRegistry", () => {
     for (const id of ["replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news"]) expect(byId.get(id)?.kind, id).toBe("source");
     for (const id of ["searchEvidence", "getSignals", "getBrief"]) expect(byId.get(id)?.kind, id).toBe("agent_tool");
   });
-  it("has no widget and no MCP server entry yet", () => {
-    expect(entries.filter((e) => e.kind === "widget")).toEqual([]);
+  it("has the 33 mirrored widgets (H26) and no MCP server entry yet", () => {
+    expect(entries.filter((e) => e.kind === "widget")).toHaveLength(33);
     expect(entries.filter((e) => e.kind === "mcp_server")).toEqual([]);
   });
   it("maps a cleared feed to ok with its date, a pending feed to needs_review, and a blocked feed to blocked", () => {
@@ -116,6 +127,44 @@ describe("buildRegistry", () => {
     for (const v of Object.values(env)) expect(text).not.toContain(v);
     expect(byId.get("openai")!.envNames).toContain("OPENAI_API_KEY");
     expect(byId.get("ga4")!.envNames).toEqual(["GA4_KEY_FILE", "GA4_PROPERTY_ID"]);
+  });
+  describe("plugin terms (H24 and H32b, founder sign-off 2026-11-18)", () => {
+    const doc = () => readFileSync(new URL("../../docs/agents-system/terms-conditions.md", import.meta.url), "utf8");
+
+    it("GSC and GA4 are ok, dated, and run in customer runs", () => {
+      for (const id of ["gsc", "ga4"]) {
+        expect(byId.get(id), id).toMatchObject({ terms: "ok", termsCheckedOn: "2026-11-18", runTypes: ["dev", "internal_test", "customer"] });
+      }
+    });
+    it("GSC and GA4 carry one short line pointing to their section of the conditions doc", () => {
+      expect(byId.get("gsc")!.note).toBe("Founder sign-off 2026-11-18; conditions: docs/agents-system/terms-conditions.md#gsc");
+      expect(byId.get("ga4")!.note).toBe("Founder sign-off 2026-11-18; conditions: docs/agents-system/terms-conditions.md#ga4");
+    });
+    it("the conditions doc has the section each note links to", () => {
+      for (const id of ["gsc", "ga4"]) {
+        const anchor = byId.get(id)!.note!.split("#")[1];
+        expect(doc(), anchor).toMatch(new RegExp(`^## ${anchor}$`, "im"));
+      }
+    });
+    it("the doc lists the GA attribution conditions in the GA4 section only", () => {
+      const section = (name: string) => doc().split(/^## /m).find((s) => s.startsWith(`${name}\n`)) ?? "";
+      for (const c of ["Google Analytics logo", "link back to Google Analytics", "from Google Analytics"]) {
+        expect(section("GA4"), c).toContain(c);
+        expect(section("GSC"), c).not.toContain(c);
+      }
+    });
+    it("Bing and Linkup stay needs_review, undated", () => {
+      for (const id of ["bing", "linkup"]) {
+        expect(byId.get(id), id).toMatchObject({ terms: "needs_review", note: "terms of the provider not yet checked and dated" });
+        expect(byId.get(id)!.termsCheckedOn, id).toBeUndefined();
+      }
+    });
+    it("keeps the hosts of the four plugins as they were", () => {
+      expect(byId.get("gsc")!.hosts).toEqual(["oauth2.googleapis.com", "www.googleapis.com", "searchconsole.googleapis.com"]);
+      expect(byId.get("ga4")!.hosts).toEqual(["oauth2.googleapis.com", "analyticsdata.googleapis.com"]);
+      expect(byId.get("bing")!.hosts).toEqual(["ssl.bing.com"]);
+      expect(byId.get("linkup")!.hosts).toEqual(["api.linkup.so"]);
+    });
   });
   it("every agent tool and every entry is read only", () => {
     for (const e of entries) expect(e.access, e.id).toBe("read");
