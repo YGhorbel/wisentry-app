@@ -1,3 +1,4 @@
+import type { Terms } from "./engines";
 import { hostFrom } from "./names";
 import { TargetError, type AnswerTarget, type AskOpts, type AskResult } from "./targets";
 import type { Citation } from "./types";
@@ -88,12 +89,16 @@ async function postJson(fetchFn: typeof fetch, url: string, headers: Record<stri
   }
 }
 
-type Spec = { key: string; id: string; engineId: string; envKey: string; envModel: string };
+/**
+ * H34a (founder approval 2026-11-19): per-provider terms. OpenAI, Anthropic and Perplexity are internal_test_only before launch (terms review
+ * with an advisor first); Gemini is blocked, because the Grounding with Google Search terms forbid caching or analysing grounded results (#170).
+ */
+type Spec = { key: string; id: string; engineId: string; envKey: string; envModel: string; terms: Terms };
 const SPECS: Spec[] = [
-  { key: "OPENAI", id: "openai", engineId: "chatgpt", envKey: "OPENAI_API_KEY", envModel: "VIS_MODEL_OPENAI" },
-  { key: "ANTHROPIC", id: "anthropic", engineId: "claude", envKey: "ANTHROPIC_API_KEY", envModel: "VIS_MODEL_ANTHROPIC" },
-  { key: "GEMINI", id: "gemini", engineId: "gemini", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI" },
-  { key: "PERPLEXITY", id: "perplexity", engineId: "perplexity", envKey: "PERPLEXITY_API_KEY", envModel: "VIS_MODEL_PERPLEXITY" },
+  { key: "OPENAI", id: "openai", engineId: "chatgpt", envKey: "OPENAI_API_KEY", envModel: "VIS_MODEL_OPENAI", terms: "internal_test_only" },
+  { key: "ANTHROPIC", id: "anthropic", engineId: "claude", envKey: "ANTHROPIC_API_KEY", envModel: "VIS_MODEL_ANTHROPIC", terms: "internal_test_only" },
+  { key: "GEMINI", id: "gemini", engineId: "gemini", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI", terms: "blocked" },
+  { key: "PERPLEXITY", id: "perplexity", engineId: "perplexity", envKey: "PERPLEXITY_API_KEY", envModel: "VIS_MODEL_PERPLEXITY", terms: "internal_test_only" },
 ];
 
 export function buildApiTargets(env: Record<string, string | undefined>, fetchFn: typeof fetch): AnswerTarget[] {
@@ -104,7 +109,7 @@ export function buildApiTargets(env: Record<string, string | undefined>, fetchFn
     const worstUsd = Math.max(typicalUsd, num(env[`VIS_WORST_${s.key}_USD`]) ?? DEFAULTS[s.key].worst);
     const call = (prompt: { text: string }, opts: AskOpts): Promise<Omit<AskResult, "costUsd">> => ask[s.key](fetchFn, key, model, prompt.text, opts);
     return {
-      id: s.id, engineId: s.engineId, surface: "api" as const, terms: "needs_review" as const, price: { typicalUsd, worstUsd }, cadence: "weekly" as const, configured: key !== "" && model !== "",
+      id: s.id, engineId: s.engineId, surface: "api" as const, terms: s.terms, price: { typicalUsd, worstUsd }, cadence: "weekly" as const, configured: key !== "" && model !== "",
       async ask(prompt, _ctx, opts) {
         const r = await call(prompt, opts);
         return { ...r, text: r.text.trim().slice(0, MAX_TEXT), costUsd: typicalUsd };
