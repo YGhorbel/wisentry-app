@@ -1,0 +1,155 @@
+import { createHash } from "node:crypto";
+import pg from "pg";
+import { afterAll, describe, expect, it } from "vitest";
+import { InMemoryStore } from "@mastra/core/storage";
+import { createHonoServer } from "@mastra/deployer/server";
+import { buildMastra } from "../src/mastra/factory";
+import { mockModel } from "./helpers/mock-model";
+import { createAccessMiddleware } from "../src/projects/access";
+import { memoryProjectStore } from "../src/projects/store";
+import { createSigninRoutes, LINK_TTL_MS, MAX_OPEN_LINKS } from "../src/signin/routes";
+import { memorySigninStore, pgSigninStore, type SigninStore } from "../src/signin/store";
+
+const token = "t".repeat(32);
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const rid = () => Math.random().toString(36).slice(2, 10);
+
+function contract(name: string, make: () => { store: SigninStore; email: string }) {
+  describe(name, () => {
+    const now = new Date("2026-11-19T10:00:00Z");
+    const later = (ms: number) => new Date(now.getTime() + ms);
+    it("a token is spent once, and only before it expires", async () => {
+      const { store, email } = make();
+      const h = sha(`a-${rid()}`), h2 = sha(`b-${rid()}`);
+      expect(await store.addToken({ email, hash: h, expiresAt: later(60_000), now, maxOpen: 5 })).toBe(true);
+      expect(await store.addToken({ email, hash: h2, expiresAt: later(60_000), now, maxOpen: 5 })).toBe(true);
+      expect(await store.spend(h, later(1000))).toBe(email);
+      expect(await store.spend(h, later(2000))).toBeNull();
+      expect(await store.spend(h2, later(61_000))).toBeNull();
+      expect(await store.spend(sha("never stored"), now)).toBeNull();
+    });
+    it("refuses a new token once the open ones reach the cap, and spending all frees it", async () => {
+      const { store, email } = make();
+      for (let i = 0; i < 2; i++) expect(await store.addToken({ email, hash: sha(`${i}-${rid()}`), expiresAt: later(60_000), now, maxOpen: 2 })).toBe(true);
+      const extra = sha(`x-${rid()}`);
+      expect(await store.addToken({ email, hash: extra, expiresAt: later(60_000), now, maxOpen: 2 })).toBe(false);
+      expect(await store.spend(extra, now)).toBeNull();
+      await store.spendAll(email, now);
+      expect(await store.addToken({ email, hash: extra, expiresAt: later(60_000), now, maxOpen: 2 })).toBe(true);
+    });
+    it("one user per email: the first id wins", async () => {
+      const { store, email } = make();
+      const a = `u_${rid()}`;
+      expect(await store.userFor(email, a)).toBe(a);
+      expect(await store.userFor(email, `u_${rid()}`)).toBe(a);
+      expect(await store.userFor(`other-${email}`, `u_${rid()}`)).not.toBe(a);
+    });
+  });
+}
+contract("memory sign-in store", () => ({ store: memorySigninStore(), email: `t-${rid()}@example.test` }));
+const url = process.env.DATABASE_URL;
+const pool = url ? new pg.Pool({ connectionString: url, max: 2 }) : null;
+const emails: string[] = [];
+describe.skipIf(!pool)("postgres sign-in store (needs DATABASE_URL and the migrated schema)", () => {
+  contract("pg", () => { const email = `t-${rid()}@example.test`; emails.push(email, `other-${email}`); return { store: pgSigninStore(pool!), email }; });
+  afterAll(async () => {
+    await pool!.query("DELETE FROM app.login_tokens WHERE email = ANY($1)", [emails]);
+    await pool!.query("DELETE FROM app.users WHERE email = ANY($1)", [emails]);
+    await pool!.end();
+  });
+});
+
+type Route = { path: string; method: string; handler: (c: unknown) => Promise<Response> };
+function mk(start = new Date("2026-11-19T10:00:00Z")) {
+  const store = memorySigninStore(), projects = memoryProjectStore();
+  let now = start;
+  const routes = createSigninRoutes({ store, projects, internalToken: token, now: () => now }) as unknown as Route[];
+  const call = async (path: string, body: unknown, auth: string | null = `Bearer ${token}`) => {
+    const r = routes.find((x) => x.path === path)!;
+    const h = new Headers(auth ? { authorization: auth } : {});
+    const res = await r.handler({ req: { header: (n: string) => h.get(n) ?? undefined, json: async () => body }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  };
+  return { store, projects, call, advance: (ms: number) => { now = new Date(now.getTime() + ms); } };
+}
+
+describe("sign-in routes", () => {
+  it("are only for the gateway: no internal token is a 403", async () => {
+    const { call } = mk();
+    expect((await call("/auth/link", { email: "a@example.test" }, null)).status).toBe(403);
+    expect((await call("/auth/link", { email: "a@example.test" }, "Bearer wrong")).status).toBe(403);
+    expect((await call("/auth/redeem", { token: "x" }, null)).status).toBe(403);
+  });
+  it("refuse a bad email or token shape", async () => {
+    const { call } = mk();
+    for (const email of ["", "not-an-email", `${"a".repeat(250)}@example.test`, 5]) expect((await call("/auth/link", { email })).status).toBe(400);
+    expect((await call("/auth/link", { email: "a@example.test", extra: 1 })).status).toBe(400);
+    for (const t of ["", "short", "a".repeat(44), "a".repeat(42) + "!"]) expect((await call("/auth/redeem", { token: t })).status).toBe(400);
+  });
+  it("a link holds a 32-byte token, and the store keeps only its hash", async () => {
+    const { call, store } = mk();
+    const r = await call("/auth/link", { email: "  Founder@Example.TEST " });
+    expect(r.status).toBe(200);
+    expect(r.body.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(new Date(String(r.body.expiresAt)).getTime() - new Date("2026-11-19T10:00:00Z").getTime()).toBe(LINK_TTL_MS);
+    expect(JSON.stringify((store as unknown as { dump(): unknown }).dump())).not.toContain(String(r.body.token));
+    expect(JSON.stringify((store as unknown as { dump(): unknown }).dump())).toContain(sha(String(r.body.token)));
+  });
+  it("redeeming signs the founder in to their own project, once", async () => {
+    const { call, projects } = mk();
+    const { body } = await call("/auth/link", { email: "founder@example.test" });
+    const r = await call("/auth/redeem", { token: body.token });
+    expect(r.status).toBe(200);
+    expect(r.body.userId).toMatch(/^u_[A-Za-z0-9_-]{22}$/);
+    expect(r.body.projectId).toBe(`proj-${r.body.userId}`);
+    expect(await projects.owner(String(r.body.projectId))).toBe(r.body.userId);
+    expect((await call("/auth/redeem", { token: body.token })).status).toBe(400);
+  });
+  it("the same email is the same user; signing in spends the other open links", async () => {
+    const { call } = mk();
+    const a = (await call("/auth/link", { email: "founder@example.test" })).body.token;
+    const b = (await call("/auth/link", { email: "FOUNDER@example.test" })).body.token;
+    const first = await call("/auth/redeem", { token: a });
+    expect((await call("/auth/redeem", { token: b })).status).toBe(400);
+    const c = (await call("/auth/link", { email: "founder@example.test" })).body.token;
+    expect((await call("/auth/redeem", { token: c })).body.userId).toBe(first.body.userId);
+  });
+  it("a link expires after 15 minutes", async () => {
+    const { call, advance } = mk();
+    const t = (await call("/auth/link", { email: "founder@example.test" })).body.token;
+    advance(LINK_TTL_MS + 1);
+    expect((await call("/auth/redeem", { token: t })).status).toBe(400);
+  });
+  it("caps the open links per email", async () => {
+    const { call } = mk();
+    for (let i = 0; i < MAX_OPEN_LINKS; i++) expect((await call("/auth/link", { email: "founder@example.test" })).status).toBe(200);
+    expect((await call("/auth/link", { email: "founder@example.test" })).status).toBe(429);
+    expect((await call("/auth/link", { email: "other@example.test" })).status).toBe(200);
+  });
+  it("two founders get two projects, and one cannot reach the other's", async () => {
+    const { call, projects } = mk();
+    const redeem = async (email: string) => (await call("/auth/redeem", { token: (await call("/auth/link", { email })).body.token })).body as { userId: string; projectId: string };
+    const a = await redeem("a@example.test"), b = await redeem("b@example.test");
+    expect(a.userId).not.toBe(b.userId); expect(a.projectId).not.toBe(b.projectId);
+    const mw = createAccessMiddleware({ store: projects, internalToken: token, autoCreate: false, studio: false });
+    const h = (u: string, p: string) => new Headers({ authorization: `Bearer ${token}`, "x-wisentry-user": u, "x-wisentry-project": p });
+    const hit = async (u: string, p: string) => { let reached = false; const hs = h(u, p); const res = await mw({ req: { url: "http://agents/onboarding/state", method: "GET", header: (n) => hs.get(n) ?? undefined }, json: (x, s = 200) => Response.json(x, { status: s }) }, async () => { reached = true; }); return { reached, status: res?.status }; };
+    expect(await hit(a.userId, a.projectId)).toEqual({ reached: true, status: undefined });
+    expect(await hit(b.userId, a.projectId)).toEqual({ reached: false, status: 404 });
+  });
+});
+
+describe("sign-in on the Mastra server (in process, no network)", () => {
+  it("the routes are mounted behind the server's token auth, and the access middleware lets them through", async () => {
+    const projects = memoryProjectStore();
+    const mastra = buildMastra({ storage: new InMemoryStore() as never, model: mockModel("ok").model, internalToken: token, access: { store: projects, autoCreate: false }, signin: { routes: createSigninRoutes({ store: memorySigninStore(), projects, internalToken: token }) } });
+    const app = await createHonoServer(mastra, { tools: {}, isDev: false, studio: false });
+    const post = (path: string, body: unknown, auth = true) => app.request(path, { method: "POST", headers: { "content-type": "application/json", ...(auth ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    expect((await post("/auth/link", { email: "a@example.test" }, false)).status).toBe(401);
+    const link = (await (await post("/auth/link", { email: "a@example.test" })).json()) as { token: string };
+    const res = await post("/auth/redeem", { token: link.token });
+    expect(res.status).toBe(200);
+    const { userId, projectId } = (await res.json()) as { userId: string; projectId: string };
+    expect(await projects.owner(projectId)).toBe(userId);
+  });
+});

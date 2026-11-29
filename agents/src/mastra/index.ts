@@ -36,6 +36,8 @@ import { pgRunStore } from "../harness/store-pg";
 import { pgDecisionLogStore } from "../decisions/store-pg";
 import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
+import { createSigninRoutes } from "../signin/routes";
+import { pgSigninStore } from "../signin/store";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
 import { pgInboxStore } from "../inbox/store";
@@ -196,6 +198,8 @@ export const mastra = buildMastra({
   studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
     runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
+  // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
+  signin: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createSigninRoutes({ store: pgSigninStore(pool), projects: projectStore, internalToken: config.internalToken }) },
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
   access: { store: projectStore, siteService: projectSiteService, onConsented: (projectId: string) => ensureProjectSchedules(mastraRef!, projectId, { listener: !!listenerDeps, monitor: !!monitorDeps, pageWatch: !!monitorDeps, seoCrawl: seoSchedules, gscPull: seoSchedules, bingPull: seoSchedules, visibilityCadence: visStore.getSettings(projectId).then((s) => s.cadence) }).then(() => undefined), autoCreate: process.env.DEPLOY_ENV === "development", ...(process.env.DEPLOY_ENV === "development" ? { devConsentUser: "dev-user" } : {}) },
