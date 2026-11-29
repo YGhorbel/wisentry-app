@@ -5,6 +5,8 @@ vi.mock("server-only", () => ({}));
 
 import { sampleSource } from "@/lib/dashboard/source/sample";
 import { handleConsent } from "@/server/agents/consent";
+import { handleHello } from "@/server/agents/hello";
+import { handleInbox } from "@/server/agents/inbox";
 import { handleMonitor } from "@/server/agents/monitor";
 import { handleState } from "@/server/agents/onboarding";
 import { handleProjectSite } from "@/server/agents/project-site";
@@ -36,6 +38,8 @@ describe("gateways once magic-link sign-in is on (D3)", () => {
       await handleProjectSite(get("/api/projects/site"), d),
       await handleState(get("/api/onboarding/state"), d),
       await handleAsk(post("/api/studio/ask"), { env, sourceFor: () => sampleSource, limiter: noLimit }),
+      await handleHello(post("/api/agents/hello"), d),
+      await handleInbox(get("/api/inbox"), [], d),
     ];
     for (const r of answers) { expect(r.status).toBe(401); expect(await r.json()).toEqual({ error: "Sign in required" }); }
     expect(fetchFn).not.toHaveBeenCalled();
@@ -49,6 +53,18 @@ describe("gateways once magic-link sign-in is on (D3)", () => {
     }
     const calls = fetchFn.mock.calls as unknown as Array<[string, { headers: Record<string, string> }]>;
     expect(calls.map((c) => [c[1].headers["x-wisentry-user"], c[1].headers["x-wisentry-project"]])).toEqual([[A, `proj-${A}`], [B, `proj-${B}`]]);
+  });
+  it("hello sends the signed-in founder upstream, not the dev user (D3b)", async () => {
+    const fetchFn = vi.fn(async () => Response.json({ text: "Hi" }));
+    const r = await handleHello(new Request("http://localhost:3000/api/agents/hello", { method: "POST", headers: { origin: "http://localhost:3000", cookie: await cookieFor(A), "content-type": "application/json" }, body: JSON.stringify({ message: "hello" }) }), { env, config, fetchFn: fetchFn as never });
+    expect(r.status).toBe(200);
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, { headers: HeadersInit }];
+    expect(new Headers(init.headers).get("x-wisentry-user")).toBe(A);
+  });
+  it("hello and inbox stay hidden (404) without sign-in outside development", async () => {
+    const prod = { DEPLOY_ENV: "production" };
+    expect((await handleHello(new Request("http://x/api/agents/hello", { method: "POST", body: JSON.stringify({ message: "hi" }) }), { env: prod, config })).status).toBe(404);
+    expect((await handleInbox(new Request("http://x/api/inbox"), [], { env: prod, config })).status).toBe(404);
   });
   it("ask works for a signed-in founder (no longer development only)", async () => {
     const r = await handleAsk(new Request("http://localhost:3000/api/studio/ask", { method: "POST", headers: { origin: "http://localhost:3000", cookie: await cookieFor(A), "content-type": "application/json" }, body: JSON.stringify({ text: "Chart my share of voice" }) }), { env, sourceFor: () => sampleSource, limiter: noLimit });

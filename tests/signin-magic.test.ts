@@ -158,13 +158,21 @@ describe("POST /api/auth/verify", () => {
     expect(safeNext("/studio/p/abc")).toBe("/studio/p/abc"); expect(safeNext("/onboarding")).toBe("/onboarding");
     for (const n of ["//evil.example", "https://evil.example", "/\\evil", "/api/auth/logout", "/studio/../x", "", undefined]) expect(safeNext(n)).toBe("/studio");
   });
-  it("logout clears the cookie; other actions are 404", async () => {
-    const out = await handleMagic(new Request("http://localhost:3000/api/auth/logout"), "logout", { env, agents });
+  it("logout (POST from our site) clears the cookie; other actions are 404", async () => {
+    const out = await handleMagic(new Request("http://localhost:3000/api/auth/logout", { method: "POST", headers: { origin: "http://localhost:3000" } }), "logout", { env, agents });
     expect(out.headers.get("location")).toBe("http://localhost:3000/signin");
     expect(out.headers.get("set-cookie")).toMatch(new RegExp(`^${SESSION_COOKIE}=; Max-Age=0`));
     expect((await handleMagic(new Request("http://localhost:3000/api/auth/login"), "login", { env, agents })).headers.get("location")).toBe("http://localhost:3000/signin");
     expect((await handleMagic(new Request("http://localhost:3000/api/auth/callback"), "callback", { env, agents })).status).toBe(404);
     expect((await handleMagic(form("magic", { email: "a@example.test" }), "magic", { env: { DEPLOY_ENV: "development" }, agents })).status).toBe(404);
+  });
+  it("logout is POST only: GET is 405 and a POST from another site is 403, and neither clears the cookie (D3b)", async () => {
+    const get = await handleMagic(new Request("http://localhost:3000/api/auth/logout"), "logout", { env, agents });
+    expect(get.status).toBe(405); expect(get.headers.get("allow")).toBe("POST"); expect(get.headers.get("set-cookie")).toBeNull();
+    for (const origin of ["https://evil.example", undefined]) {
+      const r = await handleMagic(new Request("http://localhost:3000/api/auth/logout", { method: "POST", headers: origin ? { origin } : {} }), "logout", { env, agents });
+      expect(r.status).toBe(403); expect(r.headers.get("set-cookie")).toBeNull();
+    }
   });
 });
 
