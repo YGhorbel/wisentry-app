@@ -98,6 +98,8 @@ const CORE: Reason[] = [
   // Added for the per-day spend caps (H20, ADR #158 D3), UTC day
   r("day_cap", "stop", "Day cap", "today's spend for the project would pass its day cap"),
   r("total_day_cap", "stop", "Overall day cap", "today's spend across all projects would pass the overall day cap"),
+  // Added for class packs (C3 of ADR #179)
+  r("not_in_pack", "refusal", "Not in the class pack", "the project's business class pack does not allow this source, engine or tool"),
 ];
 
 // Verifier rules and quote-miner drop rules keep their own ids; they are registered here so run stats count them the same way.
