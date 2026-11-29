@@ -13,6 +13,7 @@ import { handleStudio } from "@/server/agents/studio";
 import { SESSION_COOKIE } from "@/server/auth/oidc";
 import { signSession } from "@/server/auth/session-token";
 import { handleAsk } from "@/server/studio/ask";
+import { pageGate } from "@/server/auth/page-gate";
 
 const SECRET = "s".repeat(40);
 const env = { DEPLOY_ENV: "development", AUTH_SESSION_SECRET: SECRET, AUTH_SITE_URL: "http://localhost:3000" };
@@ -52,5 +53,30 @@ describe("gateways once magic-link sign-in is on (D3)", () => {
   it("ask works for a signed-in founder (no longer development only)", async () => {
     const r = await handleAsk(new Request("http://localhost:3000/api/studio/ask", { method: "POST", headers: { origin: "http://localhost:3000", cookie: await cookieFor(A), "content-type": "application/json" }, body: JSON.stringify({ text: "Chart my share of voice" }) }), { env, sourceFor: () => sampleSource, limiter: noLimit });
     expect(r.status).toBe(200);
+  });
+});
+
+describe("page gate (src/proxy.ts)", () => {
+  const page = (path: string, cookie?: string) => new Request(`http://localhost:3000${path}`, { headers: cookie ? { cookie } : {} });
+  it("sends a visitor without a session to sign in, and lets a signed-in founder through", async () => {
+    for (const p of ["/studio", "/studio/runs", "/onboarding"]) {
+      const r = await pageGate(page(p), env);
+      expect(r?.status).toBe(307);
+      expect(r?.headers.get("location")).toBe(`http://localhost:3000/signin?next=${encodeURIComponent(p)}`);
+    }
+    expect(await pageGate(page("/studio/runs", await cookieFor(A)), env)).toBeNull();
+    expect(await pageGate(page("/studio", `${SESSION_COOKIE}=forged`), env)).not.toBeNull();
+  });
+  it("shows /signin only under magic-link sign-in, and moves a signed-in founder on", async () => {
+    expect(await pageGate(page("/signin"), env)).toBeNull();
+    expect(await pageGate(page("/signin/verify"), env)).toBeNull();
+    expect((await pageGate(page("/signin?next=/onboarding", await cookieFor(A)), env))?.headers.get("location")).toBe("http://localhost:3000/onboarding");
+    for (const e of [{ DEPLOY_ENV: "development" }, { DEPLOY_ENV: "production" }, {}]) expect((await pageGate(page("/signin"), e))?.status).toBe(404);
+  });
+  it("changes nothing without sign-in: the dev session in development, the pages' own gates elsewhere", async () => {
+    for (const e of [{ DEPLOY_ENV: "development" }, { DEPLOY_ENV: "production" }, {}]) {
+      expect(await pageGate(page("/studio"), e)).toBeNull();
+      expect(await pageGate(page("/onboarding"), e)).toBeNull();
+    }
   });
 });
