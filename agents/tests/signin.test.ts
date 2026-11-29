@@ -39,10 +39,11 @@ function contract(name: string, make: () => { store: SigninStore; email: string 
     });
     it("one user per email: the first id wins", async () => {
       const { store, email } = make();
-      const a = `u_${rid()}`;
+      const uid = () => `u_${(rid() + rid() + rid()).slice(0, 22).padEnd(22, "x")}`; // app.users.id is u_ + 22 chars
+      const a = uid();
       expect(await store.userFor(email, a)).toBe(a);
-      expect(await store.userFor(email, `u_${rid()}`)).toBe(a);
-      expect(await store.userFor(`other-${email}`, `u_${rid()}`)).not.toBe(a);
+      expect(await store.userFor(email, uid())).toBe(a);
+      expect(await store.userFor(`other-${email}`, uid())).not.toBe(a);
     });
   });
 }
@@ -52,6 +53,37 @@ const pool = url ? new pg.Pool({ connectionString: url, max: 2 }) : null;
 const emails: string[] = [];
 describe.skipIf(!pool)("postgres sign-in store (needs DATABASE_URL and the migrated schema)", () => {
   contract("pg", () => { const email = `t-${rid()}@example.test`; emails.push(email, `other-${email}`); return { store: pgSigninStore(pool!), email }; });
+  describe("open-link cap and expiry in the table (D3b)", () => {
+    const now = new Date("2026-11-19T10:00:00Z");
+    const at = (ms: number) => new Date(now.getTime() + ms);
+    const fresh = () => { const email = `cap-${rid()}@example.test`; emails.push(email); return email; };
+    const rows = async (email: string) => (await pool!.query("SELECT token_hash, used_at FROM app.login_tokens WHERE email = $1", [email])).rows as Array<{ token_hash: string; used_at: Date | null }>;
+    it(`stores ${MAX_OPEN_LINKS} open links per email, refuses the next without writing it, and does not count another email`, async () => {
+      const store = pgSigninStore(pool!), email = fresh(), other = fresh();
+      const add = (e: string, h: string, t = now) => store.addToken({ email: e, hash: h, expiresAt: new Date(t.getTime() + LINK_TTL_MS), now: t, maxOpen: MAX_OPEN_LINKS });
+      const hashes = Array.from({ length: MAX_OPEN_LINKS }, (_, i) => sha(`cap-${i}-${rid()}`));
+      for (const h of hashes) expect(await add(email, h)).toBe(true);
+      const sixth = sha(`cap-6-${rid()}`);
+      expect(await add(email, sixth)).toBe(false);
+      expect((await rows(email)).map((r) => r.token_hash).sort()).toEqual([...hashes].sort());
+      expect(await add(other, sha(`other-${rid()}`))).toBe(true);
+      expect(await store.spend(hashes[0]!, at(1000))).toBe(email); // one spent frees one place
+      expect(await add(email, sixth, at(2000))).toBe(true);
+      expect(await add(email, sha(`cap-7-${rid()}`), at(3000))).toBe(false);
+    });
+    it("an expired link cannot be spent, no longer counts toward the cap, and is cleared on the next link", async () => {
+      const store = pgSigninStore(pool!), email = fresh();
+      const old = Array.from({ length: MAX_OPEN_LINKS }, (_, i) => sha(`exp-${i}-${rid()}`));
+      for (const h of old) expect(await store.addToken({ email, hash: h, expiresAt: at(LINK_TTL_MS), now, maxOpen: MAX_OPEN_LINKS })).toBe(true);
+      const after = at(LINK_TTL_MS); // expires_at <= now is expired
+      expect(await store.spend(old[0]!, after)).toBeNull();
+      expect((await rows(email)).every((r) => r.used_at === null)).toBe(true); // a refused spend writes nothing
+      const next = sha(`exp-next-${rid()}`);
+      expect(await store.addToken({ email, hash: next, expiresAt: new Date(after.getTime() + LINK_TTL_MS), now: after, maxOpen: MAX_OPEN_LINKS })).toBe(true);
+      expect((await rows(email)).map((r) => r.token_hash)).toEqual([next]);
+      expect(await store.spend(next, new Date(after.getTime() + 1000))).toBe(email);
+    });
+  });
   afterAll(async () => {
     await pool!.query("DELETE FROM app.login_tokens WHERE email = ANY($1)", [emails]);
     await pool!.query("DELETE FROM app.users WHERE email = ANY($1)", [emails]);

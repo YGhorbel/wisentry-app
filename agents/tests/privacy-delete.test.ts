@@ -91,6 +91,27 @@ describe.skipIf(!pool)("project data deletion and export (needs DATABASE_URL and
     await deleteProjectData(pool!, R);
     expect(await count(R)).toBe(0);
   });
+  it("removes the owner's app.users row and login tokens, and leaves another user's sign-in rows (D3b)", async () => {
+    const uid = () => `u_${(rid() + rid() + rid()).slice(0, 22).padEnd(22, "x")}`;
+    const hex = () => Array.from({ length: 64 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join("");
+    const mine = uid(), theirs = uid(), mail = (u: string) => `${u.toLowerCase()}@example.test`;
+    const project = `proj-${mine}`, other = `proj-${theirs}`;
+    for (const [u, p] of [[mine, project], [theirs, other]] as const) {
+      await pool!.query("INSERT INTO app.users (id, email) VALUES ($1,$2)", [u, mail(u)]);
+      await pool!.query("INSERT INTO app.projects (id, owner_user_id) VALUES ($1,$2)", [p, u]);
+      for (const used of [null, new Date()]) await pool!.query("INSERT INTO app.login_tokens (token_hash, email, expires_at, used_at) VALUES ($1,$2, now() + interval '10 minutes', $3)", [hex(), mail(u), used]);
+    }
+    const rows = async (u: string) => [
+      Number((await pool!.query("SELECT count(*) AS n FROM app.users WHERE id = $1", [u])).rows[0].n),
+      Number((await pool!.query("SELECT count(*) AS n FROM app.login_tokens WHERE email = $1", [mail(u)])).rows[0].n),
+    ];
+    const r = await deleteProjectData(pool!, project);
+    expect(r.counts).toMatchObject({ projects: 1, users: 1, login_tokens: 2 });
+    expect(await rows(mine)).toEqual([0, 0]);
+    expect(await rows(theirs)).toEqual([1, 2]);
+    await deleteProjectData(pool!, other);
+    expect(await rows(theirs)).toEqual([0, 0]);
+  });
   afterAll(async () => {
     await deleteProjectData(pool!, Q);
     await pool!.query("DELETE FROM app.data_requests WHERE project_hash = ANY($1)", [[P, Q].map(projectHash)]);

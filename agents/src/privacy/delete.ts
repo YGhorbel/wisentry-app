@@ -14,7 +14,9 @@ export type DeleteReceipt = { receiptId: number; counts: Record<string, number> 
 
 /**
  * Deletes everything held for one project in one transaction: every project table, the onboarding chat (thread and messages), paused and finished
- * workflow snapshots that name the project, and the project row. The receipt stores a hash of the project id and the row counts, nothing else.
+ * workflow snapshots that name the project, and the project row. When the owner then owns no other project, their sign-in rows go too (D3b):
+ * open and spent links (app.login_tokens, by the user's email) and the app.users row. The receipt stores a hash of the project id and the row counts,
+ * nothing else.
  * Traces carry no text (finding 7) and expire on their own; a best-effort pass also removes this project's trace rows.
  */
 export async function deleteProjectData(pool: pg.Pool, projectId: string, now: Date = new Date()): Promise<DeleteReceipt> {
@@ -35,7 +37,15 @@ export async function deleteProjectData(pool: pg.Pool, projectId: string, now: D
     counts.chat_messages = (await c.query('DELETE FROM mastra.mastra_messages WHERE thread_id = $1', [ONBOARDING_THREAD(projectId)])).rowCount ?? 0;
     counts.chat_threads = (await c.query("DELETE FROM mastra.mastra_threads WHERE id = $1", [ONBOARDING_THREAD(projectId)])).rowCount ?? 0;
     counts.workflow_snapshots = (await c.query("DELETE FROM mastra.mastra_workflow_snapshot WHERE jsonb_path_exists(snapshot, '$.** ? (@.projectId == $p)', jsonb_build_object('p', $1::text))", [projectId])).rowCount ?? 0;
+    const owner: string | undefined = (await c.query("SELECT owner_user_id FROM app.projects WHERE id = $1", [projectId])).rows[0]?.owner_user_id;
     counts.projects = (await c.query("DELETE FROM app.projects WHERE id = $1", [projectId])).rowCount ?? 0;
+    counts.login_tokens = 0; counts.users = 0;
+    if (owner) {
+      // Tokens first: they are found through the user's email. Both only once the owner has no project left.
+      const alone = "NOT EXISTS (SELECT 1 FROM app.projects WHERE owner_user_id = $1)";
+      counts.login_tokens = (await c.query(`DELETE FROM app.login_tokens WHERE email = (SELECT email FROM app.users WHERE id = $1) AND ${alone}`, [owner])).rowCount ?? 0;
+      counts.users = (await c.query(`DELETE FROM app.users WHERE id = $1 AND ${alone}`, [owner])).rowCount ?? 0;
+    }
     await c.query("UPDATE app.data_requests SET done_at = $2, counts = $3 WHERE id = $1", [receiptId, now, JSON.stringify(counts)]);
     await c.query("COMMIT");
   } catch (e) {
