@@ -26,6 +26,8 @@ const DEFAULT_RAISE_USD = 5;
 export async function decideItem(deps: InboxDeps, a: { projectId: string; userId: string; id: string; action: Action }): Promise<DecideResult> {
   const item = await deps.inbox.get(a.projectId, a.id);
   if (!item) return { ok: false, error: "not_found" };
+  // An item past its time is closed, even if the reaper has not expired it yet: the reaper cancels what it waits for.
+  if (item.expiresAt.getTime() <= deps.clock().getTime()) return { ok: false, error: "not_open" };
   if (!item.resume.actions.includes(a.action)) return { ok: false, error: "bad_action" };
   if (item.resume.kind === "limit" && a.action === "raise_limit") {
     // H21d: a raise only where it can help (the project's own cap binds), also for a stale or legacy item that still lists it. Checked
