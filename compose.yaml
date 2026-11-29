@@ -98,8 +98,13 @@ services:
       DEV_PROJECT_ID: ${DEV_PROJECT_ID:-} # throwaway project id for UI checks; empty means the shared dev project
       AGENTS_URL: http://agents:4111
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
+      # Magic-link sign-in (D3): set AUTH_SESSION_SECRET (32+ chars) to turn it on; empty keeps the fixed dev session. Links land in Mailpit (http://localhost:8025).
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-}
+      AUTH_SITE_URL: http://localhost:3000
+      MAILPIT_URL: http://mailpit:8025
     depends_on:
       agents: { condition: service_healthy }
+      mailpit: { condition: service_started }
     ports:
       - "127.0.0.1:3000:3000"
 
