@@ -163,7 +163,7 @@ describe("visibility read routes", () => {
     const r = await get("/visibility/answers", "http://agents/visibility/answers?fromDay=2026-11-01&limit=10");
     expect(r.body.answers).toHaveLength(2);
     const a1 = r.body.answers.find((a: { id: string }) => a.id === w.a1.id);
-    expect(a1).toMatchObject({ promptText: "best serum for me", engineId: "chatgpt", brandVerdict: "positive", citations: [{ title: "Byrdie", domain: "byrdie.com" }] });
+    expect(a1).toMatchObject({ promptText: "best serum for me", engineId: "chatgpt", brandVerdict: "positive", citations: [{ title: "Byrdie", domain: "byrdie.com", url: "https://byrdie.com/a" }] });
     expect(a1.text.length).toBe(2000);
     expect(r.body.answers.find((a: { id: string }) => a.id === w.a2.id).brandVerdict).toBe("no_info");
     const only = await get("/visibility/answers", "http://agents/visibility/answers?fromDay=2026-11-01&engine=claude");

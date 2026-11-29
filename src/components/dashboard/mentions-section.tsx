@@ -1,13 +1,14 @@
 "use client";
 
 import { ANSWERS } from "@/lib/dashboard/content";
-import { BRAND, modelLabel } from "@/lib/dashboard/data";
+import { BRAND } from "@/lib/dashboard/data";
 import { Panel } from "./chrome";
+import { EngineLabel } from "./engine-answer";
 import { SectionFrame } from "./section-frame";
 import { ShareView } from "./share-view";
 import { VisibilityView } from "./visibility-view";
 
-function MentionRuns({ promptId }: { promptId: string }) {
+export function MentionRuns({ promptId }: { promptId: string }) {
   const rows = ANSWERS.filter((a) => a.promptId === promptId);
   return (
     <div className="space-y-3">
@@ -20,7 +21,7 @@ function MentionRuns({ promptId }: { promptId: string }) {
         rows.map((answer) => (
           <Panel key={answer.id}>
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-sm font-medium">{modelLabel(answer.model)}</span>
+              <EngineLabel model={answer.model} nameClassName="text-sm font-medium" />
               <span className="text-xs capitalize text-muted-foreground">{answer.sentiment}</span>
             </div>
             <p className="mt-2 text-sm leading-relaxed">{answer.text}</p>

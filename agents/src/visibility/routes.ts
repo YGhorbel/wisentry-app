@@ -142,7 +142,7 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
           return c.json({
             answers: rows.map((a) => ({
               id: a.id, promptId: a.promptId, promptText: prompts.get(a.promptId) ?? "", engineId: a.engineId, askedAt: a.askedAt.toISOString(), text: a.text.slice(0, 2000),
-              citations: a.citations.slice(0, 20).map((x) => ({ title: x.title ?? x.domain, domain: x.domain })),
+              citations: a.citations.slice(0, 20).map((x) => ({ title: x.title ?? x.domain, domain: x.domain, url: x.url })),
               brandVerdict: a.judgeStatus === "judged" ? (mentions.find((m) => m.answerId === a.id && m.entityId === brand?.id && m.judgeVersion === a.judgeVersion)?.verdict ?? null) : null,
             })),
           });
