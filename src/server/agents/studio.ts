@@ -7,6 +7,7 @@ import { PluginRowSchema, ScheduleRowSchema } from "@/lib/studio/types";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
+import { unauthenticated } from "../auth/current-user";
 import { requestSession } from "./request-session";
 
 /** Upstream GET /page-watches body. Strict, so an unknown field is rejected; only the count leaves the gateway (UI10-L). */
@@ -61,7 +62,7 @@ const unavailable = (route?: Route) => json({ error: "Studio is not available. T
 
 export async function handleStudio(request: Request, segs: string[], d: StudioGatewayDeps): Promise<Response> {
   const session = await requestSession(request, d.env);
-  if (!session) return json({ error: "Not available" }, 404);
+  if (!session) return unauthenticated(d.env);
   const route: Route | "bad" | null =
     request.method !== "GET" ? null
       : segs[0] === "runs" && (segs.length === 1 || segs.length === 2) ? runsRoute(segs, new URL(request.url))

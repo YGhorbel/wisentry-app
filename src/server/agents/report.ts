@@ -2,6 +2,7 @@ import { z } from "zod";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
+import { unauthenticated } from "../auth/current-user";
 import { requestSession } from "./request-session";
 
 /**
@@ -54,7 +55,7 @@ async function plan(request: Request, segs: string[]): Promise<Plan | Response> 
 
 export async function handleReport(request: Request, segs: string[], d: ReportGatewayDeps): Promise<Response> {
   const session = await requestSession(request, d.env);
-  if (!session) return json({ error: "Not available" }, 404);
+  if (!session) return unauthenticated(d.env);
   const p = await plan(request, segs);
   if (p instanceof Response) return p;
   if (!d.config) return json({ error: "Agents server is not configured" }, 503);
