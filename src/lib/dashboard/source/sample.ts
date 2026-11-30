@@ -9,6 +9,7 @@ import { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS,
 import { SAMPLE_AI_ACCESS, SAMPLE_PAGE_WATCHES, SAMPLE_PROMPT_RESEARCH } from "../gtm-data";
 import { shareOfVoiceEntries } from "../share-of-voice";
 import { promptVisibilityRows, visibilityTotals } from "../visibility";
+import { sampleWonLost } from "../won-lost";
 import type { CoreView, DashboardSource, Sourced } from "./types";
 
 const ok = <T>(data: T): Sourced<T> => ({ status: "ok", mode: "sample", isSample: true, asOf: BRAND.lastUpdatedAt, data });
@@ -23,7 +24,7 @@ export const sampleSource: DashboardSource = {
   async mentions({ range, model }) {
     const promptRows = promptVisibilityRows(range, model);
     const { entries, total } = shareOfVoiceEntries(range, model);
-    return ok({ snapshot: snapshot(range, model), promptRows, totals: visibilityTotals(range, promptRows), share: { entries, total }, prompts: PROMPTS });
+    return ok({ snapshot: snapshot(range, model), promptRows, totals: visibilityTotals(range, promptRows), share: { entries, total }, prompts: PROMPTS, wonLost: sampleWonLost(model) });
   },
   async answers({ model, limit }) {
     const rows = model === "all" ? ANSWERS : ANSWERS.filter((a) => a.model === model);

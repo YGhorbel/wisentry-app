@@ -2,13 +2,14 @@ import "server-only";
 import type { z } from "zod";
 import type { AgentsClientConfig } from "@/server/agents/client";
 import type { Session } from "@/server/agents/session";
-import { BRAND, MODELS, type ModelId, type PromptRow } from "@/lib/dashboard/data";
+import { BRAND, MODELS, type ModelFilter, type ModelId, type PromptRow, type RangeDays } from "@/lib/dashboard/data";
+import { ZERO_TOTALS, buildWonLost, isWonLostModel, type WonLostView } from "@/lib/dashboard/won-lost";
 import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/dashboard/source/types";
 import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
 import { buildSeo, seoAsOf } from "@/lib/dashboard/source/seo-compute";
 import { liveGtm } from "./live-gtm";
 import { SeoReply } from "./seo-schema";
-import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply } from "./visibility-schema";
+import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply, WonLostReply } from "./visibility-schema";
 
 export type AgentsGet<T> =
   | { kind: "ok"; data: T }
@@ -108,6 +109,18 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
 }
 
 /**
+ * Won and lost per question (#177) for the Mentions view. Gemini is never asked for; a failed or odd reply leaves the field out
+ * (the rest of Mentions still shows), so the widget says it is unavailable instead of showing stale or sample rows.
+ */
+async function liveWonLost(d: LiveDeps, range: RangeDays, model: ModelFilter): Promise<WonLostView | undefined> {
+  if (model !== "all" && !isWonLostModel(model)) return buildWonLost({ rows: [], totals: { ...ZERO_TOTALS } }, model);
+  const params = new URLSearchParams({ range: String(range) });
+  if (model !== "all") params.set("engine", model);
+  const r = await agentsGetJson(d.cfg, d.session, `/visibility/won-lost?${params}`, WonLostReply, d.fetchFn);
+  return r.kind === "ok" ? buildWonLost(r.data, model) : undefined;
+}
+
+/**
  * The live source. Core and settings come from the agents server; Mentions and Answers say "no runs" until the run engine exists (V2-c, V2-d)
  * instead of showing sample numbers. Sources and Searches come from the citation, gap and fan-out counts (V3); SEO comes from the Search Console pull and the latest crawl (S1); parts with no source yet stay empty.
  * Without connection details (tests, or not configured) core and settings are empty.
@@ -124,12 +137,15 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       if (!deps) return empty("no_runs");
       // Six extra days so the first point of the range has its full trailing window.
       const fromDay = dayOf((deps.now ?? (() => new Date()))().getTime() - (q.range + 6) * DAY_MS);
-      const r = await agentsGetJson(deps.cfg, deps.session, `/visibility/rollups?fromDay=${fromDay}`, RollupsReply, deps.fetchFn);
+      const [r, wl] = await Promise.all([
+        agentsGetJson(deps.cfg, deps.session, `/visibility/rollups?fromDay=${fromDay}`, RollupsReply, deps.fetchFn),
+        liveWonLost(deps, q.range, q.model),
+      ]);
       if (r.kind === "error") return { status: "error", mode: "live", code: r.code };
       if (r.kind === "not_found") return empty("no_runs");
       const built = buildMentions(r.data, q.range, q.model);
       if (built.status === "empty") return empty(built.reason);
-      return { status: "ok", mode: "live", isSample: false, asOf: built.data.snapshot.lastUpdatedAt, data: built.data };
+      return { status: "ok", mode: "live", isSample: false, asOf: built.data.snapshot.lastUpdatedAt, data: wl ? { ...built.data, wonLost: wl } : built.data };
     },
     answers: async (q) => {
       if (!deps) return empty("no_runs");

@@ -8,6 +8,7 @@ import type { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYW
 import type { PromptVisibilityRow, VisibilityTotals } from "../visibility";
 import type { ShareEntry } from "../share-of-voice";
 import type { AiAccessView, PageWatchView, PromptResearchView } from "./gtm-types";
+import type { WonLostView } from "../won-lost";
 
 export type * from "./gtm-types";
 
@@ -32,6 +33,8 @@ export type MentionsView = {
   totals: VisibilityTotals;
   share: { entries: ShareEntry[]; total: number };
   prompts: PromptRow[];
+  /** Won and lost per tracked question (#177). Absent when the live read failed; the rest of the view still shows. */
+  wonLost?: WonLostView;
 };
 
 export type AnswersView = { answers: Answer[] };
