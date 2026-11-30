@@ -107,6 +107,7 @@ const onboardingDeps = createRealOnboardingDeps({
   memory: new Memory({ storage, options: { lastMessages: 6 } }),
   agents: onboardingAgents,
   spend: smallCallSpend,
+  projects: projectStore, // C4: the Guide asks for the class and cannot finish without one
   readSite: siteReader(createBriefFromSiteWorkflow(brief, rec) as never),
 });
 const listenerDeps = createRealListenerDeps({ pool, classes }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
