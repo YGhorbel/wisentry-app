@@ -97,6 +97,31 @@ function contract(name: string, make: () => ProjectStore) {
       expect(await s.businessClass(p)).toBe("b2c");
       expect(await s.classEvents(p)).toHaveLength(1);
     });
+    it("C4: a backfill sets the backfill class on a project with none and logs it as a backfill", async () => {
+      const s = make(), p = fresh();
+      await s.claim(p, "u1");
+      expect(await s.backfillClass(p, T(0))).toBe(BACKFILL_CLASS);
+      expect(await s.businessClass(p)).toBe(BACKFILL_CLASS);
+      expect(await s.classEvents(p)).toEqual([{ from: null, to: BACKFILL_CLASS, source: "backfill", packVersion: CLASS_PACKS[BACKFILL_CLASS].version, at: T(0) }]);
+    });
+    it("C4: a backfill never overrides a class the founder set, and logs nothing then", async () => {
+      const s = make(), p = fresh();
+      await s.claim(p, "u1");
+      await s.setClass(p, "b2b", T(0));
+      expect(await s.backfillClass(p, T(1))).toBe("b2b");
+      expect(await s.businessClass(p)).toBe("b2b");
+      expect(await s.classEvents(p)).toHaveLength(1);
+    });
+    it("C4: a second backfill is a no-op, and an unknown project gets null and no row", async () => {
+      const s = make(), p = fresh(), q = fresh();
+      await s.claim(p, "u1");
+      await s.backfillClass(p, T(0));
+      expect(await s.backfillClass(p, T(1))).toBe(BACKFILL_CLASS);
+      expect(await s.classEvents(p)).toHaveLength(1);
+      expect(await s.backfillClass(q, T(0))).toBeNull();
+      expect(await s.owner(q)).toBeUndefined();
+      expect(await s.classEvents(q)).toEqual([]);
+    });
     it("keeps projects apart", async () => {
       const s = make(), a = fresh(), b = fresh();
       await s.claim(a, "u1"); await s.claim(b, "u1");
