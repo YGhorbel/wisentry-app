@@ -22,13 +22,13 @@ describe("widget groups (H26, D8.3)", () => {
     ]);
   });
 
-  it("puts every one of the 33 widgets in exactly one known group", () => {
-    expect(WIDGET_IDS).toHaveLength(33);
+  it("puts every one of the 34 widgets in exactly one known group", () => {
+    expect(WIDGET_IDS).toHaveLength(34);
     for (const id of WIDGET_IDS) {
       const homes = WIDGET_GROUPS.filter((g) => widgetsInGroup(g.id).some((w) => w.id === id));
       expect(homes.map((g) => g.id), id).toEqual([WIDGET_REGISTRY[id].group]);
     }
-    expect(WIDGET_GROUPS.reduce((n, g) => n + widgetsInGroup(g.id).length, 0)).toBe(33);
+    expect(WIDGET_GROUPS.reduce((n, g) => n + widgetsInGroup(g.id).length, 0)).toBe(34);
   });
 
   it("keeps each group between 1 and 15 widgets", () => {
@@ -41,7 +41,7 @@ describe("widget groups (H26, D8.3)", () => {
 
   it("matches the founder grouping", () => {
     const ids = (g: WidgetGroupId) => widgetsInGroup(g).map((w) => w.id);
-    expect(ids("changed")).toEqual(["cross", "emerging", "competitor-changes"]);
+    expect(ids("changed")).toEqual(["cross", "emerging", "competitor-changes", "won-lost"]);
     expect(ids("customers")).toEqual(["persona-cards"]);
     expect(ids("showing-up")).toEqual(["kpis", "landscape", "visibility", "share", "prompt-visibility", "sov-leaderboard"]);
     expect(ids("ai-answers")).toEqual(["sentiment", "sentiment-by-model", "responses", "sentiment-quotes"]);

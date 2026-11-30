@@ -125,6 +125,16 @@ export const WIDGET_REGISTRY = {
     availableFilters: [],
     ...sizes({ w: 4, h: 3 }, { w: 4, h: 4 }, { w: 6, h: 6 }, "list"),
   }),
+  "won-lost": def({
+    id: "won-lost",
+    title: "Won and lost questions",
+    description: "Per tracked question: AI named you, or a competitor instead, and what changed since the last run.",
+    category: "overview",
+    group: "changed",
+    dataRequirements: ["won-lost"],
+    availableFilters: [],
+    ...sizes({ w: 4, h: 3 }, { w: 6, h: 4 }, { w: 8, h: 6 }, "list"),
+  }),
   "persona-cards": def({
     id: "persona-cards",
     title: "Persona cards",
