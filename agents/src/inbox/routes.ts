@@ -2,16 +2,18 @@ import { registerApiRoute } from "@mastra/core/server";
 import { z } from "zod";
 import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
-import { Action, INBOX_ID, type InboxItem, type InboxStatus } from "./schema";
+import { Action, INBOX_ID, type InboxStatus } from "./schema";
 import { decideItem, type InboxDeps } from "./service";
+import { inboxView } from "./view";
 
 const Decide = z.object({ action: Action }).strict();
 const STATUS = new Set<InboxStatus>(["open", "approved", "declined", "expired", "cancelled"]);
 export type InboxRouteDeps = { svc: InboxDeps; internalToken: string; startExplore: (projectId: string) => Promise<{ started: boolean; status: string }> };
 
-const view = (i: InboxItem) => ({ id: i.id, gate: i.gate, detail: i.detail, actions: i.resume.actions, status: i.status, runKind: i.runKind, runId: i.runId, createdAt: i.createdAt, expiresAt: i.expiresAt, ...(i.decidedAt ? { decidedAt: i.decidedAt } : {}) });
-
-/** GET /inbox, POST /inbox/:id/decide, and POST /insights/explore (starts an explore run, which waits for its quote to be approved in the inbox). */
+/**
+ * GET /inbox, POST /inbox/:id/decide, and POST /insights/explore (starts an explore run, which waits for its quote to be approved in the inbox).
+ * #177 item 4: one item per answer. There is no bulk route, and the decide body takes exactly one action for the one id in the path.
+ */
 export function createInboxRoutes(deps: InboxRouteDeps) {
   const identity = (c: { req: { header(n: string): string | undefined } }) => resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), deps.internalToken);
   return [
@@ -19,7 +21,7 @@ export function createInboxRoutes(deps: InboxRouteDeps) {
       const id = identity(c); if (!id) return c.json({ error: "Forbidden" }, 403);
       const status = new URL(c.req.url).searchParams.get("status") ?? undefined;
       if (status && !STATUS.has(status as InboxStatus)) return c.json({ error: "Invalid request" }, 400);
-      try { return c.json({ items: (await deps.svc.inbox.list(id.projectId, status as InboxStatus | undefined)).map(view) }); }
+      try { return c.json({ items: await inboxView(deps.svc, await deps.svc.inbox.list(id.projectId, status as InboxStatus | undefined), id) }); }
       catch (e) { logFailure("inbox.list", e); return c.json({ error: "Unavailable" }, 503); }
     } }),
     registerApiRoute("/inbox/:id/decide", { method: "POST", handler: async (c) => {
