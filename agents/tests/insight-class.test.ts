@@ -12,7 +12,9 @@ import { memoryInsightStore } from "../src/insights/store";
 import { CLASS_TOOLS_KEY, createInsightTools } from "../src/insights/tools";
 import { createInsightWorkflows, type InsightResult, type InsightWorkflowDeps } from "../src/insights/workflows";
 import { buildRegistry } from "../src/registry";
-import { createRunClassResolver, type RunClassResolver } from "../src/registry/classes/run-class";
+import type { RunRecordDeps } from "../src/harness/run-record";
+import { memoryRunStore } from "../src/harness/store-memory";
+import { createRunClassResolver, packRefFor, type RunClassResolver } from "../src/registry/classes/run-class";
 import type { BusinessClass } from "../src/registry/classes/schema";
 import { NARROW_PACKS, classReader } from "./helpers/class-packs";
 import { ctxFor, rid, scriptedJudge } from "./helpers/insight-fakes";
@@ -61,7 +63,7 @@ describe("runMode tools", () => {
   });
 });
 
-async function explore(classes: RunClassResolver, p: string) {
+async function explore(classes: RunClassResolver, p: string, o: { rec?: RunRecordDeps; beforeResume?: () => void } = {}) {
   const a = fakeAgent();
   const ledger = memoryLedgerStore(), insights = memoryInsightStore();
   const deps: InsightWorkflowDeps = {
@@ -71,9 +73,10 @@ async function explore(classes: RunClassResolver, p: string) {
     caps: () => ({ itemCap: 150, maxClusters: 8, budget: { ...DEFAULT_BUDGET } }),
     classes, runType: "internal_test",
   };
-  const mastra = new Mastra({ workflows: { insightExplore: createInsightWorkflows(deps).insightExplore }, storage: new InMemoryStore() });
+  const mastra = new Mastra({ workflows: { insightExplore: createInsightWorkflows(deps, o.rec).insightExplore }, storage: new InMemoryStore() });
   const wf = await mastra.getWorkflow("insightExplore").createRun();
   expect((await wf.start({ inputData: { projectId: p } })).status).toBe("suspended");
+  o.beforeResume?.();
   const r = await wf.resume({ step: "quote", resumeData: { approve: true } });
   if (r.status !== "success") throw new Error(`workflow ${r.status}`);
   return { a, result: (r as { result: InsightResult }).result, insights };
@@ -101,6 +104,24 @@ describe("explore class filter", () => {
     expect(a.generate).not.toHaveBeenCalled();
     expect(result).toMatchObject({ status: "cancelled", stopReason: "not_in_pack", calls: 0 });
     expect((await insights.getRun(p, result.runId))?.status).toBe("cancelled");
+  });
+  it("C4: a run approved after a class change keeps the pack ref it started under", async () => {
+    const p = `test-insight-class-${rid()}`;
+    const classes: Record<string, BusinessClass | null> = { [p]: "b2b" };
+    const projects = classReader(classes);
+    const store = memoryRunStore();
+    const rec: RunRecordDeps = { store, clock: () => NOW, packRef: (id, kind) => packRefFor({ projects }, id, kind, NARROW_PACKS) };
+    const resolve = createRunClassResolver({ projects, entries: registry, packs: NARROW_PACKS });
+    const { a, result } = await explore(resolve, p, { rec, beforeResume: () => { classes[p] = "b2c"; } });
+    expect(optsOf(a).activeTools).toEqual(["searchEvidence", "getBrief"]); // b2b's tools, not b2c's
+    expect(result.counts["not_in_pack@getSignals"]).toBe(1);
+  });
+  it("C4: without a stored ref (no run record) the run reads the class as it is now", async () => {
+    const p = `test-insight-class-${rid()}`;
+    const classes: Record<string, BusinessClass | null> = { [p]: "b2b" };
+    const resolve = createRunClassResolver({ projects: classReader(classes), entries: registry, packs: NARROW_PACKS });
+    const { a } = await explore(resolve, p, { beforeResume: () => { classes[p] = "b2c"; } });
+    expect(optsOf(a).activeTools).toEqual(["searchEvidence", "getSignals", "getBrief"]);
   });
   it("a class read that fails fails the run with no model call (fail closed)", async () => {
     const p = `test-insight-class-${rid()}`;
