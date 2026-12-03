@@ -57,4 +57,8 @@ describe("inbox routes", () => {
     expect(await m.call("POST", "/insights/explore", { body: { projectId: "proj-evil" } })).toMatchObject({ status: 202, body: { started: true } });
     expect(m.startExplore).toHaveBeenCalledWith("proj-a");
   });
+  it("C4: without startExplore (insight modes off) the inbox routes stay and /insights/explore is not registered", () => {
+    const routes = createInboxRoutes({ svc: { inbox: memoryInboxStore(), insights: memoryInsightStore(), spend: memorySpendStore(), caps: { projectUsd: 5, totalUsd: 50 }, clock: () => T0, resumeWorkflow: async () => {} }, internalToken: token }) as unknown as Route[];
+    expect(routes.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /inbox", "POST /inbox/:id/decide"]);
+  });
 });

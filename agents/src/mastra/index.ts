@@ -38,6 +38,8 @@ import { pgRunStore } from "../harness/store-pg";
 import { pgDecisionLogStore } from "../decisions/store-pg";
 import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
+import { classChangeHook, createClassChangeRoutes, type ClassChangeDeps } from "../projects/class-change";
+import { pgInsightStore } from "../insights/store-pg";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
 import { pgInboxStore } from "../inbox/store";
@@ -138,16 +140,20 @@ if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibil
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
 
 // The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
-const inboxRoutes = insightDeps
-  ? createInboxRoutes({
-      internalToken: config.internalToken,
-      svc: {
-        inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
-        resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
-      },
-      startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
-    })
-  : [];
+// C4: the inbox is mounted also with the insight modes off, since a class change (POST /projects/class) waits for its approval there.
+const classChangeDeps: ClassChangeDeps = { projects: projectStore, inbox: inboxStore, onboardingActive: classGate.onboardingActive, clock: () => new Date() };
+const inboxRoutes = [
+  ...createInboxRoutes({
+    internalToken: config.internalToken,
+    svc: {
+      inbox: inboxStore, insights: insightDeps?.insights ?? pgInsightStore(pool), spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
+      resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
+      classChange: classChangeHook(classChangeDeps),
+    },
+    ...(insightDeps ? { startExplore: async (projectId: string) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; } } : {}),
+  }),
+  ...createClassChangeRoutes({ deps: classChangeDeps, internalToken: config.internalToken }),
+];
 if (insightDeps) startInboxReaper({ inbox: inboxStore, insights: insightDeps.insights, clock: () => new Date() });
 let mastraRef: Mastra | undefined;
 

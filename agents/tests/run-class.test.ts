@@ -100,7 +100,7 @@ describe("createRunClassResolver", () => {
   });
 
   it("a class read that throws rejects (fail closed, never the full registry)", async () => {
-    const r = createRunClassResolver({ projects: { async businessClass() { throw new Error("db down"); } }, entries: registry });
+    const r = createRunClassResolver({ projects: { async businessClass() { throw new Error("db down"); }, async backfillClass() { throw new Error("db down"); } }, entries: registry });
     await expect(r("p", "dev")).rejects.toThrow("db down");
   });
 
