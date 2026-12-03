@@ -59,6 +59,7 @@ export async function planRun(deps: VisRunDeps, projectId: string): Promise<Plan
   if (!brand) return refuse("no_brand");
   const resolved = deps.resolveTargets(settings.engines, deps.runType);
   // C3: only the targets the project's class pack allows. A failed class read throws (fail closed, never every engine).
+  // C5: a visibility run plans once and never resumes, so it reads the class as it is now (no pack ref); a change applies from the next run.
   const rc = deps.classes ? await deps.classes(projectId, deps.runType) : undefined;
   const pack = rc ? keepAllowed(resolved.targets, (t) => t.id, rc.allowed) : { kept: resolved.targets, dropped: 0 };
   const targets = pack.kept;

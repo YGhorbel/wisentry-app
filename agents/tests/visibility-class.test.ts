@@ -70,6 +70,18 @@ describe("visibility class filter", () => {
     expect(await store.readAnswers(p, { fromDay: "2026-11-01", limit: 50 })).toHaveLength(0);
   });
 
+  it("C5: each run reads the class as it is at start, with no stored pack ref, so a class change applies from the next run", async () => {
+    const { p, deps } = await setup("b2c", "internal_test");
+    const map: Record<string, BusinessClass | null> = { [p]: "b2c" };
+    const inner = createRunClassResolver({ projects: classReader(map), entries: registry, packs: NARROW_PACKS });
+    const calls: unknown[][] = [];
+    const d: VisRunDeps = { ...deps, classes: (...a) => { calls.push(a); return inner(...a); } };
+    expect((await planRun(d, p)).jobs.map((j) => j.target.id)).toEqual(["openai", "anthropic"]);
+    map[p] = "b2b";
+    expect((await planRun(d, p)).jobs.map((j) => j.target.id)).toEqual(["anthropic"]);
+    expect(calls).toEqual([[p, "internal_test"], [p, "internal_test"]]);
+  });
+
   it("a class read that fails rejects the plan (fail closed)", async () => {
     const { p, deps } = await setup("b2b", "internal_test");
     await expect(planRun({ ...deps, classes: async () => { throw new Error("db down"); } }, p)).rejects.toThrow("db down");
