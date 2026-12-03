@@ -2,6 +2,7 @@ import { registerApiRoute } from "@mastra/core/server";
 import { z } from "zod";
 import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
+import type { BriefStore } from "../brief/service";
 import type { InboxStore } from "../inbox/store";
 import { BUSINESS_CLASSES, type BusinessClass } from "../registry/classes";
 import { dayOf } from "../spend/store";
@@ -15,8 +16,10 @@ import type { ProjectStore } from "./store";
  */
 export const CLASS_CHANGE_RUN_KIND = "class_change";
 export type ClassChangeDeps = {
-  projects: Pick<ProjectStore, "businessClass" | "setClass" | "classEvents">;
+  projects: Pick<ProjectStore, "businessClass" | "setClass" | "classEvents" | "briefRerunFrom">;
   inbox: InboxStore;
+  /** C5: the Brief version an approved change marks for a re-run (a flag only, no model call). */
+  briefs: Pick<BriefStore, "latestVersion">;
   /** True while onboarding is open: the class is then set by the Guide's confirm_class, not here. */
   onboardingActive: (projectId: string) => Promise<boolean>;
   clock: () => Date;
@@ -69,11 +72,21 @@ export type ClassChangeHook = {
   allowed(projectId: string, now: Date): Promise<boolean>;
   apply(projectId: string, to: BusinessClass, now: Date): Promise<void>;
 };
-export function classChangeHook(d: Pick<ClassChangeDeps, "projects">): ClassChangeHook {
+export function classChangeHook(d: Pick<ClassChangeDeps, "projects" | "briefs">): ClassChangeHook {
   return {
     allowed: async (p, now) => !(await changedToday(d.projects, p, now)),
-    async apply(p, to, now) { if (!(await d.projects.setClass(p, to, now))) throw new Error("class change: no project"); },
+    async apply(p, to, now) {
+      // C5: the class and the Brief re-run mark land in one write, so an approval never changes one without the other.
+      const briefRerunFrom = await d.briefs.latestVersion(p);
+      if (!(await d.projects.setClass(p, to, now, { briefRerunFrom }))) throw new Error("class change: no project");
+    },
   };
+}
+
+/** C5: true when an approved class change marked the Brief and no newer Brief version exists yet. A new Brief clears it, no write needed. */
+export async function briefNeedsRerun(d: Pick<ClassChangeDeps, "projects" | "briefs">, projectId: string): Promise<boolean> {
+  const from = await d.projects.briefRerunFrom(projectId);
+  return from !== null && (await d.briefs.latestVersion(projectId)) <= from;
 }
 
 const Body = z.object({ class: z.enum(BUSINESS_CLASSES) }).strict();

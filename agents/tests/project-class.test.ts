@@ -41,6 +41,13 @@ describe("migration 0041", () => {
   });
 });
 
+describe("migration 0042", () => {
+  const sql42 = readFileSync(new URL("../migrations/0042_brief_rerun.sql", import.meta.url), "utf8");
+  it("adds a nullable brief_rerun_from to projects: a Brief version number, no text", () => {
+    expect(sql42).toMatch(/ALTER TABLE app\.projects ADD COLUMN IF NOT EXISTS brief_rerun_from integer NULL CHECK \(brief_rerun_from >= 0\);/);
+  });
+});
+
 describe("packRef", () => {
   it("names the class and its shipped pack version", () => {
     expect(packRef("b2c")).toBe(`b2c@${CLASS_PACKS.b2c.version}`);
@@ -121,6 +128,20 @@ function contract(name: string, make: () => ProjectStore) {
       expect(await s.backfillClass(q, T(0))).toBeNull();
       expect(await s.owner(q)).toBeUndefined();
       expect(await s.classEvents(q)).toEqual([]);
+    });
+    it("C5: a change can mark the Brief for a re-run, with the Brief version it was on; a set without it keeps the mark", async () => {
+      const s = make(), p = fresh();
+      await s.claim(p, "u1");
+      expect(await s.briefRerunFrom(p)).toBeNull();
+      await s.setClass(p, "b2c", T(0));
+      expect(await s.briefRerunFrom(p)).toBeNull();
+      await s.setClass(p, "b2b", T(1), { briefRerunFrom: 3 });
+      expect(await s.briefRerunFrom(p)).toBe(3);
+      await s.setClass(p, "b2b", T(2));
+      expect(await s.briefRerunFrom(p)).toBe(3);
+      expect(await s.briefRerunFrom(fresh())).toBeNull();
+      await expect(s.setClass(p, "b2c", T(3), { briefRerunFrom: -1 })).rejects.toThrow("bad brief version");
+      expect(await s.businessClass(p)).toBe("b2b");
     });
     it("keeps projects apart", async () => {
       const s = make(), a = fresh(), b = fresh();

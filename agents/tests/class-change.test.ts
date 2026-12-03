@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { decideItem, type InboxDeps } from "../src/inbox/service";
 import { memoryInboxStore } from "../src/inbox/store";
 import { memoryInsightStore } from "../src/insights/store";
-import { CLASS_CHANGE_RUN_KIND, MAX_CLASS_REQUESTS_PER_DAY, classChangeHook, createClassChangeRoutes, requestClassChange, type ClassChangeDeps } from "../src/projects/class-change";
+import { emptyBrief } from "../src/brief/schema";
+import { memoryBriefStore } from "../src/brief/service";
+import { CLASS_CHANGE_RUN_KIND, MAX_CLASS_REQUESTS_PER_DAY, briefNeedsRerun, classChangeHook, createClassChangeRoutes, requestClassChange, type ClassChangeDeps } from "../src/projects/class-change";
 import { START_ROUTES } from "../src/projects/access";
 import { memoryProjectStore } from "../src/projects/store";
 import type { BusinessClass } from "../src/registry/classes";
@@ -13,15 +15,15 @@ const token = "t".repeat(32);
 const DAY1 = new Date("2026-11-19T09:00:00Z"), DAY1_LATE = new Date("2026-11-19T23:59:00Z"), DAY2 = new Date("2026-11-20T00:01:00Z");
 
 async function mk(o: { cls?: BusinessClass | null; onboarding?: boolean } = {}) {
-  const projects = memoryProjectStore(), inbox = memoryInboxStore();
+  const projects = memoryProjectStore(), inbox = memoryInboxStore(), briefs = memoryBriefStore();
   await projects.claim("proj-a", "alice");
   if (o.cls !== null) await projects.setClass("proj-a", o.cls ?? "b2c", new Date("2026-11-01T00:00:00Z"));
   let now = DAY1;
   const clock = () => now;
-  const d: ClassChangeDeps = { projects, inbox, onboardingActive: async () => !!o.onboarding, clock };
+  const d: ClassChangeDeps = { projects, inbox, briefs, onboardingActive: async () => !!o.onboarding, clock };
   const svc: InboxDeps = { inbox, insights: memoryInsightStore(), spend: memorySpendStore(), caps: { projectUsd: 5, totalUsd: 50 }, clock, resumeWorkflow: vi.fn(async () => {}), classChange: classChangeHook(d) };
   const decide = (id: string, action: "approve" | "decline") => decideItem(svc, { projectId: "proj-a", userId: "alice", id, action });
-  return { projects, inbox, d, svc, decide, at: (t: Date) => { now = t; } };
+  return { projects, inbox, briefs, d, svc, decide, at: (t: Date) => { now = t; } };
 }
 const changes = async (m: Awaited<ReturnType<typeof mk>>) => (await m.projects.classEvents("proj-a")).filter((e) => e.source === "founder_changed");
 
@@ -89,6 +91,32 @@ describe("deciding a class change", () => {
     expect(await m.decide(r.itemId, "approve")).toEqual({ ok: true, status: "approved" });
     expect(await m.projects.businessClass("proj-a")).toBe("b2b");
     expect(await changes(m)).toEqual([expect.objectContaining({ from: "b2c", to: "b2b", source: "founder_changed", at: DAY1 })]);
+  });
+  it("C5: approve marks the Brief as needing a re-run until a newer Brief version lands; no model call", async () => {
+    const m = await mk();
+    await m.briefs.insert({ ...emptyBrief({ projectId: "proj-a", createdBy: "site" }), version: 1 });
+    expect(await briefNeedsRerun(m.d, "proj-a")).toBe(false);
+    const r = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    if (!r.ok) throw new Error(r.error);
+    expect(await briefNeedsRerun(m.d, "proj-a")).toBe(false); // asked, not approved yet
+    await m.decide(r.itemId, "approve");
+    expect(await m.projects.briefRerunFrom("proj-a")).toBe(1);
+    expect(await briefNeedsRerun(m.d, "proj-a")).toBe(true);
+    await m.briefs.insert({ ...emptyBrief({ projectId: "proj-a", createdBy: "site" }), version: 2 });
+    expect(await briefNeedsRerun(m.d, "proj-a")).toBe(false);
+  });
+  it("C5: a project with no Brief yet is marked from version 0, and a decline marks nothing", async () => {
+    const m = await mk();
+    const r = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    if (!r.ok) throw new Error(r.error);
+    await m.decide(r.itemId, "decline");
+    expect(await briefNeedsRerun(m.d, "proj-a")).toBe(false);
+    m.at(DAY2);
+    const r2 = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    if (!r2.ok) throw new Error(r2.error);
+    await m.decide(r2.itemId, "approve");
+    expect(await m.projects.briefRerunFrom("proj-a")).toBe(0);
+    expect(await briefNeedsRerun(m.d, "proj-a")).toBe(true);
   });
   it("decline changes nothing", async () => {
     const m = await mk();

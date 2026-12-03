@@ -6,6 +6,14 @@ export type ConsentKind = "privacy";
 export type ClassEventSource = "backfill" | "founder_confirmed" | "founder_changed";
 export type ClassEvent = { from: BusinessClass | null; to: BusinessClass; source: ClassEventSource; packVersion: number; at: Date };
 export type ProjectSite = { siteUrl?: string; gscProperty?: string };
+/** C5: `briefRerunFrom` marks the Brief for a re-run in the same write as the class (a Brief version, an integer >= 0). */
+export type SetClassOptions = { briefRerunFrom?: number };
+const rerunFrom = (o?: SetClassOptions): number | null => {
+  const v = o?.briefRerunFrom;
+  if (v === undefined) return null;
+  if (!Number.isInteger(v) || v < 0) throw new Error("bad brief version");
+  return v;
+};
 export interface ProjectStore {
   /** The stored site and Search Console property (fields undefined when unset or the project is unknown). */
   site(projectId: string): Promise<ProjectSite>;
@@ -18,7 +26,9 @@ export interface ProjectStore {
    * Sets the one class of the project and writes one `project_class_events` row, also when the class does not change. Throws
    * "unknown business class" (without the value) for anything else. Returns null when the project does not exist, and the old class otherwise.
    */
-  setClass(projectId: string, cls: BusinessClass, now: Date): Promise<{ from: BusinessClass | null; to: BusinessClass } | null>;
+  setClass(projectId: string, cls: BusinessClass, now: Date, o?: SetClassOptions): Promise<{ from: BusinessClass | null; to: BusinessClass } | null>;
+  /** C5 (0042): the Brief version the project was on when an approved class change marked it for a re-run, or null (never marked, unknown). */
+  briefRerunFrom(projectId: string): Promise<number | null>;
   /**
    * C4 (Q13): sets the backfill class only where none is stored yet and logs it as `backfill`, in one statement. A class the founder set is
    * never overridden. Returns the class stored after the call, or null when the project does not exist.
@@ -45,7 +55,7 @@ function knownClass(cls: unknown): BusinessClass {
  * statement sees the same snapshot); no row means an unknown project, and then nothing is updated or logged.
  */
 const SET_CLASS_SQL = `WITH old AS (SELECT business_class FROM app.projects WHERE id = $1 FOR UPDATE),
-  upd AS (UPDATE app.projects SET business_class = $2 WHERE id = $1 AND EXISTS (SELECT 1 FROM old) RETURNING id)
+  upd AS (UPDATE app.projects SET business_class = $2, brief_rerun_from = COALESCE($5::integer, brief_rerun_from) WHERE id = $1 AND EXISTS (SELECT 1 FROM old) RETURNING id)
   INSERT INTO app.project_class_events (project_id, from_class, to_class, source, pack_version, at)
     SELECT upd.id, old.business_class, $2, CASE WHEN old.business_class IS NULL THEN 'founder_confirmed' ELSE 'founder_changed' END, $3, $4 FROM old, upd
   RETURNING from_class`;
@@ -62,6 +72,7 @@ export function memoryProjectStore(): ProjectStore {
   const consents = new Map<string, { withdrawn: boolean }>();
   const classes = new Map<string, BusinessClass>();
   const events = new Map<string, ClassEvent[]>();
+  const reruns = new Map<string, number>();
   const key = (u: string, k: string, v: string) => `${u}\0${k}\0${v}`;
   return {
     async owner(p) { return owners.get(p); },
@@ -75,14 +86,17 @@ export function memoryProjectStore(): ProjectStore {
       return true;
     },
     async businessClass(p) { return classOrNull(classes.get(p)); },
-    async setClass(p, cls, now) {
+    async setClass(p, cls, now, o) {
       const to = knownClass(cls);
+      const rerun = rerunFrom(o);
       if (!owners.has(p)) return null;
+      if (rerun !== null) reruns.set(p, rerun);
       const from = classes.get(p) ?? null;
       classes.set(p, to);
       events.set(p, [...(events.get(p) ?? []), { from, to, source: from === null ? "founder_confirmed" : "founder_changed", packVersion: CLASS_PACKS[to].version, at: now }]);
       return { from, to };
     },
+    async briefRerunFrom(p) { return reruns.get(p) ?? null; },
     async backfillClass(p, now) {
       if (!owners.has(p)) return null;
       const cur = classes.get(p);
@@ -117,10 +131,14 @@ export function pgProjectStore(pool: pg.Pool): ProjectStore {
       const r = await pool.query("SELECT business_class FROM app.projects WHERE id = $1", [p]);
       return classOrNull(r.rows[0]?.business_class);
     },
-    async setClass(p, cls, now) {
+    async setClass(p, cls, now, o) {
       const to = knownClass(cls);
-      const r = await pool.query(SET_CLASS_SQL, [p, to, CLASS_PACKS[to].version, now]);
+      const r = await pool.query(SET_CLASS_SQL, [p, to, CLASS_PACKS[to].version, now, rerunFrom(o)]);
       return r.rows[0] ? { from: classOrNull(r.rows[0].from_class), to } : null;
+    },
+    async briefRerunFrom(p) {
+      const v = (await pool.query("SELECT brief_rerun_from FROM app.projects WHERE id = $1", [p])).rows[0]?.brief_rerun_from;
+      return typeof v === "number" ? v : null;
     },
     async backfillClass(p, now) {
       const r = await pool.query(BACKFILL_SQL, [p, BACKFILL_CLASS, CLASS_PACKS[BACKFILL_CLASS].version, now]);
