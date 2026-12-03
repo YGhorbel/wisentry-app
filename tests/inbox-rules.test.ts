@@ -22,7 +22,7 @@ describe("each action names what it will run (verb, target, scope)", () => {
   it("a cap names the amount stored on the item and how long the raise lasts", () => {
     expect(actionPlan(DAY, "raise_limit")).toEqual({ verb: "Raise", target: "this project's daily limit by $1.00", scope: "today (UTC) only" });
     expect(actionPlan(DAY, "wait")).toEqual({ verb: "Keep", target: "this project's daily limit", scope: "runs start again at 00:00 UTC" });
-    expect(actionPlan({ ...DAY, detail: { reason: "total_day_cap" }, actions: ["wait"] }, "wait")!.target).toBe("the overall daily limit");
+    expect(actionPlan({ ...DAY, detail: { reason: "total_day_cap" } }, "wait")!.target).toBe("the overall daily limit");
     expect(actionPlan(MONTH, "raise_limit")).toEqual({ verb: "Raise", target: "this project's monthly limit by $5.00", scope: "this month, never above the overall limit" });
     expect(actionPlan(MONTH, "wait")!.scope).toBe("runs start again on the 1st (UTC)");
     expect(actionPlan({ ...MONTH, detail: { reason: "monthly_cap" } }, "raise_limit")!.target).toBe("this project's monthly limit by the set amount");
