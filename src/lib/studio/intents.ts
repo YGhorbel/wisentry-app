@@ -99,14 +99,15 @@ const overlap = (tokens: readonly string[], id: WidgetId): number =>
 /**
  * The `n` closest widgets for a question (#159 section 5): the matched intent's widget and widgets sharing words with the question
  * first (most shared words first), then widgets in the same group as the best one, then the showable widgets, then registry order.
- * Always `n` distinct ids (when `n` is at most 33). The caller labels any id outside `STUDIO_SHOWABLE` "Opens in dashboard".
+ * Always `n` distinct ids (when `n` is at most the number allowed). The caller labels any id outside `STUDIO_SHOWABLE` "Opens in dashboard".
+ * C5: `allowed` (the project's class view) drops every widget outside it; without it nothing is dropped.
  */
-export function closest(text: string, n = 3): WidgetId[] {
+export function closest(text: string, n = 3, allowed?: ReadonlySet<string>): WidgetId[] {
   if (n <= 0) return [];
   const tokens = words(text);
   const out: WidgetId[] = [];
   const add = (id: WidgetId) => {
-    if (out.length < n && !out.includes(id)) out.push(id);
+    if (out.length < n && !out.includes(id) && (!allowed || allowed.has(id))) out.push(id);
   };
   const matched = matchIntent(text);
   if (matched) add(matched.widgetId);
