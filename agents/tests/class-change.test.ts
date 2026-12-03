@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decideItem, type InboxDeps } from "../src/inbox/service";
 import { memoryInboxStore } from "../src/inbox/store";
 import { memoryInsightStore } from "../src/insights/store";
-import { CLASS_CHANGE_RUN_KIND, classChangeHook, createClassChangeRoutes, requestClassChange, type ClassChangeDeps } from "../src/projects/class-change";
+import { CLASS_CHANGE_RUN_KIND, MAX_CLASS_REQUESTS_PER_DAY, classChangeHook, createClassChangeRoutes, requestClassChange, type ClassChangeDeps } from "../src/projects/class-change";
 import { START_ROUTES } from "../src/projects/access";
 import { memoryProjectStore } from "../src/projects/store";
 import type { BusinessClass } from "../src/registry/classes";
@@ -44,6 +44,35 @@ describe("requestClassChange", () => {
     expect(await requestClassChange(m.d, { projectId: "proj-a", to: "b2b2c" })).toEqual({ ok: false, error: "daily_limit" });
     m.at(DAY2);
     expect((await requestClassChange(m.d, { projectId: "proj-a", to: "b2b2c" })).ok).toBe(true);
+  });
+  it("a declined request does not use up the day: only an open or approved one counts (C5 4c)", async () => {
+    const m = await mk();
+    const first = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    if (!first.ok) throw new Error(first.error);
+    expect(await m.decide(first.itemId, "decline")).toEqual({ ok: true, status: "declined" });
+    m.at(DAY1_LATE);
+    const second = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b2c" });
+    if (!second.ok) throw new Error(second.error);
+    expect(second.itemId).not.toBe(first.itemId);
+    expect(await m.inbox.get("proj-a", second.itemId)).toMatchObject({ status: "open", runId: "class-change:2026-11-19:2", detail: { to: "b2b2c" } });
+    // the second one is open, so a third the same day is the limit
+    expect(await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" })).toEqual({ ok: false, error: "daily_limit" });
+    expect(await m.decide(second.itemId, "approve")).toEqual({ ok: true, status: "approved" });
+    // approved today: still the limit, even once that item is no longer open
+    expect(await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" })).toEqual({ ok: false, error: "daily_limit" });
+  });
+  it("an expired or cancelled request does not count either, and declines are capped per day", async () => {
+    const m = await mk();
+    const first = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    if (!first.ok) throw new Error(first.error);
+    await m.inbox.decide("proj-a", first.itemId, "cancelled", "system", DAY1);
+    let last = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    for (let i = 0; i < 10 && last.ok; i++) {
+      await m.decide(last.itemId, "decline");
+      last = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b" });
+    }
+    expect(last).toEqual({ ok: false, error: "daily_limit" });
+    expect((await m.inbox.list("proj-a")).length).toBe(MAX_CLASS_REQUESTS_PER_DAY);
   });
   it("refuses when the class already changed today", async () => {
     const m = await mk();

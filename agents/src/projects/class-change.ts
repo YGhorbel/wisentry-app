@@ -9,7 +9,7 @@ import type { ProjectStore } from "./store";
 
 /**
  * C4 of ADR #179: after onboarding, the founder may change the project's class at most once per UTC day, and only through the
- * `brief_change` inbox gate. A request opens one item per project and UTC day (ids and enums only); approving it calls `setClass`, which
+ * `brief_change` inbox gate. A request opens one live item per project and UTC day (ids and enums only; a declined one frees the day); approving it calls `setClass`, which
  * logs `founder_changed`, and the decided item is the decision-log row. Data is kept, caps are not reset, and open runs finish under the
  * pack ref they started with (app.runs.pack_ref).
  */
@@ -30,7 +30,20 @@ export async function changedToday(projects: ClassChangeDeps["projects"], projec
   return (await projects.classEvents(projectId)).some((e) => e.source === "founder_changed" && dayOf(e.at) === day);
 }
 
-/** Opens the approval for a class change. One request per project and UTC day: a second one (decided or not) is the daily limit. */
+/**
+ * How many requests one project may open on one UTC day. Only an open or approved request uses up the day (C5 4c): a declined, cancelled
+ * or expired one does not, so the founder can ask again. This cap only bounds how many declined items one day can pile up.
+ */
+export const MAX_CLASS_REQUESTS_PER_DAY = 5;
+/** The inbox run id of the day's nth request: the first keeps the C4 id, later ones add the count. */
+const requestRunId = (day: string, n: number) => (n === 1 ? `class-change:${day}` : `class-change:${day}:${n}`);
+const COUNTS: ReadonlySet<string> = new Set(["open", "approved"]);
+
+/**
+ * Opens the approval for a class change. One live request per project and UTC day: while one is open, or once one was approved (or the
+ * class changed today another way), a second one is the daily limit. It walks the day's run ids through the inbox's idempotent `open`, so
+ * two requests at once land on the same id and only one is created.
+ */
 export async function requestClassChange(d: ClassChangeDeps, a: { projectId: string; to: BusinessClass }): Promise<ClassChangeResult> {
   const now = d.clock();
   if (await d.onboardingActive(a.projectId)) return { ok: false, error: "onboarding" };
@@ -38,11 +51,17 @@ export async function requestClassChange(d: ClassChangeDeps, a: { projectId: str
   if (!from) return { ok: false, error: "no_class" };
   if (from === a.to) return { ok: false, error: "same_class" };
   if (await changedToday(d.projects, a.projectId, now)) return { ok: false, error: "daily_limit" };
-  const r = await d.inbox.open({
-    projectId: a.projectId, gate: "brief_change", runKind: CLASS_CHANGE_RUN_KIND, runId: `class-change:${dayOf(now)}`, now,
-    detail: { kind: "class_change", from, to: a.to }, resume: { kind: "none", actions: ["approve", "decline"] },
-  });
-  return r.created ? { ok: true, itemId: r.id } : { ok: false, error: "daily_limit" };
+  const day = dayOf(now);
+  for (let n = 1; n <= MAX_CLASS_REQUESTS_PER_DAY; n++) {
+    const r = await d.inbox.open({
+      projectId: a.projectId, gate: "brief_change", runKind: CLASS_CHANGE_RUN_KIND, runId: requestRunId(day, n), now,
+      detail: { kind: "class_change", from, to: a.to }, resume: { kind: "none", actions: ["approve", "decline"] },
+    });
+    if (r.created) return { ok: true, itemId: r.id };
+    const prior = await d.inbox.get(a.projectId, r.id);
+    if (!prior || COUNTS.has(prior.status)) return { ok: false, error: "daily_limit" };
+  }
+  return { ok: false, error: "daily_limit" };
 }
 
 /** What `decideItem` calls for an approved class change item: the day limit is checked again at decision time. */
