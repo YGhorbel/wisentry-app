@@ -85,7 +85,7 @@ describe("closest (H26, #159 section 5)", () => {
 
   it("then falls back to the showable widgets", () => {
     expect(closest("who buys", 3)).toEqual(["persona-cards", "share", "visibility"]);
-    expect(closest("write me a poem", 3)).toEqual([...STUDIO_SHOWABLE]);
+    expect(closest("write me a poem", 3)).toEqual(STUDIO_SHOWABLE.slice(0, 3));
   });
 
   it("never returns more than asked", () => {

@@ -6,10 +6,12 @@ import { Button } from "@/components/shadcn/button";
 import { WIDGET_REGISTRY, widgetsInGroup, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { isShowable } from "@/lib/studio/showable";
 import { PanelItemSchema, SentimentDataSchema, ShareDataSchema, VisibilityDataSchema, type PanelItem } from "@/lib/studio";
+import { CompetitorChangesDataSchema } from "@/lib/studio/competitor-changes";
 import { Suggestions } from "./AnswerStates";
 import type { AskedPart } from "./ask-client";
 import { PinControl } from "./PinControl";
 import { SampleBadge } from "./SampleBadge";
+import { CompetitorChangesList } from "./CompetitorChangesList";
 import { WhatChanged } from "./WhatChanged";
 
 /** A renderer strictly parses its widget's data and draws it, or returns null when the data is not a shape it can draw. */
@@ -71,6 +73,7 @@ export const PANEL_RENDERERS: Partial<Record<WidgetId, Renderer>> = {
       </div>
     );
   }),
+  "competitor-changes": renderer(CompetitorChangesDataSchema, (d) => <CompetitorChangesList data={d} />),
 };
 
 /**
