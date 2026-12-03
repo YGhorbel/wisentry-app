@@ -66,11 +66,23 @@ describe("H2 run record", () => {
     expect(row?.finishedAt).toEqual(T0);
   });
 
-  it("C3: writes the project's class pack ref at start; a null class writes b2c@1; a resume keeps the first ref", async () => {
+  it("C4: the pack ref reader gets the run kind; an undefined ref writes the row without one", async () => {
+    const store = memoryRunStore();
+    const packRef = vi.fn(async () => undefined);
+    const m = mastraFor(planted({ store, clock: () => T0, packRef }));
+    const run = await m.getWorkflow("plantedRun").createRun();
+    await run.start({ inputData: { projectId: "p1" } });
+    expect(packRef).toHaveBeenCalledWith("p1", "planted");
+    const row = await store.get("p1", run.runId);
+    expect(row?.status).toBe("success");
+    expect(row?.packRef).toBeUndefined();
+  });
+
+  it("C3: writes the project's class pack ref at start; a null class is backfilled and writes b2c@1; a resume keeps the first ref", async () => {
     const store = memoryRunStore();
     const classes: Record<string, BusinessClass | null> = { pb: "b2b", pn: null };
     const projects = classReader(classes);
-    const rec: RunRecordDeps = { store, clock: () => T0, packRef: (p) => packRefFor(projects, p) };
+    const rec: RunRecordDeps = { store, clock: () => T0, packRef: (p, kind) => packRefFor({ projects }, p, kind) };
     const m = mastraFor(planted(rec, { gate: true }));
     const b = await m.getWorkflow("plantedRun").createRun();
     await b.start({ inputData: { projectId: "pb" } });
