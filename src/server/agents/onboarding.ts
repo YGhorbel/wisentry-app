@@ -19,6 +19,8 @@ export const TurnBody = z.union([
   z.object({ continue: z.literal(true) }).strict(),
   z.object({ edit: z.object({ field: Field, value: z.union([text, list]) }).strict() }).strict(),
   z.object({ action: z.enum(["confirm_site", "reject_site", "skip"]) }).strict(),
+  // C4: the founder confirms the project's business class from the Guide's chips. The agents server stores it; the model never sets it.
+  z.object({ action: z.literal("confirm_class"), class: z.enum(["b2c", "b2b", "b2b2c"]) }).strict(),
 ]);
 export const EditBody = z.object({ edit: z.object({ field: Field, value: z.union([text, list]) }).strict() }).strict();
 
