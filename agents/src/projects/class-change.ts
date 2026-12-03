@@ -4,7 +4,7 @@ import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
 import type { BriefStore } from "../brief/service";
 import type { InboxStore } from "../inbox/store";
-import { BUSINESS_CLASSES, type BusinessClass } from "../registry/classes";
+import { BACKFILL_CLASS, BUSINESS_CLASSES, CLASS_PACKS, packRef, type BusinessClass, type ClassPack } from "../registry/classes";
 import { dayOf } from "../spend/store";
 import type { ProjectStore } from "./store";
 
@@ -89,11 +89,38 @@ export async function briefNeedsRerun(d: Pick<ClassChangeDeps, "projects" | "bri
   return from !== null && (await d.briefs.latestVersion(projectId)) <= from;
 }
 
+/**
+ * C5: what Studio and Next show for the project's class, ids only (the label copy lives in Next). It reads the stored class and never
+ * backfills, since a read must not write: a null class (onboarding, or a project not yet backfilled) gets the backfill class's view, which
+ * is what its runs get, with `class` and `packRef` null. Next only narrows its view with this; the agents side enforces the pack.
+ */
+export type ClassView = {
+  class: BusinessClass | null; packRef: string | null; audienceNoun: ClassPack["labels"]["audienceNoun"];
+  widgets: string[]; chips: string[]; briefRerun: boolean;
+};
+export async function classView(d: Pick<ClassChangeDeps, "projects" | "briefs">, projectId: string,
+  packs: Record<BusinessClass, ClassPack> = CLASS_PACKS): Promise<ClassView> {
+  const cls = await d.projects.businessClass(projectId);
+  const p = packs[cls ?? BACKFILL_CLASS];
+  return {
+    class: cls, packRef: cls ? packRef(cls, packs) : null, audienceNoun: p.labels.audienceNoun,
+    widgets: [...p.widgets.show], chips: [...p.widgets.chips], briefRerun: await briefNeedsRerun(d, projectId),
+  };
+}
+
 const Body = z.object({ class: z.enum(BUSINESS_CLASSES) }).strict();
 
-/** POST /projects/class {class}: 202 {itemId} when the approval is open; 409 {error} with the refusal code; 400 bad body; 403; 503. */
+/**
+ * GET /projects/class: 200 {@link ClassView}; 403; 503. A read, so no consent gate.
+ * POST /projects/class {class}: 202 {itemId} when the approval is open; 409 {error} with the refusal code; 400 bad body; 403; 503.
+ */
 export function createClassChangeRoutes(o: { deps: ClassChangeDeps; internalToken: string }) {
-  return [registerApiRoute("/projects/class", { method: "POST", handler: async (c) => {
+  return [registerApiRoute("/projects/class", { method: "GET", handler: async (c) => {
+    const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), o.internalToken);
+    if (!id) return c.json({ error: "Forbidden" }, 403);
+    try { return c.json(await classView(o.deps, id.projectId), 200); }
+    catch (e) { logFailure("projects.class.view", e); return c.json({ error: "Unavailable" }, 503); }
+  } }), registerApiRoute("/projects/class", { method: "POST", handler: async (c) => {
     const id = resolveTrustedIdentity(c.req.header("authorization"), c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), o.internalToken);
     if (!id) return c.json({ error: "Forbidden" }, 403);
     const body = Body.safeParse(await c.req.json().catch(() => null));

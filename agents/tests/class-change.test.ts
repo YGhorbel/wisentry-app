@@ -7,7 +7,7 @@ import { memoryBriefStore } from "../src/brief/service";
 import { CLASS_CHANGE_RUN_KIND, MAX_CLASS_REQUESTS_PER_DAY, briefNeedsRerun, classChangeHook, createClassChangeRoutes, requestClassChange, type ClassChangeDeps } from "../src/projects/class-change";
 import { START_ROUTES } from "../src/projects/access";
 import { memoryProjectStore } from "../src/projects/store";
-import type { BusinessClass } from "../src/registry/classes";
+import { CLASS_PACKS, type BusinessClass } from "../src/registry/classes";
 import { memorySpendStore } from "../src/spend/store";
 
 /** C4 of ADR #179: a class change after onboarding goes through the brief_change inbox gate, at most once per UTC day. Fakes only. */
@@ -181,5 +181,47 @@ describe("POST /projects/class", () => {
   });
   it("needs consent: START_ROUTES lists it", () => {
     expect(START_ROUTES.some((r) => r.method === "POST" && r.path.test("/projects/class"))).toBe(true);
+  });
+});
+
+describe("GET /projects/class (C5 widget filter)", () => {
+  const get = async (m: Awaited<ReturnType<typeof mk>>, headers: Record<string, string> = { authorization: `Bearer ${token}`, "x-wisentry-user": "alice", "x-wisentry-project": "proj-a" }) => {
+    const route = (createClassChangeRoutes({ deps: m.d, internalToken: token }) as unknown as Route[]).find((r) => r.method === "GET" && r.path === "/projects/class")!;
+    const h = new Headers(headers);
+    const res = await route.handler({ req: { url: "http://x/projects/class", header: (n: string) => h.get(n) ?? undefined }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) });
+    return { status: res.status, body: await res.json() };
+  };
+  it("a b2b project gets its pack's widget ids, chips and label id, ids only", async () => {
+    const r = await get(await mk({ cls: "b2b" }));
+    expect(r.status).toBe(200);
+    expect(r.body).toEqual({ class: "b2b", packRef: "b2b@1", audienceNoun: "buyers", widgets: CLASS_PACKS.b2b.widgets.show, chips: ["visibility", "share", "sentiment"], briefRerun: false });
+    expect(r.body.widgets).not.toContain("persona-cards");
+    expect(r.body.widgets).not.toContain("citation-reddit");
+  });
+  it("b2c keeps every widget; a null class reads as b2c's view with no class and no ref, and writes nothing", async () => {
+    expect((await get(await mk())).body).toMatchObject({ class: "b2c", audienceNoun: "customers", widgets: CLASS_PACKS.b2c.widgets.show });
+    expect(CLASS_PACKS.b2c.widgets.show).toContain("persona-cards");
+    const m = await mk({ cls: null });
+    expect((await get(m)).body).toMatchObject({ class: null, packRef: null, audienceNoun: "customers", widgets: CLASS_PACKS.b2c.widgets.show });
+    expect(await m.projects.businessClass("proj-a")).toBeNull();
+  });
+  it("reports the Brief re-run flag after an approved change", async () => {
+    const m = await mk();
+    const r = await requestClassChange(m.d, { projectId: "proj-a", to: "b2b2c" });
+    if (!r.ok) throw new Error(r.error);
+    await m.decide(r.itemId, "approve");
+    expect((await get(m)).body).toMatchObject({ class: "b2b2c", audienceNoun: "partners_and_users", briefRerun: true });
+  });
+  it("403 without the gateway identity; 503 when the store fails, the log without the project", async () => {
+    const m = await mk();
+    expect((await get(m, { authorization: "Bearer wrong" })).status).toBe(403);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    m.d.projects.businessClass = async () => { throw new Error("db down"); };
+    expect(await get(m)).toEqual({ status: 503, body: { error: "Unavailable" } });
+    expect(warn.mock.calls.map((c) => String(c[0])).join("")).not.toContain("proj-a");
+    warn.mockRestore();
+  });
+  it("is a read: START_ROUTES does not gate it on consent", () => {
+    expect(START_ROUTES.some((r) => r.method === "GET" && r.path.test("/projects/class"))).toBe(false);
   });
 });
