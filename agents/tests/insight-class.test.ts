@@ -12,6 +12,7 @@ import { memoryInsightStore } from "../src/insights/store";
 import { CLASS_TOOLS_KEY, createInsightTools } from "../src/insights/tools";
 import { createInsightWorkflows, type InsightResult, type InsightWorkflowDeps } from "../src/insights/workflows";
 import { buildRegistry } from "../src/registry";
+import { REASONS, isReasonId } from "../src/reasons";
 import type { RunRecordDeps } from "../src/harness/run-record";
 import { memoryRunStore } from "../src/harness/store-memory";
 import { createRunClassResolver, packRefFor, type RunClassResolver } from "../src/registry/classes/run-class";
@@ -122,6 +123,22 @@ describe("explore class filter", () => {
     const resolve = createRunClassResolver({ projects: classReader(classes), entries: registry, packs: NARROW_PACKS });
     const { a } = await explore(resolve, p, { beforeResume: () => { classes[p] = "b2c"; } });
     expect(optsOf(a).activeTools).toEqual(["searchEvidence", "getSignals", "getBrief"]);
+  });
+  it("C5: a run resumed under a pack version the code no longer has fails as pack_stale, a readable reason, with no model call", async () => {
+    const p = `test-insight-class-${rid()}`;
+    const projects = classReader({ [p]: "b2b" });
+    const store = memoryRunStore();
+    const rec: RunRecordDeps = { store, clock: () => NOW, packRef: (id, kind) => packRefFor({ projects }, id, kind, NARROW_PACKS) }; // starts under b2b@1
+    const bumped = { ...NARROW_PACKS, b2b: { ...NARROW_PACKS.b2b, version: 2 } }; // the code moved on to b2b@2 before the approval
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { a, result, insights } = await explore(createRunClassResolver({ projects, entries: registry, packs: bumped }), p, { rec });
+    expect(a.generate).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ status: "failed", stopReason: "pack_stale", calls: 0 });
+    expect((await insights.getRun(p, result.runId))?.stopReason).toBe("pack_stale");
+    expect(isReasonId("pack_stale")).toBe(true);
+    expect(REASONS.find((r) => r.id === "pack_stale")?.label).toBe("Class pack changed");
+    expect(warn.mock.calls.map((c) => String(c[0])).join("")).not.toContain(p); // the log line carries the code, not the project
+    warn.mockRestore();
   });
   it("a class read that fails fails the run with no model call (fail closed)", async () => {
     const p = `test-insight-class-${rid()}`;

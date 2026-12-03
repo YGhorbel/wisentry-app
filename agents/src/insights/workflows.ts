@@ -22,7 +22,7 @@ import type { InsightStore } from "./store";
 import { isCapReason, openProjectBudget, type SpendDeps } from "../spend/project-budget";
 import { Detail, Resume } from "../inbox/schema";
 import type { InboxStore } from "../inbox/store";
-import type { RunClassResolver } from "../registry/classes/run-class";
+import { RunClassError, type RunClassResolver } from "../registry/classes/run-class";
 import type { RegistryRunType } from "../registry/schema";
 import { INSIGHT_TOOL_IDS } from "./tools";
 
@@ -306,7 +306,10 @@ function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
         if (tools?.length === 0) return finalize(deps, st, { stopReason: "not_in_pack" }); // no tool left: nothing to explore with, no spend
         const prompt = `${await briefText(deps, projectId)}\n\nExplore the evidence with your tools and write the claims it supports.`;
         st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId, runId, mode, prompt, budget: st.budget, signal: abortSignal, ...(tools ? { tools } : {}) });
-      } catch (e) { st.failed = logFailure("insights.explore", e) || "step_error"; }
+      } catch (e) {
+        const cls = logFailure("insights.explore", e) || "step_error";
+        st.failed = e instanceof RunClassError && e.code === "pack_stale" ? "pack_stale" : cls; // C5: a readable stop, not an error class name
+      }
       return finalize(deps, st);
     },
   });
