@@ -51,6 +51,8 @@ export type GapListInput = {
 const MAX_URLS = 3;
 const MAX_GAP_SOURCES = 8;
 const MAX_TAGS = 10;
+const MAX_COMPETITORS = 20;
+const MAX_OWNED = 50;
 const MAX_TITLE = 200;
 const MAX_URL = 2000;
 const isHttp = (url: string): boolean => /^https?:\/\//i.test(url);
@@ -164,7 +166,7 @@ export function gapList(input: GapListInput): GapList {
       gapAnswers: q.gap.length,
       lastDay: q.lastDay,
       engines: [...engines.values()].sort((x, y) => x.engineId.localeCompare(y.engineId) || x.surface.localeCompare(y.surface)),
-      competitors: [...rivals].sort((x, y) => x.localeCompare(y)),
+      competitors: [...rivals].sort((x, y) => x.localeCompare(y)).slice(0, MAX_COMPETITORS),
       sources: [...doms.values()].sort(byCountThen((d: GapSource) => d.count)).slice(0, MAX_GAP_SOURCES),
     });
   }
@@ -184,7 +186,7 @@ export function gapList(input: GapListInput): GapList {
     answers: answers.length,
     questions: questions.size,
     gapQuestions: gaps.length,
-    ownedDomains,
+    ownedDomains: ownedDomains.slice(0, MAX_OWNED),
     counts,
     sources: sourceRows.slice(0, input.maxSources ?? 50),
     gaps: gaps.slice(0, input.maxGaps ?? 30),
