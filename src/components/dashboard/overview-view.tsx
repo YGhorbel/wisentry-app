@@ -25,7 +25,8 @@ import {
 import { formatWhen, snapshot } from "@/lib/dashboard/data";
 import type { BoardData } from "@/lib/dashboard/source/types";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
-import { BoardScope, LiveDigestPending } from "./board-data";
+import { BoardScope } from "./board-data";
+import { ListenerMentionsCard } from "./listener-mentions-card";
 import { PageHeader } from "./chrome";
 import { DigestCard } from "./digest-card";
 import { StateSkeleton } from "./state-skeleton";
@@ -221,7 +222,14 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
         </div>
       </PageHeader>
 
-      {live ? <LiveDigestPending /> : <DigestCard />}
+      {live ? (
+        <>
+          <DigestCard value={live.alerts} />
+          <ListenerMentionsCard value={live.listener} />
+        </>
+      ) : (
+        <DigestCard />
+      )}
 
       {ready && lgItems.length === 0 ? (
         <Empty className="border border-dashed py-16">
