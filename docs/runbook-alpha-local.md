@@ -55,7 +55,7 @@ Values live in two gitignored files that you fill in yourself. This runbook name
 | `AUTH_SESSION_SECRET` | yes, for the alpha | 32 characters or more (`src/server/auth/mode.ts`). Empty means sign-in is off and web uses the fixed dev session, so step 1 cannot run |
 | `DEV_PROJECT_ID` | no | Leave empty. With sign-in on, each founder gets their own project |
 | `AWS_PROFILE`, `AWS_REGION` | no | Bedrock only. Not used in free mode once #207 lands (see "Known gaps") |
-| `LINKUP_API_KEY`, `LISTENER_SOURCES`, `LISTENER_MAX_USD` | no | Live Listener source. Off unless `LISTENER_SOURCES=linkup`. Linkup is paid, so leave it off unless the founder approves |
+| `LINKUP_API_KEY`, `LISTENER_SOURCES`, `LISTENER_MAX_USD` | no | Live Listener source. Off unless `LISTENER_SOURCES=linkup`. Linkup is paid. The founder approved live internal tests on 2026-11-19 with his own `LINKUP_API_KEY`, capped at $1/day per project and $10/day total (`LISTENER_MAX_USD` caps Listener spend), aiming to stay under the 4,000 free queries. It stays `internal_test_only`, and no customer private data may reach it |
 | `FETCHER_TOKEN` | no | Only with `--profile render` (24 characters or more) |
 
 Compose already sets these on **web**, so do not set them yourself: `DEPLOY_ENV=development`, `DASHBOARD_SOURCE=live`, `AGENTS_URL=http://agents:4111`, `AUTH_SITE_URL=http://localhost:3000` and `MAILPIT_URL=http://mailpit:8025`. `AUTH_MAIL_FROM` is optional; its default is `Wisentry <signin@wisentry.local>`.
@@ -161,7 +161,7 @@ Done in section 4. **Verify:** `/onboarding` opens with the heading "Tell us wha
 
 Most rows come from runs, not from onboarding. Schedules are daily and start only after consent, so a fresh project has little to show until the first-run hook (A3, PR #210) lands.
 
-PR #213 (A6) adds Listener mentions and monitor alerts to the live board. Mentions need `LINKUP_API_KEY` in the agents environment (never print its value). Compose passes it to agents from the repo root env file, so set it there, not in the agents env file (section 2); Linkup is paid, so only with a founder approval. Alerts show "No data yet" until the monitor has run.
+PR #213 (A6) adds Listener mentions and monitor alerts to the live board. Mentions need `LINKUP_API_KEY` in the agents environment (never print its value). Compose passes it to agents from the repo root env file, so set it there, not in the agents env file (section 2); Linkup is paid; the founder approved it for internal tests only (2026-11-19), within $1/day per project and $10/day total, and `LISTENER_MAX_USD` applies the cap. No customer private data may reach it. Alerts show "No data yet" until the monitor has run.
 
 ### Step 5. Studio gives evidence-backed views
 
