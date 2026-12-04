@@ -87,9 +87,19 @@ describe("BriefPanel", () => {
     expect(container.textContent).toContain(XSS);
   });
 
-  it("announces a saved Brief", () => {
+  it("announces a saved Brief and shows the first run's status in the same notice (A3)", async () => {
+    const fetchFn = vi.fn(async () => Response.json({ status: "running", steps: { seed: { state: "done" } } }));
+    vi.stubGlobal("fetch", fetchFn);
     render(<BriefPanel panel={panel({ finalized: true, version: 3 })} onEdit={async () => true} />);
     expect(screen.getByRole("status").textContent).toContain("Version 3");
+    await waitFor(() => expect(within(screen.getByRole("status")).getByText(COPY.firstRun.running)).toBeTruthy());
+    expect((fetchFn.mock.calls as unknown as Array<[string]>)[0]![0]).toBe("/api/projects/first-run");
+  });
+  it("does not ask for the first run before the Brief is saved", () => {
+    const fetchFn = vi.fn();
+    vi.stubGlobal("fetch", fetchFn);
+    render(<BriefPanel panel={panel()} onEdit={async () => true} />);
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });
 
