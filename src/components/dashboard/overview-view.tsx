@@ -23,7 +23,9 @@ import {
   type LayoutItem,
 } from "@/lib/dashboard/board-layout";
 import { formatWhen, snapshot } from "@/lib/dashboard/data";
+import type { BoardData } from "@/lib/dashboard/source/types";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
+import { BoardScope, LiveDigestPending } from "./board-data";
 import { PageHeader } from "./chrome";
 import { DigestCard } from "./digest-card";
 import { StateSkeleton } from "./state-skeleton";
@@ -31,7 +33,8 @@ import { useDashFilters } from "./shell";
 
 const SAVE_DEBOUNCE_MS = 300;
 
-export function OverviewView() {
+/** `live`: the signed-in project's sections (DASHBOARD_SOURCE=live). Absent: the sample board, unchanged. */
+export function OverviewView({ live }: { live?: BoardData } = {}) {
   const { model, range } = useDashFilters();
   const data = snapshot(range, model);
   const [ready, setReady] = useState(false);
@@ -151,7 +154,7 @@ export function OverviewView() {
   );
 
   return (
-    <>
+    <BoardScope live={live}>
       <PageHeader
         title="My board"
         subtitle="Compose your analytics workspace from every section. Edit to drag and resize within each widget’s limits."
@@ -218,7 +221,7 @@ export function OverviewView() {
         </div>
       </PageHeader>
 
-      <DigestCard />
+      {live ? <LiveDigestPending /> : <DigestCard />}
 
       {ready && lgItems.length === 0 ? (
         <Empty className="border border-dashed py-16">
@@ -262,9 +265,14 @@ export function OverviewView() {
       />
 
       <p className="text-center text-xs text-muted-foreground">
-        Sample board · {data.totalPrompts} prompts · updated {formatWhen(data.lastUpdatedAt)} · model {model} ·{" "}
+        {live ? liveSummary(live) : `Sample board · ${data.totalPrompts} prompts · updated ${formatWhen(data.lastUpdatedAt)}`} · model {model} ·{" "}
         {range}d · {WIDGET_IDS.length} widgets in library
       </p>
-    </>
+    </BoardScope>
   );
+}
+
+function liveSummary({ mentions }: BoardData) {
+  if (mentions.status === "ok") return `Live board · ${mentions.data.snapshot.totalPrompts} prompts · updated ${formatWhen(mentions.asOf)}`;
+  return mentions.status === "empty" ? "Live board · no runs yet" : "Live board · data unavailable";
 }
