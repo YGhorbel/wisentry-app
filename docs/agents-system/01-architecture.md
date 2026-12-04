@@ -6,7 +6,18 @@ Source material: the v2 long list in `/home/yassinegprd/wisentry/docs/agents/` (
 
 ## 1. What the system is for
 
-Wisentry turns public conversation into evidence a B2C founder can act on. The first deliverable is an **evidence-backed report** (audience, demand, objections, countries, experiments). Lead finding and reply drafting run on the same evidence and stay experimental until a fresher data source passes the terms check (flags 2a to 2c in the roadmap).
+Wisentry turns public conversation into evidence a founder can act on, for three business classes (B2C first, then B2B and B2B2C; section 1.1). The first deliverable is an **evidence-backed report** (audience, demand, objections, countries, experiments). Lead finding and reply drafting run on the same evidence and stay experimental until a fresher data source passes the terms check (flags 2a to 2c in the roadmap).
+
+### 1.1 Business classes (founder-approved 2026-11-19, #182 section 6, Q24)
+
+Where older text in these docs says B2C, read B2C as the first class Wisentry serves, not the only one. `docs/product-brief.md` and `docs/design-brief.md` are not edited here.
+
+* Classes: three policy packs (b2c, b2b, b2b2c) plus traits (consumer app, e-commerce, local, SaaS, services/agency, marketplace). Traits change labels and chips only. Packs decide which sources, widgets and actions are allowed, and can only narrow the one registry. Design: ADR #179. Code: `agents/src/registry/classes/` (C1).
+* Class order (Q3): B2C consumer app, B2B SaaS, B2B2C; then e-commerce, marketplace, agencies and local.
+* B2B v1 is company level only. No people data, contact finder, email verify or buying committee until brick 11 is unblocked, the #172 checklist is done and an advisor has reviewed it.
+* Every class gets drafts only. Wisentry never sends, posts or publishes for the user (principle 4).
+* Validation: the pilot adds [PLACEHOLDER: number of B2B founders] B2B founders next to the B2C sample, and a B2B eval set is built from [PLACEHOLDER: B2B eval site list, drafted by growth (Q28)].
+* Access and business model are unchanged: free, with credits and referrals. A class is not a paid tier.
 
 ## 2. Design principles
 

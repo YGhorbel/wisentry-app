@@ -16,6 +16,8 @@ import { inferContext, respondContext, understandContext, type Turn } from "./pr
 import { DEFAULT_OBJECTIVE, ONBOARDING_LIMITS, PANEL_FIELDS, PATCH_FIELDS, PlanSchema, RecordSchema, planField, threadIdFor, type Chip, type Intent, type OnboardingRecord, type PatchField, type TurnInput } from "./schema";
 import { StaleRecordError, type OnboardingStore } from "./store";
 import type { Transcript } from "./transcript";
+import type { ProjectStore } from "../projects/store";
+import { CLASS_LABEL } from "./chips";
 
 /** `wfRunId` is the Mastra run id of the turn, written on its spend events (H18); absent outside a workflow. */
 export type Ctx = { userId: string; projectId: string; wfRunId?: string };
@@ -47,6 +49,9 @@ export type TurnDeps = {
   spend?: SpendDeps;
   /** A3: called once, when this turn finalizes the Brief (after the record is saved). Starts the first run; a failure is logged, never shown. */
   onFinalized?: (projectId: string) => Promise<void>;
+  /** C4: where the business class lives. Given, onboarding cannot finish until the founder confirms a class; absent, the class step is off. */
+  projects?: Pick<ProjectStore, "businessClass" | "setClass">;
+  clock?: () => Date;
 };
 export type UnderstandFn = (i: { message: string; context: string }) => Promise<UnderstandOutcome>;
 export type RespondFn = (i: { message: string; context: string; signal?: AbortSignal }) => Promise<RespondHandle>;
@@ -164,6 +169,11 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
   if (isContinue) {
     intent = "continue";
     userLabel = "Continue";
+  } else if ("action" in input && input.action === "confirm_class") {
+    userLabel = CLASS_LABEL[input.class];
+    // Only a project with no class takes one here; a later change goes through the inbox (POST /projects/class). setClass logs the decision row.
+    if (deps.projects && (await deps.projects.businessClass(ctx.projectId)) === null) await deps.projects.setClass(ctx.projectId, input.class, (deps.clock ?? (() => new Date()))());
+    if (record.classGate) intent = "continue"; // the finish this class held back goes ahead now
   } else if ("action" in input) {
     userLabel = ACTION_LABEL[input.action];
     if (input.action === "confirm_site") brief = confirmSite(brief);
@@ -238,14 +248,15 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
     }
   }
 
-  // The plan: code only.
+  // The plan: code only. No class yet means no finish (C4).
+  const classPending = deps.projects ? (await deps.projects.businessClass(ctx.projectId)) === null : false;
   let thePlan: Plan;
   if (blockedReply) {
-    thePlan = { ...planTurn({ brief, record, intent: "answer", hasPatch: false }), preface: undefined, template: true };
+    thePlan = { ...planTurn({ brief, record, intent: "answer", hasPatch: false, classPending }), preface: undefined, template: true };
   } else if (isMessage && pastHardCap) {
     thePlan = { action: "hardCap", template: true };
   } else {
-    thePlan = planTurn({ brief, record, intent, hasPatch });
+    thePlan = planTurn({ brief, record, intent, hasPatch, classPending });
     if (forceTemplate) thePlan = { ...thePlan, template: true };
   }
   record = recordPlan(record, thePlan);
@@ -444,7 +455,8 @@ export async function loadState(deps: TurnDeps, ctx: Ctx): Promise<{ panel: Pane
   const brief = (await deps.briefs.latest(ctx.projectId)) ?? emptyBrief({ projectId: ctx.projectId, createdBy: "guide" });
   const messages = await deps.transcript.recent(threadId, ctx.userId, 6);
   const lp = record.lastPlan;
-  const chips = record.status === "finalized" || !lp ? [] : chipsFor((lp.action === "ask" && lp.field ? { action: "ask", field: lp.field } : { action: lp.action === "ask" ? "offerContinue" : lp.action }) as never, brief);
+  const classAnswered = lp?.action === "confirmClass" && (!deps.projects || (await deps.projects.businessClass(ctx.projectId)) !== null);
+  const chips = record.status === "finalized" || !lp || classAnswered ? [] : chipsFor((lp.action === "ask" && lp.field ? { action: "ask", field: lp.field } : { action: lp.action === "ask" ? "offerContinue" : lp.action }) as never, brief);
   return { panel: panelState(brief, record), messages, chips };
 }
 

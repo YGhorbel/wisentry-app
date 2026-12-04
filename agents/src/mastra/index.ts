@@ -11,9 +11,11 @@ import { createListenerWorkflow } from "../listener/workflow";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { assertBedrockOnly, assertFreeChainsIndependent, assertJudgeIndependent, modelFor } from "../models";
 import { loadRegistry } from "../registry";
+import { createRunClassResolver, packRefFor } from "../registry/classes/run-class";
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
+import { pgOnboardingStore } from "../onboarding/store";
 import { pgLeases } from "../lease";
 import { createPageWatchDeps } from "../pagewatch/real";
 import { createPageWatchRoutes } from "../pagewatch/routes";
@@ -42,6 +44,8 @@ import { createFirstRunRoutes } from "../projects/first-run-routes";
 import { seedFromBrief } from "../visibility/seed";
 import { createSigninRoutes } from "../signin/routes";
 import { pgSigninStore } from "../signin/store";
+import { classChangeHook, createClassChangeRoutes, type ClassChangeDeps } from "../projects/class-change";
+import { pgInsightStore } from "../insights/store-pg";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
 import { pgInboxStore } from "../inbox/store";
@@ -88,7 +92,7 @@ const abandonAfterMs = abandonAfterMsFromEnv(process.env); // H19: a bad RUN_ABA
 assertBedrockOnly(); // full AWS: a non-Bedrock model setting stops the server here
 assertJudgeIndependent();
 assertFreeChainsIndependent(); // MR1: no-op unless MODEL_PROVIDER_MODE=free
-loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated ok terms and any MCP server switched on
+const registryEntries = loadRegistry(); // H6: refuses write_external, code_exec, banned hosts, undated ok terms and any MCP server switched on
 
 // Every call is time-boxed (src/db.ts); the Mastra store gets its own pool so its memory reads obey the same limits.
 const pool = createPool(config.databaseUrl);
@@ -96,7 +100,13 @@ const storage = createStorage(config.databaseUrl, { pool: createPool(config.data
 // H2: every workflow run is recorded in app.runs; a store failure is logged and never fails the run.
 // H3: its steps go to app.run_steps; a live run's steps are polled every 5 minutes, which is also its heartbeat for the abandon sweep.
 const runStore = pgRunStore(pool);
-const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }) };
+// C3 (ADR #179): every run path asks the project's class pack what it may use, and each run records the pack ref when it starts.
+const projectStore = pgProjectStore(pool);
+// C4: no run sees a null class. While onboarding is open the founder's confirm_class decides it; any other classless project is backfilled to b2c.
+const onboardingStore = pgOnboardingStore(pool);
+const classGate = { projects: projectStore, onboardingActive: async (p: string) => (await onboardingStore.get(p))?.status === "active" };
+const classes = createRunClassResolver({ ...classGate, entries: registryEntries });
+const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }), packRef: (p, kind) => packRefFor(classGate, p, kind) };
 // The approval inbox (P10). Every spend deps below carries it, so a run refused by a money cap opens the cap item (raise or wait, H21).
 const inboxStore = pgInboxStore(pool);
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
@@ -110,13 +120,14 @@ const onboardingDeps = {
     memory: new Memory({ storage, options: { lastMessages: 6 } }),
     agents: onboardingAgents,
     spend: smallCallSpend,
+    projects: projectStore, // C4: the Guide asks for the class and cannot finish without one
     readSite: siteReader(createBriefFromSiteWorkflow(brief, rec) as never),
   }),
   // A3: finalizing the Brief starts the project's first run (`firstRun` is defined below, after the crawl and Search Console deps). Not in production.
   onFinalized: async (projectId: string) => { await firstRun?.kick(projectId); },
 };
-const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
-const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
+const listenerDeps = createRealListenerDeps({ pool, classes }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
+const insightDeps = createRealInsightDeps({ pool, classes }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
 const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps, rec);
 // Runs ask answer engines. Development uses the free stub; VIS_RUN_TYPE=internal_test (with keys, models and VIS_ALLOW_NEEDS_REVIEW=1) is the only way to a paid call.
@@ -126,6 +137,7 @@ const visStore = pgVisStore(pool);
 const visRunDeps = {
   spend: spendDepsFrom(pgSpendStore(pool), process.env, undefined, inboxStore), store: visStore, judgeRun: createRealVisJudge(visStore).judgeRun, leases: pgLeases(pool), clock: () => new Date(), runType: visRunType,
   resolveTargets: (engineIds: string[], runType: RunType) => runnableTargets(visTargets, engineIds, process.env, runType),
+  classes,
 };
 const visibilityRoutes = createVisibilityRoutes({
   store: visStore,
@@ -138,21 +150,24 @@ if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibil
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
 
 // The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
-const inboxRoutes = insightDeps
-  ? createInboxRoutes({
-      internalToken: config.internalToken,
-      svc: {
-        inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
-        resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
-      },
-      startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
-    })
-  : [];
+// C4: the inbox is mounted also with the insight modes off, since a class change (POST /projects/class) waits for its approval there.
+const classChangeDeps: ClassChangeDeps = { projects: projectStore, inbox: inboxStore, onboardingActive: classGate.onboardingActive, clock: () => new Date() };
+const inboxRoutes = [
+  ...createInboxRoutes({
+    internalToken: config.internalToken,
+    svc: {
+      inbox: inboxStore, insights: insightDeps?.insights ?? pgInsightStore(pool), spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
+      resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
+      classChange: classChangeHook(classChangeDeps),
+    },
+    ...(insightDeps ? { startExplore: async (projectId: string) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; } } : {}),
+  }),
+  ...createClassChangeRoutes({ deps: classChangeDeps, internalToken: config.internalToken }),
+];
 if (insightDeps) startInboxReaper({ inbox: inboxStore, insights: insightDeps.insights, clock: () => new Date() });
 let mastraRef: Mastra | undefined;
 
 // Monitoring and alerts (step J). Off wherever the insight modes are off; a manual run route exists outside production only.
-const projectStore = pgProjectStore(pool);
 const monitorDeps = createRealMonitorDeps({ pool, insight: insightDeps, projects: projectStore });
 const monitorRoutes = monitorDeps
   ? createMonitorRoutes({

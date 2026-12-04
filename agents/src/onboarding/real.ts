@@ -48,7 +48,7 @@ export function createOnboardingAgents(env: Record<string, string | undefined> =
 }
 
 /** Production wiring: Postgres stores, Mastra Memory for the transcript, hosted cheap-tier models. */
-export function createRealOnboardingDeps(opts: { pool: pg.Pool; memory: Memory; agents: OnboardingAgents; readSite: TurnDeps["readSite"]; briefs?: BriefService; guardPolicy?: TurnDeps["guardPolicy"]; spend?: SpendDeps }): TurnDeps {
+export function createRealOnboardingDeps(opts: { pool: pg.Pool; memory: Memory; agents: OnboardingAgents; readSite: TurnDeps["readSite"]; briefs?: BriefService; guardPolicy?: TurnDeps["guardPolicy"]; spend?: SpendDeps; projects?: TurnDeps["projects"] }): TurnDeps {
   const { agents } = opts;
   return {
     briefs: opts.briefs ?? createBriefService(pgBriefStore(opts.pool)),
@@ -60,5 +60,6 @@ export function createRealOnboardingDeps(opts: { pool: pg.Pool; memory: Memory; 
     infer: makeInfer(agents.infer),
     guardPolicy: opts.guardPolicy ?? "conditional",
     ...(opts.spend ? { spend: opts.spend } : {}),
+    ...(opts.projects ? { projects: opts.projects } : {}),
   };
 }

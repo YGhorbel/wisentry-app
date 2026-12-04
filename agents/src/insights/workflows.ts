@@ -22,6 +22,9 @@ import type { InsightStore } from "./store";
 import { isCapReason, openProjectBudget, type SpendDeps } from "../spend/project-budget";
 import { Detail, Resume } from "../inbox/schema";
 import type { InboxStore } from "../inbox/store";
+import type { RunClassResolver } from "../registry/classes/run-class";
+import type { RegistryRunType } from "../registry/schema";
+import { INSIGHT_TOOL_IDS } from "./tools";
 
 /**
  * One workflow per mode (02-agent-design.md 5.5). Steps pass ids and numbers only: traces store step input and output, and evidence text,
@@ -46,6 +49,10 @@ export type InsightWorkflowDeps = {
   spend?: SpendDeps;
   /** The approval inbox (P10). When set, the explore quote also becomes an inbox item. */
   inbox?: InboxStore;
+  /** C3: what the project's class pack allows. When set, the explore agent gets only the allowed tools; the server always passes it. */
+  classes?: RunClassResolver;
+  /** The registry run type the pack is read for (default internal_test, the only paid insight runs today). */
+  runType?: RegistryRunType;
 };
 
 const Input = z.object({ projectId: z.string().min(1).max(200) });
@@ -84,7 +91,7 @@ async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReas
   const stopReason = st.failed ? st.failed : extra?.stopReason ?? capStop ?? (st.result?.stopReason === "budget" && st.pb?.capped() ? st.pb.stopReason() ?? "monthly_cap" : st.result?.stopReason)
     ?? (rc?.answerError ? "answer_error" : rc?.answerFallback ? "answer_fallback" : rc?.guardBlocked ? "guard_blocked" : undefined);
   // guard_blocked is the designed fail-closed outcome (the run is done, with a reason); an unusable or failed answer is a failed run.
-  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || isCapReason(stopReason) ? "cancelled" : "done";
+  const status: InsightResult["status"] = st.failed || stopReason === "answer_error" || stopReason === "answer_fallback" ? "failed" : stopReason === "budget" || stopReason === "quote_declined" || stopReason === "not_in_pack" || isCapReason(stopReason) ? "cancelled" : "done";
   const gaps = [...st.gaps, ...(st.result?.gaps ?? [])];
   const counts = { ...st.counts, ...Object.fromEntries(Object.entries(st.result?.counts ?? {})) };
   const spent = st.budget.spent();
@@ -105,6 +112,17 @@ async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReas
     throw e;
   }
   return { runId: st.runId, status, stopReason, counts, insightIds: insights.map((i) => i.id), gapCount: gaps.length, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd() };
+}
+
+/**
+ * C3: the explore tools the project's class allows, counting each dropped one. Undefined (no resolver) keeps them all. A read error throws.
+ * C4: `packRef` is the ref the run started under (app.runs.pack_ref), so a run approved after a class change keeps its first pack.
+ */
+async function packTools(deps: InsightWorkflowDeps, st: State, packRef?: string): Promise<string[] | undefined> {
+  if (!deps.classes) return undefined;
+  const { allowed } = await deps.classes(st.projectId, deps.runType ?? "internal_test", packRef ? { packRef } : undefined);
+  for (const id of INSIGHT_TOOL_IDS) if (!allowed.has(id)) { bump(st, "not_in_pack"); bump(st, `not_in_pack@${id}`); }
+  return INSIGHT_TOOL_IDS.filter((id) => allowed.has(id));
 }
 
 async function briefText(deps: InsightWorkflowDeps, projectId: string): Promise<string> {
@@ -283,8 +301,11 @@ function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
       const current = await deps.insights.getRun(projectId, runId);
       if (current?.status !== "running") throw new Error("explore run was not approved");
       try {
+        const startedUnder = rec && deps.classes ? (await rec.store.get(projectId, wfRunId))?.packRef : undefined; // a read error fails closed below
+        const tools = await packTools(deps, st, startedUnder);
+        if (tools?.length === 0) return finalize(deps, st, { stopReason: "not_in_pack" }); // no tool left: nothing to explore with, no spend
         const prompt = `${await briefText(deps, projectId)}\n\nExplore the evidence with your tools and write the claims it supports.`;
-        st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId, runId, mode, prompt, budget: st.budget, signal: abortSignal });
+        st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId, runId, mode, prompt, budget: st.budget, signal: abortSignal, ...(tools ? { tools } : {}) });
       } catch (e) { st.failed = logFailure("insights.explore", e) || "step_error"; }
       return finalize(deps, st);
     },

@@ -60,6 +60,16 @@ describe("onboarding gateway", () => {
     for (const body of [{ message: "hi" }, { continue: true }, { action: "skip" }, { edit: { field: "countries", value: ["France"] } }]) expect((await handleTurn(post(body), deps)).status).toBe(200);
   });
 
+  it("C4: passes a confirm_class turn with a known class only", async () => {
+    const { deps, seen } = setup();
+    expect((await handleTurn(post({ action: "confirm_class", class: "b2b" }), deps)).status).toBe(200);
+    expect(JSON.parse(String(seen[0].init.body))).toEqual({ action: "confirm_class", class: "b2b" });
+    for (const body of [{ action: "confirm_class" }, { action: "confirm_class", class: "enterprise" }, { action: "skip", class: "b2b" }, { action: "confirm_class", class: "b2c", projectId: "x" }]) {
+      expect((await handleTurn(post(body), deps)).status).toBe(400);
+    }
+    expect(seen).toHaveLength(1);
+  });
+
   it("maps upstream failures to generic answers and never echoes upstream text", async () => {
     const down = setup({}, () => new Response("secret stack trace jo@acme.io", { status: 500 }));
     const r = await handleTurn(post({ message: "hi" }), down.deps);

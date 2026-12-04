@@ -107,11 +107,21 @@ async function handleHit(deps: ListenerDeps, st: RunState, a: SourceAdapter, q: 
   return "new";
 }
 
+/** C3: only the adapters the class pack allows; each one left out is counted per adapter. None left stops the run as not_in_pack. */
+function packAdapters(deps: ListenerDeps, st: RunState): SourceAdapter[] {
+  const allowed = st.allowed;
+  if (!allowed) return deps.adapters;
+  const kept = deps.adapters.filter((a) => allowed.has(a.id));
+  for (const a of deps.adapters) if (!allowed.has(a.id)) bumpFor(st, a.id, "not_in_pack");
+  if (kept.length === 0 && deps.adapters.length > 0) st.stop = "not_in_pack";
+  return kept;
+}
+
 export async function collect(deps: ListenerDeps, st: RunState): Promise<void> {
   const maxAge = deps.maxAgeDays ?? DEFAULT_MAX_AGE_DAYS;
   const ageDays = Math.max(1, Math.min(maxAge, (st.now.getTime() - st.windowFrom.getTime()) / DAY_MS));
   const maxPages = deps.maxSearchPages ?? 3;
-  for (const a of deps.adapters) {
+  for (const a of packAdapters(deps, st)) {
     for (const q of st.queries) {
       for (let page = 0; page < maxPages && !st.stop; page++) {
         const jobKey = jobKeyOf(a.id, q.hash, maxAge, st.now, page);

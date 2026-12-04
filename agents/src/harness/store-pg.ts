@@ -9,7 +9,7 @@ function toRecord(x: any): RunRecord {
     ...(x.parent_run_id ? { parentRunId: x.parent_run_id } : {}), ...(x.module_run_id ? { moduleRunId: x.module_run_id } : {}),
     ...(x.quote_usd !== null ? { quoteUsd: num(x.quote_usd)! } : {}), ...(x.ceiling_usd !== null ? { ceilingUsd: num(x.ceiling_usd)! } : {}),
     startedAt: x.started_at, status: x.status, ...(x.stop_reason ? { stopReason: x.stop_reason } : {}), counts: x.counts ?? {}, attempt: x.attempt,
-    ...(x.finished_at ? { finishedAt: x.finished_at } : {}),
+    ...(x.finished_at ? { finishedAt: x.finished_at } : {}), ...(x.pack_ref ? { packRef: x.pack_ref } : {}),
   };
 }
 
@@ -24,9 +24,9 @@ export function pgRunStore(pool: pg.Pool): RunStore & RunSweepStore & RunStepsPr
     async start(input) {
       const r = RunStart.parse(input);
       const q = await pool.query(
-        `INSERT INTO app.runs (run_id, project_id, workflow_id, run_kind, trigger, parent_run_id, module_run_id, status, quote_usd, ceiling_usd, started_at, heartbeat_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9,$10,$10) ON CONFLICT (run_id) DO NOTHING`,
-        [r.runId, r.projectId, r.workflowId, r.runKind, r.trigger, r.parentRunId ?? null, r.moduleRunId ?? null, r.quoteUsd ?? null, r.ceilingUsd ?? null, r.startedAt]);
+        `INSERT INTO app.runs (run_id, project_id, workflow_id, run_kind, trigger, parent_run_id, module_run_id, status, quote_usd, ceiling_usd, started_at, heartbeat_at, pack_ref)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'running',$8,$9,$10,$10,$11) ON CONFLICT (run_id) DO NOTHING`,
+        [r.runId, r.projectId, r.workflowId, r.runKind, r.trigger, r.parentRunId ?? null, r.moduleRunId ?? null, r.quoteUsd ?? null, r.ceilingUsd ?? null, r.startedAt, r.packRef ?? null]);
       return { created: (q.rowCount ?? 0) > 0 };
     },
     async finish(projectId, runId, input) {
