@@ -33,7 +33,7 @@ All ports are bound to `127.0.0.1` only (`compose.yaml`).
 
 1. **PC:** Docker with Compose v2. `compose.yaml` uses the `required:` key on `env_file`, which needs a recent Compose. [PLACEHOLDER: minimum Compose version]
 2. **PC:** Node 22. You need it only for the e2e test in section 6; the stack itself runs in containers.
-3. **PC:** free-plan API keys for **Groq** and **OpenRouter**. In free mode the Guide's `cheap` and `mid` slots run on Groq, and the judge, Verifier and eval judge run on OpenRouter `:free` models (`agents/src/free-models.ts`). A Google AI Studio key is optional: Gemini is only ever the last link of the `strong` chain, and its free plan trains on prompts, so leave it out unless the founder accepts that. Do not add any paid key for this runbook; paid calls need a founder approval.
+3. **PC:** free-plan API keys for **Groq** and **OpenRouter**. In free mode the Guide's `cheap` and `mid` slots run on Groq, and the judge, Verifier and eval judge run on OpenRouter `:free` models (`agents/src/free-models.ts`). A Google AI Studio key is optional: Gemini is only ever the last link of the `strong` chain, and its free plan trains on prompts, so leave it out unless the founder accepts that. Do not add any paid key for this runbook; paid calls need a founder approval. The one exception is Linkup: the founder approved it for internal tests within the caps (see the `LINKUP_API_KEY` row in section 2).
 4. **PC:** a clean working tree on the branch you want to test:
    ```bash
    git status --short
