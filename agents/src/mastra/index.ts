@@ -8,6 +8,7 @@ import { createRealInsightDeps } from "../insights/real";
 import { createInsightWorkflows } from "../insights/workflows";
 import { createRealListenerDeps } from "../listener/real";
 import { createListenerWorkflow } from "../listener/workflow";
+import { createMentionRoutes, pgMentionReader } from "../listener/mentions";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { assertBedrockOnly, assertFreeChainsIndependent, assertJudgeIndependent, modelFor } from "../models";
 import { loadRegistry } from "../registry";
@@ -198,6 +199,7 @@ export const mastra = buildMastra({
   studio: { routes: createStudioRoutes({ internalToken: config.internalToken, schedules: () => mastraRef!.schedules, env: process.env, readFile: (p) => readFileSync(p, "utf8"), usage: { store: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() },
     runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
+  mentions: { routes: createMentionRoutes({ reader: pgMentionReader(pool), internalToken: config.internalToken }) },
   // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
   signin: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createSigninRoutes({ store: pgSigninStore(pool), projects: projectStore, internalToken: config.internalToken }) },
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
