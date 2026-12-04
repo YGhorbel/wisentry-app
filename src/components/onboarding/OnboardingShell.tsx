@@ -14,7 +14,8 @@ import { ChipRow } from "./ChipRow";
 import { Composer } from "./Composer";
 import { COPY } from "./copy";
 import { SiteProgress } from "./SiteProgress";
-import { parseChips, parseHistory, parsePanel, parseSteps, type Chip, type PanelState, type SiteStep } from "./types";
+import { ConsentStep } from "./ConsentStep";
+import { consentRequired, parseChips, parseHistory, parsePanel, parseSteps, type Chip, type PanelState, type SiteStep } from "./types";
 
 const EMPTY: PanelState = { fields: [], filled: 0, total: 6, essentialsDone: false, version: 0, finalized: false };
 const URL_LIKE = /\bhttps?:\/\/\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?/i;
@@ -108,6 +109,8 @@ export function OnboardingShell() {
     setMessages((cur) => { const i = cur.map((m) => m.role).lastIndexOf("user"); return i >= 0 ? cur.slice(0, i) : cur; });
     send(lastSent.current);
   };
+  // A new founder's first turn is refused until they accept the terms: show the consent step instead of the generic error, then resend that turn.
+  const consentVersion = consentRequired(error);
   const panelNode = <BriefPanel panel={panel} onEdit={onEdit} />;
 
   return (
@@ -133,7 +136,7 @@ export function OnboardingShell() {
         </header>
         <ChatThread messages={bubbles} busy={busy} />
         <SiteProgress steps={steps} />
-        {error ? (
+        {consentVersion !== null ? <ConsentStep version={consentVersion} onAccepted={retry} /> : error ? (
           <div role="alert" className="flex items-center gap-3 text-sm text-danger">
             <span>{COPY.error}</span>
             <Button type="button" variant="outline" size="sm" onClick={retry}>{COPY.retry}</Button>
