@@ -31,7 +31,8 @@ export function DigestCard({ value, refDay }: Props) {
       ) : null}
       <SourcedState value={source} emptyTitles={PENDING} emptyActions={{ no_data: WATCHES }}>
         {(data) => {
-          const digest = weeklyDigest(data.alerts, refDay ?? ("today" in data ? data.today : SAMPLE_MONITOR_AS_OF));
+          const liveToday = (data as Partial<MonitorAlertsView>).today;
+          const digest = weeklyDigest(data.alerts, refDay ?? liveToday ?? SAMPLE_MONITOR_AS_OF);
           return (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
