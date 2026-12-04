@@ -37,7 +37,7 @@ export const INTENTS: readonly Intent[] = [
   rule("sentiment-by-model", "sentiment-by-model", ["sentiment by model", "by model"]),
   rule("sentiment-quotes", "sentiment-quotes", ["praise", "criticism", "quotes"]),
   rule("responses", "responses", ["responses"]),
-  rule("share", "share", ["share of voice", "sov", "vs competitors", "compare"]),
+  rule("share", "share", ["share of voice", "sov", "vs competitors", "compare", "over us", "instead of"]),
   rule("prompt-visibility", "prompt-visibility", ["prompt visibility"]),
   rule("landscape", "landscape", ["landscape"]),
   rule("kpis", "kpis", ["kpi", "overview"]),

@@ -45,6 +45,16 @@ describe("intent map (H26, AF1)", () => {
     for (const [text, widget] of table) expect(widgetOf(text), text).toBe(widget);
   });
 
+  it('sends "over us" and "instead of" questions to share (#177 P5)', () => {
+    expect(widgetOf("Why does AI recommend Competitor X over us?")).toBe("share");
+    expect(widgetOf("Who does AI recommend instead of us?")).toBe("share");
+  });
+
+  it('keeps "recommend us" out of share, so the [SAMPLE] ask set keeps its v0 results (#177 P5 collision)', () => {
+    // "recommend" alone would turn this visibility ask into share; the brief says keep the existing result.
+    expect(matchIntent("How often does Perplexity recommend us?")).toBeNull();
+  });
+
   it("is case-insensitive and ignores punctuation and extra spaces", () => {
     expect(widgetOf("  SHARE   of VOICE?! ")).toBe("share");
     expect(widgetOf("Share-of-voice")).toBe("share");
