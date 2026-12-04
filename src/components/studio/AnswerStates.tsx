@@ -6,9 +6,11 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/shadcn/button";
 import { WIDGET_REGISTRY, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { SECTIONS } from "@/lib/dashboard/sections";
+import { CLASS_LABELS } from "@/lib/studio/classes";
 import { ASK_PROMPTS } from "@/lib/studio/sample";
 import { isShowable } from "@/lib/studio/showable";
 import type { VisualisePart } from "@/lib/studio/types";
+import { useClassView } from "./class-view";
 
 /** "2 of 3 claims verified". Muted, neutral, never red. Renders nothing when everything is verified. */
 export function PartialEvidenceLine({ verified, total }: { verified: number; total: number }) {
@@ -129,9 +131,10 @@ export function Suggestions({ ids, onAsk, label }: { ids: readonly WidgetId[]; o
   );
 }
 
-/** Every panel state other than a drawn widget (#159 section 5, #158 D8.5). */
+/** Every panel state other than a drawn widget (#159 section 5, #158 D8.5). `not_in_class`: the project's class hides it (C5). */
 export type AnswerKind =
-  | "loading" | "cant_answer" | "bad_input" | "no_brand" | "no_runs" | "no_data" | "error" | "rate_limited" | "undrawable";
+  | "loading" | "cant_answer" | "bad_input" | "no_brand" | "no_runs" | "no_data" | "error" | "rate_limited" | "undrawable"
+  | "not_in_class";
 
 /** The state for a part that is not a drawable `ok`. unknown and unsupported widgets read as "can't answer". */
 export function answerKindFor(output: VisualisePart["output"]): AnswerKind {
@@ -172,6 +175,7 @@ function RateLimited({ onRetry }: { onRetry?: () => void }) {
 
 /** Copy is fixed and plain, with a next step. Errors are alerts; empty and can't-answer states are statuses. */
 export function AnswerState({ kind, closest, onAsk, onRetry }: StateProps) {
+  const view = useClassView();
   const box = "flex min-w-0 flex-col gap-3 text-sm text-[#1b2540]";
   const action = "inline-flex min-h-11 w-fit items-center text-[#0a6cff] underline underline-offset-4 sm:min-h-8";
   if (kind === "loading") {
@@ -213,6 +217,16 @@ export function AnswerState({ kind, closest, onAsk, onRetry }: StateProps) {
       return status("I could not read that question. Try one of these.", chips);
     case "undrawable":
       return status("This result cannot be drawn yet.");
+    case "not_in_class": {
+      const label = view?.class ? ` (${CLASS_LABELS[view.class]})` : "";
+      return status(
+        `This view is not part of your project's class${label}. These are the closest:`,
+        <>
+          {chips}
+          <Link href="/studio/settings" className={action}>Business class settings</Link>
+        </>,
+      );
+    }
     default:
       return status(
         "I can't answer that yet. These are the closest:",
