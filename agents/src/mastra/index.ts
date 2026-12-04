@@ -36,6 +36,10 @@ import { pgRunStore } from "../harness/store-pg";
 import { pgDecisionLogStore } from "../decisions/store-pg";
 import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
+import { CONSENT_VERSION } from "../projects/access";
+import { createFirstRun, pgFirstRunStore } from "../projects/first-run";
+import { createFirstRunRoutes } from "../projects/first-run-routes";
+import { seedFromBrief } from "../visibility/seed";
 import { createSigninRoutes } from "../signin/routes";
 import { pgSigninStore } from "../signin/store";
 import { createInboxRoutes } from "../inbox/routes";
@@ -100,13 +104,17 @@ const smallCallSpend = spendDepsFrom(pgSpendStore(pool), process.env, modelFor("
 const brief = createRealBriefDeps({ pool, spend: smallCallSpend });
 
 const onboardingAgents = createOnboardingAgents();
-const onboardingDeps = createRealOnboardingDeps({
-  pool,
-  memory: new Memory({ storage, options: { lastMessages: 6 } }),
-  agents: onboardingAgents,
-  spend: smallCallSpend,
-  readSite: siteReader(createBriefFromSiteWorkflow(brief, rec) as never),
-});
+const onboardingDeps = {
+  ...createRealOnboardingDeps({
+    pool,
+    memory: new Memory({ storage, options: { lastMessages: 6 } }),
+    agents: onboardingAgents,
+    spend: smallCallSpend,
+    readSite: siteReader(createBriefFromSiteWorkflow(brief, rec) as never),
+  }),
+  // A3: finalizing the Brief starts the project's first run (`firstRun` is defined below, after the crawl and Search Console deps). Not in production.
+  onFinalized: async (projectId: string) => { await firstRun?.kick(projectId); },
+};
 const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
 const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
@@ -163,6 +171,16 @@ const seoGscDeps: GscRunDeps = { get config() { return loadGscConfig(process.env
 const candidatesAuto = promptCandidatesAuto(process.env);
 const refreshPrompts: RefreshFn = (i) => refreshPromptResearch({ gsc: pgGscStore(pool), vis: visStore, matches: pgMatchStore(pool), candidatesAuto }, i);
 // The Bing key is read per run through the getter, never at boot; with BING_WEBMASTER_KEY unset a run answers "not_configured" and calls nothing.
+// A3: the first run after onboarding: seed (no suggester, so no model call), crawl and Search Console, once per project. Code only, so it
+// spends nothing in any MODEL_PROVIDER_MODE. Development and compose only: production keeps its config until sign-in is deployed.
+const firstRun = process.env.DEPLOY_ENV === "production" ? undefined : createFirstRun({
+  store: pgFirstRunStore(pool),
+  allowed: async (p) => { const owner = await projectStore.owner(p); return !!owner && projectStore.hasConsent(owner, "privacy", CONSENT_VERSION); },
+  seed: async (p) => { const b = await createBriefService(pgBriefStore(pool)).latest(p); if (!b) return "no_brief"; await seedFromBrief(visStore, b, {}); return "done"; },
+  crawl: (p) => runCrawlForProject(seoCrawlDeps, p),
+  gscProperty: (p) => projectStore.site(p).then((x) => x.gscProperty),
+  pullGsc: (p) => runGscPull({ ...seoGscDeps, checkAccessible: true }, { projectId: p }),
+});
 const seoBingDeps: BingRunDeps = { get config() { return loadBingConfig(process.env); }, transport: fetchBingTransport, store: pgBingStore(pool), leases: pgLeases(pool), siteUrl: seoCrawlDeps.siteUrl };
 const pageWatchDeps = createPageWatchDeps(pool);
 
@@ -199,6 +217,7 @@ export const mastra = buildMastra({
     runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
+  firstRun: firstRun ? { routes: createFirstRunRoutes({ firstRun, internalToken: config.internalToken }) } : undefined,
   signin: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createSigninRoutes({ store: pgSigninStore(pool), projects: projectStore, internalToken: config.internalToken }) },
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
