@@ -1,6 +1,6 @@
 # Local alpha runbook: the alpha path in docker compose
 
-This runbook takes one founder through the Wisentry alpha on his own PC, in `docker compose`. Nothing here touches AWS, and nothing here calls Bedrock. Every step says where it runs:
+This runbook takes one founder through the Wisentry alpha on a local PC, in `docker compose`. Nothing here touches AWS, and nothing here calls Bedrock. Every step says where it runs:
 
 - **PC terminal:** a shell in the repo root, unless the step says otherwise.
 - **Browser:** a browser on the same PC.
@@ -157,9 +157,11 @@ Done in section 4. **Verify:** `/onboarding` opens with the heading "Tell us wha
 - The header shows "Live data", not "Sample data".
 - At least one widget shows "Live, updated ...".
 - No SAMPLE label is visible anywhere on the board.
-- Widgets with no source yet show "Not live yet" (A2b) instead of sample rows.
+- Widgets with no source yet show "Not live yet" (A2b, PR #209) instead of sample rows.
 
-Most rows come from runs, not from onboarding. Schedules are daily and start only after consent, so a fresh project has little to show until the first-run hook (A3) lands.
+Most rows come from runs, not from onboarding. Schedules are daily and start only after consent, so a fresh project has little to show until the first-run hook (A3, PR #210) lands.
+
+PR #213 (A6) adds Listener mentions and monitor alerts to the live board. Mentions need `LINKUP_API_KEY` in the agents environment (never print its value). Compose passes it to agents from the repo root env file, so set it there, not in the agents env file (section 2); Linkup is paid, so only with a founder approval. Alerts show "No data yet" until the monitor has run.
 
 ### Step 5. Studio gives evidence-backed views
 
@@ -213,12 +215,12 @@ Optional env vars for the test run (names and defaults from `e2e/README.md`):
 | Gap | Effect on the alpha path | Where |
 | --- | --- | --- |
 | Free mode has no embeddings | Insight, monitor and listener runs finish without embeddings and say so (`embeddings: off_free_mode`). Only exact-match monitor alerts fire. Before #207 merges, free mode can still try Bedrock embeddings, which are blocked. Choosing a free embedding provider is a founder pick | PR #207 (A5) |
-| Some board widgets show "Not live yet" | Widgets with no live source for the project show an honest pending card instead of sample rows | A2b, branch `feat/a2b-overview-live`, [PLACEHOLDER: A2b PR number, no PR opened yet] |
+| Some board widgets show "Not live yet" | Widgets with no live source for the project show an honest pending card instead of sample rows | PR #209 (A2b, live overview), branch `feat/a2b-overview-live` |
 | Step 7 is blocked | No digest sender exists. `04-build-order.md:192` orders it after 8g and Z | A8, founder decision (#203, open question 1) |
 | No consent after magic-link sign-in | The first Guide turn answers "The Guide could not answer. Try again." (`consent_required`) | PR #204 (A1) |
 | The Guide does not yet offer class chips on this base | Step 3 cannot pass | PR #196 (C4), on the C stack |
 | Inbox Approve and Decline end to end | Step 6 needs the decide flow and items to decide | PR #183, then #197 |
-| No first run after onboarding | The board stays nearly empty until the daily schedules fire | A3, branch `feat/a3-onboarding-first-run`, [PLACEHOLDER: A3 PR number] |
+| No first run after onboarding | The board stays nearly empty until the daily schedules fire | PR #210 (A3, onboarding hand-off and first run), branch `feat/a3-onboarding-first-run` |
 | Engine answers are stubs | Studio evidence in step 5 is stub data while `VIS_RUN_TYPE` is unset; real engines are paid (A7) | Founder approval needed |
 | OpenRouter free cap | About 50 requests a day for the whole account | `agents/src/free-models.ts` |
 
