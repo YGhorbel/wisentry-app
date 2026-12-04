@@ -28,7 +28,7 @@ const defaultLimiter = createRateLimiter({ max: 5, windowMs: 10 * 60_000 });
 const EmailSchema = z.string().max(254).transform((s) => s.trim().toLowerCase()).pipe(z.email().max(254));
 const TokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const Redeemed = z.object({ userId: z.string().regex(MAGIC_USER_ID), projectId: z.string() }).refine((r) => r.projectId === projectIdFor(r.userId));
-const NEXT = /^\/(studio|onboarding)(\/[A-Za-z0-9_-]+)*\/?$/;
+const NEXT = /^\/(studio|onboarding|dashboard)(\/[A-Za-z0-9_-]+)*\/?$/;
 
 /** Only the founder's own pages, so a link cannot send anyone off-site. */
 export const safeNext = (next: string | null | undefined): string => (next && next.length <= 200 && NEXT.test(next) ? next : "/studio");

@@ -96,6 +96,7 @@ services:
     environment:
       DEPLOY_ENV: development
       DEV_PROJECT_ID: ${DEV_PROJECT_ID:-} # throwaway project id for UI checks; empty means the shared dev project
+      DASHBOARD_SOURCE: live # /dashboard reads the signed-in founder's project (A2); signed out, it redirects to /signin
       AGENTS_URL: http://agents:4111
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
       # Magic-link sign-in (D3): set AUTH_SESSION_SECRET (32+ chars) to turn it on; empty keeps the fixed dev session. Links land in Mailpit (http://localhost:8025).

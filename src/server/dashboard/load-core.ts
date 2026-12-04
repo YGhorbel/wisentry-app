@@ -48,7 +48,7 @@ export async function settle<T>(mode: SourceMode, fn: () => Promise<Sourced<T>>)
 
 export type LoadDeps = {
   mode: SourceMode;
-  getSession(): Session;
+  getSession(): Session | Promise<Session>;
   limiter: RateLimiter;
   fetchSection<S extends Section>(section: S, session: Session, p: SectionParams): Promise<SectionResult<S>>;
   log(event: "dash_load", f: DashLogFields): void;
@@ -59,7 +59,7 @@ export type LoadDeps = {
 export async function loadWith<S extends Section>(deps: LoadDeps, section: S, p: SectionParams): Promise<SectionResult<S>> {
   const t0 = deps.now();
   let session: Session;
-  try { session = deps.getSession(); } catch {
+  try { session = await deps.getSession(); } catch {
     deps.log("dash_load", { projectId: "none", section, status: "error", ms: deps.now() - t0, code: "no_session" });
     return { status: "error", mode: deps.mode, code: "unavailable" };
   }

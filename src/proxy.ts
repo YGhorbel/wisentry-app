@@ -6,4 +6,4 @@ export async function proxy(request: NextRequest) {
   return (await pageGate(request, process.env)) ?? NextResponse.next();
 }
 
-export const config = { matcher: ["/studio", "/studio/:path*", "/onboarding", "/signin", "/signin/:path*"] };
+export const config = { matcher: ["/studio", "/studio/:path*", "/onboarding", "/dashboard", "/dashboard/:path*", "/signin", "/signin/:path*"] };
