@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { createBriefService, pgBriefStore } from "../brief/service";
-import { bedrockEmbedder, hasAwsCredentials } from "../ledger/embed";
+import { embedderFromEnv, hasAwsCredentials } from "../ledger/embed";
 import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
 import { createBudget } from "../listener/budget";
@@ -30,14 +30,14 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
   assertVerifierIndependent(env);
   const ledger = pgLedgerStore(opts.pool), listener = pgListenerStore(opts.pool);
   const briefs = createBriefService(pgBriefStore(opts.pool));
-  const embedder = hasAwsCredentials(env) ? bedrockEmbedder(env) : undefined;
+  const { embedder, embedStatus } = embedderFromEnv(env); // A5: free mode builds no Bedrock client and says so
   const knownIds = ledger.knownIds.bind(ledger);
   // The tools take the run's budget from the request context; this zero-allowance default makes a missing meter fail closed.
   const tools = createInsightTools({ ledger, listener, briefs, embedder, budget: createBudget({ maxModelCalls: 0, maxInputTokens: 0, maxOutputTokens: 0, maxPages: 0, maxPaidCalls: 0, maxEmbedTexts: 0, maxUsd: 0 }) });
   const { caps, price } = capsFromEnv(env);
   const judgeModel = verifierModel(env);
   return {
-    ledger, listener, briefs, embedder, insights: pgInsightStore(opts.pool),
+    ledger, listener, briefs, embedder, embedStatus, insights: pgInsightStore(opts.pool),
     agents: createInsightAgents(insightModel(env), { knownIds, tools }),
     labeller: createThemeLabeller(modelFor("cheap", env), knownIds),
     miner: createQuoteMiner(modelFor("cheap", env), knownIds),

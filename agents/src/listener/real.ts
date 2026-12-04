@@ -2,7 +2,7 @@ import type pg from "pg";
 import { createLinkupClient, linkupKeyFromEnv } from "../linkup/client";
 import { pricesFromEnv } from "../linkup/prices";
 import { createBriefService, pgBriefStore } from "../brief/service";
-import { bedrockEmbedder } from "../ledger/embed";
+import { embedderFromEnv } from "../ledger/embed";
 import { pgLedgerStore } from "../ledger/store";
 import { embedModelId, modelFor } from "../models";
 import { spendDepsFrom } from "../spend/config";
@@ -54,7 +54,8 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     ledger: pgLedgerStore(opts.pool),
     classify: makeClassify(createClassifierAgent(model), model),
     classifierModel: model,
-    embedder: env.AWS_ACCESS_KEY_ID?.trim() ? bedrockEmbedder(env) : undefined,
+    // A5: free mode builds no Bedrock client and says so; bedrock mode keeps its existing check on AWS_ACCESS_KEY_ID.
+    ...embedderFromEnv(env, { credentials: (e) => !!e.AWS_ACCESS_KEY_ID?.trim() }),
     embedModel: embedModelId(env),
     briefs: createBriefService(pgBriefStore(opts.pool)),
     clock,

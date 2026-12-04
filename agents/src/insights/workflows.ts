@@ -4,7 +4,7 @@ import { z } from "zod";
 import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
 import type { Brief } from "../brief/schema";
 import { logFailure } from "../brief/log";
-import type { Embedder } from "../ledger/embed";
+import { EmbedStatusSchema, embedStatusOf, type Embedder, type EmbedStatus } from "../ledger/embed";
 import type { Judge } from "../ledger/judge";
 import type { LedgerStore } from "../ledger/store";
 import { createBudget, type Budget, type Price } from "../listener/budget";
@@ -33,6 +33,8 @@ export type InsightWorkflowDeps = {
   listener: Pick<ListenerStore, "signals">;
   briefs: { latest(projectId: string): Promise<Brief | null> };
   embedder?: Embedder;
+  /** Why there is no embedder (A5), reported as `embeddings` on the result. */
+  embedStatus?: EmbedStatus;
   insights: InsightStore;
   agents: InsightAgents;
   labeller: Agent;
@@ -57,6 +59,8 @@ const Result = z.object({
   counts: z.record(z.string(), z.number()),
   insightIds: z.array(z.string()),
   gapCount: z.number(),
+  /** A5: whether the run had embeddings (clustering, semantic search), and why not. */
+  embeddings: EmbedStatusSchema,
   calls: z.number(), inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number().nullable(),
 });
 export type InsightResult = z.infer<typeof Result>;
@@ -104,7 +108,7 @@ async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReas
     await finish("failed", cls).catch((e2) => logFailure("insights.finalize.fallback", e2));
     throw e;
   }
-  return { runId: st.runId, status, stopReason, counts, insightIds: insights.map((i) => i.id), gapCount: gaps.length, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd() };
+  return { runId: st.runId, status, stopReason, counts, insightIds: insights.map((i) => i.id), gapCount: gaps.length, embeddings: embedStatusOf(deps), calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd() };
 }
 
 async function briefText(deps: InsightWorkflowDeps, projectId: string): Promise<string> {
@@ -277,7 +281,7 @@ function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
       if (inputData.skip) {
         const run = await deps.insights.getRun(projectId, runId);
         if (!run) throw new Error("run not found");
-        return { runId, status: run.status === "done" || run.status === "failed" ? run.status : "cancelled" as const, stopReason: run.stopReason, counts: run.counts, insightIds: [], gapCount: run.gaps.length, calls: run.calls, inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: run.costUsd };
+        return { runId, status: run.status === "done" || run.status === "failed" ? run.status : "cancelled" as const, stopReason: run.stopReason, counts: run.counts, insightIds: [], gapCount: run.gaps.length, embeddings: embedStatusOf(deps), calls: run.calls, inputTokens: run.inputTokens, outputTokens: run.outputTokens, costUsd: run.costUsd };
       }
       // Only an approved run may spend (the quote step moves it from suspended to running): a replayed or time-travelled step cannot skip the quote.
       const current = await deps.insights.getRun(projectId, runId);
