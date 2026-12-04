@@ -7,6 +7,7 @@ import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/das
 import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
 import { buildSeo, seoAsOf } from "@/lib/dashboard/source/seo-compute";
 import { liveGtm } from "./live-gtm";
+import { liveMonitor } from "./live-monitor";
 import { SeoReply } from "./seo-schema";
 import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply } from "./visibility-schema";
 
@@ -177,5 +178,6 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       return { status: "ok", mode: "live", isSample: false, asOf: seoAsOf(r.data), data: buildSeo(r.data) };
     },
     ...liveGtm(deps),
+    ...liveMonitor(deps),
   };
 }

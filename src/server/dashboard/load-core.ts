@@ -1,10 +1,10 @@
 import type { Session } from "@/server/agents/session";
 import type { RateLimiter } from "@/server/agents/rate-limit";
 import type { ModelFilter, RangeDays } from "@/lib/dashboard/data";
-import type { AiAccessView, AnswersView, CoreView, PageWatchView, PromptResearchView, DashboardSource, MentionsView, SearchesView, SeoView, SettingsView, SourceMode, SourcesView, Sourced } from "@/lib/dashboard/source/types";
+import type { AiAccessView, AnswersView, CoreView, ListenerMentionsView, MonitorAlertsView, PageWatchView, PromptResearchView, DashboardSource, MentionsView, SearchesView, SeoView, SettingsView, SourceMode, SourcesView, Sourced } from "@/lib/dashboard/source/types";
 import type { DashLogFields } from "./log";
 
-export interface SectionData { core: CoreView; mentions: MentionsView; answers: AnswersView; sources: SourcesView; searches: SearchesView; seo: SeoView; settings: SettingsView; aiAccess: AiAccessView; promptResearch: PromptResearchView; pageWatches: PageWatchView }
+export interface SectionData { core: CoreView; mentions: MentionsView; answers: AnswersView; sources: SourcesView; searches: SearchesView; seo: SeoView; settings: SettingsView; aiAccess: AiAccessView; promptResearch: PromptResearchView; pageWatches: PageWatchView; monitorAlerts: MonitorAlertsView; listenerMentions: ListenerMentionsView }
 export type Section = keyof SectionData;
 export type SectionParams = { range: RangeDays; model: ModelFilter; limit: number };
 export type SectionResult<S extends Section> = Sourced<SectionData[S]>;
@@ -22,6 +22,8 @@ export function callSection<S extends Section>(source: DashboardSource, section:
     : section === "aiAccess" ? source.aiAccess(q)
     : section === "promptResearch" ? source.promptResearch(q)
     : section === "pageWatches" ? source.pageWatches(q)
+    : section === "monitorAlerts" ? source.monitorAlerts(q)
+    : section === "listenerMentions" ? source.listenerMentions(q)
     : source.seo(q);
   return r as Promise<SectionResult<S>>;
 }
