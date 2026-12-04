@@ -42,6 +42,14 @@ describe("project ownership", () => {
     expect(await call(mw, "GET", "/reports/rpt_x", "alice", "proj-a")).toMatchObject({ reached: false, status: 404 });
     expect(await store.owner("proj-a")).toBeUndefined();
   });
+  it("never creates a project for a magic-link user id: only /auth/redeem does, so a deleted founder's old session finds nothing (D3b)", async () => {
+    const { mw, store } = mk();
+    const U = "u_AAAAAAAAAAAAAAAAAAAAAA";
+    expect(await call(mw, "GET", "/onboarding/state", U, `proj-${U}`)).toMatchObject({ reached: false, status: 404 });
+    expect(await store.owner(`proj-${U}`)).toBeUndefined();
+    await store.claim(`proj-${U}`, U); // what redeem does
+    expect((await call(mw, "GET", "/onboarding/state", U, `proj-${U}`)).reached).toBe(true);
+  });
   it("a request without the internal token is left to the route's own 403", async () => {
     const { mw } = mk();
     expect((await call(mw, "GET", "/reports/rpt_x", "alice", "proj-a", undefined)).reached).toBe(true);
@@ -148,6 +156,13 @@ describe("POST /projects/ensure (sign-up creates the founder's project)", () => 
     expect((await call(store, undefined)).status).toBe(403);
     expect((await call(store, SUB, "Bearer wrong")).status).toBe(403);
     expect((await call(store, "u".repeat(62))).status).toBe(400); // proj- plus the id would not fit the 64-character identity rule
+  });
+  it("does not create a project for a magic-link user id (sign-in redeem does), so a deleted founder cannot bring theirs back (D3b)", async () => {
+    const store = memoryProjectStore(), U = "u_AAAAAAAAAAAAAAAAAAAAAA";
+    expect(await call(store, U)).toMatchObject({ status: 404 });
+    expect(await store.owner(`proj-${U}`)).toBeUndefined();
+    await store.claim(`proj-${U}`, U);
+    expect(await call(store, U)).toEqual({ status: 200, body: { projectId: `proj-${U}` } });
   });
   it("the middleware lets it through without consent or a project header, and production owns only what sign-up created", async () => {
     const { store } = mk({ autoCreate: false });

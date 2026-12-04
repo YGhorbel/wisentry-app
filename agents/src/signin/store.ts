@@ -1,5 +1,8 @@
 import type pg from "pg";
 
+/** A magic-link user id (app.users.id): `u_` and 22 base64url characters. Only POST /auth/redeem creates a project for one. */
+export const SIGNIN_USER_ID = /^u_[A-Za-z0-9_-]{22}$/;
+
 /**
  * D3 sign-in storage: users by email and one-time login tokens, kept as a sha256 hash only.
  * Every method takes `now` so expiry is testable; nothing here logs.
@@ -13,6 +16,8 @@ export interface SigninStore {
   spendAll(email: string, now: Date): Promise<void>;
   /** The user id for this email, created as `newId` when there is none yet. The first id wins a race. */
   userFor(email: string, newId: string): Promise<string>;
+  /** True while this user id has an app.users row (project deletion removes it, D3b). */
+  hasUser(userId: string): Promise<boolean>;
 }
 
 type Row = { email: string; expiresAt: Date; usedAt?: Date };
@@ -36,6 +41,7 @@ export function memorySigninStore(): SigninStore & { dump(): unknown } {
     },
     async spendAll(email, now) { for (const r of tokens.values()) if (r.email === email && !r.usedAt) r.usedAt = now; },
     async userFor(email, newId) { if (!users.has(email)) users.set(email, newId); return users.get(email)!; },
+    async hasUser(userId) { return [...users.values()].includes(userId); },
     dump: () => ({ tokens: [...tokens.entries()], users: [...users.entries()] }),
   };
 }
@@ -61,5 +67,6 @@ export function pgSigninStore(pool: pg.Pool): SigninStore {
       await pool.query("INSERT INTO app.users (id, email) VALUES ($1, $2) ON CONFLICT (email) DO NOTHING", [newId, email]);
       return (await pool.query("SELECT id FROM app.users WHERE email = $1", [email])).rows[0].id;
     },
+    async hasUser(userId) { return (await pool.query("SELECT 1 FROM app.users WHERE id = $1", [userId])).rowCount === 1; },
   };
 }
