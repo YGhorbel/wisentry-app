@@ -27,6 +27,7 @@ import { createRealVisJudge } from "../visibility/judge/real";
 import { createPromptSuggesterAgent, makeSuggestPrompts } from "../visibility/prompt-suggester";
 import { createVisibilityRoutes } from "../visibility/routes";
 import { createClaimsRoute } from "../visibility/claims-route";
+import { createGapListRoute } from "../visibility/gap-list-route";
 import { pgLedgerStore } from "../ledger/store";
 import { pgVisStore } from "../visibility/store-pg";
 import { createRealReportRoutes } from "../report/real";
@@ -139,6 +140,8 @@ const visibilityRoutes = createVisibilityRoutes({
 });
 // #177 item 2: the AI claims check reads stored answers, the Brief and brand-domain evidence. No judge is wired, so a read never spends.
 visibilityRoutes.push(createClaimsRoute({ store: visStore, briefs: createBriefService(pgBriefStore(pool)), ledger: pgLedgerStore(pool), internalToken: config.internalToken }));
+// #177 item 5: the owned and earned gap list reads stored answers and the Brief's site host only; no model.
+visibilityRoutes.push(createGapListRoute({ store: visStore, briefs: createBriefService(pgBriefStore(pool)), internalToken: config.internalToken }));
 if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibilityRunRoute({ run: visRunDeps, internalToken: config.internalToken }));
 
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
