@@ -141,6 +141,8 @@ For a new agent tool, source adapter or answer engine, the row comes from where 
 
 Migration `agents/migrations/0037_eval_results.sql` creates `app.eval_results`: id bigserial, eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env (ci_fixture or live) and at, unique on (eval_id, metric, at). It has no project_id, so it is not in the privacy list. Code: `agents/src/evals/history.ts` and `agents/src/evals/import.ts`.
 
+Migration `agents/migrations/0043_eval_pack_ref.sql` (C6 of ADR #179) adds a required pack_ref, the class pack a result ran under (for example `b2b@1`). Old rows were set to `b2c@1` silently. The unique key is now (eval_id, metric, pack_ref, at), and the trend never compares two packs. A new parser must set `packRef`; see [08-adding-a-class.md](08-adding-a-class.md).
+
 - `npm run eval:import` (`agents/scripts/import-evals.ts`) imports `agents/evals/results/` JSON files into the table. It needs DATABASE_URL, runs no model and is idempotent.
 - `npm run eval:trend` (`agents/scripts/eval-trend.ts`) prints the trend and flags bar misses and drops.
 - There is no evals page; the trend is an internal CLI. The CI gate stays file-based (`agents/tests/gate`).
