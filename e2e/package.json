@@ -1,0 +1,16 @@
+{
+  "name": "wisentry-e2e",
+  "private": true,
+  "description": "Local-only Playwright check of the alpha path on docker compose. Not part of CI or the root package.",
+  "scripts": {
+    "test": "playwright test",
+    "test:unit": "playwright test --project=unit",
+    "test:alpha": "playwright test --project=alpha",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}
