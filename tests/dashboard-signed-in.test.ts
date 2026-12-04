@@ -18,6 +18,7 @@ const SECRET = "s".repeat(40);
 const SITE = "http://localhost:3000";
 const SIGNIN = { DEPLOY_ENV: "development", AUTH_SESSION_SECRET: SECRET, AUTH_SITE_URL: SITE };
 const LIVE = { ...SIGNIN, DASHBOARD_SOURCE: "live", AGENTS_URL: "http://agents.local:4111", MASTRA_INTERNAL_TOKEN: "t".repeat(32) };
+const noSignin = { ...LIVE, AUTH_SESSION_SECRET: undefined };
 const A = "u_AAAAAAAAAAAAAAAAAAAAAA", B = "u_BBBBBBBBBBBBBBBBBBBBBB";
 const cookieFor = async (u: string) => `${SESSION_COOKIE}=${await signSession(u, SECRET)}`;
 const page = (path: string, cookie?: string) => new Request(`${SITE}${path}`, { headers: cookie ? { cookie } : {} });
@@ -31,7 +32,6 @@ describe("resolveSession on the signed-in session (A2)", () => {
     await expect(resolveSession(LIVE, page("/dashboard", `${SESSION_COOKIE}=forged`))).rejects.toThrow();
   });
   it("keeps the fixed dev session in live mode when no sign-in is configured (development)", async () => {
-    const { AUTH_SESSION_SECRET: _s, ...noSignin } = LIVE;
     expect(await resolveSession(noSignin, page("/dashboard"))).toEqual({ userId: "dev-user", projectId: "dev-project" });
   });
   it("stays the public sample session in sample mode, cookie or not", async () => {
@@ -80,7 +80,6 @@ describe("page gate for /dashboard (A2)", () => {
   it("leaves the public sample board alone, and changes nothing without sign-in", async () => {
     expect(await pageGate(page("/dashboard"), { ...SIGNIN, DASHBOARD_SOURCE: "sample" })).toBeNull();
     expect(await pageGate(page("/dashboard"), SIGNIN)).toBeNull();
-    const { AUTH_SESSION_SECRET: _s, ...noSignin } = LIVE;
     expect(await pageGate(page("/dashboard"), noSignin)).toBeNull();
   });
   it("sign-in sends the founder back to the board page they asked for, and nowhere off-site", () => {
