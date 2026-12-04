@@ -44,6 +44,10 @@ export function claimLabel(row: Pick<ClaimRow, "label" | "cause">): string {
 /** How the answer was read. API answers can differ from what a person sees in the engine's app. */
 export const viaLabel = (surface: ClaimRow["surface"]): string => (surface === "api" ? "via the API" : "via the engine's website");
 
+const ENGINE_NAMES: Record<string, string> = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini", perplexity: "Perplexity", "google-ai-overview": "AI Overviews" };
+/** The agents engine labels; an unknown id is shown as is. */
+export const engineName = (id: string): string => ENGINE_NAMES[id] ?? id;
+
 export const factOriginLabel = (origin: ClaimRow["facts"][number]["origin"]): string => (origin === "founder" ? "You confirmed" : "Your site");
 
 /** SAMPLE: illustrative only, shown when Studio is not in development. Not a real brand, answer or citation. */
