@@ -98,6 +98,15 @@ export type SeoView = {
 
 export type SettingsView = CoreView & { prompts: PromptRow[]; tags: string[] };
 
+/** What "My board" reads in live mode (A2b): the five sections its widgets draw on, each with its own status. */
+export type BoardData = {
+  mentions: Sourced<MentionsView>;
+  answers: Sourced<AnswersView>;
+  sources: Sourced<SourcesView>;
+  searches: Sourced<SearchesView>;
+  seo: Sourced<SeoView>;
+};
+
 export interface DashboardSource {
   core(projectId: string): Promise<Sourced<CoreView>>;
   mentions(q: DashboardQuery): Promise<Sourced<MentionsView>>;
