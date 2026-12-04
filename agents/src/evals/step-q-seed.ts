@@ -2,12 +2,15 @@
 // into eval results; the note itself is never kept. Bars are the ones written before the runs, in 04-build-order.md items 101 and 121,
 // as bar_min (higher is better) or bar_max (lower is better). The run was live on Bedrock, so run_env is `live`. No git sha is recorded.
 import { z } from "zod";
-import { EVAL_ID_RE, FINGERPRINT_RE, MODEL_ID_RE, type EvalResultInput } from "./history";
+import { PACK_REF_RE } from "../registry/classes";
+import { EVAL_BACKFILL_PACK_REF, EVAL_ID_RE, FINGERPRINT_RE, MODEL_ID_RE, type EvalResultInput } from "./history";
 
 const ReportSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   fingerprint: z.string().regex(FINGERPRINT_RE),
   note: z.string().max(5000),
+  /** The class pack the runs used (C6 of ADR #179). Reports written before C6 name none: they were b2c v1 runs. */
+  packRef: z.string().regex(PACK_REF_RE).default(EVAL_BACKFILL_PACK_REF),
 });
 
 type Count = { metric: string; barMin: number | null; barMax: number | null; re: RegExp; read: (m: RegExpExecArray) => number | null };
@@ -60,7 +63,7 @@ export function parseStepQReport(json: unknown, opts: { evalId?: string } = {}):
     const value = m ? c.read(m) : null;
     if (value === null || !Number.isFinite(value)) { skipped.push(c.metric); continue; }
     results.push({
-      evalId, metric: c.metric, value, barMin: c.barMin, barMax: c.barMax, promptFingerprint: r.fingerprint, modelIds: [...ids], gitSha: null, runEnv: "live", at,
+      evalId, metric: c.metric, value, barMin: c.barMin, barMax: c.barMax, promptFingerprint: r.fingerprint, modelIds: [...ids], gitSha: null, runEnv: "live", packRef: r.packRef, at,
     });
   }
   return { results, skipped };
