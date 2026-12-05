@@ -4,7 +4,7 @@ import { z } from "zod";
 import { hasValidToken } from "../auth";
 import { logFailure } from "../brief/log";
 import type { ProjectStore } from "../projects/store";
-import type { SigninStore } from "./store";
+import { SIGNIN_USER_ID, type SigninStore } from "./store";
 
 /** A link works for 15 minutes, once. */
 export const LINK_TTL_MS = 15 * 60_000;
@@ -13,6 +13,7 @@ export const MAX_OPEN_LINKS = 5;
 
 const LinkBody = z.object({ email: z.string().max(254).transform((s) => s.trim().toLowerCase()).pipe(z.email().max(254)) }).strict();
 const RedeemBody = z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).strict();
+const SessionBody = z.object({ userId: z.string().regex(SIGNIN_USER_ID) }).strict();
 const hashOf = (t: string) => createHash("sha256").update(t).digest("hex");
 
 export type SigninRouteDeps = {
@@ -29,6 +30,8 @@ type Ctx = { req: { header(n: string): string | undefined; json(): Promise<unkno
  * D3 magic-link sign-in, for the Next gateway only (internal bearer token; no user header is needed or read).
  * POST /auth/link {email}: a new one-time token for the gateway to email. Only its sha256 is stored. 429 over the open-link cap.
  * POST /auth/redeem {token}: spends the token, finds or creates the user, spends their other links, and claims their one project `proj-<user id>`.
+ * POST /auth/session {userId}: {active} for a signed-in session, asked by the gateway on every request (D3b). Active only while the user row exists
+ * and owns `proj-<user id>`, so deleting the project ends every session tied to it on the next request.
  * Logs never hold an email or a token.
  */
 export function createSigninRoutes(deps: SigninRouteDeps) {
@@ -64,6 +67,17 @@ export function createSigninRoutes(deps: SigninRouteDeps) {
         if ((await deps.projects.claim(projectId, userId)) !== userId) { logFailure("signin.redeem.claim", new Error("project owned by another user")); return c.json({ error: "Unavailable" }, 503); }
         return c.json({ userId, projectId });
       } catch (e) { logFailure("signin.redeem", e); return c.json({ error: "Unavailable" }, 503); }
+    } }),
+    registerApiRoute("/auth/session", { method: "POST", handler: async (c) => {
+      const ctx = c as unknown as Ctx;
+      if (!gate(ctx)) return c.json({ error: "Forbidden" }, 403);
+      const body = SessionBody.safeParse(await ctx.req.json().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid_request" }, 400);
+      const { userId } = body.data;
+      try {
+        const active = (await deps.store.hasUser(userId)) && (await deps.projects.owner(`proj-${userId}`)) === userId;
+        return c.json({ active });
+      } catch (e) { logFailure("signin.session", e); return c.json({ error: "Unavailable" }, 503); }
     } }),
   ];
 }

@@ -1,6 +1,7 @@
 import { registerApiRoute } from "@mastra/core/server";
 import { logFailure } from "../brief/log";
 import { hasValidToken, resolveTrustedIdentity, resolveTrustedUser } from "../auth";
+import { SIGNIN_USER_ID } from "../signin/store";
 import type { ProjectStore } from "./store";
 
 /** The privacy terms version a founder must accept before a run starts. The text itself is a placeholder until the founder writes it. */
@@ -66,7 +67,8 @@ export function createAccessMiddleware(deps: AccessDeps) {
     const id = resolveTrustedIdentity(auth, c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), deps.internalToken);
     if (!id) return next();
     let owner = await deps.store.owner(id.projectId);
-    if (!owner && deps.autoCreate) owner = await deps.store.claim(id.projectId, id.userId);
+    // A magic-link user's project is made only by sign-in (/auth/redeem): an old session of a deleted founder must not bring it back (D3b).
+    if (!owner && deps.autoCreate && !SIGNIN_USER_ID.test(id.userId)) owner = await deps.store.claim(id.projectId, id.userId);
     if (owner !== id.userId) return c.json({ error: "Not found" }, 404);
     if (START_ROUTES.some((r) => r.method === c.req.method && r.path.test(path)) && !(await deps.store.hasConsent(id.userId, "privacy", CONSENT_VERSION))) return c.json({ error: "consent_required", version: CONSENT_VERSION }, 403);
     return next();
@@ -83,7 +85,8 @@ export function createProjectRoutes(deps: Pick<AccessDeps, "store" | "internalTo
     if (!user) return c.json({ error: "Forbidden" }, 403);
     const projectId = `proj-${user}`;
     if (projectId.length > 64) return c.json({ error: "Invalid request" }, 400); // a project id must fit the identity header rule
-    const owner = await deps.store.claim(projectId, user);
+    // Sign-in (/auth/redeem) makes a magic-link user's project; here it is only found, so a deleted founder cannot bring it back (D3b).
+    const owner = SIGNIN_USER_ID.test(user) ? await deps.store.owner(projectId) : await deps.store.claim(projectId, user);
     return owner === user ? c.json({ projectId }) : c.json({ error: "Not found" }, 404);
   } })];
 }
