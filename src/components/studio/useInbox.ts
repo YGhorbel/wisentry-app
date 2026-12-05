@@ -38,7 +38,7 @@ export function useInbox(enabled: boolean) {
     return () => ctl.abort();
   }, [enabled, attempt]);
 
-  /** Answers one item. Saved: the item shows its decision at once. Already answered: the list reloads to show what was decided. */
+  /** Answers one item, never several (#177 item 4). Saved: the item shows its decision at once, as decided by you. Already answered: the list reloads to show what was decided. */
   const decide = useCallback(async (id: string, action: InboxAction): Promise<DecideOutcome> => {
     let outcome: DecideOutcome = "failed";
     try {
@@ -50,7 +50,7 @@ export function useInbox(enabled: boolean) {
         const parsed = InboxDecisionSchema.safeParse(await res.json().catch(() => null));
         if (parsed.success) {
           const decidedAt = new Date().toISOString();
-          setValue((v) => (v?.status === "ok" ? { ...v, data: { items: v.data.items.map((i) => (i.id === id ? { ...i, status: parsed.data.status, decidedAt } : i)) } } : v));
+          setValue((v) => (v?.status === "ok" ? { ...v, data: { items: v.data.items.map((i) => (i.id === id ? { ...i, status: parsed.data.status, decidedAt, decidedBy: "you" as const, cost: undefined } : i)) } } : v));
           outcome = "saved";
         }
       }

@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
 export { INBOX_ACTION_LABEL, INBOX_GATE_LABEL, inboxActionLabel } from "@/lib/dashboard/inbox";
-export type { InboxAction, InboxItem, InboxList } from "@/lib/dashboard/inbox";
+export type { InboxAction, InboxCost, InboxDecidedBy, InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
 const isoDate = z.iso.datetime();
 export const InboxItemSchema = z.object({
@@ -18,6 +18,8 @@ export const InboxItemSchema = z.object({
   status: z.enum(["open", "approved", "declined", "expired", "cancelled"]),
   runKind: z.string().max(80), runId: z.string().max(200),
   createdAt: isoDate, expiresAt: isoDate, decidedAt: isoDate.optional(),
+  decidedBy: z.enum(["you", "someone_else", "wisentry"]).optional(),
+  cost: z.object({ estimateUsd: z.number().nonnegative().nullable(), dayLeftUsd: z.number().nonnegative().nullable() }).strict().optional(),
 });
 export const InboxListSchema = z.object({ items: z.array(InboxItemSchema) });
 /** The answer to `POST /api/inbox/:id/decide`. */
@@ -32,11 +34,11 @@ export const SAMPLE_INBOX: InboxList & { sample: true } = {
   items: [
     {
       id: "inb_sample0000000000000a", gate: "quote", detail: { calls: 6, usd: 0.04 }, actions: ["approve", "decline"], status: "open",
-      runKind: "explore", runId: "run_sample_a", createdAt: "2026-11-17T07:00:00.000Z", expiresAt: "2026-11-24T07:00:00.000Z",
+      cost: { estimateUsd: 0.04, dayLeftUsd: 0.75 }, runKind: "insight_explore", runId: "run_sample_a", createdAt: "2026-11-17T07:00:00.000Z", expiresAt: "2026-11-24T07:00:00.000Z",
     },
     {
       id: "inb_sample0000000000000b", gate: "alert", detail: { rule: "visibility_drop", before: 42, after: 38 }, actions: ["acknowledge", "dismiss"], status: "open",
-      runKind: "monitor", runId: "run_sample_b", createdAt: "2026-11-17T08:00:00.000Z", expiresAt: "2026-11-24T08:00:00.000Z",
+      runKind: "monitor_alert", runId: "run_sample_b", createdAt: "2026-11-17T08:00:00.000Z", expiresAt: "2026-11-24T08:00:00.000Z",
     },
   ],
 };
