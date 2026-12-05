@@ -253,3 +253,132 @@ describe("FirstRunStatus: confirming the class after onboarding (A3 x C4)", () =
     await flush();
   });
 });
+
+describe("FirstRunStatus: class saved, run not started (class_set)", () => {
+  const classSet = { status: "not_started", code: "class_set" };
+  const noClass = { status: "not_started", code: "no_class" };
+  const started = { status: "running", steps: {}, startedAt: "2026-11-19T09:00:00.000Z", packRef: "b2b@1" };
+  const routes = (gets: unknown[], post: () => Response | Promise<Response>) => vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+    if (url === "/api/projects/first-run/class" && init?.method === "POST") return post();
+    const next = gets.length > 1 ? gets.shift() : gets[0];
+    return Response.json(next);
+  });
+  const press = async (label: string) => { await act(async () => { screen.getByRole("button", { name: label }).click(); }); await flush(); };
+  const posts = (fn: ReturnType<typeof routes>) => fn.mock.calls.filter(([u, i]) => u === "/api/projects/first-run/class" && i?.method === "POST");
+
+  it("shows the class_set line and one retry button, no class buttons, and stops polling", async () => {
+    const fetchFn = routes([classSet], () => Response.json({}));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    expect(screen.getByText(COPY.firstRun.classSet)).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+    expect(screen.queryByText(COPY.firstRun.notStarted)).toBeNull();
+    for (const label of Object.values(COPY.firstRun.packs)) expect(screen.queryByRole("button", { name: label })).toBeNull();
+    await tick();
+    await tick();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("the retry posts {retry: true} with no class, shows the started run and polls again until it is done", async () => {
+    const fetchFn = routes([classSet, started, done], () => Response.json({ outcome: "started", view: started }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.retryRun);
+    const [post] = posts(fetchFn);
+    expect(JSON.parse(String(post![1]!.body))).toEqual({ retry: true });
+    expect((post![1]!.headers as Record<string, string>)["content-type"]).toBe("application/json");
+    expect(screen.getByText(COPY.firstRun.running)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+    await tick();
+    await tick();
+    expect(screen.getByText(COPY.firstRun.done)).toBeTruthy();
+  });
+
+  it("already: the run started elsewhere, the panel shows it and polls on", async () => {
+    const fetchFn = routes([classSet, done], () => Response.json({ outcome: "already", view: started }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.retryRun);
+    await tick();
+    expect(screen.getByText(COPY.firstRun.done)).toBeTruthy();
+  });
+
+  it("a retry that still cannot start keeps the button and shows the retry line, with no polling", async () => {
+    const fetchFn = routes([classSet], () => Response.json({ outcome: "no_class", view: classSet }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.retryRun);
+    expect(screen.getByText(COPY.firstRun.classRetry)).toBeTruthy();
+    expect((screen.getByRole("button", { name: COPY.firstRun.retryRun }) as HTMLButtonElement).disabled).toBe(false);
+    const calls = fetchFn.mock.calls.length;
+    await tick();
+    expect(fetchFn.mock.calls.length).toBe(calls);
+  });
+
+  it("a retry that finds no stored class switches to the class buttons", async () => {
+    render(<FirstRunStatus fetchFn={routes([classSet], () => Response.json({ outcome: "no_class", view: noClass })) as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.retryRun);
+    expect(screen.getByText(COPY.firstRun.noClass)).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.packs.b2b })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+  });
+
+  it("a refusal shows its fixed line and keeps the button", async () => {
+    for (const [status, error] of [[409, "onboarding"], [409, "busy"], [409, "not_allowed"], [403, "consent_required"]] as const) {
+      const { unmount } = render(<FirstRunStatus fetchFn={routes([classSet], () => Response.json({ error }, { status })) as unknown as typeof fetch} />);
+      await flush();
+      await press(COPY.firstRun.retryRun);
+      expect(screen.getByText(COPY.firstRun.classRefusals[error])).toBeTruthy();
+      expect((screen.getByRole("button", { name: COPY.firstRun.retryRun }) as HTMLButtonElement).disabled).toBe(false);
+      unmount();
+    }
+  });
+
+  it("an unknown body, an error or a network failure shows the retry line, never the body", async () => {
+    for (const post of [
+      () => Response.json({ outcome: "started", view: { status: "done", steps: { seed: { state: "done", message: "<img src=x onerror=alert(1)>" } } } }),
+      () => Response.json({ error: "<img src=x>" }, { status: 409 }),
+      () => Response.json({ error: "x" }, { status: 502 }),
+      () => { throw new Error("offline"); },
+    ]) {
+      const { container, unmount } = render(<FirstRunStatus fetchFn={routes([classSet], post) as unknown as typeof fetch} />);
+      await flush();
+      await press(COPY.firstRun.retryRun);
+      expect(screen.getByText(COPY.firstRun.classRetry)).toBeTruthy();
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("the button is disabled while the retry is saving, so one press sends one POST", async () => {
+    let release: (r: Response) => void = () => {};
+    const fetchFn = routes([classSet], () => new Promise<Response>((r) => { release = r; }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.retryRun);
+    expect((screen.getByRole("button", { name: COPY.firstRun.retryRun }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { screen.getByRole("button", { name: COPY.firstRun.retryRun }).click(); });
+    expect(posts(fetchFn).length).toBe(1);
+    await act(async () => { release(Response.json({ outcome: "no_class", view: classSet })); });
+    await flush();
+  });
+
+  it("a class pick that saves the class but cannot start the run switches to the retry button, so a second pick cannot file a class change", async () => {
+    render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({ outcome: "no_class", view: classSet })) as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.packs.b2b);
+    expect(screen.getByText(COPY.firstRun.classSet)).toBeTruthy();
+    expect(screen.getByText(COPY.firstRun.classRetry)).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+    for (const label of Object.values(COPY.firstRun.packs)) expect(screen.queryByRole("button", { name: label })).toBeNull();
+  });
+
+  it("class_set copy is plain and short, with no placeholder", () => {
+    for (const c of [COPY.firstRun.classSet, COPY.firstRun.retryRun]) {
+      expect(c).not.toMatch(/PLACEHOLDER/);
+      expect(c.length).toBeLessThanOrEqual(80);
+    }
+  });
+});
