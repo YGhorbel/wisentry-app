@@ -7,8 +7,10 @@ import {
   orderPrompts,
   promptVisibilityRows,
   visibilityGrade,
+  liveVisibilityTotals,
   visibilityTotals,
   type OrderablePrompt,
+  type PromptVisibilityRow,
 } from "@/lib/dashboard/visibility";
 
 const prompt = (value: string, overrides: Partial<OrderablePrompt> = {}): OrderablePrompt => ({
@@ -88,5 +90,36 @@ describe("visibility rows", () => {
     expect(visibilityGrade(80)).toBe("good");
     expect(visibilityGrade(60)).toBe("fair");
     expect(visibilityGrade(20)).toBe("poor");
+  });
+});
+
+describe("live visibility totals", () => {
+  const row = (id: string, mentions: number, values: number[]): PromptVisibilityRow => ({
+    id, value: id, tags: [], position: 1, mentions, brandMentionPct: values.at(-1) ?? 0, competitorMentionPct: 0, averageWeightedMentions: 0,
+    series: [{ id: "b", name: "B", color: "#000", isBrand: true, values }],
+  });
+  const rows = [row("p1", 3, [10, 20]), row("p2", 1, [50, 60])];
+  const view = {
+    promptRows: rows,
+    totals: { pct: 33, prompts: 2, runs: 400, citations: 0, series: [{ date: "d1", value: 20 }, { date: "d2", value: 33 }] },
+    snapshot: { dates: ["d1", "d2"] },
+  };
+
+  it("keeps the source's totals when every row is shown", () => {
+    expect(liveVisibilityTotals(view, [...rows].reverse())).toBe(view.totals);
+  });
+
+  it("rolls a filtered set up from the live rows, mention-weighted", () => {
+    const t = liveVisibilityTotals(view, [rows[1]]);
+    expect(t.prompts).toBe(1);
+    expect(t.runs).toBe(100); // a quarter of the mentions, a quarter of the runs
+    expect(t.series).toEqual([{ date: "d1", value: 50 }, { date: "d2", value: 60 }]);
+    expect(t.pct).toBe(60);
+  });
+
+  it("is empty when no row is shown", () => {
+    const t = liveVisibilityTotals(view, []);
+    expect(t.runs).toBe(0);
+    expect(t.prompts).toBe(0);
   });
 });
