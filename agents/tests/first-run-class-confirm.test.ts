@@ -122,8 +122,8 @@ describe("confirm the class from the first-run panel", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const s = await setup({ classes: async () => { throw new RunClassError("no_project"); } });
     const r = await s.confirm(P, "b2b");
-    // The pick was stored, so the view no longer reads no_class; the outcome says the run did not start.
-    expect(r).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started" } });
+    // The pick was stored, so the view no longer reads no_class: it reads class_set, the run did not start and the panel offers a retry.
+    expect(r).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started", code: "class_set" } });
     expect(await s.projects.businessClass(P)).toBe("b2b");
     expect(await s.store.get(P)).toBeUndefined();
     warn.mockRestore();

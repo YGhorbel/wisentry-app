@@ -168,7 +168,7 @@ describe("no class, no first run (fail closed, never a default pack)", () => {
     const { d } = deps({ "p-open": null, "p-class": "b2b", "p-none": null }, { onboardingFinalized: async (p) => finalized[p] ?? false });
     const fr = createFirstRun(d);
     expect(await fr.status("p-open")).toEqual({ status: "not_started" });
-    expect(await fr.status("p-class")).toEqual({ status: "not_started" });
+    expect(await fr.status("p-class")).toEqual({ status: "not_started", code: "class_set" }); // a class but no run: see class_set below
     expect(await fr.status("proj-other")).toEqual({ status: "not_started" });
     expect(await fr.status("p-none")).toEqual({ status: "not_started", code: "no_class" });
     await d.store.claim("p-none", T0);
@@ -201,6 +201,41 @@ describe("no class, no first run (fail closed, never a default pack)", () => {
     const { d } = deps({}, { allowed: async () => false, classes });
     expect((await createFirstRun(d).kick(P)).status).toBe("not_allowed");
     expect(classes).not.toHaveBeenCalled();
+  });
+});
+
+describe("class set, run not started (class_set)", () => {
+  it("a finalized project with a stored class and no run row reads class_set: the class was saved but the kick claimed nothing", async () => {
+    const store = memoryFirstRunStore();
+    // The kick could not start: the project row was missing or the database failed after the class was saved.
+    const { d } = deps({ [P]: "b2b" }, { store, classes: async () => { throw new RunClassError("no_project"); } });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await createFirstRun(d).kick(P)).status).toBe("no_class");
+    warn.mockRestore();
+    const after = createFirstRun(deps({ [P]: "b2b" }, { store }).d); // a reload, or a restart: read from stored state only
+    expect(await after.status(P)).toEqual({ status: "not_started", code: "class_set" });
+    expect(FirstRunViewSchema.safeParse({ status: "not_started", code: "class_set" }).success).toBe(true);
+  });
+
+  it("class_set is read only: the status never resolves the class and never writes one", async () => {
+    const classes = vi.fn(async () => { throw new Error("must not be read"); });
+    const setClass = vi.fn();
+    const { d } = deps({ [P]: "b2c" }, { classes, projects: { businessClass: async () => "b2c", setClass } as never });
+    expect((await createFirstRun(d).status(P)).code).toBe("class_set");
+    expect(classes).not.toHaveBeenCalled();
+    expect(setClass).not.toHaveBeenCalled();
+    expect(await d.store.get(P)).toBeUndefined();
+  });
+
+  it("while onboarding is open a stored class reads plain not_started, and a claimed run reads as its row", async () => {
+    let finalized = false;
+    const { d } = deps({ [P]: "b2c" }, { onboardingFinalized: async () => finalized });
+    const fr = createFirstRun(d);
+    expect(await fr.status(P)).toEqual({ status: "not_started" });
+    finalized = true;
+    expect((await fr.status(P)).code).toBe("class_set");
+    expect((await kickAndWait(fr)).status).toBe("started");
+    expect(await fr.status(P)).not.toHaveProperty("code");
   });
 });
 
