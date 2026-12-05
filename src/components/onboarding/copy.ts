@@ -32,6 +32,10 @@ export const COPY = {
     done: "Your first run is done.",
     failed: "Part of your first run did not finish. Your board still opens.",
     slow: "Your first run has not started yet. Reload the page to check again.",
+    noClass: "Your first run has not started. Confirm who you sell to first. [PLACEHOLDER: where the founder confirms the class after onboarding, and whether the run then starts by itself]",
+    // The class names match the Guide's class buttons (agents/src/onboarding/chips.ts CLASS_LABEL).
+    packs: { b2c: "Consumers (B2C)", b2b: "Businesses (B2B)", b2b2c: "Businesses that serve consumers (B2B2C)" },
+    pack: (name: string) => `Plan: ${name}`,
     unavailable: "We couldn't check your first run. Reload the page to try again.",
     board: "Go to your board",
     working: "Working",
@@ -44,6 +48,7 @@ export const COPY = {
       not_connected: "Skipped: not connected",
       not_configured: "Skipped: not set up here",
       already_pulled: "Skipped: already up to date",
+      not_in_pack: "Skipped: not part of the plan for your business class",
       crawl_error: "Did not finish: site check failed",
       gsc_error: "Did not finish: Search Console failed",
       property_not_accessible: "Did not finish: no access to that Search Console property",

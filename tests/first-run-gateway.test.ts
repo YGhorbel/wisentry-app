@@ -32,6 +32,23 @@ describe("first run gateway", () => {
     expect(await r.json()).toEqual({ status: "not_started" });
   });
 
+  it("passes the pack ref and the no_class code through", async () => {
+    const withPack = { ...done, packRef: "b2b2c@1" };
+    expect(await (await handleFirstRun(req(), d(async () => Response.json(withPack)))).json()).toEqual(withPack);
+    const noClass = { status: "not_started", code: "no_class" };
+    expect(await (await handleFirstRun(req(), d(async () => Response.json(noClass)))).json()).toEqual(noClass);
+  });
+
+  it("a pack ref outside the format is a plain 502, never passed on", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const packRef of ["b2b", "enterprise@1", "b2b@1 SECRET", "b2c@0", 7]) {
+      const r = await handleFirstRun(req(), d(async () => Response.json({ ...done, packRef })));
+      expect(r.status).toBe(502);
+      expect(JSON.stringify(await r.json())).not.toMatch(/SECRET|enterprise/);
+    }
+    err.mockRestore();
+  });
+
   it("only GET passes", async () => {
     const fetchFn = vi.fn();
     for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect((await handleFirstRun(req(m), d(fetchFn))).status).toBe(404);

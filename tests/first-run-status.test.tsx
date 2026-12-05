@@ -81,6 +81,44 @@ describe("FirstRunStatus", () => {
     }
   });
 
+  it("a step outside the class pack says it is not part of the plan, not a bare Skipped", async () => {
+    const outside = { ...done, steps: { ...done.steps, gsc: { state: "skipped", code: "not_in_pack" } } };
+    render(<FirstRunStatus fetchFn={queue(outside) as unknown as typeof fetch} />);
+    await flush();
+    const gsc = document.querySelector('[data-step="gsc"]')!;
+    expect(gsc.textContent).toContain(COPY.firstRun.codes.not_in_pack);
+    expect(gsc.textContent).not.toMatch(/Skipped$/);
+    expect(COPY.firstRun.codes.not_in_pack).toMatch(/business class/);
+  });
+
+  it("shows the class pack the run started under by name", async () => {
+    for (const [ref, cls] of [["b2c@1", "b2c"], ["b2b@1", "b2b"], ["b2b2c@2", "b2b2c"]] as const) {
+      const { unmount } = render(<FirstRunStatus fetchFn={queue({ ...done, packRef: ref }) as unknown as typeof fetch} />);
+      await flush();
+      expect(screen.getByText(COPY.firstRun.pack(COPY.firstRun.packs[cls]))).toBeTruthy();
+      expect(document.body.textContent).not.toContain(ref);
+      unmount();
+    }
+  });
+
+  it("shows no pack line when the run has no pack ref (rows from before 0045)", async () => {
+    render(<FirstRunStatus fetchFn={queue(done) as unknown as typeof fetch} />);
+    await flush();
+    for (const name of Object.values(COPY.firstRun.packs)) expect(screen.queryByText(COPY.firstRun.pack(name))).toBeNull();
+  });
+
+  it("no_class asks the founder to confirm the class first, and stops polling", async () => {
+    const fetchFn = queue({ status: "not_started", code: "no_class" });
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    expect(screen.getByText(COPY.firstRun.noClass)).toBeTruthy();
+    expect(screen.queryByText(COPY.firstRun.notStarted)).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    await tick();
+    await tick();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
   it("renders nothing when the first run is not available (404)", async () => {
     const fetchFn = queue(404);
     const { container } = render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
