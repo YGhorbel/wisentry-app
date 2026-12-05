@@ -16,6 +16,7 @@
     "privacy:sweep": "tsx scripts/privacy-sweep.ts",
     "obs:report": "tsx scripts/obs-report.ts",
     "gsc:pull": "tsx scripts/gsc-pull.ts",
+    "gsc:status": "tsx scripts/gsc-status.ts",
     "ga4:pull": "tsx scripts/ga4-pull.ts",
     "bing:pull": "tsx scripts/bing-pull.ts",
     "logs:ingest": "tsx scripts/log-ingest.ts",
