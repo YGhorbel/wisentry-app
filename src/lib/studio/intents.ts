@@ -23,7 +23,7 @@ export const INTENTS: readonly Intent[] = [
   rule("customers", "persona-cards", ["persona", "who buys", "customers"], true),
   // Specific phrases first, so they win over a group's lead words.
   rule("reddit", "citation-reddit", ["reddit", "subreddit"]),
-  rule("competitor-changes", "competitor-changes", ["competitor moved", "competitor change"]),
+  rule("competitor-changes", "competitor-changes", ["competitor moved", "competitor change", "competitors change", "competitor page"]),
   rule("seo-vs-geo", "cross", ["seo vs geo", "cross channel"]),
   rule("citation-changes", "citation-changes", ["citation change"]),
   rule("content-gaps", "content-gaps", ["content gap"]),

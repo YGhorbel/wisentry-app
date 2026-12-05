@@ -6,7 +6,7 @@ import {
 } from "../content";
 import { BRAND, COMPETITORS, MODELS, PROMPTS, TAGS, snapshot } from "../data";
 import { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
-import { SAMPLE_AI_ACCESS, SAMPLE_PAGE_WATCHES, SAMPLE_PROMPT_RESEARCH } from "../gtm-data";
+import { SAMPLE_AI_ACCESS, SAMPLE_COMPETITOR_CHANGES, SAMPLE_PAGE_WATCHES, SAMPLE_PROMPT_RESEARCH } from "../gtm-data";
 import { shareOfVoiceEntries } from "../share-of-voice";
 import { promptVisibilityRows, visibilityTotals } from "../visibility";
 import { sampleWonLost } from "../won-lost";
@@ -63,5 +63,8 @@ export const sampleSource: DashboardSource = {
   },
   async pageWatches() {
     return ok(SAMPLE_PAGE_WATCHES);
+  },
+  async competitorChanges() {
+    return ok(SAMPLE_COMPETITOR_CHANGES);
   },
 };

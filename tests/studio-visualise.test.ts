@@ -8,7 +8,7 @@ const withMentions = (m: DashboardSource["mentions"]): DashboardSource => ({ ...
 
 describe("studio visualise service", () => {
   it("covers exactly share, visibility and sentiment", () => {
-    expect([...VISUALISE_WIDGETS]).toEqual(["share", "visibility", "sentiment"]);
+    expect([...VISUALISE_WIDGETS]).toEqual(["share", "visibility", "sentiment", "competitor-changes"]);
   });
 
   it("rejects unknown widget ids without reading the source", async () => {

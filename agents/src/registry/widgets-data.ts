@@ -17,7 +17,7 @@ export const WIDGETS_DATA = [
   { id: "kpis", group: "showing-up", studio: "dashboard_only" },
   { id: "cross", group: "changed", studio: "dashboard_only" },
   { id: "emerging", group: "changed", studio: "dashboard_only" },
-  { id: "competitor-changes", group: "changed", studio: "dashboard_only" },
+  { id: "competitor-changes", group: "changed", studio: "showable" },
   { id: "won-lost", group: "changed", studio: "dashboard_only" },
   { id: "persona-cards", group: "customers", studio: "dashboard_only" },
   { id: "landscape", group: "showing-up", studio: "dashboard_only" },

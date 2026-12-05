@@ -7,7 +7,7 @@ import type { Answer, CitationCategoryKey, CitationPageTypeKey, CITATION_GOOGLE_
 import type { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
 import type { PromptVisibilityRow, VisibilityTotals } from "../visibility";
 import type { ShareEntry } from "../share-of-voice";
-import type { AiAccessView, PageWatchView, PromptResearchView } from "./gtm-types";
+import type { AiAccessView, CompetitorChangesView, PageWatchView, PromptResearchView } from "./gtm-types";
 import type { WonLostView } from "../won-lost";
 
 export type * from "./gtm-types";
@@ -113,5 +113,7 @@ export interface DashboardSource {
   aiAccess(q: DashboardQuery): Promise<Sourced<AiAccessView>>;
   promptResearch(q: DashboardQuery): Promise<Sourced<PromptResearchView>>;
   pageWatches(q: DashboardQuery): Promise<Sourced<PageWatchView>>;
+  /** Recent competitor page changes, each with one drafted reply (#177). */
+  competitorChanges(q: DashboardQuery): Promise<Sourced<CompetitorChangesView>>;
 }
 

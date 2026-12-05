@@ -62,7 +62,7 @@ describe("widget groups (H26, D8.3)", () => {
 
 describe("STUDIO_SHOWABLE (D8.1)", () => {
   it("is share, visibility and sentiment, at most 15, all drawable by visualise()", () => {
-    expect([...STUDIO_SHOWABLE]).toEqual(["share", "visibility", "sentiment"]);
+    expect([...STUDIO_SHOWABLE]).toEqual(["share", "visibility", "sentiment", "competitor-changes"]);
     expect(STUDIO_SHOWABLE.length).toBeLessThanOrEqual(15);
     for (const id of STUDIO_SHOWABLE) expect((VISUALISE_WIDGETS as readonly string[]).includes(id), id).toBe(true);
   });
