@@ -41,12 +41,16 @@ const PLUGIN_META: Record<PluginId, Meta> = {
 };
 /**
  * H24: the founder signed off GSC and GA4 himself on 2026-11-18 (Telegram msg 374), in place of the arch review a self-marked ok needs.
- * H32b: the conditions live in docs/agents-system/terms-conditions.md; the note is one line pointing there. Bing and Linkup stay needs_review.
+ * H32b: the conditions live in docs/agents-system/terms-conditions.md; the note is one line pointing there.
+ * H34a: the founder approved Bing and Linkup for pre-launch internal use on 2026-11-19 (internal_test_only, undated: never ok until the advisor review).
  */
 const signedOff = (anchor: "gsc" | "ga4") => `Founder sign-off 2026-11-18; conditions: docs/agents-system/terms-conditions.md#${anchor}`;
+const PRELAUNCH = "pre-launch internal use, founder approval 2026-11-19; terms review with advisor before launch";
 const PLUGIN_TERMS: Partial<Record<PluginId, Pick<RegistryEntry, "terms" | "termsCheckedOn" | "note">>> = {
   gsc: { terms: "ok", termsCheckedOn: "2026-11-18", note: signedOff("gsc") },
   ga4: { terms: "ok", termsCheckedOn: "2026-11-18", note: signedOff("ga4") },
+  bing: { terms: "internal_test_only", note: `${PRELAUNCH}; own-site data only until founder reads in-product API terms` },
+  linkup: { terms: "internal_test_only", note: PRELAUNCH },
 };
 const UNCHECKED = { terms: "needs_review", note: "terms of the provider not yet checked and dated" } as const;
 
@@ -79,10 +83,11 @@ function sources(feeds: FeedEntry[]): RegistryEntry[] {
 // ---- Answer engines (visibility/targets.ts) ----
 const ENGINE_META: Record<string, Meta & { name?: string }> = {
   stub: { name: "Stub engine (dev)", risk: [], envNames: [], hosts: [], termsCheckedOn: "2026-11-18", note: "fixed fake answers, dev runs only; no outside service (checked when H6 was built)" },
-  openai: { risk: ["read_untrusted_text", "paid_call"], envNames: ["OPENAI_API_KEY", "VIS_MODEL_OPENAI", "VIS_PRICE_OPENAI_USD", "VIS_WORST_OPENAI_USD"], hosts: ["api.openai.com"] },
-  anthropic: { risk: ["read_untrusted_text", "paid_call"], envNames: ["ANTHROPIC_API_KEY", "VIS_MODEL_ANTHROPIC", "VIS_PRICE_ANTHROPIC_USD", "VIS_WORST_ANTHROPIC_USD"], hosts: ["api.anthropic.com"] },
-  gemini: { risk: ["read_untrusted_text", "paid_call"], envNames: ["GOOGLE_GENERATIVE_AI_API_KEY", "VIS_MODEL_GEMINI", "VIS_PRICE_GEMINI_USD", "VIS_WORST_GEMINI_USD"], hosts: ["generativelanguage.googleapis.com"] },
-  perplexity: { risk: ["read_untrusted_text", "paid_call"], envNames: ["PERPLEXITY_API_KEY", "VIS_MODEL_PERPLEXITY", "VIS_PRICE_PERPLEXITY_USD", "VIS_WORST_PERPLEXITY_USD"], hosts: ["api.perplexity.ai"] },
+  openai: { risk: ["read_untrusted_text", "paid_call"], envNames: ["OPENAI_API_KEY", "VIS_MODEL_OPENAI", "VIS_PRICE_OPENAI_USD", "VIS_WORST_OPENAI_USD"], hosts: ["api.openai.com"], note: PRELAUNCH },
+  anthropic: { risk: ["read_untrusted_text", "paid_call"], envNames: ["ANTHROPIC_API_KEY", "VIS_MODEL_ANTHROPIC", "VIS_PRICE_ANTHROPIC_USD", "VIS_WORST_ANTHROPIC_USD"], hosts: ["api.anthropic.com"], note: PRELAUNCH },
+  gemini: { risk: ["read_untrusted_text", "paid_call"], envNames: ["GOOGLE_GENERATIVE_AI_API_KEY", "VIS_MODEL_GEMINI", "VIS_PRICE_GEMINI_USD", "VIS_WORST_GEMINI_USD"], hosts: ["generativelanguage.googleapis.com"],
+    note: "blocked: Grounding with Google Search terms forbid caching or analysing grounded results (#170, read 2026-11-18)" },
+  perplexity: { risk: ["read_untrusted_text", "paid_call"], envNames: ["PERPLEXITY_API_KEY", "VIS_MODEL_PERPLEXITY", "VIS_PRICE_PERPLEXITY_USD", "VIS_WORST_PERPLEXITY_USD"], hosts: ["api.perplexity.ai"], note: PRELAUNCH },
   "ai-overview-scrape": { risk: ["read_public", "read_untrusted_text"], envNames: [], hosts: ["google.com"], note: "scraping vendor, never asked until a terms check" },
   "chatgpt-ui-scrape": { risk: ["read_public", "read_untrusted_text"], envNames: [], hosts: ["chatgpt.com"], note: "scraping, never asked until a terms check" },
 };

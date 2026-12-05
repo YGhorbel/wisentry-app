@@ -109,7 +109,7 @@ const listenerDeps = createRealListenerDeps({ pool }); // undefined unless LISTE
 const insightDeps = createRealInsightDeps({ pool }); // undefined unless INSIGHTS_ENABLED=1
 const studioUser = process.env.MASTRA_STUDIO_USER?.trim() || undefined;
 const onboardingWorkflow = createOnboardingTurnWorkflow(onboardingDeps, rec);
-// Runs ask answer engines. Development uses the free stub; VIS_RUN_TYPE=internal_test (with keys, models and VIS_ALLOW_NEEDS_REVIEW=1) is the only way to a paid call.
+// Runs ask answer engines. Development uses the free stub; VIS_RUN_TYPE=internal_test (with keys and models; H34a made OpenAI, Anthropic and Perplexity internal_test_only, Gemini blocked) is the only way to a paid call.
 const visRunType: RunType = process.env.VIS_RUN_TYPE === "internal_test" ? "internal_test" : "dev";
 const visTargets = buildTargets(process.env);
 const visStore = pgVisStore(pool);
