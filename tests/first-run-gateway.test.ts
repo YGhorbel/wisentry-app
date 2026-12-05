@@ -39,6 +39,12 @@ describe("first run gateway", () => {
     expect(await (await handleFirstRun(req(), d(async () => Response.json(noClass)))).json()).toEqual(noClass);
   });
 
+  it("passes the class_set code through (class saved, run not started)", async () => {
+    const classSet = { status: "not_started", code: "class_set" };
+    const r = await handleFirstRun(req(), d(async () => Response.json(classSet)));
+    expect([r.status, await r.json()]).toEqual([200, classSet]);
+  });
+
   it("a pack ref outside the format is a plain 502, never passed on", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const packRef of ["b2b", "enterprise@1", "b2b@1 SECRET", "b2c@0", 7]) {
@@ -109,9 +115,17 @@ describe("first run class gateway (POST /api/projects/first-run/class)", () => {
     expect(init.headers.authorization).toBe(`Bearer ${config.token}`);
   });
 
+  it("forwards a retry body {retry: true} as is, with no class", async () => {
+    const fetchFn = vi.fn(async () => Response.json({ outcome: "started", view }));
+    const r = await handleFirstRunClass(post({ retry: true }), d(fetchFn));
+    expect([r.status, await r.json()]).toEqual([200, { outcome: "started", view }]);
+    const [, init] = (fetchFn.mock.calls as unknown as Array<[string, { body: string }]>)[0]!;
+    expect(JSON.parse(init.body)).toEqual({ retry: true });
+  });
+
   it("checks the body with zod before any upstream call: unknown class, extra keys, bad JSON or a large body are 400", async () => {
     const fetchFn = vi.fn();
-    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, "{not json", { class: "b2c", pad: "x".repeat(600) }, null]) {
+    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, "{not json", { class: "b2c", pad: "x".repeat(600) }, null, {}, { retry: false }, { retry: true, class: "b2c" }]) {
       const r = await handleFirstRunClass(post(bad), d(fetchFn));
       expect(r.status).toBe(400);
       expect(await r.json()).toEqual({ error: "invalid_request" });
