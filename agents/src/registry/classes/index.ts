@@ -25,6 +25,16 @@ export function classOrNull(v: unknown): BusinessClass | null {
   throw new Error("unknown business class");
 }
 
+/** The format of `app.runs.pack_ref` (migration 0041 checks the same pattern): the class and its pack version, for example `b2b@1`. */
+export const PACK_REF_RE = /^(b2c|b2b|b2b2c)@[1-9][0-9]{0,5}$/;
+
+/** The pack ref a run records at its start (C3 writes it): the class and the version of the pack it runs under. Open runs keep theirs. */
+export function packRef(cls: BusinessClass, packs: Record<BusinessClass, ClassPack> = CLASS_PACKS): string {
+  const p = classOrNull(cls) === null ? undefined : packs[cls];
+  if (!p) throw new Error("unknown business class");
+  return `${p.id}@${p.version}`;
+}
+
 /**
  * What one run of a class may use: the registry entries the pack allows (its `entries.allow` plus `widget:<id>` for each shown widget),
  * kept only where the entry's own run types and its terms allow the run type. Registry order is kept. A null class gets nothing.
