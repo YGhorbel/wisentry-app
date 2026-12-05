@@ -78,6 +78,31 @@ describe("studio visualise service", () => {
     expect(r.item.refreshedAt).toBe("2026-11-18T07:00:00.000Z");
   });
 
+  it("visibility and share carry 'what changed' per question from won and lost (#177), API answers only, never Gemini", async () => {
+    for (const widgetId of ["visibility", "share"] as const) {
+      const r = await visualise(sampleSource, { ...base, widgetId });
+      if (r.status !== "ok") throw new Error("expected ok");
+      const d = (widgetId === "share" ? ShareDataSchema : VisibilityDataSchema).parse(r.item.data);
+      expect(d.changes?.length).toBeGreaterThan(0);
+      expect(d.changes?.every((c) => c.surface === "api" && c.model !== "gemini")).toBe(true);
+      expect(d.changes?.some((c) => c.brand === "started")).toBe(true);
+      expect(d.changes?.some((c) => c.brand === "stopped")).toBe(true);
+    }
+    const r = await visualise(sampleSource, { ...base, widgetId: "sentiment" });
+    if (r.status !== "ok") throw new Error("expected ok");
+    expect((r.item.data as Record<string, unknown>).changes).toBeUndefined();
+  });
+
+  it("leaves 'what changed' out when won and lost is missing, and the panel still builds", async () => {
+    const without = withMentions(async (q) => {
+      const s = (await sampleSource.mentions(q)) as Extract<Sourced<MentionsView>, { status: "ok" }>;
+      return { ...s, data: { ...s.data, wonLost: undefined } };
+    });
+    const r = await visualise(without, { ...base, widgetId: "visibility" });
+    if (r.status !== "ok") throw new Error("expected ok");
+    expect(VisibilityDataSchema.parse(r.item.data).changes).toBeUndefined();
+  });
+
   it("passes empty and error states through, never invented numbers", async () => {
     const empty = withMentions(async () => ({ status: "empty", mode: "live", reason: "no_runs" }));
     expect(await visualise(empty, { ...base, widgetId: "visibility" })).toEqual({ status: "empty", reason: "no_runs" });

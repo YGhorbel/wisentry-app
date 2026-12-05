@@ -58,6 +58,7 @@ import { PersonaCardsWidget } from "./persona-cards";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
 import { VisibilityBar } from "./visibility-bar";
+import { WonLostWidget } from "./won-lost";
 import { WidgetChartSlot, useVisibleCount, useWidgetFit } from "./widget-fit";
 
 /** Shell already shows the widget title — only extras (filters/links) here. Always compact so board cells never scroll. */
@@ -160,6 +161,8 @@ export function BoardWidget({ id }: { id: WidgetId }) {
       return <EmergingWidget />;
     case "competitor-changes":
       return <CompetitorChangesWidget />;
+    case "won-lost":
+      return <WonLostWidget />;
     case "persona-cards":
       return <PersonaCardsWidget />;
     default: {

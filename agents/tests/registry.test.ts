@@ -89,8 +89,8 @@ describe("buildRegistry", () => {
     for (const id of ["replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news"]) expect(byId.get(id)?.kind, id).toBe("source");
     for (const id of ["searchEvidence", "getSignals", "getBrief"]) expect(byId.get(id)?.kind, id).toBe("agent_tool");
   });
-  it("has the 33 mirrored widgets (H26) and no MCP server entry yet", () => {
-    expect(entries.filter((e) => e.kind === "widget")).toHaveLength(33);
+  it("has the 34 mirrored widgets (H26) and no MCP server entry yet", () => {
+    expect(entries.filter((e) => e.kind === "widget")).toHaveLength(34);
     expect(entries.filter((e) => e.kind === "mcp_server")).toEqual([]);
   });
   it("maps a cleared feed to ok with its date, a pending feed to needs_review, and a blocked feed to blocked", () => {

@@ -10,6 +10,7 @@ import { Suggestions } from "./AnswerStates";
 import type { AskedPart } from "./ask-client";
 import { PinControl } from "./PinControl";
 import { SampleBadge } from "./SampleBadge";
+import { WhatChanged } from "./WhatChanged";
 
 /** A renderer strictly parses its widget's data and draws it, or returns null when the data is not a shape it can draw. */
 export type Renderer = { draw(data: unknown): ReactNode | null };
@@ -47,10 +48,16 @@ function Bars({ rows }: { rows: Bar[] }) {
 /** Every showable widget has a renderer (tested). Adding a showable widget means adding its renderer here. */
 export const PANEL_RENDERERS: Partial<Record<WidgetId, Renderer>> = {
   share: renderer(ShareDataSchema, (d) => (
-    <Bars rows={d.slices.map((s) => ({ name: s.name, value: s.share, label: pct(s.share), emphasis: s.isBrand }))} />
+    <div className="flex min-w-0 flex-col gap-4">
+      <Bars rows={d.slices.map((s) => ({ name: s.name, value: s.share, label: pct(s.share), emphasis: s.isBrand }))} />
+      <WhatChanged changes={d.changes} />
+    </div>
   )),
   visibility: renderer(VisibilityDataSchema, (d) => (
-    <Bars rows={d.rows.map((r) => ({ name: r.name, value: r.visibility, label: pct(r.visibility), emphasis: r.isBrand }))} />
+    <div className="flex min-w-0 flex-col gap-4">
+      <Bars rows={d.rows.map((r) => ({ name: r.name, value: r.visibility, label: pct(r.visibility), emphasis: r.isBrand }))} />
+      <WhatChanged changes={d.changes} />
+    </div>
   )),
   sentiment: renderer(SentimentDataSchema, (d) => {
     const pts = Math.round(d.change * 100);

@@ -68,3 +68,20 @@ export const SearchesReply = z.object({
   terms: z.array(z.object({ term: z.string(), count: Count })),
   wordChanges: z.object({ added: z.array(Word), preserved: z.array(Word), dropped: z.array(Word) }),
 });
+
+/** GET /visibility/won-lost (#177): per tracked question, won or lost, what changed, and the latest API answer as evidence. */
+const Names = z.array(z.string().max(200)).max(50);
+export const WonLostReply = z.object({
+  today: DayStr, lastRunAt: z.string().nullable(), window: Win,
+  rows: z.array(z.object({
+    promptId: z.string(), promptText: z.string(), engineId: z.string(), outcome: z.enum(["won", "lost", "none"]), brandNamed: z.boolean(),
+    brandChange: z.enum(["started", "stopped", "same", "first"]),
+    competitorsNamed: Names, competitorsStarted: Names, competitorsStopped: Names,
+    evidence: z.object({
+      answerId: z.string(), askedAt: z.string(), surface: z.literal("api"), snippet: z.string().max(400),
+      citations: z.array(z.object({ url: z.string(), title: z.string(), domain: z.string() })).max(20),
+    }),
+    previous: z.object({ answerId: z.string(), askedAt: z.string() }).nullable(),
+  })).max(200),
+  totals: z.object({ questions: Count, won: Count, lost: Count, none: Count, brandStarted: Count, brandStopped: Count }),
+});
