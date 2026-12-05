@@ -12,7 +12,8 @@ export type FirstRunRouteDeps = {
   confirmClass?: FirstRunClassConfirm;
 };
 
-const ClassBody = z.object({ class: z.enum(BUSINESS_CLASSES) }).strict();
+// {class} confirms a pick; {retry: true} starts a run whose class is already saved (class_set), keeping the stored class.
+const ClassBody = z.union([z.object({ class: z.enum(BUSINESS_CLASSES) }).strict(), z.object({ retry: z.literal(true) }).strict()]);
 /** What a confirm that reached the run returns: the kick's outcome and the view the panel shows next. */
 export const FirstRunClassOkSchema = z.object({ outcome: z.enum(["started", "already", "no_class"]), view: FirstRunViewSchema }).strict();
 
@@ -21,7 +22,8 @@ export const FirstRunClassOkSchema = z.object({ outcome: z.enum(["started", "alr
  * pack ref it started under. A read: it needs no consent and starts nothing. The run itself starts when onboarding finalizes. The view
  * is checked against FirstRunViewSchema before it leaves. Errors: no identity 403, store or a view that fails the check 503.
  * POST /projects/first-run/class {class}: after onboarding, confirms the class and starts a first run that stopped on no_class (a
- * run-starting route, so the access middleware asks for consent). 200 {outcome, view}; 202 {outcome: "change_requested"} when a different
+ * run-starting route, so the access middleware asks for consent). {retry: true} instead of a class retries a run whose class is saved
+ * (class_set) under the stored class and writes none. 200 {outcome, view}; 202 {outcome: "change_requested"} when a different
  * stored class needs the inbox approval; 409 {error} with the refusal code; 400 bad body; 403; 503.
  */
 export function createFirstRunRoutes(deps: FirstRunRouteDeps) {
@@ -45,7 +47,7 @@ export function createFirstRunRoutes(deps: FirstRunRouteDeps) {
     const body = ClassBody.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ error: "invalid_request" }, 400);
     try {
-      const r = await confirm(id.projectId, body.data.class);
+      const r = await confirm(id.projectId, "class" in body.data ? body.data.class : undefined);
       if (!r.ok) return c.json({ error: r.error }, 409);
       if (r.outcome === "change_requested") return c.json({ outcome: r.outcome }, 202);
       const out = FirstRunClassOkSchema.safeParse({ outcome: r.outcome, view: r.view });

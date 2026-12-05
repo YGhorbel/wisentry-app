@@ -115,6 +115,12 @@ describe("POST /projects/first-run/class", () => {
     expect(confirm).toHaveBeenCalledWith("proj-a", "b2b");
   });
 
+  it("a retry body {retry: true} confirms the caller's project with no class, so the stored class is kept", async () => {
+    const confirm = vi.fn<Confirm>(async () => ({ ok: true, outcome: "already", view: { status: "running" } }));
+    expect(await post(confirm, { retry: true })).toEqual({ status: 200, body: { outcome: "already", view: { status: "running" } } });
+    expect(confirm).toHaveBeenCalledWith("proj-a", undefined);
+  });
+
   it("answers 202 when the change waits for approval in the inbox", async () => {
     expect(await post(async () => ({ ok: true, outcome: "change_requested" }), { class: "b2c" })).toEqual({ status: 202, body: { outcome: "change_requested" } });
   });
@@ -127,7 +133,7 @@ describe("POST /projects/first-run/class", () => {
 
   it("checks the body with zod: an unknown class, extra keys or no body are 400 and nothing is called", async () => {
     const confirm = vi.fn<Confirm>();
-    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, null, "b2c", { class: ["b2c"] }]) {
+    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, null, "b2c", { class: ["b2c"] }, {}, { retry: false }, { retry: "yes" }, { retry: true, class: "b2c" }]) {
       expect(await post(confirm, bad)).toEqual({ status: 400, body: { error: "invalid_request" } });
     }
     expect(confirm).not.toHaveBeenCalled();

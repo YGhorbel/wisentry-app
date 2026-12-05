@@ -10,6 +10,8 @@ import type { ProjectStore } from "./store";
  * class is stored (founder_confirmed), nothing when the pick is the stored class, and the `brief_change` approval (requestClassChange) when
  * it differs, so the one-change-a-day rule holds. The run is then kicked, and the kick's claim (one row per project) keeps it idempotent: a
  * second confirm answers "already" and starts nothing. Results hold ids and fixed codes only.
+ * A confirm with no class is a retry (the panel's class_set state: the class was saved but the run did not start): it writes nothing and
+ * kicks under the stored class, so a stale pick can never file a class change. With no stored class it kicks nothing and returns the view.
  */
 export type FirstRunClassDeps = {
   projects: Pick<ProjectStore, "businessClass" | "setClass" | "classEvents">;
@@ -30,11 +32,13 @@ export type FirstRunClassResult =
 export function createFirstRunClassConfirm(d: FirstRunClassDeps) {
   // One confirm per project at a time in this process; a second one answers busy (the claim still guards across processes).
   const inFlight = new Set<string>();
-  async function confirm(projectId: string, to: BusinessClass): Promise<FirstRunClassResult> {
+  async function confirm(projectId: string, to: BusinessClass | undefined): Promise<FirstRunClassResult> {
     if (!(await d.onboardingFinalized(projectId))) return { ok: false, error: "onboarding" };
     if (!(await d.allowed(projectId))) return { ok: false, error: "not_allowed" };
     const stored = await d.projects.businessClass(projectId);
-    if (stored === null) {
+    if (to === undefined) {
+      if (stored === null) return { ok: true, outcome: "no_class", view: await d.firstRun.status(projectId) };
+    } else if (stored === null) {
       if (!(await d.projects.setClass(projectId, to, d.clock()))) throw new Error("first run class: no project");
     } else if (stored !== to) {
       const r = await requestClassChange(d.classChange, { projectId, to });
@@ -46,7 +50,8 @@ export function createFirstRunClassConfirm(d: FirstRunClassDeps) {
     if (k.status === "not_allowed") return { ok: false, error: "not_allowed" };
     return { ok: true, outcome: k.status, view: await d.firstRun.status(projectId) };
   }
-  return async (projectId: string, to: BusinessClass): Promise<FirstRunClassResult> => {
+  /** `to` omitted: a retry under the stored class. */
+  return async (projectId: string, to?: BusinessClass): Promise<FirstRunClassResult> => {
     if (inFlight.has(projectId)) return { ok: false, error: "busy" };
     inFlight.add(projectId);
     try { return await confirm(projectId, to); } finally { inFlight.delete(projectId); }
