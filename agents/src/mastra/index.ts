@@ -41,6 +41,7 @@ import { pgProjectStore } from "../projects/store";
 import { CONSENT_VERSION } from "../projects/access";
 import { createFirstRun, pgFirstRunStore } from "../projects/first-run";
 import { createFirstRunRoutes } from "../projects/first-run-routes";
+import { createFirstRunClassConfirm, withFirstRunKick } from "../projects/first-run-class";
 import { seedFromBrief } from "../visibility/seed";
 import { createSigninRoutes } from "../signin/routes";
 import { pgSigninStore } from "../signin/store";
@@ -105,6 +106,7 @@ const projectStore = pgProjectStore(pool);
 // C4: no run sees a null class. While onboarding is open the founder's confirm_class decides it; any other classless project is backfilled to b2c.
 const onboardingStore = pgOnboardingStore(pool);
 const classGate = { projects: projectStore, onboardingActive: async (p: string) => (await onboardingStore.get(p))?.status === "active" };
+const onboardingFinalized = async (p: string) => (await onboardingStore.get(p))?.status === "finalized";
 const classes = createRunClassResolver({ ...classGate, entries: registryEntries });
 const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }), packRef: (p, kind) => packRefFor(classGate, p, kind) };
 // The approval inbox (P10). Every spend deps below carries it, so a run refused by a money cap opens the cap item (raise or wait, H21).
@@ -158,7 +160,8 @@ const inboxRoutes = [
     svc: {
       inbox: inboxStore, insights: insightDeps?.insights ?? pgInsightStore(pool), spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
       resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
-      classChange: classChangeHook(classChangeDeps),
+      // A3 x C4: an approved class change also starts the first run of a finalized project (idempotent: one claim per project).
+      classChange: withFirstRunKick(classChangeHook(classChangeDeps), { kick: async (p) => firstRun?.kick(p), onboardingFinalized }),
     },
     ...(insightDeps ? { startExplore: async (projectId: string) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; } } : {}),
   }),
@@ -188,9 +191,10 @@ const refreshPrompts: RefreshFn = (i) => refreshPromptResearch({ gsc: pgGscStore
 // The Bing key is read per run through the getter, never at boot; with BING_WEBMASTER_KEY unset a run answers "not_configured" and calls nothing.
 // A3: the first run after onboarding: seed (no suggester, so no model call), crawl and Search Console, once per project. Code only, so it
 // spends nothing in any MODEL_PROVIDER_MODE. Development and compose only: production keeps its config until sign-in is deployed.
+const ownerConsented = async (p: string) => { const owner = await projectStore.owner(p); return !!owner && projectStore.hasConsent(owner, "privacy", CONSENT_VERSION); };
 const firstRun = process.env.DEPLOY_ENV === "production" ? undefined : createFirstRun({
   store: pgFirstRunStore(pool),
-  allowed: async (p) => { const owner = await projectStore.owner(p); return !!owner && projectStore.hasConsent(owner, "privacy", CONSENT_VERSION); },
+  allowed: ownerConsented,
   // A3 x C4: the class the founder confirmed in onboarding picks the pack; a class that cannot be read starts nothing (no default pack).
   classes,
   runType: visRunType,
@@ -235,7 +239,8 @@ export const mastra = buildMastra({
     runs: { runs: runStore, spend: pgSpendStore(pool), inbox: inboxStore, caps: spendCapsFromEnv(), clock: () => new Date() }, memory: { decisions: pgDecisionLogStore(pool) } }) },
   monitor: monitorDeps ? { routes: monitorRoutes, workflow: createMonitorWorkflow(monitorDeps, rec) } : undefined,
   // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
-  firstRun: firstRun ? { routes: createFirstRunRoutes({ firstRun, internalToken: config.internalToken }) } : undefined,
+  // A3 x C4: POST /projects/first-run/class lets the founder confirm the class after onboarding, and a no_class first run starts again.
+  firstRun: firstRun ? { routes: createFirstRunRoutes({ firstRun, internalToken: config.internalToken, confirmClass: createFirstRunClassConfirm({ projects: projectStore, firstRun, allowed: ownerConsented, onboardingFinalized, classChange: classChangeDeps, clock: () => new Date() }) }) } : undefined,
   signin: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createSigninRoutes({ store: pgSigninStore(pool), projects: projectStore, internalToken: config.internalToken }) },
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },
