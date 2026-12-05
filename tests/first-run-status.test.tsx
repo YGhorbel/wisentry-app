@@ -128,6 +128,12 @@ describe("FirstRunStatus", () => {
     expect(fetchFn).toHaveBeenCalledTimes(1);
   });
 
+  it("no_class copy is plain wording that points to the class buttons, with no placeholder", () => {
+    expect(COPY.firstRun.noClass).not.toMatch(/PLACEHOLDER/);
+    for (const c of Object.values(COPY.firstRun.classRefusals)) expect(c).not.toMatch(/PLACEHOLDER/);
+    expect(COPY.firstRun.classRetry).not.toMatch(/PLACEHOLDER/);
+  });
+
   it("stops polling on unmount", async () => {
     const fetchFn = queue(running);
     const { unmount } = render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
@@ -136,5 +142,107 @@ describe("FirstRunStatus", () => {
     await tick();
     await tick();
     expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("FirstRunStatus: confirming the class after onboarding (A3 x C4)", () => {
+  const noClass = { status: "not_started", code: "no_class" };
+  const started = { status: "running", steps: {}, startedAt: "2026-11-19T09:00:00.000Z", packRef: "b2b@1" };
+  /** GET answers come from `gets` in order (the last one repeats); POST answers from `post`. */
+  const routes = (gets: unknown[], post: () => Response | Promise<Response>) => vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+    if (url === "/api/projects/first-run/class" && init?.method === "POST") return post();
+    const next = gets.length > 1 ? gets.shift() : gets[0];
+    return Response.json(next);
+  });
+  const pick = async (label: string) => { await act(async () => { screen.getByRole("button", { name: label }).click(); }); await flush(); };
+
+  it("shows the Guide's three class buttons by name when the run stopped on no_class", async () => {
+    render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({})) as unknown as typeof fetch} />);
+    await flush();
+    for (const label of Object.values(COPY.firstRun.packs)) expect(screen.getByRole("button", { name: label })).toBeTruthy();
+  });
+
+  it("shows no class buttons while the run works or once it is done", async () => {
+    for (const body of [running, done]) {
+      const { unmount } = render(<FirstRunStatus fetchFn={queue(body) as unknown as typeof fetch} />);
+      await flush();
+      expect(screen.queryByRole("button", { name: COPY.firstRun.packs.b2b })).toBeNull();
+      unmount();
+    }
+  });
+
+  it("a pick posts only the class, shows the started run and polls again until it is done", async () => {
+    const fetchFn = routes([noClass, started, done], () => Response.json({ outcome: "started", view: started }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await pick(COPY.firstRun.packs.b2b);
+    const post = fetchFn.mock.calls.find(([u, i]) => u === "/api/projects/first-run/class" && i?.method === "POST")!;
+    expect(JSON.parse(String(post[1]!.body))).toEqual({ class: "b2b" });
+    expect((post[1]!.headers as Record<string, string>)["content-type"]).toBe("application/json");
+    expect(screen.getByText(COPY.firstRun.running)).toBeTruthy();
+    expect(screen.getByText(COPY.firstRun.pack(COPY.firstRun.packs.b2b))).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.packs.b2c })).toBeNull();
+    await tick();
+    await tick();
+    expect(screen.getByText(COPY.firstRun.done)).toBeTruthy();
+  });
+
+  it("already: the run started elsewhere, the panel shows it and polls on", async () => {
+    const fetchFn = routes([noClass, done], () => Response.json({ outcome: "already", view: started }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await pick(COPY.firstRun.packs.b2c);
+    await tick();
+    expect(screen.getByText(COPY.firstRun.done)).toBeTruthy();
+  });
+
+  it("a different stored class waits for the inbox approval: the panel says so and hides the buttons", async () => {
+    render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({ outcome: "change_requested" }, { status: 202 })) as unknown as typeof fetch} />);
+    await flush();
+    await pick(COPY.firstRun.packs.b2b2c);
+    expect(screen.getByText(COPY.firstRun.classChangeRequested)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.packs.b2b })).toBeNull();
+  });
+
+  it("a refusal shows its fixed line and keeps the buttons", async () => {
+    for (const [status, error] of [[409, "onboarding"], [409, "busy"], [409, "daily_limit"], [409, "not_allowed"], [403, "consent_required"]] as const) {
+      const { unmount } = render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({ error }, { status })) as unknown as typeof fetch} />);
+      await flush();
+      await pick(COPY.firstRun.packs.b2c);
+      expect(screen.getByText(COPY.firstRun.classRefusals[error])).toBeTruthy();
+      expect((screen.getByRole("button", { name: COPY.firstRun.packs.b2c }) as HTMLButtonElement).disabled).toBe(false);
+      unmount();
+    }
+  });
+
+  it("no_class again, an unknown body, an error or a network failure shows the retry line, never the body", async () => {
+    for (const post of [
+      () => Response.json({ outcome: "no_class", view: noClass }),
+      () => Response.json({ outcome: "started", view: { status: "done", steps: { seed: { state: "done", message: "<img src=x onerror=alert(1)>" } } } }),
+      () => Response.json({ error: "<img src=x>" }, { status: 409 }),
+      () => Response.json({ error: "x" }, { status: 502 }),
+      () => { throw new Error("offline"); },
+    ]) {
+      const { container, unmount } = render(<FirstRunStatus fetchFn={routes([noClass], post) as unknown as typeof fetch} />);
+      await flush();
+      await pick(COPY.firstRun.packs.b2b);
+      expect(screen.getByText(COPY.firstRun.classRetry)).toBeTruthy();
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.getByRole("button", { name: COPY.firstRun.packs.b2b })).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("the buttons are disabled while a pick is saving, so one pick sends one POST", async () => {
+    let release: (r: Response) => void = () => {};
+    const fetchFn = routes([noClass], () => new Promise<Response>((r) => { release = r; }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await pick(COPY.firstRun.packs.b2b);
+    expect((screen.getByRole("button", { name: COPY.firstRun.packs.b2c }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { screen.getByRole("button", { name: COPY.firstRun.packs.b2c }).click(); });
+    expect(fetchFn.mock.calls.filter(([, i]) => i?.method === "POST").length).toBe(1);
+    await act(async () => { release(Response.json({ outcome: "change_requested" }, { status: 202 })); });
+    await flush();
   });
 });

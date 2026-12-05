@@ -32,7 +32,16 @@ export const COPY = {
     done: "Your first run is done.",
     failed: "Part of your first run did not finish. Your board still opens.",
     slow: "Your first run has not started yet. Reload the page to check again.",
-    noClass: "Your first run has not started. Confirm who you sell to first. [PLACEHOLDER: where the founder confirms the class after onboarding, and whether the run then starts by itself]",
+    noClass: "Your first run has not started because your business class is not confirmed. Choose who you sell to below and the run starts.",
+    classChangeRequested: "Your class change waits for approval in your inbox. Once it is approved, your first run starts. [PLACEHOLDER: link to the founder's inbox page, not built yet]",
+    classRefusals: {
+      onboarding: "Finish onboarding first, then choose your class here.",
+      daily_limit: "You already changed your class today. Try again tomorrow.",
+      busy: "Saving your choice. Wait a moment.",
+      not_allowed: "Accept the terms first, then try again.",
+      consent_required: "Accept the terms first, then try again.",
+    },
+    classRetry: "We could not start your first run. Try again in a moment.",
     // The class names match the Guide's class buttons (agents/src/onboarding/chips.ts CLASS_LABEL).
     packs: { b2c: "Consumers (B2C)", b2b: "Businesses (B2B)", b2b2c: "Businesses that serve consumers (B2B2C)" },
     pack: (name: string) => `Plan: ${name}`,
