@@ -45,6 +45,9 @@ export const COPY = {
     // class_set: the class is saved but the run did not start (a missing project or a database error); the button retries under that class.
     classSet: "Your business class is saved, but your first run did not start.",
     retryRun: "Start my first run",
+    // consent_required: the terms are not accepted (or changed since); the button opens the consent step.
+    consentRequired: "Your first run starts once you accept the terms.",
+    openTerms: "Review the terms",
     // The class names match the Guide's class buttons (agents/src/onboarding/chips.ts CLASS_LABEL).
     packs: { b2c: "Consumers (B2C)", b2b: "Businesses (B2B)", b2b2c: "Businesses that serve consumers (B2B2C)" },
     pack: (name: string) => `Plan: ${name}`,

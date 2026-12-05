@@ -8,6 +8,7 @@ import {
 } from "@/lib/first-run-view";
 import { Button } from "@/components/shadcn/button";
 import { ChipRow } from "./ChipRow";
+import { ConsentStep } from "./ConsentStep";
 import { COPY } from "./copy";
 import type { Chip } from "./types";
 
@@ -18,7 +19,8 @@ export const FIRST_RUN_MAX_POLLS = 60;
 type State = { kind: "loading" } | { kind: "hidden" } | { kind: "unavailable" } | { kind: "view"; view: FirstRunView; capped: boolean };
 type ClassPost = { class: FirstRunPackClass } | { retry: true };
 /** Codes on which polling cannot change the answer: the panel waits for the founder instead. */
-const waitsForFounder = (v: FirstRunView) => v.code === "no_class" || v.code === "class_set";
+const waitsForFounder = (v: FirstRunView) => v.code === "no_class" || v.code === "class_set" || v.code === "consent_required";
+const CONSENT_VIEW: FirstRunView = { status: "not_started", code: "consent_required" };
 
 const stepText = (s: FirstRunStep | undefined) => {
   if (!s) return COPY.firstRun.working;
@@ -37,6 +39,9 @@ const classOf = (c: Chip): FirstRunPackClass | null => ("action" in c.send && c.
  * shown and polled again, a class change that waits for approval says so, and a refusal or an error shows a fixed line.
  * On class_set (the class is saved but the run did not start) it stops polling and shows one retry button, which posts {retry: true}
  * to the same route: the stored class is kept and no class change can be filed. A pick that lands on class_set switches to that button.
+ * On consent_required (the terms are not accepted, or changed since) it stops polling and shows a button that opens the onboarding
+ * consent step (A1, ConsentStep); once accepted it reads the status again. A pick or retry refused for consent (403 consent_required,
+ * 409 not_allowed) switches to the same view, and a version on the 403 is the one the consent step accepts.
  */
 export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -45,6 +50,9 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [changeRequested, setChangeRequested] = useState(false);
+  // consent_required: the consent step is open; the version a 403 named ("" reads the current one from GET /api/consent).
+  const [termsOpen, setTermsOpen] = useState(false);
+  const [consentVersion, setConsentVersion] = useState("");
   const inFlight = useRef(false);
 
   const postClass = async (payload: ClassPost) => {
@@ -72,7 +80,12 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
         }
       } else if (res.status === 409 || res.status === 403) {
         const r = FirstRunClassRefusalSchema.safeParse(body);
-        if (r.success) line = COPY.firstRun.classRefusals[r.data.error];
+        if (r.success && (r.data.error === "consent_required" || r.data.error === "not_allowed")) {
+          // No consent: neither a pick nor a retry can start a run, so show the way to the terms instead of a line.
+          setConsentVersion(r.data.version ?? "");
+          setState({ kind: "view", view: CONSENT_VIEW, capped: false });
+          line = null;
+        } else if (r.success) line = COPY.firstRun.classRefusals[r.data.error];
       }
     } catch {
       // the retry line stays
@@ -115,6 +128,22 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   if (state.kind === "loading") return <p className="mt-2 text-muted-foreground">{COPY.firstRun.notStarted}</p>;
   if (state.kind === "unavailable") return <p className="mt-2 text-muted-foreground">{COPY.firstRun.unavailable}</p>;
   const { view, capped } = state;
+  if (view.code === "consent_required") {
+    return (
+      <div className="mt-2 flex flex-col gap-2">
+        <p className="font-medium text-foreground">{COPY.firstRun.consentRequired}</p>
+        {termsOpen ? (
+          <ConsentStep version={consentVersion} onAccepted={() => { setTermsOpen(false); setConsentVersion(""); setRound((n) => n + 1); }} />
+        ) : (
+          <div>
+            <Button type="button" variant="outline" onClick={() => setTermsOpen(true)} className="h-auto min-h-11 whitespace-normal px-3 py-1.5">
+              {COPY.firstRun.openTerms}
+            </Button>
+          </div>
+        )}
+      </div>
+    );
+  }
   if (view.code === "no_class") {
     return (
       <div className="mt-2 flex flex-col gap-2">
