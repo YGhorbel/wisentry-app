@@ -6,14 +6,15 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { SAMPLE_RUNS, type AskBody, type PanelItem, type PlaygroundMessage, type PlaygroundView as Playground } from "@/lib/studio";
-import { closest } from "@/lib/studio/intents";
-import { AnswerState, answerKindFor, type AnswerKind } from "./AnswerStates";
+import { closest, matchIntent } from "@/lib/studio/intents";
+import { partialAnswer } from "@/lib/studio/partial";
+import { AnswerState, answerKindFor, type AnswerKind, type PartialProps } from "./AnswerStates";
 import { askStudio, replyFor } from "./ask-client";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { ResultBody, ResultPanel, drawable } from "./ResultPanel";
 
-type Pending = { kind: AnswerKind; closest: WidgetId[] };
+type Pending = { kind: AnswerKind; closest: WidgetId[]; partial?: PartialProps };
 type Props = {
   playground: Playground & { sample?: boolean };
   /** A question asked on the Studio home; sent once on mount. */
@@ -85,8 +86,17 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
         resultCards: [{ id: `crd_${turn}`, widgetId: drawn.widgetId, title: drawn.title, panelItemId }],
       },
     ]);
-    setPending(null);
     opener.current = null;
+    // #177 Q17: when the question also asks for something we cannot answer yet, name it first; Open result shows the answer.
+    const { missing } = partialAnswer(text, matchIntent(text));
+    if (missing.length > 0) {
+      const onOpen = () => {
+        setPending(null);
+        setOpenId(panelItemId);
+      };
+      return setPending({ kind: "partial", closest: closest(text, 4), partial: { title: drawn.title, widgetId: drawn.widgetId, missing, onOpen } });
+    }
+    setPending(null);
     setOpenId(panelItemId);
   };
 
@@ -121,7 +131,7 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
     ) : pending ? (
       <div className="flex min-w-0 flex-col gap-4 p-4">
         {back}
-        <AnswerState kind={pending.kind} closest={pending.closest} onAsk={prefill} onRetry={retry} />
+        <AnswerState kind={pending.kind} closest={pending.closest} onAsk={prefill} onRetry={retry} partial={pending.partial} />
       </div>
     ) : null;
   const backButton = (label: string, extra = "") => (
