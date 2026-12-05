@@ -5,6 +5,7 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } f
 import type { Answer } from "@/lib/dashboard/content";
 import { snapshot } from "@/lib/dashboard/data";
 import { FilterBar, ModelGrid, PageHeader, Panel } from "./chrome";
+import { EngineLabel } from "./engine-answer";
 import { deriveSentiment, deriveSentimentByModel } from "./sentiment-derive";
 import { useDashFilters } from "./shell";
 
@@ -133,7 +134,10 @@ export function SentimentView({
                 .map((answer) => (
                   <blockquote key={answer.id} className="border-l-2 border-border pl-3 text-sm">
                     {answer.text}
-                    <footer className="mt-1 text-xs text-muted-foreground">{answer.prompt}</footer>
+                    <footer className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <EngineLabel model={answer.model} nameClassName="font-medium text-foreground" />
+                      <span>{answer.prompt}</span>
+                    </footer>
                   </blockquote>
                 ))}
             </div>

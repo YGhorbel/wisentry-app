@@ -53,6 +53,7 @@ import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { cn } from "@/lib/utils";
 import { ChartFilters, HeadlineCards, Mark, ModelGrid, Panel, Spark, TrendChart } from "./chrome";
 import { CompetitorChangesWidget } from "./competitor-changes";
+import { EngineLabel, ExternalLink } from "./engine-answer";
 import { PersonaCardsWidget } from "./persona-cards";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
@@ -584,9 +585,7 @@ function ResponsesWidget() {
         {filtered.slice(0, n).map((answer) => (
           <li key={answer.id} className="min-h-0 rounded-lg border border-border p-2 text-sm">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">
-                {modelLabel(answer.model)}
-              </span>
+              <EngineLabel model={answer.model} nameClassName="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground" />
               <span className="capitalize">{answer.sentiment}</span>
             </div>
             <p className="mt-1 line-clamp-2 font-medium">{answer.prompt}</p>
@@ -615,8 +614,9 @@ function SentimentQuotesWidget() {
           <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Praise</p>
           <ul className="flex flex-col gap-1.5">
             {praise.map((a) => (
-              <li key={a.id} className="line-clamp-3 rounded-lg border border-border p-2 text-xs leading-relaxed">
-                “{a.text.slice(0, 140)}…”
+              <li key={a.id} className="rounded-lg border border-border p-2 text-xs leading-relaxed">
+                <EngineLabel model={a.model} nameClassName="font-medium" />
+                <p className="line-clamp-3">“{a.text.slice(0, 140)}…”</p>
               </li>
             ))}
           </ul>
@@ -625,8 +625,9 @@ function SentimentQuotesWidget() {
           <p className="mb-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">Criticism</p>
           <ul className="flex flex-col gap-1.5">
             {criticism.map((a) => (
-              <li key={a.id} className="line-clamp-3 rounded-lg border border-border p-2 text-xs leading-relaxed">
-                “{a.text.slice(0, 140)}…”
+              <li key={a.id} className="rounded-lg border border-border p-2 text-xs leading-relaxed">
+                <EngineLabel model={a.model} nameClassName="font-medium" />
+                <p className="line-clamp-3">“{a.text.slice(0, 140)}…”</p>
               </li>
             ))}
           </ul>
@@ -746,9 +747,9 @@ function CitationUrlsWidget() {
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
         {CITATION_URLS.slice(0, n).map((row) => (
           <li key={row.url} className="flex items-center justify-between gap-3">
-            <span className="min-w-0 truncate font-mono text-xs" title={row.url}>
-              {row.url.replace(/^https?:\/\//, "")}
-            </span>
+            <ExternalLink href={row.url} className="min-w-0 truncate font-mono text-xs hover:underline">
+              <span title={row.url}>{row.url.replace(/^https?:\/\//, "")}</span>
+            </ExternalLink>
             <span className="shrink-0 tabular-nums text-muted-foreground">{row.count}</span>
           </li>
         ))}
