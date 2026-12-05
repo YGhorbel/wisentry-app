@@ -1,7 +1,10 @@
 // A3: GET /projects/first-run, the status the onboarding panel polls. A read: no consent, no side effect.
 import { describe, expect, it, vi } from "vitest";
 import { START_ROUTES } from "../src/projects/access";
-import { createFirstRun, memoryFirstRunStore, type FirstRunDeps } from "../src/projects/first-run";
+import { createFirstRun, FIRST_RUN_STALE_MS, memoryFirstRunStore, type FirstRunDeps } from "../src/projects/first-run";
+import { createFirstRunClassConfirm } from "../src/projects/first-run-class";
+import { memoryProjectStore } from "../src/projects/store";
+import { memoryInboxStore } from "../src/inbox/store";
 import { createFirstRunRoutes } from "../src/projects/first-run-routes";
 
 const token = "t".repeat(32);
@@ -94,6 +97,20 @@ describe("GET /projects/first-run", () => {
     expect(START_ROUTES.some((r) => r.path.test("/projects/first-run"))).toBe(false);
   });
 
+  it("a failed run reads failed with its steps, and a run left running past the stale threshold reads failed with code stale", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = setup({ deps: { seed: async () => { throw new Error("db down"); } } });
+    const k = await a.fr.kick("proj-a");
+    if (k.status === "started") await k.done;
+    expect((await a.call()).body).toMatchObject({ status: "failed", steps: { seed: { state: "failed" } } });
+    let now = new Date(Date.UTC(2026, 10, 19, 9, 0));
+    const b = setup({ deps: { clock: () => now, crawl: () => new Promise(() => {}) } });
+    await b.fr.kick("proj-a");
+    now = new Date(now.getTime() + FIRST_RUN_STALE_MS + 1);
+    expect((await b.call()).body).toMatchObject({ status: "failed", code: "stale" });
+    warn.mockRestore();
+  });
+
   it("a store failure answers 503 without detail", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { call } = setup({ status: async () => { throw new Error("db down for proj-a"); } });
@@ -124,6 +141,24 @@ describe("POST /projects/first-run/class", () => {
     const confirm = vi.fn<Confirm>(async () => ({ ok: true, outcome: "already", view: { status: "running" } }));
     expect(await post(confirm, { retry: true })).toEqual({ status: 200, body: { outcome: "already", view: { status: "running" } } });
     expect(confirm).toHaveBeenCalledWith("proj-a", undefined);
+  });
+
+  it("a retry body on a failed run, with the real confirm wired, starts the run again for the header project and writes no class", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const projects = memoryProjectStore();
+    await projects.claim("proj-a", "alice");
+    const T = new Date(Date.UTC(2026, 10, 19, 9, 0));
+    await projects.setClass("proj-a", "b2b", T);
+    const fail = { on: true };
+    const fr = createFirstRun({ store: memoryFirstRunStore(), allowed: async () => true, classes: async () => ({ cls: "b2b", packRef: "b2b@1", allowed: new Set(["gsc"]) }), projects, onboardingFinalized: async () => true, clock: () => T, seed: async () => { if (fail.on) throw new Error("db down"); return "done"; }, crawl: async () => ({ status: "no_site" }), gscProperty: async () => undefined, pullGsc: async () => ({ status: "busy" }) });
+    const k = await fr.kick("proj-a");
+    if (k.status === "started") await k.done;
+    fail.on = false;
+    const confirm = createFirstRunClassConfirm({ projects, firstRun: fr, allowed: async () => true, onboardingFinalized: async () => true, clock: () => T, classChange: { projects, inbox: memoryInboxStore(), onboardingActive: async () => false, clock: () => T } });
+    const r = await post(confirm, { retry: true });
+    expect(r).toMatchObject({ status: 200, body: { outcome: "started", view: { status: "running", packRef: "b2b@1" } } });
+    expect(await projects.classEvents("proj-a")).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it("answers 202 when the change waits for approval in the inbox", async () => {

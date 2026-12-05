@@ -12,6 +12,8 @@ import type { ProjectStore } from "./store";
  * second confirm answers "already" and starts nothing. Results hold ids and fixed codes only.
  * A confirm with no class is a retry (the panel's class_set state: the class was saved but the run did not start): it writes nothing and
  * kicks under the stored class, so a stale pick can never file a class change. With no stored class it kicks nothing and returns the view.
+ * The retry is also the one way to run a first run again: its kick passes `retry`, so a failed run, or one left running past
+ * FIRST_RUN_STALE_MS, is claimed again (atomically, in the store). A class pick never re-runs a finished or failed run.
  */
 export type FirstRunClassDeps = {
   projects: Pick<ProjectStore, "businessClass" | "setClass" | "classEvents">;
@@ -46,7 +48,8 @@ export function createFirstRunClassConfirm(d: FirstRunClassDeps) {
       // no_class and same_class mean the class moved under us between the two reads: ask again.
       return { ok: false, error: r.error === "onboarding" || r.error === "daily_limit" ? r.error : "busy" };
     }
-    const k = await d.firstRun.kick(projectId);
+    // Only the retry (no class) may take over a failed or stale run; a pick that lands on an existing run answers already.
+    const k = await d.firstRun.kick(projectId, to === undefined ? { retry: true } : undefined);
     if (k.status === "not_allowed") return { ok: false, error: "not_allowed" };
     return { ok: true, outcome: k.status, view: await d.firstRun.status(projectId) };
   }
