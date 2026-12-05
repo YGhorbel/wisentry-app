@@ -1,14 +1,22 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { isValidElement, Suspense, type ReactElement } from "react";
+import { isValidElement, Suspense, type ReactElement, type ReactNode } from "react";
 import { ANSWERS } from "@/lib/dashboard/content";
 import { MODELS, PROMPTS, type LandscapeCompany, type ModelId, type PromptRow } from "@/lib/dashboard/data";
+import { TEST_ANSWER_LABEL } from "@/lib/dashboard/sections";
 import type { AnswersView, MentionsView, Sourced } from "@/lib/dashboard/source/types";
 
 const loadSection = vi.fn();
 let query = "";
 vi.mock("@/server/dashboard/load", () => ({ loadSection: (...a: unknown[]) => loadSection(...a) }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
+// Tooltip text is not in the DOM until hover: render every tooltip's content inline so the tests can read it.
+vi.mock("@/components/shadcn/tooltip", () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ render, children }: { render?: unknown; children?: ReactNode }) => (isValidElement(render) ? render : <>{children}</>),
+  TooltipContent: ({ children }: { children: ReactNode }) => <span data-testid="tip">{children}</span>,
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/mentions",
   useSearchParams: () => new URLSearchParams(query),
@@ -26,14 +34,14 @@ beforeAll(() => {
 afterEach(() => { cleanup(); loadSection.mockReset(); query = ""; });
 
 /** The page is a Suspense whose child is an async server component: run it and render what it returns. */
-async function renderPage(searchParams: Record<string, string> = {}) {
+async function renderPage(searchParams: Record<string, string> = {}, sample = true) {
   query = new URLSearchParams(searchParams).toString();
   const tree = MentionsPage({ searchParams: Promise.resolve(searchParams) }) as ReactElement<{ children: ReactElement }>;
   expect(tree.type).toBe(Suspense);
   const child = tree.props.children;
   expect(isValidElement(child)).toBe(true);
   const Loaded = child.type as (p: unknown) => Promise<ReactElement>;
-  render(<DashboardShell>{await Loaded(child.props)}</DashboardShell>);
+  render(<DashboardShell sample={sample}>{await Loaded(child.props)}</DashboardShell>);
 }
 
 // ---- A fake live source: a small project whose names and numbers appear nowhere in the sample data ----
@@ -76,6 +84,7 @@ const LIVE: MentionsView = {
 
 const live = <T,>(data: T): Sourced<T> => ({ status: "ok", mode: "live", isSample: false, asOf: "2026-11-12T08:00:00Z", data });
 const liveAnswers = (answers: AnswersView["answers"]) => live<AnswersView>({ answers });
+const tips = () => screen.queryAllByTestId("tip").map((t) => t.textContent ?? "");
 
 /** Routes each loadSection call to the fake value for that section. */
 function fake(mentions: Sourced<MentionsView>, answers: Sourced<AnswersView> = liveAnswers([])) {
@@ -133,6 +142,30 @@ describe("Mentions page wiring (live)", () => {
     expect(screen.queryByText("SAMPLE")).toBeNull();
   });
 
+  it("Mention Runs labels the dev stub's answers, and only those", async () => {
+    const stub = { ...ANSWERS[0], id: "la1", promptId: "live-p1", text: "A stub answer", modelVersion: "stub-1" };
+    const real = { ...ANSWERS[0], id: "la2", promptId: "live-p1", text: "A real engine answer", modelVersion: "gpt-test" };
+    fake(live(LIVE), liveAnswers([stub, real]));
+    await renderPage({ tab: "runs", prompt: "live-p1" }, false);
+    const labels = screen.getAllByText(TEST_ANSWER_LABEL);
+    expect(labels).toHaveLength(1);
+    expect(labels[0].closest("[data-answer]")?.getAttribute("data-answer")).toBe("la1");
+  });
+
+  it("live Visibility and its header carry no sample wording, and name the live brand", async () => {
+    fake(live(LIVE));
+    await renderPage({}, false);
+    expect(tips().length).toBeGreaterThan(1);
+    for (const tip of tips()) expect(tip).not.toContain("Sample data");
+    expect(tips().join(" ")).not.toContain("Lumen");
+  });
+
+  it("live Share of Voice carries no sample wording", async () => {
+    fake(live(LIVE));
+    await renderPage({ tab: "share" }, false);
+    for (const tip of tips()) expect(tip).not.toContain("Sample data");
+  });
+
   it("Mention Runs shows the empty state when the live answers are empty, never sample answers", async () => {
     fake(live(LIVE), { status: "empty", mode: "live", reason: "no_runs" });
     await renderPage({ tab: "runs", prompt: PROMPTS[0].id });
@@ -177,6 +210,21 @@ describe("Mentions page wiring (sample)", () => {
     await renderPage();
     expect(screen.getByText("SAMPLE")).toBeTruthy();
     expect(screen.getByText(PROMPTS[0].text)).toBeTruthy();
+  });
+
+  it("keeps the Sample data wording in the header and the visibility tooltip", async () => {
+    fake(sample(LIVE), sample<AnswersView>({ answers: ANSWERS }));
+    await renderPage();
+    expect(tips().some((t) => t.startsWith("Visibility counts runs") && t.endsWith("Sample data."))).toBe(true);
+    expect(tips().some((t) => t.startsWith("Share of AI answers") && t.includes("Sample data."))).toBe(true);
+  });
+
+  it("never labels a sample answer as a test answer", async () => {
+    const a = { ...ANSWERS[0], modelVersion: "stub-1" };
+    fake(sample(LIVE), sample<AnswersView>({ answers: [a] }));
+    await renderPage({ tab: "runs", prompt: a.promptId });
+    expect(screen.getByText(a.text)).toBeTruthy();
+    expect(screen.queryByText(TEST_ANSWER_LABEL)).toBeNull();
   });
 
   it("keeps the sample mention runs", async () => {

@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { GRADE_STYLES, TAGS, snapshot } from "@/lib/dashboard/data";
+import { BRAND, GRADE_STYLES, TAGS, snapshot } from "@/lib/dashboard/data";
 import { sectionHref } from "@/lib/dashboard/sections";
 import type { MentionsView } from "@/lib/dashboard/source/types";
 import {
@@ -40,16 +40,20 @@ export function VisibilityView({
   embedded = false,
   promptId = null,
   isSample = true,
+  brand,
   live,
 }: {
   embedded?: boolean;
   /** Defaults to true so the SAMPLE label is never lost. */
   isSample?: boolean;
   promptId?: string | null;
+  /** The brand the info text names. Sample mode defaults to the sample brand; live with no brand uses a neutral sentence. */
+  brand?: string | null;
   /** Live rows, totals and dates from the server load. Without it the view draws the sample for the chosen filters. */
   live?: Pick<MentionsView, "promptRows" | "totals" | "snapshot">;
 }) {
   const { model, range } = useDashFilters();
+  const brandName = brand ?? (isSample ? BRAND.name : null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -84,7 +88,7 @@ export function VisibilityView({
         <PageHeader
           title="Visibility"
           subtitle="See how LLMs are evaluating prompts related to your brand."
-          info={`Visibility is the share of answers to that prompt that mention Lumen.${isSample ? " Sample data." : ""}`}
+          info={`Visibility is the share of answers to that prompt that mention ${brandName ?? "your brand"}.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar search={query} onSearch={setQuery} placeholder="Search prompts" />
         </PageHeader>
@@ -99,7 +103,7 @@ export function VisibilityView({
           />
         </div>
       )}
-      <VisibilityBar totals={totals} />
+      <VisibilityBar totals={totals} isSample={isSample} />
       {!promptId ? (
         <div className="flex flex-wrap items-center gap-2">
           <button
