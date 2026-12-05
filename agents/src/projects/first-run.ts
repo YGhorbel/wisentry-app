@@ -37,12 +37,13 @@ export type FirstRunRow = { projectId: string; status: "running" | "done" | "fai
  * What GET /projects/first-run returns, checked by the route before it leaves. `packRef` is the pack the run started under (0045); rows
  * from before it have none. `code`: "stale" for a run that died mid-way, "no_class" for a finalized project with no stored class and no
  * run row (a kick found no class and claimed nothing, or never ran), "class_set" for a finalized project with a stored class and no run
- * row (the class was saved but the run did not start).
+ * row (the class was saved but the run did not start), "consent_required" for a finalized project with no run row whose owner has not
+ * accepted the current terms (it comes before no_class and class_set, since neither a pick nor a retry can start a run without it).
  */
 export const FirstRunViewSchema = z.object({
   status: z.enum(["not_started", "running", "done", "failed"]),
   steps: StepsSchema.optional(),
-  code: z.enum(["stale", "no_class", "class_set"]).optional(),
+  code: z.enum(["stale", "no_class", "class_set", "consent_required"]).optional(),
   startedAt: z.string().max(40).optional(),
   finishedAt: z.string().max(40).optional(),
   packRef: z.string().regex(PACK_REF_RE).optional(),
@@ -58,7 +59,7 @@ export interface FirstRunStore {
 
 export type FirstRunDeps = {
   store: FirstRunStore;
-  /** The owner accepted the current terms. Checked before the claim: a project without consent gets no row. */
+  /** The owner accepted the current terms (access.ts ownerConsented). Checked before the claim: a project without consent gets no row. The status read uses it too (consent_required); a throw there makes the GET answer 503. */
   allowed(projectId: string): Promise<boolean>;
   /** The run-class resolver every run path uses (registry/classes/run-class.ts). Read after consent and before the claim. */
   classes: RunClassResolver;
@@ -150,6 +151,8 @@ export function createFirstRun(deps: FirstRunDeps) {
       // (no_class); with one the class was saved but the run did not start (class_set), and only a retry can start it.
       if (!row) {
         if (!(await deps.onboardingFinalized(projectId))) return { status: "not_started" };
+        // No consent for the current terms: no confirm or retry can start a run, so the founder is sent to the terms first.
+        if (!(await deps.allowed(projectId))) return { status: "not_started", code: "consent_required" };
         return { status: "not_started", code: (await deps.projects.businessClass(projectId)) === null ? "no_class" : "class_set" };
       }
       const view: FirstRunView = { status: row.status, steps: row.steps, startedAt: row.startedAt.toISOString(), ...(row.finishedAt ? { finishedAt: row.finishedAt.toISOString() } : {}),

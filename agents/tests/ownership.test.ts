@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONSENT_VERSION, START_ROUTES, createAccessMiddleware, createConsentRoutes } from "../src/projects/access";
+import { CONSENT_VERSION, START_ROUTES, createAccessMiddleware, createConsentRoutes, ownerConsented } from "../src/projects/access";
 import { memoryProjectStore } from "../src/projects/store";
 
 const token = "t".repeat(32);
@@ -163,5 +163,30 @@ describe("POST /projects/ensure (sign-up creates the founder's project)", () => 
     let reads = false;
     await r({ req: { url: "http://agents/reports/rpt_x", method: "GET", header: (n) => h2.get(n) ?? undefined }, json: (b, s = 200) => Response.json(b, { status: s }) }, async () => { reads = true; });
     expect(reads).toBe(true);
+  });
+});
+
+// The consent check the first run uses (kick, class confirm and the status read): the same store read as the START_ROUTES gate, for the project's owner.
+describe("ownerConsented", () => {
+  const P = "proj-u1";
+  it("is true only when the owner accepted the current version and has not withdrawn", async () => {
+    const store = memoryProjectStore();
+    const consented = ownerConsented(store);
+    expect(await consented(P)).toBe(false); // no owner
+    await store.claim(P, "u1");
+    expect(await consented(P)).toBe(false); // no consent
+    await store.grantConsent("u1", "privacy", "2020-01-01", new Date());
+    expect(await consented(P)).toBe(false); // an older version reads as missing
+    await store.grantConsent("u1", "privacy", CONSENT_VERSION, new Date());
+    expect(await consented(P)).toBe(true);
+    await store.withdrawConsent("u1", "privacy", new Date());
+    expect(await consented(P)).toBe(false);
+  });
+
+  it("another user's consent does not count for the project", async () => {
+    const store = memoryProjectStore();
+    await store.claim(P, "u1");
+    await store.grantConsent("u2", "privacy", CONSENT_VERSION, new Date());
+    expect(await ownerConsented(store)(P)).toBe(false);
   });
 });

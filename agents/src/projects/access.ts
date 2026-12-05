@@ -7,6 +7,16 @@ import type { ProjectStore } from "./store";
 export const CONSENT_VERSION = "2026-11-16";
 export const CONSENT_TEXT = "[PLACEHOLDER: privacy terms]";
 
+/**
+ * The project's owner accepted the current terms (and has not withdrawn): the same store read as the START_ROUTES gate below, keyed by the
+ * owner, whom the gate has already matched to the caller. Read-only. A consent for an older version reads as missing. The first run uses it
+ * for the kick, the class confirm and its status read.
+ */
+export const ownerConsented = (store: Pick<ProjectStore, "owner" | "hasConsent">) => async (projectId: string): Promise<boolean> => {
+  const owner = await store.owner(projectId);
+  return !!owner && store.hasConsent(owner, "privacy", CONSENT_VERSION);
+};
+
 /** Routes that start work and so need consent. Everything else (reads, consent, data requests) works without it. */
 export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/onboarding\/turn$/ },
