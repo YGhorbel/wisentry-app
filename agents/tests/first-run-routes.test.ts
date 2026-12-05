@@ -33,6 +33,29 @@ describe("GET /projects/first-run", () => {
     expect(r.body).toMatchObject({ status: "done", steps: { seed: { state: "done" }, crawl: { state: "skipped", code: "no_site" }, gsc: { state: "skipped", code: "not_connected" } } });
   });
 
+  it("returns the pack ref the run started under", async () => {
+    const { fr, call } = setup();
+    const k = await fr.kick("proj-a");
+    if (k.status === "started") await k.done;
+    expect((await call()).body.packRef).toBe("b2c@1");
+  });
+
+  it("returns no_class when the first run could not read the class", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { call } = setup({ status: async () => ({ status: "not_started", code: "no_class" }) as never });
+    expect(await call()).toEqual({ status: 200, body: { status: "not_started", code: "no_class" } });
+    warn.mockRestore();
+  });
+
+  it("a view that fails the schema answers 503 and never passes on", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const bad of [{ status: "done", packRef: "b2b@1 <b>" }, { status: "done", steps: { seed: { state: "done", message: "jo@acme.io" } } }, { status: "odd" }]) {
+      const { call } = setup({ status: async () => bad as never });
+      expect(await call()).toEqual({ status: 503, body: { error: "Unavailable" } });
+    }
+    warn.mockRestore();
+  });
+
   it("only answers for the caller's own project (identity from the gateway headers)", async () => {
     const { fr, call } = setup();
     const k = await fr.kick("proj-a");

@@ -1,11 +1,11 @@
 // A3 x C4 wiring: the first run after onboarding uses the class pack the founder confirmed, never a default one.
 // Per-class fixture packs, fakes only: no model, no network, no database.
 import { describe, expect, it, vi } from "vitest";
-import { createFirstRun, memoryFirstRunStore, FIRST_RUN_WORKFLOWS, type FirstRunDeps } from "../src/projects/first-run";
+import { createFirstRun, memoryFirstRunStore, FIRST_RUN_NO_CLASS_MAX, FIRST_RUN_WORKFLOWS, FirstRunViewSchema, type FirstRunDeps } from "../src/projects/first-run";
 import { memoryProjectStore } from "../src/projects/store";
 import { buildRegistry } from "../src/registry";
 import { BUSINESS_CLASSES, CLASS_PACKS, packRef } from "../src/registry/classes";
-import { createRunClassResolver } from "../src/registry/classes/run-class";
+import { createRunClassResolver, RunClassError } from "../src/registry/classes/run-class";
 import type { BusinessClass, ClassPack } from "../src/registry/classes/schema";
 import { runTurn } from "../src/onboarding/turn";
 import { classReader } from "./helpers/class-packs";
@@ -104,11 +104,28 @@ describe("first run uses the confirmed class pack", () => {
     expect(calls.seed).toBe(0);
   });
 
-  it("the status view keeps its shape: no pack ref reaches the page", async () => {
+  it("the status view carries the pack ref the run started under, and nothing else new", async () => {
     const { d } = deps({ [P]: "b2b" }, {}, CLASS_PACKS);
     const fr = createFirstRun(d);
     await kickAndWait(fr);
-    expect(Object.keys(await fr.status(P)).sort()).toEqual(["finishedAt", "startedAt", "status", "steps"]);
+    const view = await fr.status(P);
+    expect(Object.keys(view).sort()).toEqual(["finishedAt", "packRef", "startedAt", "status", "steps"]);
+    expect(view.packRef).toBe("b2b@1");
+    expect(FirstRunViewSchema.safeParse(view).success).toBe(true);
+  });
+
+  it("a row from before 0045 (no pack ref) reads without one", async () => {
+    const store = memoryFirstRunStore();
+    await store.claim(P, T0);
+    const { d } = deps({ [P]: "b2c" }, { store });
+    expect(await createFirstRun(d).status(P)).not.toHaveProperty("packRef");
+  });
+
+  it("a stored pack ref outside the format never reaches the view", async () => {
+    const store = memoryFirstRunStore();
+    const bad = { ...store, get: async () => ({ projectId: P, status: "done" as const, steps: {}, startedAt: T0, packRef: "b2b@1 <script>" }) };
+    const { d } = deps({ [P]: "b2c" }, { store: bad });
+    expect(await createFirstRun(d).status(P)).not.toHaveProperty("packRef");
   });
 });
 
@@ -122,13 +139,35 @@ describe("no class, no first run (fail closed, never a default pack)", () => {
     const fr = createFirstRun(d);
     expect(await fr.kick(P)).toEqual({ status: "no_class", code: "class_unconfirmed" });
     expect(calls).toMatchObject({ seed: 0, crawl: 0, gsc: 0 });
-    expect((await fr.status(P)).status).toBe("not_started");
+    expect(await fr.status(P)).toEqual({ status: "not_started", code: "no_class" });
     expect(await store.businessClass(P)).toBeNull(); // nothing was backfilled behind the founder's back
 
     await store.setClass(P, "b2b", T0);
     active = false;
     expect((await kickAndWait(fr)).status).toBe("started");
     expect((await d.store.get(P))?.packRef).toBe("b2b@1");
+    expect(await fr.status(P)).not.toHaveProperty("code"); // the run started: no_class is gone
+  });
+
+  it("no_class is kept for the project it happened to only, and reading it changes nothing", async () => {
+    const classes = vi.fn(async () => { throw new RunClassError("class_unconfirmed"); });
+    const { d } = deps({}, { classes });
+    const fr = createFirstRun(d);
+    await fr.kick(P);
+    expect(await fr.status("proj-other")).toEqual({ status: "not_started" });
+    expect(await fr.status(P)).toEqual({ status: "not_started", code: "no_class" });
+    expect(classes).toHaveBeenCalledTimes(1); // the status read never resolves the class (no backfill write)
+    expect(await d.store.get(P)).toBeUndefined();
+  });
+
+  it("the no_class memory is bounded: the oldest project drops out first", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { d } = deps({}, { classes: async () => { throw new RunClassError("class_unconfirmed"); } });
+    const fr = createFirstRun(d);
+    for (let i = 0; i <= FIRST_RUN_NO_CLASS_MAX; i++) await fr.kick(`p-${i}`);
+    expect(await fr.status("p-0")).toEqual({ status: "not_started" });
+    expect(await fr.status(`p-${FIRST_RUN_NO_CLASS_MAX}`)).toEqual({ status: "not_started", code: "no_class" });
+    warn.mockRestore();
   });
 
   it("a class read that throws claims nothing, and the log holds the code only", async () => {
