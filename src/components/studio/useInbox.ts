@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Sourced } from "@/lib/dashboard/source/types";
-import { InboxListSchema, type InboxList } from "@/lib/studio";
+import { InboxDecisionSchema, InboxListSchema, type InboxAction, type InboxList } from "@/lib/studio";
+
+/** How an answer went: saved, answered already somewhere else (the list reloads), or not saved. */
+export type DecideOutcome = "saved" | "already" | "failed";
 
 /**
- * Reads the read-only inbox gateway (`GET /api/studio/inbox`). `undefined` means still loading.
+ * Reads the inbox (`GET /api/studio/inbox`) and answers its items (`POST /api/inbox/:id/decide`). `undefined` means still loading.
  * Every failure maps to a fixed code: a raw status or body never reaches the screen.
  */
 export function useInbox(enabled: boolean) {
@@ -35,5 +38,28 @@ export function useInbox(enabled: boolean) {
     return () => ctl.abort();
   }, [enabled, attempt]);
 
-  return { value, retry };
+  /** Answers one item. Saved: the item shows its decision at once. Already answered: the list reloads to show what was decided. */
+  const decide = useCallback(async (id: string, action: InboxAction): Promise<DecideOutcome> => {
+    let outcome: DecideOutcome = "failed";
+    try {
+      const res = await fetch(`/api/inbox/${encodeURIComponent(id)}/decide`, {
+        method: "POST", headers: { accept: "application/json", "content-type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      if (res.status === 409) outcome = "already";
+      else if (res.ok) {
+        const parsed = InboxDecisionSchema.safeParse(await res.json().catch(() => null));
+        if (parsed.success) {
+          const decidedAt = new Date().toISOString();
+          setValue((v) => (v?.status === "ok" ? { ...v, data: { items: v.data.items.map((i) => (i.id === id ? { ...i, status: parsed.data.status, decidedAt } : i)) } } : v));
+          outcome = "saved";
+        }
+      }
+    } catch {
+      outcome = "failed";
+    }
+    if (outcome === "already") setAttempt((n) => n + 1);
+    return outcome;
+  }, []);
+
+  return { value, retry, decide };
 }

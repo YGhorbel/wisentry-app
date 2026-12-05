@@ -1,5 +1,5 @@
 /**
- * Studio inbox (UI6): zod schema for the read-only gateway body (`GET /api/studio/inbox`) plus labelled SAMPLE rows.
+ * Studio inbox (UI6): zod schemas for the list (`GET /api/studio/inbox`) and for an answer (`POST /api/inbox/:id/decide`), plus labelled SAMPLE rows.
  * Types and labels live in `@/lib/dashboard/inbox` (P10); this file only validates at the boundary.
  * Every item holds ids and numbers only, never text from a post or a founder.
  */
@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
 export { INBOX_ACTION_LABEL, INBOX_GATE_LABEL, inboxActionLabel } from "@/lib/dashboard/inbox";
-export type { InboxItem, InboxList } from "@/lib/dashboard/inbox";
+export type { InboxAction, InboxItem, InboxList } from "@/lib/dashboard/inbox";
 
 const isoDate = z.iso.datetime();
 export const InboxItemSchema = z.object({
@@ -20,6 +20,8 @@ export const InboxItemSchema = z.object({
   createdAt: isoDate, expiresAt: isoDate, decidedAt: isoDate.optional(),
 });
 export const InboxListSchema = z.object({ items: z.array(InboxItemSchema) });
+/** The answer to `POST /api/inbox/:id/decide`. */
+export const InboxDecisionSchema = z.object({ status: z.enum(["approved", "declined"]) });
 
 /** Waiting for a decision. Drives the sidebar badge. */
 export const openInboxCount = (items: readonly InboxItem[]): number => items.filter((i) => i.status === "open").length;
