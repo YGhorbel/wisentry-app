@@ -39,6 +39,7 @@ services:
     volumes:
       - ${HOME}/.aws:/home/node/.aws:ro
     environment:
+      DEPLOY_ENV: development # set here, not in agents/.env (#205)
       AWS_PROFILE: ${AWS_PROFILE:-wisentry-bedrock}
       AWS_REGION: ${AWS_REGION:-us-east-1}
       DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
@@ -98,6 +99,8 @@ services:
       DEV_PROJECT_ID: ${DEV_PROJECT_ID:-} # throwaway project id for UI checks; empty means the shared dev project
       AGENTS_URL: http://agents:4111
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
+      # Sign-in session secret (D3), 32+ random characters, from the root .env. Empty keeps the fixed dev session.
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-}
     depends_on:
       agents: { condition: service_healthy }
     ports:
