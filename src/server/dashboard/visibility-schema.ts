@@ -30,6 +30,8 @@ export const RollupsReply = z.object({
 export const AnswersReply = z.object({
   answers: z.array(z.object({
     id: z.string(), promptId: z.string(), promptText: z.string(), engineId: z.string(), askedAt: z.string(), text: z.string(),
+    /** "stub-1" marks the dev stub. Optional so an older agents server still parses. */
+    modelVersion: z.string().max(80).optional(),
     citations: z.array(z.object({ title: z.string(), domain: z.string() })),
     brandVerdict: z.enum(["positive", "neutral", "negative", "mixed", "other_meaning", "other_company", "no_info"]).nullable(),
   })),

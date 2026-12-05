@@ -9,6 +9,8 @@ export type Answer = {
   when: string;
   text: string;
   citations: { title: string; domain: string }[];
+  /** Live only: the engine's model version. "stub-1" is the dev stub. */
+  modelVersion?: string;
 };
 
 export const ANSWERS: Answer[] = [

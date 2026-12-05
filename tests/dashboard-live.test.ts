@@ -65,6 +65,12 @@ describe("live answers", () => {
     expect(r.data.answers).toEqual([{ id: "a1", promptId: "p1", prompt: "best serum", model: "chatgpt", sentiment: "positive", when: "2026-11-10T07:00:00.000Z", text: "Lumen is great.", citations: [{ title: "Byrdie", domain: "byrdie.com" }] }]);
     expect(urls[0]).toBe("http://agents.local:4111/visibility/answers?fromDay=2026-10-12&limit=25&engine=chatgpt");
   });
+  it("carries the model version, so the dev stub's answers can be labelled", async () => {
+    const stub = { ...answers.answers[0], modelVersion: "stub-1" };
+    const r = await live(() => res(200, { answers: [stub] })).src.answers({ ...q, limit: 10 });
+    expect(r.status).toBe("ok");
+    if (r.status === "ok") expect(r.data.answers[0].modelVersion).toBe("stub-1");
+  });
   it("is empty when the server has no answers, and an error when it fails", async () => {
     expect(await live(() => res(200, { answers: [] })).src.answers({ ...q, limit: 10 })).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
     expect(await live(() => res(500, {})).src.answers({ ...q, limit: 10 })).toEqual({ status: "error", mode: "live", code: "unavailable" });

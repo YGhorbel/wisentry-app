@@ -144,7 +144,7 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       const known = new Set<string>(MODELS.map((m) => m.id));
       const answers = r.data.answers.flatMap((a) =>
         known.has(a.engineId) && (a.brandVerdict === "positive" || a.brandVerdict === "neutral" || a.brandVerdict === "negative" || a.brandVerdict === "mixed")
-          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations }]
+          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations, ...(a.modelVersion ? { modelVersion: a.modelVersion } : {}) }]
           : [],
       );
       return { status: "ok", mode: "live", isSample: false, asOf: answers[0]?.when ?? (deps.now ?? (() => new Date()))().toISOString(), data: { answers } };
