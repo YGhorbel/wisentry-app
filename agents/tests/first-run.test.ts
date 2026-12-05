@@ -12,6 +12,8 @@ function deps(over: Partial<FirstRunDeps> = {}) {
     allowed: async () => { calls.allowed++; return true; },
     // A3 x C4: a b2c project with the v1 pack (all three steps); tests/first-run-class.test.ts covers the per-class packs.
     classes: async () => ({ cls: "b2c", packRef: "b2c@1", allowed: new Set(["gsc"]) }),
+    projects: { businessClass: async () => "b2c" },
+    onboardingFinalized: async () => true,
     seed: async () => { calls.seed++; return "done"; },
     crawl: async () => { calls.crawl++; return { status: "ok", runId: "c1", pages: 3, capped: false, blockedByRobots: 0, counts: {} } as never; },
     gscProperty: async () => "sc-domain:habito.app",

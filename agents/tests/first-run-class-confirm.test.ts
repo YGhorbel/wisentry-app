@@ -24,6 +24,7 @@ async function setup(o: { finalized?: boolean; allowed?: boolean; classes?: Firs
   const resolver = createRunClassResolver({ projects, entries: registry, onboardingActive: async () => !state.finalized });
   const firstRun = createFirstRun({
     store, allowed: async () => state.allowed, classes: o.classes ?? resolver, clock: () => T0,
+    projects, onboardingFinalized: async () => state.finalized,
     seed: async () => { calls.seed++; return "done"; },
     crawl: async () => { calls.crawl++; return { status: "no_site" }; },
     gscProperty: async () => undefined,
@@ -41,8 +42,9 @@ async function setup(o: { finalized?: boolean; allowed?: boolean; classes?: Firs
 async function stoppedOnNoClass() {
   const s = await setup({ finalized: false });
   expect(await s.firstRun.kick(P)).toEqual({ status: "no_class", code: "class_unconfirmed" });
-  expect(await s.firstRun.status(P)).toEqual({ status: "not_started", code: "no_class" });
   s.state.finalized = true;
+  // Read from stored state (finalized, no class, no run row), so a restart in between changes nothing.
+  expect(await s.firstRun.status(P)).toEqual({ status: "not_started", code: "no_class" });
   return s;
 }
 
@@ -120,7 +122,9 @@ describe("confirm the class from the first-run panel", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const s = await setup({ classes: async () => { throw new RunClassError("no_project"); } });
     const r = await s.confirm(P, "b2b");
-    expect(r).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started", code: "no_class" } });
+    // The pick was stored, so the view no longer reads no_class; the outcome says the run did not start.
+    expect(r).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started" } });
+    expect(await s.projects.businessClass(P)).toBe("b2b");
     expect(await s.store.get(P)).toBeUndefined();
     warn.mockRestore();
   });

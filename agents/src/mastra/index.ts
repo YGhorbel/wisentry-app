@@ -197,6 +197,9 @@ const firstRun = process.env.DEPLOY_ENV === "production" ? undefined : createFir
   allowed: ownerConsented,
   // A3 x C4: the class the founder confirmed in onboarding picks the pack; a class that cannot be read starts nothing (no default pack).
   classes,
+  // The status reads no_class from stored state (finalized, no stored class, no run row), so it survives a restart.
+  projects: projectStore,
+  onboardingFinalized,
   runType: visRunType,
   seed: async (p) => { const b = await createBriefService(pgBriefStore(pool)).latest(p); if (!b) return "no_brief"; await seedFromBrief(visStore, b, {}); return "done"; },
   crawl: (p) => runCrawlForProject(seoCrawlDeps, p),
