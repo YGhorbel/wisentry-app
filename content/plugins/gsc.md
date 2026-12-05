@@ -20,7 +20,7 @@ Set one environment variable for the agents server. Give it a name only here, ne
 
 - `GSC_KEY_FILE`: the path to a Google service account key file (JSON).
 
-Keep the key file outside the repo and never commit it. Under docker compose, the agents service reads `agents/.env` (gitignored). [PLACEHOLDER: how the key file reaches the agents container under docker compose; compose mounts no key folder today]
+Keep the key file outside the repo and never commit it. Under docker compose, the agents service reads `agents/.env` (gitignored). Compose mounts the folder `~/.config/wisentry` read-only at `/run/secrets/wisentry` and sets `GSC_KEY_FILE` to `/run/secrets/wisentry/gsc-key.json`, so save the key as `~/.config/wisentry/gsc-key.json` on your PC. With no file there, Search Console reports not configured.
 
 ## In the Google consoles
 
@@ -32,7 +32,7 @@ Keep the key file outside the repo and never commit it. Under docker compose, th
 
 Open Studio > Plugins. The Search Console row says **Configured** when `GSC_KEY_FILE` points to a readable service account key file, and **Not configured** otherwise. Restart the agents server after you change the variable.
 
-Configured only means the file is there and well formed. The first pull shows whether Google accepts the key: it reports `ok`, `not_configured` or `error` (with a status code only).
+Configured only means the file is there and well formed. To check that Google accepts the key, run `npm run gsc:status` in `agents/` with `GSC_KEY_FILE` set. It signs in on the read-only scope, runs one search query for the property (`--site`, default the wisentry.us domain property) and prints `connected` with a row count, `not_configured`, `property_not_accessible` (the service account is not a user of the property) or `error` (with a status code only). The first pull reports `ok`, `not_configured` or `error` the same way.
 
 Studio shows live rows only when it runs in development (`DEPLOY_ENV` set to `development`). Otherwise the page shows labelled sample data.
 
