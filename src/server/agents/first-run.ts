@@ -49,13 +49,13 @@ export async function handleFirstRun(request: Request, d: FirstRunGatewayDeps): 
 /**
  * Gateway for the class confirm of the first-run panel (A3 x C4): only POST /projects/first-run/class passes. The body is checked here with
  * the agents route's schema before any upstream call. 200 and 202 pass after the result check; 409 passes with a known refusal code, 403 with
- * consent_required (the version stays upstream), 400 invalid_request and 404 as they are. Anything else becomes a plain 502. Logs hold status codes only.
+ * consent_required and the consent version (as the project site gateway passes it), 400 invalid_request and 404 as they are. Anything else becomes a plain 502. Logs hold status codes only.
  */
 const CLASS_MAX_BODY = 512;
 // A founder picks a class a few times at most: room for retries, not for a loop.
 const classLimiter = createRateLimiter({ max: 20, windowMs: 10 * 60_000 });
 const classUnavailable = () => json({ error: "Your choice could not be saved. Try again." }, 502);
-const Err = z.object({ error: z.string().max(40) });
+const Err = z.object({ error: z.string().max(40), version: z.string().max(40).optional() });
 
 export async function handleFirstRunClass(request: Request, d: FirstRunGatewayDeps): Promise<Response> {
   const session = await requestSession(request, d.env);
@@ -84,7 +84,7 @@ export async function handleFirstRunClass(request: Request, d: FirstRunGatewayDe
       : res.status === 403 ? code === "consent_required"
       : res.status === 400 ? code === "invalid_request"
       : res.status === 404;
-    if (pass) return json(res.status === 404 ? { error: "Not found" } : { error: code }, res.status);
+    if (pass) return json(res.status === 404 ? { error: "Not found" } : { error: code, ...(res.status === 403 && err.success && err.data.version ? { version: err.data.version } : {}) }, res.status);
     console.error("first run class gateway: upstream", res.status);
     return classUnavailable();
   } catch (e) {
