@@ -1,0 +1,179 @@
+// A3 x C4 wiring: the first run after onboarding uses the class pack the founder confirmed, never a default one.
+// Per-class fixture packs, fakes only: no model, no network, no database.
+import { describe, expect, it, vi } from "vitest";
+import { createFirstRun, memoryFirstRunStore, FIRST_RUN_WORKFLOWS, type FirstRunDeps } from "../src/projects/first-run";
+import { memoryProjectStore } from "../src/projects/store";
+import { buildRegistry } from "../src/registry";
+import { BUSINESS_CLASSES, CLASS_PACKS, packRef } from "../src/registry/classes";
+import { createRunClassResolver } from "../src/registry/classes/run-class";
+import type { BusinessClass, ClassPack } from "../src/registry/classes/schema";
+import { runTurn } from "../src/onboarding/turn";
+import { classReader } from "./helpers/class-packs";
+import { CTX, classlessProject, makeDeps } from "./helpers/onboarding-fakes";
+
+const P = "proj-u1";
+const T0 = new Date(Date.UTC(2026, 10, 19, 9, 0));
+const registry = buildRegistry({ readFile: () => { throw new Error("no file"); } });
+
+/**
+ * One fixture pack per class, each leaving out a different first-run step: b2c is today's pack (all three steps), b2b drops the
+ * `gsc` registry entry, b2b2c drops the crawl workflow. The v1 packs keep every step, so only fixtures can show the narrowing.
+ */
+const without = (p: ClassPack, workflow: string): ClassPack => ({ ...p, plan: { ...p.plan, workflows: p.plan.workflows.filter((w) => w !== workflow) } });
+const FIXTURE_PACKS: Record<BusinessClass, ClassPack> = {
+  b2c: CLASS_PACKS.b2c,
+  b2b: { ...CLASS_PACKS.b2b, entries: { allow: CLASS_PACKS.b2b.entries.allow.filter((id) => id !== "gsc") } },
+  b2b2c: without(CLASS_PACKS.b2b2c, FIRST_RUN_WORKFLOWS.crawl),
+};
+
+function deps(classes: Record<string, BusinessClass | null>, over: Partial<FirstRunDeps> = {}, packs = FIXTURE_PACKS) {
+  const calls = { seed: 0, crawl: 0, gscProperty: 0, gsc: 0 };
+  const d: FirstRunDeps = {
+    store: memoryFirstRunStore(),
+    allowed: async () => true,
+    classes: createRunClassResolver({ projects: classReader(classes), entries: registry, packs }),
+    packs,
+    seed: async () => { calls.seed++; return "done"; },
+    crawl: async () => { calls.crawl++; return { status: "ok", runId: "c1", pages: 3, capped: false, blockedByRobots: 0, counts: {} } as never; },
+    gscProperty: async () => { calls.gscProperty++; return "sc-domain:habito.app"; },
+    pullGsc: async () => { calls.gsc++; return { status: "ok", id: "g1", queries: 1, pages: 1, sitemaps: 0, inspections: 0, inspectionErrors: 0 }; },
+    clock: () => T0,
+    ...over,
+  };
+  return { d, calls };
+}
+
+async function kickAndWait(fr: ReturnType<typeof createFirstRun>, p = P) {
+  const r = await fr.kick(p);
+  if (r.status === "started") await r.done;
+  return r;
+}
+
+describe("first run uses the confirmed class pack", () => {
+  it("records the pack ref of the class the founder confirmed, for every class", async () => {
+    for (const cls of BUSINESS_CLASSES) {
+      const { d } = deps({ [P]: cls }, {}, CLASS_PACKS);
+      const fr = createFirstRun(d);
+      expect((await kickAndWait(fr)).status).toBe("started");
+      expect((await d.store.get(P))?.packRef).toBe(packRef(cls));
+    }
+  });
+
+  it("the v1 packs keep all three steps for every class", async () => {
+    for (const cls of BUSINESS_CLASSES) {
+      const { d, calls } = deps({ [P]: cls }, {}, CLASS_PACKS);
+      const fr = createFirstRun(d);
+      await kickAndWait(fr);
+      expect(calls).toMatchObject({ seed: 1, crawl: 1, gsc: 1 });
+      expect((await fr.status(P)).steps).toEqual({ seed: { state: "done" }, crawl: { state: "done" }, gsc: { state: "done" } });
+    }
+  });
+
+  it("b2c fixture: all three steps run", async () => {
+    const { d, calls } = deps({ [P]: "b2c" });
+    const fr = createFirstRun(d);
+    await kickAndWait(fr);
+    expect(calls).toMatchObject({ seed: 1, crawl: 1, gsc: 1 });
+    expect((await fr.status(P)).status).toBe("done");
+  });
+
+  it("b2b fixture without the gsc entry: Search Console is skipped as not_in_pack and Google is never asked", async () => {
+    const { d, calls } = deps({ [P]: "b2b" });
+    const fr = createFirstRun(d);
+    await kickAndWait(fr);
+    const s = await fr.status(P);
+    expect(s.status).toBe("done");
+    expect(s.steps).toEqual({ seed: { state: "done" }, crawl: { state: "done" }, gsc: { state: "skipped", code: "not_in_pack" } });
+    expect(calls).toMatchObject({ seed: 1, crawl: 1, gscProperty: 0, gsc: 0 });
+  });
+
+  it("b2b2c fixture without the crawl workflow: the crawl is skipped as not_in_pack and never called", async () => {
+    const { d, calls } = deps({ [P]: "b2b2c" });
+    const fr = createFirstRun(d);
+    await kickAndWait(fr);
+    expect((await fr.status(P)).steps).toEqual({ seed: { state: "done" }, crawl: { state: "skipped", code: "not_in_pack" }, gsc: { state: "done" } });
+    expect(calls).toMatchObject({ seed: 1, crawl: 0, gsc: 1 });
+  });
+
+  it("a pack without the visibility workflow skips the seed", async () => {
+    const packs = { ...CLASS_PACKS, b2c: without(CLASS_PACKS.b2c, FIRST_RUN_WORKFLOWS.seed) };
+    const { d, calls } = deps({ [P]: "b2c" }, {}, packs);
+    const fr = createFirstRun(d);
+    await kickAndWait(fr);
+    expect((await fr.status(P)).steps?.seed).toEqual({ state: "skipped", code: "not_in_pack" });
+    expect(calls.seed).toBe(0);
+  });
+
+  it("the status view keeps its shape: no pack ref reaches the page", async () => {
+    const { d } = deps({ [P]: "b2b" }, {}, CLASS_PACKS);
+    const fr = createFirstRun(d);
+    await kickAndWait(fr);
+    expect(Object.keys(await fr.status(P)).sort()).toEqual(["finishedAt", "startedAt", "status", "steps"]);
+  });
+});
+
+describe("no class, no first run (fail closed, never a default pack)", () => {
+  it("a classless project still in onboarding claims nothing and runs nothing; once the class is set the run starts", async () => {
+    const store = memoryProjectStore();
+    await store.claim(P, "u1");
+    let active = true;
+    const resolver = createRunClassResolver({ projects: store, entries: registry, onboardingActive: async () => active });
+    const { d, calls } = deps({}, { classes: resolver });
+    const fr = createFirstRun(d);
+    expect(await fr.kick(P)).toEqual({ status: "no_class", code: "class_unconfirmed" });
+    expect(calls).toMatchObject({ seed: 0, crawl: 0, gsc: 0 });
+    expect((await fr.status(P)).status).toBe("not_started");
+    expect(await store.businessClass(P)).toBeNull(); // nothing was backfilled behind the founder's back
+
+    await store.setClass(P, "b2b", T0);
+    active = false;
+    expect((await kickAndWait(fr)).status).toBe("started");
+    expect((await d.store.get(P))?.packRef).toBe("b2b@1");
+  });
+
+  it("a class read that throws claims nothing, and the log holds the code only", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { d, calls } = deps({}, { classes: async () => { throw new Error("db down for jo@acme.io idea"); } });
+    const fr = createFirstRun(d);
+    expect(await fr.kick(P)).toEqual({ status: "no_class", code: "error" });
+    expect(calls).toMatchObject({ seed: 0, crawl: 0, gsc: 0 });
+    expect(await d.store.get(P)).toBeUndefined();
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/acme|idea/);
+    warn.mockRestore();
+  });
+
+  it("consent is still checked first: no consent never reads the class", async () => {
+    const classes = vi.fn(async () => { throw new Error("must not be read"); });
+    const { d } = deps({}, { allowed: async () => false, classes });
+    expect((await createFirstRun(d).kick(P)).status).toBe("not_allowed");
+    expect(classes).not.toHaveBeenCalled();
+  });
+});
+
+describe("onboarding hand-off: confirm_class then the first run", () => {
+  for (const cls of BUSINESS_CLASSES) {
+    it(`a gated finish starts nothing; confirming ${cls} finalizes and the first run runs under ${cls}'s pack`, async () => {
+      const projects = await classlessProject();
+      const { d, calls } = deps({});
+      const fr = createFirstRun({ ...d, classes: createRunClassResolver({ projects, entries: registry, packs: FIXTURE_PACKS }) });
+      const kicks: Promise<unknown>[] = [];
+      const { deps: turnDeps } = makeDeps({ projects });
+      turnDeps.onFinalized = async (p) => { const r = await fr.kick(p); if (r.status === "started") kicks.push(r.done); };
+
+      await runTurn(turnDeps, CTX, { continue: true });
+      const gated = await runTurn(turnDeps, CTX, { continue: true });
+      expect(gated.plan.action).toBe("confirmClass");
+      expect((await fr.status(CTX.projectId)).status).toBe("not_started");
+
+      const fin = await runTurn(turnDeps, CTX, { action: "confirm_class", class: cls });
+      expect(fin.finalized).toBe(true);
+      await Promise.all(kicks);
+      expect((await d.store.get(CTX.projectId))?.packRef).toBe(packRef(cls, FIXTURE_PACKS));
+      const steps = (await fr.status(CTX.projectId)).steps;
+      expect(steps?.gsc?.code === "not_in_pack").toBe(cls === "b2b");
+      expect(steps?.crawl?.code === "not_in_pack").toBe(cls === "b2b2c");
+      expect(calls.gsc).toBe(cls === "b2b" ? 0 : 1);
+      expect(calls.crawl).toBe(cls === "b2b2c" ? 0 : 1);
+    });
+  }
+});
