@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { callHello, type AgentsClientConfig } from "./client";
-import { getSession } from "./session";
+import { getCurrentUser, unauthenticated } from "../auth/current-user";
 
 const Body = z.object({
   message: z.string().trim().min(1).max(2000),
@@ -17,12 +17,9 @@ const json = (body: unknown, status: number) => Response.json(body, { status });
 
 /** Logs only a short reason: never the message text, the thread, or the user. */
 export async function handleHello(request: Request, { env, config, fetchFn }: HelloDeps): Promise<Response> {
-  let session;
-  try {
-    session = getSession(env);
-  } catch {
-    return json({ error: "Not available" }, 404);
-  }
+  // D3b: the signed-in founder (Cognito or magic link), or the fixed dev session only in development without sign-in.
+  const session = await getCurrentUser(request, env);
+  if (!session) return unauthenticated(env);
   if (!config) return json({ error: "Agents server is not configured" }, 503);
 
   let raw: unknown;

@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { AgentsClientConfig } from "../agents/client";
 import { createRateLimiter, type RateLimiter } from "../agents/rate-limit";
 import { clientIp, hashIp } from "../waitlist/client-ip";
-import { projectIdFor } from "./handlers";
+import { notAllowed, projectIdFor } from "./handlers";
 import { senderFor, type MailSender } from "./mailer";
 import { readMagicConfig, type MagicConfig } from "./mode";
 import { SESSION_COOKIE, clearCookie, setCookie } from "./oidc";
@@ -13,7 +13,7 @@ import { MAGIC_SESSION_MAX_AGE_S, MAGIC_USER_ID, signSession } from "./session-t
  * link, emails it, and turns a redeemed link into the session cookie. Nothing here logs an email, a token or a link.
  * POST /api/auth/magic   form {email, next}: 303 to /signin?sent=1 (also when the agents server refuses more links, so the answer says nothing).
  * POST /api/auth/verify  form {token, next}: 303 to the next page with the cookie, or to /signin?error=link_invalid.
- * GET|POST /api/auth/logout clears the cookie; GET /api/auth/login goes to /signin. Anything else is 404.
+ * POST /api/auth/logout (from our own site) clears the cookie; GET is 405. GET /api/auth/login goes to /signin. Anything else is 404.
  */
 export type MagicDeps = {
   env: Record<string, string | undefined>;
@@ -101,7 +101,12 @@ export async function handleMagic(request: Request, action: string, d: MagicDeps
   let cfg: MagicConfig | null;
   try { cfg = readMagicConfig(d.env); } catch { return plain(503); }
   if (!cfg) return plain(404);
-  if (action === "logout" && ["GET", "POST"].includes(request.method)) return go(`${cfg.siteOrigin}/signin`, [clearCookie(SESSION_COOKIE, cfg.secureCookies)]);
+  if (action === "logout") {
+    // D3b: POST only, and only from our own site, so a link or a foreign form cannot sign the founder out.
+    if (request.method !== "POST") return notAllowed();
+    if (request.headers.get("origin") !== cfg.siteOrigin) return plain(403);
+    return go(`${cfg.siteOrigin}/signin`, [clearCookie(SESSION_COOKIE, cfg.secureCookies)]);
+  }
   if (action === "login" && request.method === "GET") return go(`${cfg.siteOrigin}/signin`);
   if ((action !== "magic" && action !== "verify") || request.method !== "POST") return plain(404);
   // A form from another site is refused outright (on top of SameSite cookies): no Origin, or a foreign one, is 403.

@@ -95,10 +95,19 @@ describe("/api/auth routes", () => {
     const down = await callback({ fetchFn: vi.fn(async (u: string | URL | Request) => { if (String(u).endsWith("/oauth2/token")) return Response.json({ id_token: await sign() }); throw new Error("down"); }) as unknown as typeof fetch });
     expect(down.res.status).toBe(502);
   });
-  it("logout clears the session and goes to Cognito's sign-out", async () => {
-    const r = await handleAuth(new Request("http://x/api/auth/logout"), "logout", { env, agents });
+  it("logout (POST from our site) clears the session and goes to Cognito's sign-out", async () => {
+    const r = await handleAuth(new Request("https://wisentry.us/api/auth/logout", { method: "POST", headers: { origin: "https://wisentry.us" } }), "logout", { env, agents });
     expect(r.headers.get("location")).toContain(`${cfg.domain}/logout`);
     expect(cookies(r).some((c) => c.startsWith(`${SESSION_COOKIE}=;`) && c.includes("Max-Age=0"))).toBe(true);
+  });
+  it("logout is POST only: GET is 405 and a POST from another site is 403, and neither clears the session (D3b)", async () => {
+    const get = await handleAuth(new Request("https://wisentry.us/api/auth/logout"), "logout", { env, agents });
+    expect(get.status).toBe(405); expect(get.headers.get("allow")).toBe("POST"); expect(cookies(get)).toEqual([]);
+    for (const origin of ["https://evil.example", undefined]) {
+      const r = await handleAuth(new Request("https://wisentry.us/api/auth/logout", { method: "POST", headers: origin ? { origin } : {} }), "logout", { env, agents });
+      expect(r.status).toBe(403); expect(cookies(r)).toEqual([]);
+    }
+    expect((await handleAuth(new Request("https://wisentry.us/api/auth/login", { method: "POST", headers: { origin: "https://wisentry.us" } }), "login", { env, agents })).status).toBe(404);
   });
 });
 
