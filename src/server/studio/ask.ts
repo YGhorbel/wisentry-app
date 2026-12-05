@@ -7,13 +7,14 @@ import { AskBodySchema, type VisualisePart } from "@/lib/studio/types";
 import { visualise, type VisualiseResult } from "@/lib/studio/visualise";
 import { createRateLimiter, type RateLimiter } from "@/server/agents/rate-limit";
 import { requestSession } from "@/server/agents/request-session";
-import { getSession, type Session } from "@/server/agents/session";
+import type { Session } from "@/server/agents/session";
+import { unauthenticated } from "@/server/auth/current-user";
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 
 /**
  * The v0 ask route (H28, #158 D8.4 to D8.6). No model: the question goes through the keyword intent map, a showable widget goes
  * through `visualise()` with the session's project, and the answer is one `tool-visualise` part on a UI message stream.
- * Dev session only (404 otherwise), its own limiter, zod at the boundary. Logs carry codes and ids only, never the question or the IP.
+ * Needs a session (requestSession: signed in, or the dev session in development without sign-in; 401 or 404 otherwise), its own limiter, zod at the boundary. Logs carry codes and ids only, never the question or the IP.
  */
 export type AskDeps = {
   env: Record<string, string | undefined>;
@@ -24,10 +25,6 @@ export type AskDeps = {
 const MAX_BODY = 4096;
 const defaultLimiter = createRateLimiter({ max: 30, windowMs: 60_000 });
 const json = (body: unknown, status: number) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
-
-function isDev(env: Record<string, string | undefined>): boolean {
-  try { getSession(env); return true; } catch { return false; }
-}
 
 async function answer(intent: Intent | null, range: AskSelection["range"], session: Session, d: AskDeps): Promise<Pick<VisualisePart, "input" | "output">> {
   if (!intent) return { input: {}, output: { status: "error", code: "unknown_widget" } };
@@ -44,9 +41,9 @@ async function answer(intent: Intent | null, range: AskSelection["range"], sessi
 }
 
 export async function handleAsk(request: Request, d: AskDeps): Promise<Response> {
-  if (!isDev(d.env) || request.method !== "POST") return json({ error: "Not available" }, 404);
+  if (request.method !== "POST") return json({ error: "Not available" }, 404);
   const session = await requestSession(request, d.env);
-  if (!session) return json({ error: "Not available" }, 404);
+  if (!session) return unauthenticated(d.env);
   if (!(d.limiter ?? defaultLimiter).hit(`${session.userId}:${hashIp(clientIp(request.headers), "studio-ask")}`)) {
     return json({ error: "Too many requests. Try again in a minute." }, 429);
   }

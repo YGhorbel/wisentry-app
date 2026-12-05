@@ -1,6 +1,7 @@
 import { clientIp, hashIp } from "@/server/waitlist/client-ip";
 import type { AgentsClientConfig } from "./client";
 import { createRateLimiter, type RateLimiter } from "./rate-limit";
+import { unauthenticated } from "../auth/current-user";
 import { requestSession } from "./request-session";
 
 /**
@@ -14,7 +15,7 @@ const defaultLimiter = createRateLimiter({ max: 60, windowMs: 10 * 60_000 });
 
 export async function handleMonitor(request: Request, segs: string[], d: MonitorGatewayDeps): Promise<Response> {
   const session = await requestSession(request, d.env);
-  if (!session) return json({ error: "Not available" }, 404);
+  if (!session) return unauthenticated(d.env);
   let path: string, method: "GET" | "POST";
   if (segs.length === 1 && segs[0] === "themes" && request.method === "GET") { path = "/monitor/themes"; method = "GET"; }
   else if (segs.length === 1 && segs[0] === "alerts" && request.method === "GET") {
