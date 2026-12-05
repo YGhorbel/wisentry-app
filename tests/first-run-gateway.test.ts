@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { handleFirstRun } from "@/server/agents/first-run";
+import { handleFirstRun, handleFirstRunClass } from "@/server/agents/first-run";
 
 const config = { baseUrl: "http://agents", token: "t".repeat(32), timeoutMs: 1000 };
 const dev = { DEPLOY_ENV: "development" };
@@ -82,5 +82,82 @@ describe("first run gateway", () => {
     const r = await handleFirstRun(req(), d(async () => Response.json({ error: "Not found" }, { status: 404 })));
     expect(r.status).toBe(404);
     expect(await r.json()).toEqual({ error: "Not found" });
+  });
+});
+
+describe("first run class gateway (POST /api/projects/first-run/class)", () => {
+  const post = (body: unknown, method = "POST", headers: Record<string, string> = {}) =>
+    new Request("http://web/api/projects/first-run/class", { method, headers: { "content-type": "application/json", ...headers }, ...(method === "GET" ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }) });
+  const view = { status: "running", steps: {}, startedAt: "2026-11-19T09:00:00.000Z", packRef: "b2b@1" };
+
+  it("is not available outside development (no session)", async () => {
+    expect((await handleFirstRunClass(post({ class: "b2b" }), { env: { DEPLOY_ENV: "production" }, config })).status).toBe(404);
+  });
+
+  it("forwards the checked body with the gateway's identity, never the browser's, and returns the outcome and the view", async () => {
+    const fetchFn = vi.fn(async () => Response.json({ outcome: "started", view }));
+    const r = await handleFirstRunClass(post({ class: "b2b" }, "POST", { "x-wisentry-user": "evil", "x-wisentry-project": "evil" }), d(fetchFn));
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(await r.json()).toEqual({ outcome: "started", view });
+    const [url, init] = (fetchFn.mock.calls as unknown as Array<[string, { method: string; body: string; headers: Record<string, string> }]>)[0]!;
+    expect(url).toBe("http://agents/projects/first-run/class");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ class: "b2b" });
+    expect(init.headers["x-wisentry-user"]).toBe("dev-user");
+    expect(init.headers["x-wisentry-project"]).toBe("dev-project");
+    expect(init.headers.authorization).toBe(`Bearer ${config.token}`);
+  });
+
+  it("checks the body with zod before any upstream call: unknown class, extra keys, bad JSON or a large body are 400", async () => {
+    const fetchFn = vi.fn();
+    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, "{not json", { class: "b2c", pad: "x".repeat(600) }, null]) {
+      const r = await handleFirstRunClass(post(bad), d(fetchFn));
+      expect(r.status).toBe(400);
+      expect(await r.json()).toEqual({ error: "invalid_request" });
+    }
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("only POST passes", async () => {
+    const fetchFn = vi.fn();
+    for (const m of ["GET", "PUT", "PATCH", "DELETE"]) expect((await handleFirstRunClass(post({ class: "b2c" }, m), d(fetchFn))).status).toBe(404);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 without config and 429 when rate limited, before any upstream call", async () => {
+    const fetchFn = vi.fn();
+    expect((await handleFirstRunClass(post({ class: "b2c" }), { env: dev, config: null, fetchFn: fetchFn as never })).status).toBe(503);
+    expect((await handleFirstRunClass(post({ class: "b2c" }), d(fetchFn, { limiter: { hit: () => false } }))).status).toBe(429);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("passes change_requested (202), the refusal codes (409) and consent_required (403)", async () => {
+    const r = await handleFirstRunClass(post({ class: "b2c" }), d(async () => Response.json({ outcome: "change_requested" }, { status: 202 })));
+    expect([r.status, await r.json()]).toEqual([202, { outcome: "change_requested" }]);
+    for (const error of ["onboarding", "busy", "not_allowed", "daily_limit"]) {
+      const x = await handleFirstRunClass(post({ class: "b2c" }), d(async () => Response.json({ error }, { status: 409 })));
+      expect([x.status, await x.json()]).toEqual([409, { error }]);
+    }
+    const c = await handleFirstRunClass(post({ class: "b2c" }), d(async () => Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 })));
+    expect([c.status, await c.json()]).toEqual([403, { error: "consent_required" }]);
+  });
+
+  it("an unknown outcome or code, a view outside the schema, an upstream error or a network failure is a plain 502, and logs hold no body", async () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const fetchFn of [
+      async () => Response.json({ outcome: "started", view: { status: "done", steps: { seed: { state: "done", message: "SECRET" } } } }),
+      async () => Response.json({ outcome: "SECRET" }),
+      async () => Response.json({ outcome: "change_requested", itemId: "SECRET" }, { status: 202 }),
+      async () => Response.json({ error: "SECRET" }, { status: 409 }),
+      async () => Response.json({ error: "Unavailable", detail: "SECRET" }, { status: 503 }),
+      async () => { throw new Error("SECRET connect"); },
+    ]) {
+      const r = await handleFirstRunClass(post({ class: "b2c" }), d(fetchFn));
+      expect(r.status).toBe(502);
+      expect(JSON.stringify(await r.json())).not.toMatch(/SECRET/);
+    }
+    expect(err.mock.calls.flat().join(" ")).not.toMatch(/SECRET/);
+    err.mockRestore();
   });
 });

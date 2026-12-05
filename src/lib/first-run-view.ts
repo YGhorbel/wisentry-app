@@ -22,3 +22,17 @@ export type FirstRunPackClass = "b2c" | "b2b" | "b2b2c";
 /** The class of a checked pack ref (`b2b@1` gives `b2b`). The version stays internal. */
 export const packClassOf = (ref: string): FirstRunPackClass => ref.split("@")[0] as FirstRunPackClass;
 export type FirstRunStep = z.infer<typeof Step>;
+
+/** A3 x C4: the class the founder picks on the first-run panel after onboarding (POST /api/projects/first-run/class). */
+export const FIRST_RUN_CLASSES = ["b2c", "b2b", "b2b2c"] as const;
+export const FirstRunClassBodySchema = z.object({ class: z.enum(FIRST_RUN_CLASSES) }).strict();
+/** What the confirm returns: the kick's outcome and the next view, or a class change that waits for approval in the inbox. */
+export const FirstRunClassResultSchema = z.union([
+  z.object({ outcome: z.enum(["started", "already", "no_class"]), view: FirstRunViewSchema }).strict(),
+  z.object({ outcome: z.literal("change_requested") }).strict(),
+]);
+export type FirstRunClassResult = z.infer<typeof FirstRunClassResultSchema>;
+/** The 409 refusal codes of the agents route; the panel also reads the 403 consent_required. */
+export const FIRST_RUN_CLASS_REFUSALS = ["onboarding", "busy", "not_allowed", "daily_limit"] as const;
+export const FirstRunClassRefusalSchema = z.object({ error: z.enum([...FIRST_RUN_CLASS_REFUSALS, "consent_required"]) }).strict();
+export type FirstRunClassRefusal = z.infer<typeof FirstRunClassRefusalSchema>["error"];
