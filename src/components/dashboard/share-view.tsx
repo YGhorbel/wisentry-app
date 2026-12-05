@@ -79,6 +79,7 @@ export function ShareView({
                 name: company.name,
                 color: companyColor(company.name),
                 values: company.series.share,
+                isBrand: company.isBrand,
               }))}
             />
           </div>
