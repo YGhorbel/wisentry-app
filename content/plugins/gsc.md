@@ -20,7 +20,7 @@ Set one environment variable for the agents server. Give it a name only here, ne
 
 - `GSC_KEY_FILE`: the path to a Google service account key file (JSON).
 
-Keep the key file outside the repo and never commit it. Under docker compose, the agents service reads `agents/.env` (gitignored). Compose mounts the folder `~/.config/wisentry` read-only at `/run/secrets/wisentry` and sets `GSC_KEY_FILE` to `/run/secrets/wisentry/gsc-key.json`, so save the key as `~/.config/wisentry/gsc-key.json` on your PC. With no file there, Search Console reports not configured.
+Keep the key file outside the repo and never commit it. Under docker compose, the agents service reads `agents/.env` (gitignored). Compose mounts the folder `~/.config/wisentry` on your PC read-only into the agents container and points `GSC_KEY_FILE` at the key file in it, so save the key in that folder under the file name given in the comment in `compose.yaml`. With no file there, Search Console reports not configured.
 
 ## In the Google consoles
 
