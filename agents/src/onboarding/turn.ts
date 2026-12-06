@@ -9,6 +9,7 @@ import type { SpendDeps } from "../spend/project-budget";
 import { chargeOnboarding } from "./charge";
 import { chipsFor } from "./chips";
 import { guardMessage, isContinuePhrase } from "./detect";
+import { BUSY_PART, BUSY_REPLY, isBusyCause, replyFilter } from "./busy";
 import { templateReply } from "./fallback";
 import { applyInferred, applyPatch, cleanEditValue, confirmSite, rejectSite } from "./patch";
 import { essentialsDone, plan as planTurn, recordPlan, type Plan } from "./planner";
@@ -61,6 +62,8 @@ export type TurnResult = {
   record: OnboardingRecord;
   finalized: boolean;
   blocked: boolean;
+  /** No model answered (understanding or reply): the turn said "the AI is busy" and asked nothing. */
+  busy: boolean;
   usage: Usage;
 };
 
@@ -128,6 +131,8 @@ export const PreparedSchema = z.object({
   usage: z.object({ inputTokens: z.number(), outputTokens: z.number() }),
   userLabel: z.string().optional(),
   blockedReply: z.string().optional(),
+  /** Understanding failed because no model answered: the reply says so and nothing is asked (busy.ts). */
+  busy: z.boolean().optional(),
   alreadyFinal: z.boolean(),
 });
 export type Prepared = z.infer<typeof PreparedSchema>;
@@ -153,6 +158,7 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
   let userLabel: string | undefined;
   let blockedReply: string | undefined;
   let forceTemplate = false;
+  let busy = false;
   const isMessage = "message" in input;
   const isContinue = "continue" in input;
   // Over the turn cap or the token ceiling: no more model calls for messages. Continue, chips and edits still work.
@@ -218,7 +224,8 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
             blockedReply = SAFE_BLOCK;
           } else if (out.kind === "error") {
             record = { ...record, fallbacks: record.fallbacks + 1 };
-            forceTemplate = true; // model unavailable: form-style prompts, Continue still works
+            forceTemplate = true; // over the limit or a malformed answer: form-style prompts, Continue still works
+            if (paid.ok && isBusyCause(out.cause)) busy = true; // no model answered: say so instead of asking as if understood
           } else {
             intent = out.value.intent;
             if (intent === "off-topic") record = { ...record, offTopic: record.offTopic + 1 };
@@ -246,9 +253,11 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
     thePlan = planTurn({ brief, record, intent, hasPatch });
     if (forceTemplate) thePlan = { ...thePlan, template: true };
   }
-  record = recordPlan(record, thePlan);
-  record = { ...record, lastPlan: { action: thePlan.action, field: planField(thePlan) } };
-  return { record, brief, baseline, plan: JSON.parse(JSON.stringify(thePlan)) as Plan, history, usage, userLabel, blockedReply, alreadyFinal: false };
+  if (!busy) { // a busy turn asks nothing, so the plan is not counted as asked
+    record = recordPlan(record, thePlan);
+    record = { ...record, lastPlan: { action: thePlan.action, field: planField(thePlan) } };
+  }
+  return { record, brief, baseline, plan: JSON.parse(JSON.stringify(thePlan)) as Plan, history, usage, userLabel, blockedReply, ...(busy ? { busy } : {}), alreadyFinal: false };
 }
 
 /** Phase 2: word the reply, finalize if planned, save, and publish the panel and chips. */
@@ -259,12 +268,16 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
   let { record, brief, usage } = p;
   const thePlan = p.plan;
   if (p.alreadyFinal) {
-    return { reply: "Your Brief is saved. Continue to the workspace to edit it.", chips: [], plan: thePlan, panel: panelState(brief, record), record, finalized: true, blocked: false, usage };
+    return { reply: "Your Brief is saved. Continue to the workspace to edit it.", chips: [], plan: thePlan, panel: panelState(brief, record), record, finalized: true, blocked: false, busy: false, usage };
   }
 
   let reply: string;
   let finalized = false;
-  if (thePlan.action === "finalize") {
+  let busy = p.busy === true;
+  if (busy) {
+    reply = BUSY_REPLY;
+    await emit.text(reply);
+  } else if (thePlan.action === "finalize") {
     const fin = await finalizeBrief(deps, ctx, brief, record, p.history);
     brief = fin.brief;
     usage = addUsage(usage, fin.usage);
@@ -284,6 +297,7 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
       reply = paid.value.reply;
       usage = addUsage(usage, paid.value.usage);
       if (paid.value.fellBack) record = { ...record, fallbacks: record.fallbacks + 1 };
+      busy = paid.value.busy;
     } else {
       reply = templateReply(thePlan, brief); // over the monthly limit: the fixed text, no model call
       await emit.text(reply);
@@ -311,14 +325,17 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
   }
   record = { ...record, inputTokens: record.inputTokens + usage.inputTokens, outputTokens: record.outputTokens + usage.outputTokens, rev: record.rev + 1, ...(finalized ? { status: "finalized" as const, finalBriefVersion: brief.version } : {}) };
   await deps.store.save(record);
-  if (p.userLabel) await deps.transcript.append(threadId, ctx.userId, "user", p.userLabel);
-  await deps.transcript.append(threadId, ctx.userId, "assistant", reply);
+  if (!busy) { // a busy turn is resent by the founder's retry: storing it would repeat the message in the history
+    if (p.userLabel) await deps.transcript.append(threadId, ctx.userId, "user", p.userLabel);
+    await deps.transcript.append(threadId, ctx.userId, "assistant", reply);
+  }
 
-  const chips = finalized ? [] : chipsFor(thePlan, brief);
+  const chips = finalized || busy ? [] : chipsFor(thePlan, brief);
   const panel = panelState(brief, record);
   plog("turn.briefEmit");
   await emit.data("data-brief", panel);
   await emit.data("data-chips", chips);
+  if (busy) await emit.data(BUSY_PART, { retry: true });
   plog("turn.end");
   if (finalized) await emit.data("data-onboarding-done", { briefVersion: brief.version });
   if (late) {
@@ -340,7 +357,7 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
     plog("turn.suggestionsEmit");
     } catch (e) { logFailure("onboarding.late", e); }
   }
-  return { reply, chips, plan: thePlan, panel, record, finalized, blocked: p.blockedReply !== undefined, usage };
+  return { reply, chips, plan: thePlan, panel, record, finalized, blocked: p.blockedReply !== undefined, busy, usage };
 }
 
 /** One onboarding turn. Code decides everything; the model understands the message and words the reply. */
@@ -348,21 +365,28 @@ export async function runTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, emit: 
   return completeTurn(deps, ctx, await prepareTurn(deps, ctx, input, emit), emit);
 }
 
-async function wordReply(respond: RespondFn, p: Plan, brief: Brief, history: Turn[], emit: Emit, latest?: string): Promise<{ reply: string; usage: Usage; fellBack: boolean }> {
+async function wordReply(respond: RespondFn, p: Plan, brief: Brief, history: Turn[], emit: Emit, latest?: string): Promise<{ reply: string; usage: Usage; fellBack: boolean; busy: boolean }> {
   let streamed = "";
   try {
     const h = await respond({ message: "Write the Guide's next message.", context: respondContext(brief, p, history, latest), signal: emit.signal });
-    if (emit.pipe) await h.fullStream.pipeTo(emit.pipe, { preventClose: true, preventAbort: true }); // a failing model stream must not abort the step writer: the fallback text and the panel still have to reach the founder
-    else for await (const d of h.textStream) { streamed += d; await emit.text(d); }
+    let streamError: () => unknown = () => undefined;
+    if (emit.pipe) {
+      // A failing model stream must not abort the step writer, and its error parts must not reach it (they fail the workflow): the busy or fallback text and the panel still have to reach the founder.
+      const f = replyFilter((d) => { streamed += d; });
+      streamError = f.error;
+      await h.fullStream.pipeThrough(f.stream).pipeTo(emit.pipe, { preventClose: true, preventAbort: true });
+    } else for await (const d of h.textStream) { streamed += d; await emit.text(d); }
     const text = (await h.text).trim() || streamed.trim();
-    if (!text) throw new Error("empty reply");
-    return { reply: text, usage: await h.usage, fellBack: false };
+    if (!text) throw streamError() ?? new Error("empty reply");
+    return { reply: text, usage: await h.usage, fellBack: false, busy: false };
   } catch (e) {
     logFailure("onboarding.respond", e);
-    // Nothing reached the founder yet: the template replaces the model. If part of a reply was streamed, the template follows it.
+    const none = { inputTokens: 0, outputTokens: 0 };
+    // Nothing reached the founder: no model answered, so say the AI is busy (busy.ts). If part of a reply was streamed, the template finishes it.
+    if (!streamed.trim()) { await emit.text(BUSY_REPLY); return { reply: BUSY_REPLY, usage: none, fellBack: true, busy: true }; }
     const t = templateReply(p, brief);
-    await emit.text(streamed ? ` ${t}` : t);
-    return { reply: streamed ? `${streamed} ${t}` : t, usage: { inputTokens: 0, outputTokens: 0 }, fellBack: true };
+    await emit.text(` ${t}`);
+    return { reply: `${streamed} ${t}`, usage: none, fellBack: true, busy: false };
   }
 }
 

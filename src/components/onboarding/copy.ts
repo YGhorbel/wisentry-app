@@ -9,6 +9,7 @@ export const COPY = {
   thinking: "The Guide is writing…",
   error: "The Guide could not answer. Try again.",
   retry: "Try again",
+  aiBusy: "The AI is busy right now. Try again in a minute.",
   panelTitle: "Your Brief",
   panelHint: "Check what we got. Tap any line to change it.",
   suggestionsUnavailable: "We couldn't suggest communities and keywords this time. You can add your own below, or continue without them.",
