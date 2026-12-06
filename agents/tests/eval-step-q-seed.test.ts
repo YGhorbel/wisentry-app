@@ -24,7 +24,7 @@ describe("parseStepQReport", () => {
     });
     for (const r of results) {
       expect(() => EvalResultInputSchema.parse(r)).not.toThrow();
-      expect(r).toMatchObject({ evalId: "step-q-report", runEnv: "live", gitSha: null, promptFingerprint: FP });
+      expect(r).toMatchObject({ evalId: "step-q-report", runEnv: "live", packRef: "b2c@1", gitSha: null, promptFingerprint: FP });
       expect(r.at.toISOString()).toBe("2026-11-16T00:00:00.000Z");
       expect(r.modelIds).toEqual([
         "moonshotai.kimi-k2.5",
@@ -33,6 +33,12 @@ describe("parseStepQReport", () => {
         "qwen",
       ]);
     }
+  });
+
+  it("records the pack the report names, and b2c v1 when it names none (C6 of ADR #179)", () => {
+    expect(real.packRef).toBeUndefined();
+    expect(parseStepQReport({ ...real, packRef: "b2b@1" }).results.every((r) => r.packRef === "b2b@1")).toBe(true);
+    expect(() => parseStepQReport({ ...real, packRef: "b2b" })).toThrow();
   });
 
   it("keeps no text of the note in the results", () => {

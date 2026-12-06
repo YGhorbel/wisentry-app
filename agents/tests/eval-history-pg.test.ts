@@ -16,6 +16,7 @@ const result: Omit<EvalResult, "id"> = {
   modelIds: ["moonshotai.kimi-k2.5"],
   gitSha: null,
   runEnv: "live",
+  packRef: "b2c@1",
   at: AT,
 };
 
@@ -25,15 +26,16 @@ function fakePool(rows: unknown[] = [], rowCount = 1) {
 }
 
 describe("pgEvalResultStore", () => {
-  it("upserts with parameters only on (eval_id, metric, at)", async () => {
+  it("upserts with parameters only on (eval_id, metric, pack_ref, at)", async () => {
     const f = fakePool([{ inserted: true }], 1);
     expect(await pgEvalResultStore(f.pool).upsert(result)).toEqual({ created: true });
     const [c] = f.calls;
-    expect(c!.text).toMatch(/INSERT INTO app\.eval_results \(eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env, at\)/);
-    expect(c!.text).toMatch(/ON CONFLICT \(eval_id, metric, at\) DO UPDATE SET/);
+    expect(c!.text).toMatch(/INSERT INTO app\.eval_results \(eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env, pack_ref, at\)/);
+    expect(c!.text).toMatch(/VALUES \(\$1,\$2,\$3,\$4,\$5,\$6,\$7,\$8::text\[\],\$9,\$10,\$11,\$12\)/);
+    expect(c!.text).toMatch(/ON CONFLICT \(eval_id, metric, pack_ref, at\) DO UPDATE SET/);
     expect(c!.text).toMatch(/RETURNING \(xmax = 0\) AS inserted/);
     expect(c!.text).not.toContain("report.sentenceUnsupportedRate");
-    expect(c!.params).toEqual(["step-q-report", result.metric, 0.0245, null, 0.05, true, FP, ["moonshotai.kimi-k2.5"], null, "live", AT]);
+    expect(c!.params).toEqual(["step-q-report", result.metric, 0.0245, null, 0.05, true, FP, ["moonshotai.kimi-k2.5"], null, "live", "b2c@1", AT]);
   });
 
   it("reports created false when the row already existed and was updated", async () => {
@@ -42,7 +44,7 @@ describe("pgEvalResultStore", () => {
   });
 
   it("lists oldest first with optional filters, maps numeric strings, and caps the limit", async () => {
-    const f = fakePool([{ id: "7", eval_id: "step-q-report", metric: result.metric, value: "0.0245", bar_min: null, bar_max: "0.05", passed: true, prompt_fingerprint: FP, model_ids: ["moonshotai.kimi-k2.5"], git_sha: null, run_env: "live", at: AT }]);
+    const f = fakePool([{ id: "7", eval_id: "step-q-report", metric: result.metric, value: "0.0245", bar_min: null, bar_max: "0.05", passed: true, prompt_fingerprint: FP, model_ids: ["moonshotai.kimi-k2.5"], git_sha: null, run_env: "live", pack_ref: "b2c@1", at: AT }]);
     const out = await pgEvalResultStore(f.pool).list({ evalId: "step-q-report", metric: result.metric, runEnv: "live", limit: 1e9 });
     expect(out).toEqual([{ ...result, id: 7 }]);
     const [c] = f.calls;
@@ -51,10 +53,10 @@ describe("pgEvalResultStore", () => {
   });
 
   it("lists every row with the default limit when no option is given, and maps a null model_ids to []", async () => {
-    const f = fakePool([{ id: 1, eval_id: "e", metric: "a.b", value: 1, bar_min: "1", bar_max: null, passed: true, prompt_fingerprint: null, model_ids: null, git_sha: null, run_env: "ci_fixture", at: AT }]);
+    const f = fakePool([{ id: 1, eval_id: "e", metric: "a.b", value: 1, bar_min: "1", bar_max: null, passed: true, prompt_fingerprint: null, model_ids: null, git_sha: null, run_env: "ci_fixture", pack_ref: "b2b@1", at: AT }]);
     const out = await pgEvalResultStore(f.pool).list();
     expect(f.calls[0]!.params).toEqual([null, null, null, 1000]);
-    expect(out[0]).toMatchObject({ barMin: 1, modelIds: [] });
+    expect(out[0]).toMatchObject({ barMin: 1, modelIds: [], packRef: "b2b@1" });
   });
 });
 
@@ -91,5 +93,38 @@ describe("migration 0037_eval_results", () => {
 
   it("adds the unique index the idempotent import upserts on", () => {
     expect(norm(sql)).toContain("CREATE UNIQUE INDEX IF NOT EXISTS eval_results_eval_metric_at_key ON app.eval_results (eval_id, metric, at);");
+  });
+});
+
+describe("migration 0043_eval_pack_ref (C6 of ADR #179)", () => {
+  const sql = readFileSync(new URL("../migrations/0043_eval_pack_ref.sql", import.meta.url), "utf8");
+  const code = sql.replace(/--[^\n]*/g, "").replace(/\s+/g, " ").trim();
+
+  it("adds pack_ref with the same check as app.runs.pack_ref in 0041", () => {
+    const runs = readFileSync(new URL("../migrations/0041_project_class.sql", import.meta.url), "utf8");
+    const check = "CHECK (pack_ref ~ '^(b2c|b2b|b2b2c)@[1-9][0-9]{0,5}$')";
+    expect(runs).toContain(check);
+    expect(code).toContain(`ALTER TABLE app.eval_results ADD COLUMN IF NOT EXISTS pack_ref text NULL ${check};`);
+  });
+
+  it("backfills old rows silently to b2c v1, then makes the column required", () => {
+    const fill = code.indexOf("UPDATE app.eval_results SET pack_ref = 'b2c@1' WHERE pack_ref IS NULL;");
+    const req = code.indexOf("ALTER TABLE app.eval_results ALTER COLUMN pack_ref SET NOT NULL;");
+    expect(fill).toBeGreaterThan(0);
+    expect(req).toBeGreaterThan(fill);
+    expect(code).not.toMatch(/INSERT INTO|project_class_events|RAISE/);
+  });
+
+  it("moves the upsert key to (eval_id, metric, pack_ref, at)", () => {
+    const add = code.indexOf("CREATE UNIQUE INDEX IF NOT EXISTS eval_results_eval_metric_pack_at_key ON app.eval_results (eval_id, metric, pack_ref, at);");
+    const drop = code.indexOf("DROP INDEX IF EXISTS app.eval_results_eval_metric_at_key;");
+    expect(add).toBeGreaterThan(0);
+    expect(drop).toBeGreaterThan(add);
+  });
+
+  it("is idempotent: every statement can run twice", () => {
+    for (const stmt of code.split(";").map((x) => x.trim()).filter(Boolean)) {
+      expect(stmt).toMatch(/IF NOT EXISTS|IF EXISTS|WHERE pack_ref IS NULL|SET NOT NULL/);
+    }
   });
 });

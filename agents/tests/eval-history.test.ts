@@ -13,6 +13,7 @@ const input = (over: Partial<EvalResultInput> = {}): EvalResultInput => ({
   modelIds: ["moonshotai.kimi-k2.5", "mistral.mistral-large-3-675b-instruct"],
   gitSha: null,
   runEnv: "live",
+  packRef: "b2c@1",
   at: new Date("2026-11-16T00:00:00.000Z"),
   ...over,
 });
@@ -59,6 +60,14 @@ describe("recordEvalResult", () => {
     expect(await s.list()).toHaveLength(3);
   });
 
+  it("keys on the pack too (C6 of ADR #179): the same eval, metric and time under another pack is a new row", async () => {
+    const s = memoryEvalResultStore();
+    expect((await recordEvalResult(s, input())).created).toBe(true);
+    expect((await recordEvalResult(s, input({ packRef: "b2b@1", value: 0.01 }))).created).toBe(true);
+    expect((await recordEvalResult(s, input({ packRef: "b2b@1", value: 0.02 }))).created).toBe(false);
+    expect((await s.list()).map((r) => [r.packRef, r.value])).toEqual([["b2c@1", 0.0245], ["b2b@1", 0.02]]);
+  });
+
   it("keeps model ids unique and in order", async () => {
     const s = memoryEvalResultStore();
     await recordEvalResult(s, input({ modelIds: ["a.b", "c.d", "a.b"] }));
@@ -80,6 +89,11 @@ describe("recordEvalResult", () => {
     ["a git sha that is not hex", { gitSha: "main" }],
     ["an unknown run env", { runEnv: "staging" as never }],
     ["an invalid date", { at: new Date("nope") }],
+    ["no pack ref", { packRef: undefined as never }],
+    ["a pack ref with no version", { packRef: "b2c" }],
+    ["a pack ref with version 0", { packRef: "b2b@0" }],
+    ["a pack ref for an unknown class", { packRef: "enterprise@1" }],
+    ["a pack ref with trailing text", { packRef: "b2c@1 founder@example.com" }],
     ["an extra key such as prompt text", { prompt: "You are a market analyst" } as Partial<EvalResultInput>],
   ])("refuses %s", async (_n, over) => {
     const s = memoryEvalResultStore();
@@ -154,6 +168,15 @@ describe("trend", () => {
   it("ignores a change within the tolerance and an improvement", () => {
     const t = trend([row("2026-11-16", 0.03), row("2026-11-17", 0.031), row("2026-11-18", 0.01)], { tolerance: 0.005 });
     expect(t[0]!.points.map((p) => p.flags)).toEqual([[], [], []]);
+  });
+
+  it("never compares two packs (C6 of ADR #179), and carries the pack ref on each series", () => {
+    const t = trend([row("2026-11-16", 0.01), row("2026-11-17", 0.04, { packRef: "b2b@1" }), row("2026-11-18", 0.02, { packRef: "b2c@2" })]);
+    expect(t.map((x) => [x.packRef, x.points.length, x.latest.flags])).toEqual([
+      ["b2b@1", 1, []],
+      ["b2c@1", 1, []],
+      ["b2c@2", 1, []],
+    ]);
   });
 
   it("never compares a ci_fixture run with a live run, nor two evals", () => {

@@ -2,6 +2,7 @@
 // model ids, the prompt-lock fingerprint and a git sha only. No prompt text, no output text, no emails, no keys: the schema refuses
 // anything that is not a short label. Fed by scripts/import-evals.ts; the CI gate stays file-based and never writes here.
 import { z } from "zod";
+import { BACKFILL_CLASS, PACK_REF_RE, packRef } from "../registry/classes";
 
 /** A results file stem, for example `step-q-report`. Lowercase, digits and dashes only. */
 export const EVAL_ID_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
@@ -14,6 +15,8 @@ export const FINGERPRINT_RE = /^[0-9a-f]{64}$/;
 export const GIT_SHA_RE = /^[0-9a-f]{7,40}$/;
 export const RUN_ENVS = ["ci_fixture", "live"] as const;
 export type RunEnv = (typeof RUN_ENVS)[number];
+/** The pack of every result recorded before C6 of ADR #179 (migration 0043 backfills old rows to it): b2c v1, today's behaviour. */
+export const EVAL_BACKFILL_PACK_REF = packRef(BACKFILL_CLASS);
 
 const finite = z.number().refine(Number.isFinite, "must be finite");
 
@@ -28,6 +31,8 @@ export const EvalResultInputSchema = z
     modelIds: z.array(z.string().regex(MODEL_ID_RE)).max(8),
     gitSha: z.string().regex(GIT_SHA_RE).nullable(),
     runEnv: z.enum(RUN_ENVS),
+    /** The class pack the eval ran under, for example `b2b@1` (C6 of ADR #179). */
+    packRef: z.string().regex(PACK_REF_RE),
     at: z.date().refine((d) => !Number.isNaN(d.getTime()), "invalid date"),
   })
   .refine((r) => r.barMin === null || r.barMax === null || r.barMin <= r.barMax, "bar_min above bar_max");
@@ -40,7 +45,7 @@ export type ListOptions = { evalId?: string; metric?: string; runEnv?: RunEnv; l
 export const LIST_LIMIT = { default: 1000, max: 5000 } as const;
 
 export interface EvalResultStore {
-  /** Inserts, or replaces the row with the same (eval_id, metric, at). `created` is false when it replaced one. */
+  /** Inserts, or replaces the row with the same (eval_id, metric, pack_ref, at). `created` is false when it replaced one. */
   upsert(r: EvalResultRow): Promise<{ created: boolean }>;
   /** Rows oldest first (ties by id), optionally filtered. */
   list(opts?: ListOptions): Promise<EvalResult[]>;
@@ -62,7 +67,7 @@ export function memoryEvalResultStore(): EvalResultStore {
   let id = 0;
   return {
     async upsert(r) {
-      const i = rows.findIndex((x) => x.evalId === r.evalId && x.metric === r.metric && x.at.getTime() === r.at.getTime());
+      const i = rows.findIndex((x) => x.evalId === r.evalId && x.metric === r.metric && x.packRef === r.packRef && x.at.getTime() === r.at.getTime());
       if (i >= 0) {
         rows[i] = copy({ ...r, id: rows[i]!.id });
         return { created: false };
@@ -81,18 +86,18 @@ export function memoryEvalResultStore(): EvalResultStore {
 /** The only part of a pool the store needs, so tests can pass a fake. */
 export type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: any[]; rowCount: number | null }> };
 
-const COLUMNS = "eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env, at";
+const COLUMNS = "eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env, pack_ref, at";
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export function pgEvalResultStore(pool: Queryable): EvalResultStore {
   return {
     async upsert(r) {
       const res = await pool.query(
-        `INSERT INTO app.eval_results (${COLUMNS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text[],$9,$10,$11) ` +
-          "ON CONFLICT (eval_id, metric, at) DO UPDATE SET value = EXCLUDED.value, bar_min = EXCLUDED.bar_min, bar_max = EXCLUDED.bar_max, " +
+        `INSERT INTO app.eval_results (${COLUMNS}) VALUES ($1,$2,$3,$4,$5,$6,$7,$8::text[],$9,$10,$11,$12) ` +
+          "ON CONFLICT (eval_id, metric, pack_ref, at) DO UPDATE SET value = EXCLUDED.value, bar_min = EXCLUDED.bar_min, bar_max = EXCLUDED.bar_max, " +
           "passed = EXCLUDED.passed, prompt_fingerprint = EXCLUDED.prompt_fingerprint, model_ids = EXCLUDED.model_ids, git_sha = EXCLUDED.git_sha, " +
           "run_env = EXCLUDED.run_env RETURNING (xmax = 0) AS inserted",
-        [r.evalId, r.metric, r.value, r.barMin, r.barMax, r.passed, r.promptFingerprint, r.modelIds, r.gitSha, r.runEnv, r.at],
+        [r.evalId, r.metric, r.value, r.barMin, r.barMax, r.passed, r.promptFingerprint, r.modelIds, r.gitSha, r.runEnv, r.packRef, r.at],
       );
       return { created: res.rows[0]?.inserted === true };
     },
@@ -105,7 +110,7 @@ export function pgEvalResultStore(pool: Queryable): EvalResultStore {
       return res.rows.map((x): EvalResult => ({
         id: Number(x.id), evalId: x.eval_id, metric: x.metric, value: Number(x.value), barMin: num(x.bar_min), barMax: num(x.bar_max),
         passed: x.passed === true, promptFingerprint: x.prompt_fingerprint ?? null, modelIds: Array.isArray(x.model_ids) ? x.model_ids : [],
-        gitSha: x.git_sha ?? null, runEnv: x.run_env, at: new Date(x.at),
+        gitSha: x.git_sha ?? null, runEnv: x.run_env, packRef: x.pack_ref, at: new Date(x.at),
       }));
     },
   };
@@ -132,7 +137,7 @@ export type TrendPoint = {
   modelIds: string[];
   promptFingerprint: string | null;
 };
-export type MetricTrend = { evalId: string; metric: string; runEnv: RunEnv; direction: Direction; points: TrendPoint[]; latest: TrendPoint };
+export type MetricTrend = { evalId: string; metric: string; runEnv: RunEnv; packRef: string; direction: Direction; points: TrendPoint[]; latest: TrendPoint };
 
 export function directionOf(r: Pick<EvalResultInput, "barMin" | "barMax">): Direction {
   if (r.barMin !== null && r.barMax === null) return "higher";
@@ -141,7 +146,8 @@ export function directionOf(r: Pick<EvalResultInput, "barMin" | "barMax">): Dire
 }
 
 /**
- * Pure. Groups rows into series by (eval_id, metric, run_env), so a ci_fixture run is never compared with a live run, orders each
+ * Pure. Groups rows into series by (eval_id, metric, run_env, pack_ref), so a ci_fixture run is never compared with a live run nor
+ * one class pack with another (C6 of ADR #179), orders each
  * series by time (then id) and flags each point: `bar_miss` when it did not pass, `drop` when it is worse than the previous point of
  * the series by more than `tolerance`. The bars of the latest point decide the direction of the series.
  */
@@ -149,7 +155,7 @@ export function trend(results: readonly EvalResult[], opts: { tolerance?: number
   const tolerance = Math.max(0, opts.tolerance ?? 0);
   const groups = new Map<string, EvalResult[]>();
   for (const r of results) {
-    const k = `${r.evalId}\u0000${r.metric}\u0000${r.runEnv}`;
+    const k = `${r.evalId}\u0000${r.metric}\u0000${r.runEnv}\u0000${r.packRef}`;
     groups.set(k, [...(groups.get(k) ?? []), r]);
   }
   return [...groups.keys()].sort().map((k) => {
@@ -167,6 +173,6 @@ export function trend(results: readonly EvalResult[], opts: { tolerance?: number
         delta: previous === null ? null : r.value - previous, flags, modelIds: r.modelIds, promptFingerprint: r.promptFingerprint,
       };
     });
-    return { evalId: last.evalId, metric: last.metric, runEnv: last.runEnv, direction, points, latest: points[points.length - 1]! };
+    return { evalId: last.evalId, metric: last.metric, runEnv: last.runEnv, packRef: last.packRef, direction, points, latest: points[points.length - 1]! };
   });
 }
