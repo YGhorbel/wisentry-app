@@ -83,6 +83,26 @@ describe("onboarding gateway", () => {
     expect(await b.text()).not.toMatch(/ECONNREFUSED|10\.0/);
   });
 
+  it("passes an upstream 403 consent_required through as a typed 403, not 502 (A1)", async () => {
+    const { deps } = setup({}, () => Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 }));
+    const res = await handleTurn(post({ message: "hi" }), deps);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "consent_required", version: "2026-11-16" });
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("drops a version that is not a short plain string, and keeps other 403s generic", async () => {
+    const odd = setup({}, () => Response.json({ error: "consent_required", version: "x".repeat(200) }, { status: 403 }));
+    const r = await handleTurn(post({ message: "hi" }), odd.deps);
+    expect([r.status, await r.json()]).toEqual([403, { error: "consent_required" }]);
+    for (const body of [{ error: "Forbidden" }, "not json jo@acme.io"]) {
+      const other = setup({}, () => (typeof body === "string" ? new Response(body, { status: 403 }) : Response.json(body, { status: 403 })));
+      const o = await handleTurn(post({ message: "hi" }), other.deps);
+      expect(o.status).toBe(502);
+      expect(await o.text()).not.toMatch(/Forbidden|acme/);
+    }
+  });
+
   it("is not configured without the agents URL and token", async () => {
     expect((await handleTurn(post({ message: "hi" }), { env: DEV, config: null })).status).toBe(503);
   });

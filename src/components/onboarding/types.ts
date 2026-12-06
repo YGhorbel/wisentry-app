@@ -52,6 +52,18 @@ export function parseHistory(v: unknown): { role: "user" | "assistant"; text: st
   return out;
 }
 
+/**
+ * A turn the gateway refused with 403 consent_required. The chat transport throws an error carrying the status and the raw body;
+ * this returns the terms version to accept ("" when the body named none), or null for any other failure.
+ */
+export function consentRequired(error: unknown): string | null {
+  if (!isObj(error) || error.statusCode !== 403 || typeof error.responseBody !== "string") return null;
+  let body: unknown;
+  try { body = JSON.parse(error.responseBody); } catch { return null; }
+  if (!isObj(body) || body.error !== "consent_required") return null;
+  return typeof body.version === "string" && /^[\w.-]{1,40}$/.test(body.version) ? body.version : "";
+}
+
 export function parseSteps(v: unknown): SiteStep[] {
   if (!isObj(v) || !Array.isArray(v.steps)) return [];
   return v.steps.filter((s): s is SiteStep => isObj(s) && typeof s.label === "string" && (s.state === "done" || s.state === "pending"));
