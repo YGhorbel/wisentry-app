@@ -31,13 +31,13 @@ describe("MR1 provider mode", () => {
 describe("MR1 chains and missing keys", () => {
   it("skips a provider whose key is unset, in order", () => {
     const all = freeChain("cheap", FREE).map((m) => m.split("/")[0]);
-    expect(all).toEqual(["groq", "openrouter"]);
+    expect(all).toEqual(["groq", "groq", "groq", "openrouter"]);
     const { GROQ_API_KEY: _g, ...noGroq } = FREE;
     expect(freeChain("cheap", noGroq).some((m) => m.startsWith("groq/"))).toBe(false);
     expect(freeChain("cheap", noGroq).length).toBe(1);
   });
   it("accepts GOOGLE_API_KEY as an alias for the Gemini key", () => {
-    const env = { MODEL_PROVIDER_MODE: "free", GOOGLE_API_KEY: "k" };
+    const env = { MODEL_PROVIDER_MODE: "free", DEPLOY_ENV: "development", GOOGLE_API_KEY: "k" };
     expect(freeChain("strong", env).length).toBeGreaterThan(0);
     expect(freeChain("strong", env).every((m) => m.startsWith("google/"))).toBe(true);
   });
@@ -100,8 +100,8 @@ describe("MR1 free-plan defaults (research #136)", () => {
     expect(() => assertFreeOnly({ ...FREE, MODEL_MID: "huggingface/Qwen/Qwen3.6-27B" })).not.toThrow();
     expect(Object.keys(FREE_KEY_ENV)).toEqual(expect.arrayContaining(["huggingface", "ollama-cloud"]));
   });
-  it("rejects the Gemini ids #152 marks deprecated and every Ollama Cloud id (no free plan, billed per token)", () => {
-    for (const id of ["google/gemini-2.5-pro", "google/gemini-2.5-flash"]) {
+  it("rejects gemini-2.5-pro and every Ollama Cloud id (no free plan, billed per token)", () => {
+    for (const id of ["google/gemini-2.5-pro"]) {
       expect(isAllowedFreeModel(id), id).toBe(false);
       expect(() => assertFreeOnly({ ...FREE, MODEL_MID: id }), id).toThrow(/allowlist/);
     }
@@ -109,12 +109,13 @@ describe("MR1 free-plan defaults (research #136)", () => {
       expect(isAllowedFreeModel(`ollama-cloud/${id}`), id).toBe(false);
       expect(() => assertFreeOnly({ ...FREE, MODEL_MID: `ollama-cloud/${id}` }), id).toThrow(/allowlist/);
     }
-    for (const id of ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]) expect(isAllowedFreeModel(`google/${id}`), id).toBe(true);
+    for (const id of ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.5-flash-lite"]) expect(isAllowedFreeModel(`google/${id}`), id).toBe(true);
   });
-  it("Gemini (free plan trains on prompts) is never a first choice and appears only as the last link of a chain", () => {
+  it("Gemini (free plan trains on prompts) is never a first choice and only ever the last links of a chain", () => {
     for (const [slot, chain] of Object.entries(FREE_CHAINS)) {
       expect(providers(chain[0]), `${slot} first choice`).not.toBe("google");
-      chain.slice(0, -1).forEach((id) => expect(providers(id), `${slot} middle link`).not.toBe("google"));
+      const firstGoogle = chain.findIndex((id) => providers(id) === "google");
+      if (firstGoogle >= 0) chain.slice(firstGoogle).forEach((id) => expect(providers(id), `${slot} after Gemini`).toBe("google"));
     }
     expect(FREE_CHAINS.strong.at(-1)).toMatch(/^google\/gemini/);
   });
@@ -139,7 +140,7 @@ describe("free chains from research #164", () => {
   const ALL_SLOTS = Object.values(FREE_CHAINS).flat();
   const providers = (id: string): string => id.split("/")[0];
   it("removes the dead ids from every chain and rejects them as an override", () => {
-    const dead = ["ollama-cloud/nemotron-3-nano:30b", "ollama-cloud/mistral-large-3:675b", "openrouter/xingchen-agi/xing4.0-29b-a4b:free", "openrouter/liquid/lfm-2.5-2.6b:free"];
+    const dead = ["ollama-cloud/nemotron-3-nano:30b", "ollama-cloud/mistral-large-3:675b", "openrouter/xingchen-agi/xing4.0-29b-a4b:free", "openrouter/liquid/lfm-2.5-2.6b:free", "openrouter/thinkingmachines/inkling-2-small:free"];
     expect(DEAD_FREE_IDS).toEqual(expect.arrayContaining(dead));
     for (const id of dead) {
       expect(ALL_SLOTS, id).not.toContain(id);
@@ -172,6 +173,8 @@ describe("free chains from research #164", () => {
     expect(trainsOnPrompts("openrouter/thinkingmachines/inkling-2-small:free")).toBe(true);
     expect(trainsOnPrompts("google/gemini-3.8-flash")).toBe(true);
     expect(trainsOnPrompts("openrouter/google/gemma-4-31b-it:free")).toBe(true);
+    // Terms not verified for these OpenRouter :free vendors (data_policy unpublished, 2026-11-19), so they are flagged to be safe.
+    for (const id of FREE_CHAINS.strong) expect(trainsOnPrompts(id), id).toBe(true);
     expect(trainsOnPrompts("groq/openai/gpt-oss-20b")).toBe(false);
     expect(trainsOnPrompts("openrouter/liquid/lfm-3-1.7b:free")).toBe(false);
   });
@@ -194,6 +197,37 @@ describe("free chains from research #164", () => {
   it("without the MR1b opt-in, a default chain of training vendors only stops boot and names the override", () => {
     const { FREE_MODE_ALLOW_TRAINING_PROVIDERS: _o, ...noOptIn } = FREE;
     expect(() => assertFreeOnly(noOptIn)).toThrow(/strong chain .*training on prompts.*MODEL_STRONG.*FREE_MODE_ALLOW_TRAINING_PROVIDERS/);
+  });
+});
+
+describe("free chains refresh (2026-11-19, founder bug: dead strong chain)", () => {
+  const DEV = { ...FREE, DEPLOY_ENV: "development" };
+  const isGemini = (id: string) => id.startsWith("google/");
+  it("strong has at least 3 models from at least 2 vendors outside development, and every one passes the family rules", () => {
+    const chain = freeChain("strong", FREE);
+    expect(chain.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(chain.map(vendorOf)).size).toBeGreaterThanOrEqual(2);
+    expect(() => assertFreeChainsIndependent(FREE)).not.toThrow();
+    expect(() => assertFreeChainsIndependent(DEV)).not.toThrow();
+    expect(() => assertReadthroughIndependent(DEV)).not.toThrow();
+    expect(() => assertFreeOnly(DEV)).not.toThrow();
+  });
+  it("keeps Gemini in a default chain only when DEPLOY_ENV=development", () => {
+    expect(freeChain("strong", DEV).some(isGemini)).toBe(true);
+    for (const env of [FREE, { ...FREE, DEPLOY_ENV: "production" }, { ...FREE, DEPLOY_ENV: "staging" }]) {
+      for (const slot of Object.keys(FREE_CHAINS) as Array<keyof typeof FREE_CHAINS>) expect(freeChain(slot, env).some(isGemini), `${slot} ${env.DEPLOY_ENV}`).toBe(false);
+    }
+    expect(freeChain("strong", { MODEL_PROVIDER_MODE: "free", GOOGLE_API_KEY: "k" })).toEqual([]);
+  });
+  it("refuses a Gemini override outside development, and accepts it in development", () => {
+    expect(() => assertFreeOnly({ ...FREE, MODEL_STRONG: "google/gemini-2.5-flash" })).toThrow(/development/);
+    expect(() => assertFreeOnly({ ...DEV, MODEL_STRONG: "google/gemini-2.5-flash" })).not.toThrow();
+  });
+  it("cheap, which carries the Guide, has three Groq links before OpenRouter and no Gemini", () => {
+    expect(FREE_CHAINS.cheap).toEqual(["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b", "openrouter/liquid/lfm-3-1.7b:free"]);
+  });
+  it("holds no id found dead on 2026-11-19", () => {
+    for (const id of ["openrouter/thinkingmachines/inkling-2-small:free", "openrouter/xingchen-agi/xing4.0-29b-a4b:free", "google/gemini-3.8-flash"]) expect(Object.values(FREE_CHAINS).flat(), id).not.toContain(id);
   });
 });
 
