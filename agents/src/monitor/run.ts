@@ -1,6 +1,7 @@
 import { logFailure } from "../brief/log";
 import { prepareEmbeddings } from "../insights/cluster";
 import { embedStatusOf, type Embedder, type EmbedStatus } from "../ledger/embed";
+import type { EmbedSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
 import type { Leases } from "../lease";
 import { createBudget, type Budget, type Price, type RunBudget } from "../listener/budget";
@@ -39,11 +40,13 @@ export type MonitorDeps = {
   ledger: LedgerStore; themes: ThemeStore; obs: ObservationStore; store: MonitorStore;
   vis: Pick<VisStore, "readRollups" | "listEntities">;
   leases: Leases; clock(): Date;
-  /** Evidence ids that have a stored vector and belong to no theme yet, oldest first (community posts only). */
-  pending(projectId: string, limit: number): Promise<string[]>;
+  /** Evidence ids that have a stored vector in this space and belong to no theme yet, oldest first (community posts only). */
+  pending(projectId: string, limit: number, space?: EmbedSpace): Promise<string[]>;
   embedder?: Embedder;
   /** Why there is no embedder (A5), reported as `embeddings` on the result. */
   embedStatus?: EmbedStatus;
+  /** The space this mode would embed in when there is no embedder: vectors already stored in it can still be themed. */
+  embedSpace?: EmbedSpace;
   /** Names a new theme from its evidence. Absent: new themes stay unnamed. */
   nameTheme?(a: { projectId: string; evidenceIds: string[]; budget: Budget }): Promise<string | undefined>;
   spend?: SpendDeps; price?: Price; thresholds?: Thresholds;
@@ -123,11 +126,13 @@ async function work(deps: MonitorDeps, c: Ctx): Promise<Snapshot> {
     bump(counts, "embedded", prep.embedded);
     if (prep.skipped) bump(counts, `embed_skipped_${prep.reason ?? "unknown"}`);
   } catch (e) { logFailure("monitor.embed", e); bump(counts, "embed_failed"); }
-  const ids = await deps.pending(projectId, EVIDENCE_PER_RUN);
+  // One space per run: the embedder's, else the mode's. Vectors and themes of any other space are never compared with it.
+  const space = deps.embedder?.space ?? deps.embedSpace;
+  const ids = await deps.pending(projectId, EVIDENCE_PER_RUN, space);
   if (ids.length === 0) bump(counts, "no_new_evidence");
   else {
     const label = deps.nameTheme ? (p: string, evidenceIds: string[]) => deps.nameTheme!({ projectId: p, evidenceIds, budget }) : undefined;
-    const r = await assignToThemes({ ledger: deps.ledger, themes: deps.themes, label }, projectId, ids);
+    const r = await assignToThemes({ ledger: deps.ledger, themes: deps.themes, space, label }, projectId, ids);
     bump(counts, "assigned", r.assigned); bump(counts, "themes_created", r.created); bump(counts, "themes_extended", r.extended);
     bump(counts, "no_vector", r.noVector); bump(counts, "unmatched", r.unmatched); bump(counts, "deferred", r.deferred);
   }

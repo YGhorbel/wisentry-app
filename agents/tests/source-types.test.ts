@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import type pg from "pg";
 import { describe, expect, it } from "vitest";
 import { SourceType } from "../src/ledger/schema";
+import { FAKE_SPACE } from "../src/ledger/embed";
 import { THEMED_SOURCE_TYPES, pgPendingPosts } from "../src/monitor/store-pg";
 
 describe("source types", () => {
@@ -31,9 +32,16 @@ describe("monitor input filter", () => {
   it("the pending query passes exactly those types to Postgres", async () => {
     const seen: { sql: string; params: unknown[] }[] = [];
     const pool = { query: async (sql: string, params: unknown[]) => { seen.push({ sql, params }); return { rows: [{ id: "ev_1" }] }; } } as unknown as pg.Pool;
-    expect(await pgPendingPosts(pool)("p1", 50)).toEqual(["ev_1"]);
+    expect(await pgPendingPosts(pool)("p1", 50, FAKE_SPACE)).toEqual(["ev_1"]);
     expect(seen[0]!.sql).toContain("s.source_type = ANY($2::text[])");
     expect(seen[0]!.sql).not.toContain("= 'post'");
-    expect(seen[0]!.params).toEqual(["p1", [...THEMED_SOURCE_TYPES], 50]);
+    // The embedder's space is bound too: only rows stored in it are pending.
+    expect(seen[0]!.sql).toContain("e.embed_model = $4 AND e.embed_version = $5 AND e.embed_dims = $6 AND e.embedding IS NOT NULL");
+    expect(seen[0]!.params).toEqual(["p1", [...THEMED_SOURCE_TYPES], 50, FAKE_SPACE.model, FAKE_SPACE.version, FAKE_SPACE.dims]);
+  });
+
+  it("with no embedder (no space) nothing is pending and Postgres is not asked", async () => {
+    const pool = { query: async () => { throw new Error("not called"); } } as unknown as pg.Pool;
+    expect(await pgPendingPosts(pool)("p1", 50)).toEqual([]);
   });
 });

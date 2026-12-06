@@ -90,7 +90,7 @@ describe("classify and write", () => {
     expect(r.counts.evidence).toBe(2);
     const pend = await d.ledger.pendingEmbeddings(100);
     expect(pend.length).toBe(0); // embedded
-    const hits = await d.ledger.nearest(p, (await d.embedder(["x"], "query"))[0], 10);
+    const hits = await d.ledger.nearest(p, (await d.embedder(["x"], "query"))[0]!, 10, d.embedder.space);
     expect(hits).toHaveLength(2);
     const ev = await d.ledger.getEvidence(p, hits.map((h) => h.id));
     const srcs = await d.ledger.getSources(p, [...ev.values()].map((e) => e.sourceId));

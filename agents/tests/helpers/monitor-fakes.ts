@@ -6,6 +6,7 @@ import type { MonitorDeps } from "../../src/monitor/run";
 import { memoryMonitorStore } from "../../src/monitor/run-store";
 import { memoryThemeStore } from "../../src/monitor/store";
 import { EMBED_DIM } from "../../src/models";
+import { FAKE_SPACE } from "../../src/ledger/embed";
 import type { DailyCell, Entity } from "../../src/visibility/types";
 
 export const rid = () => Math.random().toString(36).slice(2, 10);
@@ -25,7 +26,7 @@ export async function addPosts(ledger: LedgerStore, projectId: string, posts: Po
     const text = `post ${projectId} ${p.topic}-${p.n}-${i}-${rid()}`;
     const s = await ledger.addSource({ id: newSourceId(), projectId, url: `https://${p.host}/t/${rid()}${i}`, sourceType: "post", fetchedAt: `${p.day}T12:00:00Z`, publishedAt: `${p.day}T10:00:00Z`, language: "en", text, textHash: `h-${rid()}`, threadKey: `${projectId}-${rid()}` });
     const e = await ledger.addEvidence({ projectId, sourceId: s.id, quote: text, kind: "observed", confidence: 0.8, language: "en", publishedAt: `${p.day}T10:00:00Z` });
-    await ledger.setEmbedding(projectId, e.id, vec(p.topic, p.n), "test/embed");
+    await ledger.setEmbedding(projectId, e.id, vec(p.topic, p.n), FAKE_SPACE);
     ids.push(e.id);
   }
   return ids;
@@ -43,10 +44,11 @@ export function makeWorld(opts: { start?: string } = {}) {
   let now = new Date(`${opts.start ?? "2026-11-10"}T09:00:00Z`);
   const routed: string[] = [];
   const deps: MonitorDeps = {
-    ledger, themes, obs, store, leases, clock: () => now,
+    ledger, themes, obs, store, leases, clock: () => now, embedSpace: FAKE_SPACE,
     vis: { readRollups: async (_p, from) => vis.cells.filter((c) => c.day >= from), listEntities: async () => vis.entities },
-    pending: async (p, limit) => {
-      const have = await ledger.getVectors(p, posts);
+    pending: async (p, limit, space) => {
+      if (!space) return [];
+      const have = await ledger.getVectors(p, posts, space);
       const taken = await themes.assignedIds(p, posts);
       const evidence = await ledger.getEvidence(p, posts);
       return posts.filter((id) => have.has(id) && !taken.has(id) && evidence.has(id)).slice(0, limit);

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type pg from "pg";
-import { EMBED_DIM } from "../models";
+import { checkVector, EmbedSpaceSchema, parseSpace, sameSpace, vectorColumn, type EmbedSpace } from "./space";
 import { ClaimSchema, EVIDENCE_ID_RE, EvidenceRecordSchema, SourceDocSchema, newEvidenceId, type Claim, type EvidenceRecord, type Kind, type SourceDoc } from "./schema";
 
 /** Most ids one lookup will take. A caller with more is misbehaving (the schema already caps a claim at 20). */
@@ -25,19 +25,25 @@ export interface LedgerStore {
   knownIds(projectId: string, ids: string[]): Promise<Set<string>>;
   saveClaims(projectId: string, runId: string, claims: Claim[]): Promise<void>;
   getClaims(projectId: string, runId: string): Promise<Claim[]>;
-  /** Rows with no vector yet, oldest first. Pass a project id to see only that project's rows (a run must never wait on or spend over another project's). */
-  pendingEmbeddings(limit: number, projectId?: string): Promise<PendingEmbedding[]>;
-  setEmbedding(projectId: string, evidenceId: string, vector: number[], model: string): Promise<void>;
-  nearest(projectId: string, vector: number[], k: number): Promise<{ id: string; score: number }[]>;
-  /** Filtered read for the insight tools. With a vector: cosine order over embedded rows; without: newest published first. Filters are exact and project-scoped. */
+  /**
+   * Rows to embed, oldest first. With a space: rows with no vector in that space (a row stored by another embedder is listed, so a mode switch
+   * re-embeds it). Without: rows with no vector at all. Pass a project id to see only that project's rows (a run must never wait on or spend over another project's).
+   */
+  pendingEmbeddings(limit: number, projectId?: string, space?: EmbedSpace): Promise<PendingEmbedding[]>;
+  /** Stores the vector with its space and drops any vector of another space the row had: a row holds one vector, never two. */
+  setEmbedding(projectId: string, evidenceId: string, vector: number[], space: EmbedSpace): Promise<void>;
+  /** Every vector read names its space and sees only rows stored in it: vectors of two embedders are never compared. */
+  nearest(projectId: string, vector: number[], k: number, space: EmbedSpace): Promise<{ id: string; score: number }[]>;
+  /** Filtered read for the insight tools. With a vector (and its space): cosine order over rows of that space; without: newest published first. Filters are exact and project-scoped. */
   searchEvidence(projectId: string, q: EvidenceQuery): Promise<{ id: string; score?: number }[]>;
-  /** Neighbours of a stored row by its own stored vector (no vector leaves the store). Excludes the row; unknown or unembedded id gives []. */
+  /** Neighbours of a stored row by its own stored vector, among rows of the same space (no vector leaves the store). Excludes the row; unknown or unembedded id gives []. */
   nearestToEvidence(projectId: string, evidenceId: string, k: number): Promise<{ id: string; score: number }[]>;
-  /** Stored vectors of some evidence rows of this project (the monitor averages them into a theme centre). Unknown, other-project and unembedded ids are absent. */
-  getVectors(projectId: string, ids: string[]): Promise<Map<string, number[]>>;
+  /** Stored vectors, in `space`, of some evidence rows of this project (the monitor averages them into a theme centre). Unknown, other-project, unembedded and other-space ids are absent. */
+  getVectors(projectId: string, ids: string[], space: EmbedSpace): Promise<Map<string, number[]>>;
 }
 
-export type EvidenceQuery = { vector?: number[]; k: number; language?: string; from?: string; to?: string; kinds?: Kind[] };
+/** `space` is required with `vector`: the store refuses a vector query that does not say which embedder made the query vector. */
+export type EvidenceQuery = { vector?: number[]; space?: EmbedSpace; k: number; language?: string; from?: string; to?: string; kinds?: Kind[] };
 export const MAX_SEARCH_K = 150;
 const clampK = (k: number, max: number): number => (Number.isFinite(k) ? Math.max(1, Math.min(Math.floor(k), max)) : 1);
 function checkDate(v: string | undefined): void {
@@ -55,9 +61,17 @@ function wellFormed(ids: string[]): string[] {
   capIds(ids);
   return [...new Set(ids.filter((i) => typeof i === "string" && EVIDENCE_ID_RE.test(i)))];
 }
-function checkVector(v: number[]): void {
-  if (v.length !== EMBED_DIM) throw new Error(`embedding dimension ${v.length} does not match ${EMBED_DIM}`);
-  if (!v.every(Number.isFinite)) throw new Error("embedding has a non-finite value");
+/** Checks a vector against its (parsed) space and returns the space. */
+function checked(v: number[], space: EmbedSpace | undefined): EmbedSpace {
+  if (!space) throw new Error("a vector query needs the space of its vector");
+  const s = parseSpace(space);
+  checkVector(v, s);
+  return s;
+}
+/** The vector query to answer, if any: a vector always comes with its space. */
+function queryVector(q: EvidenceQuery): { v: number[]; space: EmbedSpace } | undefined {
+  if (!q.vector) return undefined;
+  return { v: q.vector, space: checked(q.vector, q.space) };
 }
 const cosine = (a: number[], b: number[]): number => {
   let d = 0, x = 0, y = 0;
@@ -79,8 +93,10 @@ function buildEvidence(src: SourceDoc, e: NewEvidence): EvidenceRecord {
 export function memoryLedgerStore(): LedgerStore {
   const sources = new Map<string, SourceDoc>();
   const evidence = new Map<string, EvidenceRecord>();
-  const vectors = new Map<string, { v: number[]; model: string }>();
+  const vectors = new Map<string, { v: number[]; space: EmbedSpace }>();
   const claims = new Map<string, StoredClaim>();
+  const inSpace = (projectId: string, space: EmbedSpace) =>
+    [...vectors.entries()].filter(([id, x]) => sameSpace(x.space, space) && evidence.get(id)?.projectId === projectId);
   return {
     async addSource(s) {
       const parsed = SourceDocSchema.parse(s);
@@ -118,23 +134,23 @@ export function memoryLedgerStore(): LedgerStore {
     async getClaims(projectId, runId) {
       return [...claims.values()].filter((c) => c.projectId === projectId && c.runId === runId).map(({ runId: _r, projectId: _p, ...c }) => c);
     },
-    async pendingEmbeddings(limit, projectId) {
-      return [...evidence.values()].filter((e) => !vectors.has(e.id) && (projectId === undefined || e.projectId === projectId)).slice(0, limit).map((e) => ({ id: e.id, projectId: e.projectId, text: e.quote, contentHash: e.contentHash }));
+    async pendingEmbeddings(limit, projectId, space) {
+      const done = (id: string): boolean => { const x = vectors.get(id); return !!x && (!space || sameSpace(x.space, space)); };
+      return [...evidence.values()].filter((e) => !done(e.id) && (projectId === undefined || e.projectId === projectId)).slice(0, limit).map((e) => ({ id: e.id, projectId: e.projectId, text: e.quote, contentHash: e.contentHash }));
     },
-    async setEmbedding(projectId, evidenceId, vector, model) {
-      checkVector(vector);
+    async setEmbedding(projectId, evidenceId, vector, space) {
+      const s = checked(vector, space);
       if (evidence.get(evidenceId)?.projectId !== projectId) throw new Error("evidence not found in this project");
-      vectors.set(evidenceId, { v: vector, model });
+      vectors.set(evidenceId, { v: vector, space: s });
     },
-    async nearest(projectId, vector, k) {
-      checkVector(vector);
-      return [...vectors.entries()]
-        .filter(([id]) => evidence.get(id)?.projectId === projectId)
+    async nearest(projectId, vector, k, space) {
+      const s = checked(vector, space);
+      return inSpace(projectId, s)
         .map(([id, { v }]) => ({ id, score: cosine(vector, v) }))
         .sort((a, b) => b.score - a.score).slice(0, k);
     },
     async searchEvidence(projectId, q) {
-      if (q.vector) checkVector(q.vector);
+      const qv = queryVector(q);
       checkDate(q.from); checkDate(q.to);
       const from = q.from ? Date.parse(q.from) : undefined, to = q.to ? Date.parse(q.to) : undefined;
       const rows = [...evidence.values()].filter((e) => {
@@ -145,12 +161,13 @@ export function memoryLedgerStore(): LedgerStore {
           const t = e.publishedAt ? Date.parse(e.publishedAt) : NaN;
           if (Number.isNaN(t) || (from !== undefined && t < from) || (to !== undefined && t > to)) return false;
         }
-        return q.vector ? vectors.has(e.id) : true;
+        if (!qv) return true;
+        const x = vectors.get(e.id);
+        return !!x && sameSpace(x.space, qv.space);
       });
       const k = clampK(q.k, MAX_SEARCH_K);
-      if (q.vector) {
-        const v = q.vector;
-        return rows.map((e) => ({ id: e.id, score: cosine(v, vectors.get(e.id)!.v) })).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, k);
+      if (qv) {
+        return rows.map((e) => ({ id: e.id, score: cosine(qv.v, vectors.get(e.id)!.v) })).sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, k);
       }
       const at = (e: EvidenceRecord) => (e.publishedAt ? Date.parse(e.publishedAt) : -Infinity);
       return rows.sort((a, b) => at(b) - at(a) || (a.id < b.id ? -1 : 1)).slice(0, k).map((e) => ({ id: e.id }));
@@ -158,16 +175,17 @@ export function memoryLedgerStore(): LedgerStore {
     async nearestToEvidence(projectId, evidenceId, k) {
       const self = evidence.get(evidenceId), mine = vectors.get(evidenceId);
       if (!self || self.projectId !== projectId || !mine) return [];
-      return [...vectors.entries()]
-        .filter(([id]) => id !== evidenceId && evidence.get(id)?.projectId === projectId)
+      return inSpace(projectId, mine.space)
+        .filter(([id]) => id !== evidenceId)
         .map(([id, { v }]) => ({ id, score: cosine(mine.v, v) }))
         .sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1)).slice(0, clampK(k, 100));
     },
-    async getVectors(projectId, ids) {
+    async getVectors(projectId, ids, space) {
+      const s = parseSpace(space);
       const out = new Map<string, number[]>();
       for (const id of wellFormed(ids)) {
         const v = vectors.get(id);
-        if (v && evidence.get(id)?.projectId === projectId) out.set(id, [...v.v]);
+        if (v && sameSpace(v.space, s) && evidence.get(id)?.projectId === projectId) out.set(id, [...v.v]);
       }
       return out;
     },
@@ -181,6 +199,35 @@ const toEvidence = (r: EvRow): EvidenceRecord => ({
   language: r.language ?? undefined, publishedAt: iso(r.published_at), confidence: r.confidence, counterOf: r.counter_of ?? undefined, contentHash: r.content_hash,
 });
 const vecLiteral = (v: number[]): string => `[${v.join(",")}]`;
+
+/**
+ * SQL for "this row has a vector in that space", with the space's three values bound by `bind`. The column name is one of two literals;
+ * `alias` is a table alias written by the caller ("e."), never input.
+ */
+export function spaceWhere(space: EmbedSpace, bind: (v: unknown) => string, alias: "" | "e." = ""): string {
+  return `${alias}embed_model = ${bind(space.model)} AND ${alias}embed_version = ${bind(space.version)} AND ${alias}embed_dims = ${bind(space.dims)} AND ${alias}${vectorColumn(space.dims)} IS NOT NULL`;
+}
+export const binder = (params: unknown[]) => (v: unknown): string => { params.push(v); return `$${params.length}`; };
+
+/**
+ * Runs a nearest-neighbour query with iterative HNSW scans: the index knows nothing about projects or spaces, and without iterative scans a
+ * filter can leave fewer than k rows (pgvector 0.8+).
+ */
+async function scanQuery(pool: pg.Pool, sql: string, params: unknown[]): Promise<{ id: string; score: number }[]> {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
+    const r = await c.query(sql, params);
+    await c.query("COMMIT");
+    return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
+  } catch (e) {
+    await c.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}
 
 export function pgLedgerStore(pool: pg.Pool): LedgerStore {
   const getSources: LedgerStore["getSources"] = async (projectId, ids) => {
@@ -264,93 +311,67 @@ export function pgLedgerStore(pool: pg.Pool): LedgerStore {
         evidenceIds: x.evidence_ids, caveats: x.caveats, reasons: x.reasons, judge: x.judge ?? undefined,
       }));
     },
-    async pendingEmbeddings(limit, projectId) {
-      const r = await pool.query("SELECT id, project_id, quote, content_hash FROM app.evidence WHERE embedding IS NULL AND ($2::text IS NULL OR project_id = $2) ORDER BY created_at, id LIMIT $1", [Math.max(1, Math.min(limit, 1000)), projectId ?? null]);
+    async pendingEmbeddings(limit, projectId, space) {
+      const params: unknown[] = [Math.max(1, Math.min(limit, 1000)), projectId ?? null];
+      // No space: no vector at all. A space: no vector in it (unset, or stored by another embedder: re-embedded, never mixed).
+      const todo = space ? `NOT COALESCE((${spaceWhere(parseSpace(space), binder(params))}), false)` :"embedding IS NULL AND embedding_768 IS NULL";
+      const r = await pool.query(`SELECT id, project_id, quote, content_hash FROM app.evidence WHERE (${todo}) AND ($2::text IS NULL OR project_id = $2) ORDER BY created_at, id LIMIT $1`, params);
       return r.rows.map((x) => ({ id: x.id, projectId: x.project_id, text: x.quote, contentHash: x.content_hash }));
     },
-    async setEmbedding(projectId, evidenceId, vector, model) {
-      checkVector(vector);
-      const r = await pool.query("UPDATE app.evidence SET embedding = $3::vector, embed_model = $4 WHERE project_id = $1 AND id = $2", [projectId, evidenceId, vecLiteral(vector), model]);
+    async setEmbedding(projectId, evidenceId, vector, space) {
+      const s = checked(vector, space);
+      const col = vectorColumn(s.dims), other = col === "embedding" ? "embedding_768" : "embedding";
+      const r = await pool.query(
+        `UPDATE app.evidence SET ${col} = $3::vector, ${other} = NULL, embed_model = $4, embed_version = $5, embed_dims = $6 WHERE project_id = $1 AND id = $2`,
+        [projectId, evidenceId, vecLiteral(vector), s.model, s.version, s.dims],
+      );
       if (!r.rowCount) throw new Error("evidence not found in this project");
     },
-    async nearest(projectId, vector, k) {
-      checkVector(vector);
-      // The HNSW index knows nothing about projects. Without iterative scans a filter can leave fewer than k rows (pgvector 0.8+).
-      const c = await pool.connect();
-      try {
-        await c.query("BEGIN");
-        await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
-        const r = await c.query(
-          "SELECT id, 1 - (embedding <=> $2::vector) AS score FROM app.evidence WHERE project_id = $1 AND embedding IS NOT NULL ORDER BY embedding <=> $2::vector LIMIT $3",
-          [projectId, vecLiteral(vector), Math.max(1, Math.min(k, 100))],
-        );
-        await c.query("COMMIT");
-        return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
-      } catch (e) {
-        await c.query("ROLLBACK").catch(() => undefined);
-        throw e;
-      } finally {
-        c.release();
-      }
+    async nearest(projectId, vector, k, space) {
+      const s = checked(vector, space), col = vectorColumn(s.dims);
+      const params: unknown[] = [projectId, vecLiteral(vector), Math.max(1, Math.min(k, 100))];
+      return scanQuery(pool, `SELECT id, 1 - (${col} <=> $2::vector) AS score FROM app.evidence WHERE project_id = $1 AND ${spaceWhere(s, binder(params))} ORDER BY ${col} <=> $2::vector LIMIT $3`, params);
     },
     async searchEvidence(projectId, q) {
-      if (q.vector) checkVector(q.vector);
+      const qv = queryVector(q);
       checkDate(q.from); checkDate(q.to);
       const params: unknown[] = [projectId];
       const where = ["project_id = $1"];
-      const bind = (v: unknown): string => { params.push(v); return `$${params.length}`; };
+      const bind = binder(params);
       if (q.language) where.push(`language = ${bind(q.language)}`);
       if (q.kinds?.length) where.push(`kind = ANY(${bind(q.kinds)}::text[])`);
       if (q.from) where.push(`published_at >= ${bind(q.from)}::timestamptz`);
       if (q.to) where.push(`published_at <= ${bind(q.to)}::timestamptz`);
       const k = clampK(q.k, MAX_SEARCH_K);
-      if (!q.vector) {
+      if (!qv) {
         const r = await pool.query(`SELECT id FROM app.evidence WHERE ${where.join(" AND ")} ORDER BY published_at DESC NULLS LAST, id LIMIT ${bind(k)}`, params);
         return r.rows.map((x) => ({ id: x.id as string }));
       }
-      where.push("embedding IS NOT NULL");
-      const vp = bind(vecLiteral(q.vector));
-      const c = await pool.connect();
-      try {
-        await c.query("BEGIN");
-        await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
-        const r = await c.query(`SELECT id, 1 - (embedding <=> ${vp}::vector) AS score FROM app.evidence WHERE ${where.join(" AND ")} ORDER BY embedding <=> ${vp}::vector, id LIMIT ${bind(k)}`, params);
-        await c.query("COMMIT");
-        return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
-      } catch (e) {
-        await c.query("ROLLBACK").catch(() => undefined);
-        throw e;
-      } finally {
-        c.release();
-      }
+      where.push(spaceWhere(qv.space, bind));
+      const col = vectorColumn(qv.space.dims), vp = bind(vecLiteral(qv.v));
+      return scanQuery(pool, `SELECT id, 1 - (${col} <=> ${vp}::vector) AS score FROM app.evidence WHERE ${where.join(" AND ")} ORDER BY ${col} <=> ${vp}::vector, id LIMIT ${bind(k)}`, params);
     },
     async nearestToEvidence(projectId, evidenceId, k) {
       if (!EVIDENCE_ID_RE.test(evidenceId)) return [];
-      // The row's own vector is read first, then compared with a bound literal, so the HNSW index can serve the order (a vector taken from a joined row cannot).
-      const own = await pool.query("SELECT embedding::text AS v FROM app.evidence WHERE project_id = $1 AND id = $2 AND embedding IS NOT NULL", [projectId, evidenceId]);
-      if (!own.rows[0]) return [];
-      const c = await pool.connect();
-      try {
-        await c.query("BEGIN");
-        await c.query("SET LOCAL hnsw.iterative_scan = strict_order");
-        const r = await c.query(
-          "SELECT id, 1 - (embedding <=> $2::vector) AS score FROM app.evidence WHERE project_id = $1 AND id <> $4 AND embedding IS NOT NULL ORDER BY embedding <=> $2::vector, id LIMIT $3",
-          [projectId, own.rows[0].v, clampK(k, 100), evidenceId],
-        );
-        await c.query("COMMIT");
-        return r.rows.map((x) => ({ id: x.id as string, score: Number(x.score) }));
-      } catch (e) {
-        await c.query("ROLLBACK").catch(() => undefined);
-        throw e;
-      } finally {
-        c.release();
-      }
+      // The row's own vector and space are read first, then compared with a bound literal, so the HNSW index can serve the order (a vector taken from a joined row cannot).
+      const own = await pool.query(
+        "SELECT COALESCE(embedding::text, embedding_768::text) AS v, embed_model, embed_version, embed_dims FROM app.evidence WHERE project_id = $1 AND id = $2 AND (embedding IS NOT NULL OR embedding_768 IS NOT NULL)",
+        [projectId, evidenceId],
+      );
+      const row = own.rows[0];
+      if (!row) return [];
+      const parsed = EmbedSpaceSchema.safeParse({ model: row.embed_model, version: row.embed_version, dims: row.embed_dims });
+      if (!parsed.success) return []; // a vector without a full identity is never compared
+      const col = vectorColumn(parsed.data.dims);
+      const params: unknown[] = [projectId, row.v, clampK(k, 100), evidenceId];
+      return scanQuery(pool, `SELECT id, 1 - (${col} <=> $2::vector) AS score FROM app.evidence WHERE project_id = $1 AND id <> $4 AND ${spaceWhere(parsed.data, binder(params))} ORDER BY ${col} <=> $2::vector, id LIMIT $3`, params);
     },
-    async getVectors(projectId, ids) {
-      const ok = wellFormed(ids);
+    async getVectors(projectId, ids, space) {
+      const s = parseSpace(space), ok = wellFormed(ids);
       const out = new Map<string, number[]>();
       if (ok.length === 0) return out;
-      const r = await pool.query("SELECT id, embedding::text AS v FROM app.evidence WHERE project_id = $1 AND id = ANY($2) AND embedding IS NOT NULL", [projectId, ok]);
+      const params: unknown[] = [projectId, ok];
+      const r = await pool.query(`SELECT id, ${vectorColumn(s.dims)}::text AS v FROM app.evidence WHERE project_id = $1 AND id = ANY($2) AND ${spaceWhere(s, binder(params))}`, params);
       for (const x of r.rows) out.set(x.id as string, JSON.parse(x.v as string) as number[]); // pgvector prints [a,b,c], which is valid JSON
       return out;
     },
