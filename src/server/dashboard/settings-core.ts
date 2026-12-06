@@ -38,7 +38,7 @@ export type ActionResult = { ok: true } | { ok: false; code: "sample" | "invalid
 
 export type ActionDeps = {
   env: Record<string, string | undefined>;
-  getSession(): Session;
+  getSession(): Session | Promise<Session>;
   limiter: RateLimiter;
   /** Expires the cached dashboard reads of one project (updateTag, which only works inside a Server Action). */
   invalidate(tag: string): void;
@@ -71,7 +71,7 @@ export async function runAction(deps: ActionDeps, input: unknown): Promise<Actio
   const cfg = readDashboardConfig(deps.env);
   if (cfg.source !== "live" || !cfg.agents) return { ok: false, code: "sample" };
   let session: Session;
-  try { session = deps.getSession(); } catch { return { ok: false, code: "unavailable" }; }
+  try { session = await deps.getSession(); } catch { return { ok: false, code: "unavailable" }; }
   const t0 = Date.now();
   if (!deps.limiter.hit(session.userId)) return { ok: false, code: "rate_limited" };
   const call = toCall(parsed.data);

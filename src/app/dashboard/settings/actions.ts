@@ -2,6 +2,7 @@
 
 import { updateTag } from "next/cache";
 import { createRateLimiter } from "@/server/agents/rate-limit";
+import { pageRequest } from "@/server/dashboard/page-request";
 import { resolveSession } from "@/server/dashboard/source";
 import { runAction, type ActionInput, type ActionResult } from "@/server/dashboard/settings-core";
 
@@ -11,7 +12,7 @@ import { runAction, type ActionInput, type ActionResult } from "@/server/dashboa
  */
 const limiter = createRateLimiter({ max: 20, windowMs: 60_000 });
 const run = (input: ActionInput): Promise<ActionResult> =>
-  runAction({ env: process.env, getSession: () => resolveSession(process.env), limiter, invalidate: (tag) => updateTag(tag) }, input);
+  runAction({ env: process.env, getSession: async () => resolveSession(process.env, await pageRequest("POST")), limiter, invalidate: (tag) => updateTag(tag) }, input);
 
 type Patch = Extract<ActionInput, { type: "settings" }>["patch"];
 export async function updateVisSettings(patch: Patch): Promise<ActionResult> {
