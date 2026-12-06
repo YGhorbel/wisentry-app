@@ -7,6 +7,7 @@ import type { Answer, CitationCategoryKey, CitationPageTypeKey, CITATION_GOOGLE_
 import type { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
 import type { PromptVisibilityRow, VisibilityTotals } from "../visibility";
 import type { ShareEntry } from "../share-of-voice";
+import type { MonitorAlertList } from "../monitor";
 import type { AiAccessView, CompetitorChangesView, PageWatchView, PromptResearchView } from "./gtm-types";
 import type { WonLostView } from "../won-lost";
 
@@ -101,13 +102,34 @@ export type SeoView = {
 
 export type SettingsView = CoreView & { prompts: PromptRow[]; tags: string[] };
 
-/** What "My board" reads in live mode (A2b): the five sections its widgets draw on, each with its own status. */
+/** Monitor alerts (step J) for the board's weekly digest. `today` ends the 7-day window. */
+export type MonitorAlertsView = MonitorAlertList & { today: string };
+
+/** One Listener post (A6): what the post row holds, never post text, an author or the classifier's reason. `url` is http(s) only. */
+export type ListenerMention = {
+  id: string;
+  /** The adapter, for example `linkup:forum`, `linkup:review`, `linkup:news`. */
+  source: string;
+  kind: "pain" | "hiring" | "funding" | "mention";
+  title: string;
+  url: string;
+  community?: string;
+  postedAt?: string;
+  firstSeenAt: string;
+  label?: "request" | "complaint" | "switching" | "question" | "other";
+  intentStrength?: "high" | "medium" | "low" | "none";
+};
+export type ListenerMentionsView = { mentions: ListenerMention[] };
+
+/** What "My board" reads in live mode (A2b): the five sections its widgets draw on, plus the monitor alerts and the Listener posts (A6), each with its own status. */
 export type BoardData = {
   mentions: Sourced<MentionsView>;
   answers: Sourced<AnswersView>;
   sources: Sourced<SourcesView>;
   searches: Sourced<SearchesView>;
   seo: Sourced<SeoView>;
+  alerts: Sourced<MonitorAlertsView>;
+  listener: Sourced<ListenerMentionsView>;
 };
 
 export interface DashboardSource {
@@ -124,5 +146,8 @@ export interface DashboardSource {
   pageWatches(q: DashboardQuery): Promise<Sourced<PageWatchView>>;
   /** Recent competitor page changes, each with one drafted reply (#177). */
   competitorChanges(q: DashboardQuery): Promise<Sourced<CompetitorChangesView>>;
+  /** Monitor alerts and the Listener's newest posts (A6). */
+  monitorAlerts(q: DashboardQuery): Promise<Sourced<MonitorAlertsView>>;
+  listenerMentions(q: DashboardQuery): Promise<Sourced<ListenerMentionsView>>;
 }
 

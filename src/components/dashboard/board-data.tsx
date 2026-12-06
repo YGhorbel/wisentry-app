@@ -85,6 +85,8 @@ const SECTION_LINK: Record<SectionKey, { label: string; href: string }> = {
   sources: { label: "Open Sources", href: "/dashboard/sources" },
   searches: { label: "Open Searches", href: "/dashboard/searches" },
   seo: { label: "Open SEO", href: "/dashboard/seo" },
+  alerts: { label: "Open competitors", href: "/dashboard/settings/competitors" },
+  listener: { label: "Open brand settings", href: "/dashboard/settings/brand" },
 };
 
 const PENDING = {
@@ -108,17 +110,5 @@ export function LiveGate({ id, children }: { id: WidgetId; children: ReactNode }
         {() => children}
       </SourcedState>
     </div>
-  );
-}
-
-/** The weekly digest has no live source yet (monitor alerts are not on the board): say so, never the sample week. */
-export function LiveDigestPending() {
-  return (
-    <section aria-labelledby="digest-heading" className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white p-4">
-      <h2 id="digest-heading" className="text-base font-semibold">
-        This week
-      </h2>
-      <NoEvidenceCard title="Not live yet" hint="Changes on watched pages show here once monitoring reads your project." />
-    </section>
   );
 }

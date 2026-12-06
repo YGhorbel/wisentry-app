@@ -16,7 +16,7 @@ import { StateSkeleton } from "@/components/dashboard/state-skeleton";
 import { COLS, LEGACY_BOARD_V3, packWidgets } from "@/lib/dashboard/board-layout";
 import { CITATION_DOMAINS } from "@/lib/dashboard/content";
 import { buildMentions, buildSources, type Cell, type Rollups } from "@/lib/dashboard/source/compute";
-import type { AnswersView, BoardData, Sourced } from "@/lib/dashboard/source/types";
+import type { AnswersView, BoardData, ListenerMention, Sourced } from "@/lib/dashboard/source/types";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { createRateLimiter } from "@/server/agents/rate-limit";
 import { loadBoard } from "@/server/dashboard/board";
@@ -28,6 +28,7 @@ const noRuns = { status: "empty", mode: "live", reason: "no_runs" } as const;
 const noData = { status: "empty", mode: "live", reason: "no_data" } as const;
 const down = { status: "error", mode: "live", code: "unavailable" } as const;
 const SECTIONS = ["mentions", "answers", "sources", "searches", "seo"] as const;
+const BOARD_KEYS = [...SECTIONS, "alerts", "listener"] as const;
 
 const cell = (o: Partial<Cell> & Pick<Cell, "day" | "engineId" | "promptId" | "entityId">): Cell => ({ answers: 0, mentioned: 0, positionSum: 0, positioned: 0, positive: 0, neutral: 0, mixed: 0, negative: 0, ...o });
 const ROLLUPS: Rollups = {
@@ -51,7 +52,11 @@ const sourcesOk = () =>
 const answersOk = (): Sourced<AnswersView> =>
   ok({ answers: [{ id: "a1", promptId: "p1", prompt: "which live serum works", model: "chatgpt", sentiment: "positive", when: AS_OF, text: "Livebrand works well.", citations: [] }] });
 
-const allEmpty: BoardData = { mentions: noRuns, answers: noRuns, sources: noRuns, searches: noRuns, seo: noData };
+const allEmpty: BoardData = { mentions: noRuns, answers: noRuns, sources: noRuns, searches: noRuns, seo: noData, alerts: noData, listener: noData };
+const linkupMention: ListenerMention = {
+  id: "pst_abcdefghijklmnopqrst", source: "linkup:forum", kind: "mention", title: "Anyone tried a fragrance free serum?", url: "https://forum.example/t/123",
+  community: "forum.example", postedAt: "2026-11-17T10:00:00.000Z", firstSeenAt: "2026-11-18T06:00:00.000Z", label: "question", intentStrength: "medium",
+};
 
 describe("loadBoard (A2b)", () => {
   it("loads nothing for the sample board", async () => {
@@ -59,13 +64,13 @@ describe("loadBoard (A2b)", () => {
     expect(await loadBoard({ range: 30, model: "all" }, { mode: () => "sample", load: load as never })).toBeNull();
     expect(load).not.toHaveBeenCalled();
   });
-  it("loads the five sections with the board's range (and model, for Mentions) in live mode", async () => {
-    const load = vi.fn(async (s: string) => (s === "seo" ? noData : noRuns));
+  it("loads the five sections, the monitor alerts and the Listener posts with the board's range (and model, for Mentions) in live mode", async () => {
+    const load = vi.fn(async (s: string) => (["seo", "monitorAlerts", "listenerMentions"].includes(s) ? noData : noRuns));
     const board = await loadBoard({ range: 7, model: "claude" }, { mode: () => "live", load: load as never });
     expect(board).toEqual(allEmpty);
     expect(load).toHaveBeenCalledWith("mentions", { range: 7, model: "claude" });
-    for (const s of ["answers", "sources", "searches", "seo"]) expect(load).toHaveBeenCalledWith(s, { range: 7 });
-    expect(load).toHaveBeenCalledTimes(5);
+    for (const s of ["answers", "sources", "searches", "seo", "monitorAlerts", "listenerMentions"]) expect(load).toHaveBeenCalledWith(s, { range: 7 });
+    expect(load).toHaveBeenCalledTimes(7);
   });
   it("a signed-out request is unavailable for every section, never the dev project, and never fetches", async () => {
     const fetchSection = vi.fn();
@@ -73,13 +78,13 @@ describe("loadBoard (A2b)", () => {
     const load = (s: (typeof SECTIONS)[number], p: Partial<SectionParams>) =>
       loadWith({ mode: "live", getSession: async () => { throw new Error("signed out"); }, limiter, fetchSection: fetchSection as never, log: vi.fn(), now: () => 0 }, s, { range: p.range ?? 30, model: p.model ?? "all", limit: 50 });
     const board = await loadBoard({ range: 30, model: "all" }, { mode: () => "live", load: load as never });
-    for (const s of SECTIONS) expect(board?.[s]).toEqual(down);
+    for (const s of BOARD_KEYS) expect(board?.[s]).toEqual(down);
     expect(fetchSection).not.toHaveBeenCalled();
   });
   it("a bad config shows every section as unavailable and loads nothing", async () => {
     const load = vi.fn();
     const board = await loadBoard({ range: 30, model: "all" }, { mode: () => { throw new Error("bad config"); }, load: load as never });
-    for (const s of SECTIONS) expect(board?.[s]).toEqual(down);
+    for (const s of BOARD_KEYS) expect(board?.[s]).toEqual(down);
     expect(load).not.toHaveBeenCalled();
   });
 });
@@ -113,14 +118,16 @@ describe("live board widgets (A2b)", () => {
     const { container } = await renderBoard(["kpis", "landscape", "responses", "citations", "fanout", "seo", "emerging", "persona-cards", "competitor-changes"], allEmpty);
     const text = container.textContent ?? "";
     expect(screen.getAllByText("First run pending")).toHaveLength(5);
-    expect(screen.getByText("No data yet")).toBeTruthy();
-    expect(screen.getAllByText("Not live yet")).toHaveLength(4); // emerging, personas, competitor changes, and the weekly digest
+    expect(screen.getAllByText("No data yet")).toHaveLength(3); // seo, the weekly digest (no monitor alerts) and the Listener card (no posts)
+    expect(screen.getAllByText("Not live yet")).toHaveLength(3); // emerging, personas, competitor changes
+    expect(screen.getByRole("heading", { name: "This week" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Listener mentions" })).toBeTruthy();
     for (const s of ["Lumen", "Halo", "Sample board", "This week:", "· sample", CITATION_DOMAINS[0]!.domain]) expect(text).not.toContain(s);
     expect(text).toContain("Live board · no runs yet");
   });
 
   it("with live data: the founder's own brand, domains and answers, and honest gaps", async () => {
-    const board: BoardData = { mentions: mentionsOk(), answers: answersOk(), sources: sourcesOk(), searches: noRuns, seo: down };
+    const board: BoardData = { mentions: mentionsOk(), answers: answersOk(), sources: sourcesOk(), searches: noRuns, seo: down, alerts: noData, listener: ok({ mentions: [linkupMention] }) };
     const { container } = await renderBoard(["visibility", "sov-leaderboard", "responses", "sentiment", "citations", "citation-reddit", "top-queries", "seo"], board);
     const text = container.textContent ?? "";
     expect(screen.getAllByText("Livebrand").length).toBeGreaterThan(0);
@@ -131,6 +138,21 @@ describe("live board widgets (A2b)", () => {
     expect(text).toContain("This list is unavailable right now"); // seo
     for (const s of ["Lumen", "Halo", "Sample board", "· sample", CITATION_DOMAINS[0]!.domain]) expect(text).not.toContain(s);
     expect(text).toContain("Live board · 2 prompts");
+  });
+
+  it("a Linkup mentions result from one Listener run shows on the board, live and unlabelled", async () => {
+    const board: BoardData = { ...allEmpty, listener: ok({ mentions: [linkupMention] }) };
+    const { container } = await renderBoard(["kpis"], board);
+    const link = screen.getByRole("link", { name: linkupMention.title });
+    expect(link.getAttribute("href")).toBe(linkupMention.url);
+    const text = container.textContent ?? "";
+    expect(text).not.toContain("· sample");
+    expect(screen.queryByText("SAMPLE")).toBeNull();
+  });
+
+  it("the sample board shows no Listener card and invents no posts", async () => {
+    await renderBoard(["kpis"]);
+    expect(screen.queryByRole("heading", { name: "Listener mentions" })).toBeNull();
   });
 
   it("the sample board is unchanged", async () => {

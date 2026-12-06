@@ -43,8 +43,8 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN:?set MASTRA_INTERNAL_TOKEN in .env}
-      LINKUP_API_KEY: ${LINKUP_API_KEY:-} # live Listener source, off unless LISTENER_SOURCES=linkup
-      LISTENER_SOURCES: ${LISTENER_SOURCES:-}
+      LINKUP_API_KEY: ${LINKUP_API_KEY:-} # live Listener source; with no key Linkup stays off (one warning line)
+      LISTENER_SOURCES: ${LISTENER_SOURCES:-linkup} # A6: the board's Listener card reads these posts; set LISTENER_SOURCES= to turn Linkup off
       LISTENER_MAX_USD: ${LISTENER_MAX_USD:-}
       FETCHER_URL: http://fetcher:4200
       PROFILE_STAGES: ${PROFILE_STAGES:-} # development latency profiling only (agents/src/profile.ts)

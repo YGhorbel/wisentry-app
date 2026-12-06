@@ -15,7 +15,7 @@ const unavailable = { status: "error", mode: "live", code: "unavailable" } as co
 
 /**
  * The live data for "My board" (A2b). Sample mode returns null: the widgets keep their own sample data and labels.
- * Live mode reads the same five sections as the section pages, through loadSection, so a signed-out request is
+ * Live mode reads the same five sections as the section pages, plus the monitor alerts and Listener posts (A6), through loadSection, so a signed-out request is
  * unavailable for every widget and never reaches the dev project. A bad config shows as unavailable too, never as sample.
  */
 export async function loadBoard(p: { range: RangeDays; model: ModelFilter }, deps: BoardDeps = defaults): Promise<BoardData | null> {
@@ -23,18 +23,20 @@ export async function loadBoard(p: { range: RangeDays; model: ModelFilter }, dep
   try {
     mode = deps.mode();
   } catch {
-    return { mentions: unavailable, answers: unavailable, sources: unavailable, searches: unavailable, seo: unavailable };
+    return { mentions: unavailable, answers: unavailable, sources: unavailable, searches: unavailable, seo: unavailable, alerts: unavailable, listener: unavailable };
   }
   if (mode === "sample") return null;
   // Only Mentions is computed per model on the server. The other sections load as their pages do (the widgets filter by
   // model in the browser), so the board and the section pages share one cache entry.
   const r = { range: p.range };
-  const [mentions, answers, sources, searches, seo] = await Promise.all([
+  const [mentions, answers, sources, searches, seo, alerts, listener] = await Promise.all([
     deps.load("mentions", { range: p.range, model: p.model }),
     deps.load("answers", r),
     deps.load("sources", r),
     deps.load("searches", r),
     deps.load("seo", r),
+    deps.load("monitorAlerts", r),
+    deps.load("listenerMentions", r),
   ]);
-  return { mentions, answers, sources, searches, seo };
+  return { mentions, answers, sources, searches, seo, alerts, listener };
 }

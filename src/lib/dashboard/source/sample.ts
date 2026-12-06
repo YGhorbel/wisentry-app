@@ -6,6 +6,7 @@ import {
 } from "../content";
 import { BRAND, COMPETITORS, MODELS, PROMPTS, TAGS, snapshot } from "../data";
 import { CROSS_CHANNEL, SEO_BACKLINKS, SEO_COUNTRIES, SEO_DEVICES, SEO_KEYWORDS, SEO_PAGES, SEO_SUMMARY, SEO_TECHNICAL, SEO_TRAFFIC_SERIES } from "../seo-data";
+import { SAMPLE_MONITOR_AS_OF, sampleMonitorAlerts } from "../monitor-view";
 import { SAMPLE_AI_ACCESS, SAMPLE_COMPETITOR_CHANGES, SAMPLE_PAGE_WATCHES, SAMPLE_PROMPT_RESEARCH } from "../gtm-data";
 import { shareOfVoiceEntries } from "../share-of-voice";
 import { promptVisibilityRows, visibilityTotals } from "../visibility";
@@ -66,5 +67,13 @@ export const sampleSource: DashboardSource = {
   },
   async competitorChanges() {
     return ok(SAMPLE_COMPETITOR_CHANGES);
+  },
+  async monitorAlerts() {
+    const s = sampleMonitorAlerts();
+    return s.status === "ok" ? { ...s, data: { ...s.data, today: SAMPLE_MONITOR_AS_OF } } : s;
+  },
+  /** No sample Listener posts: the board shows them in live mode only, and nothing is invented. */
+  async listenerMentions() {
+    return { status: "empty", mode: "sample", reason: "no_data" };
   },
 };
