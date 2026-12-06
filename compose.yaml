@@ -48,6 +48,7 @@ services:
           create_host_path: true
     environment:
       DEPLOY_ENV: development # set here, not in agents/.env (#205)
+      INSIGHTS_ENABLED: "1" # development only: mounts the inbox, insight and monitor routes; nothing runs a model at boot
       GSC_KEY_FILE: /run/secrets/wisentry/gsc-key.json
       AWS_PROFILE: ${AWS_PROFILE:-wisentry-bedrock}
       AWS_REGION: ${AWS_REGION:-us-east-1}
