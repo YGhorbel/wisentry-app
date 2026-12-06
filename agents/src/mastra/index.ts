@@ -15,6 +15,7 @@ import { createRunClassResolver, packRefFor } from "../registry/classes/run-clas
 import { createOnboardingAgents, createRealOnboardingDeps, siteReader } from "../onboarding/real";
 import { createOnboardingRoutes } from "../onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../onboarding/workflow";
+import { pgOnboardingStore } from "../onboarding/store";
 import { pgLeases } from "../lease";
 import { createPageWatchDeps } from "../pagewatch/real";
 import { createPageWatchRoutes } from "../pagewatch/routes";
@@ -39,6 +40,8 @@ import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
 import { createSigninRoutes } from "../signin/routes";
 import { pgSigninStore } from "../signin/store";
+import { classChangeHook, createClassChangeRoutes, type ClassChangeDeps } from "../projects/class-change";
+import { pgInsightStore } from "../insights/store-pg";
 import { createInboxRoutes } from "../inbox/routes";
 import { startInboxReaper } from "../inbox/service";
 import { pgInboxStore } from "../inbox/store";
@@ -95,8 +98,11 @@ const storage = createStorage(config.databaseUrl, { pool: createPool(config.data
 const runStore = pgRunStore(pool);
 // C3 (ADR #179): every run path asks the project's class pack what it may use, and each run records the pack ref when it starts.
 const projectStore = pgProjectStore(pool);
-const classes = createRunClassResolver({ projects: projectStore, entries: registryEntries });
-const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }), packRef: (p) => packRefFor(projectStore, p) };
+// C4: no run sees a null class. While onboarding is open the founder's confirm_class decides it; any other classless project is backfilled to b2c.
+const onboardingStore = pgOnboardingStore(pool);
+const classGate = { projects: projectStore, onboardingActive: async (p: string) => (await onboardingStore.get(p))?.status === "active" };
+const classes = createRunClassResolver({ ...classGate, entries: registryEntries });
+const rec: RunRecordDeps = { store: runStore, tracker: createStepTracker({ store: runStore }), packRef: (p, kind) => packRefFor(classGate, p, kind) };
 // The approval inbox (P10). Every spend deps below carries it, so a run refused by a money cap opens the cap item (raise or wait, H21).
 const inboxStore = pgInboxStore(pool);
 // Onboarding turns and the Brief extractor and suggester are charged to the monthly record (P07); priced at the cheap tier unless a call names its model.
@@ -109,6 +115,7 @@ const onboardingDeps = createRealOnboardingDeps({
   memory: new Memory({ storage, options: { lastMessages: 6 } }),
   agents: onboardingAgents,
   spend: smallCallSpend,
+  projects: projectStore, // C4: the Guide asks for the class and cannot finish without one
   readSite: siteReader(createBriefFromSiteWorkflow(brief, rec) as never),
 });
 const listenerDeps = createRealListenerDeps({ pool, classes }); // undefined unless LISTENER_REPLAY_DIR points at saved runs
@@ -135,16 +142,20 @@ if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibil
 const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
 
 // The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
-const inboxRoutes = insightDeps
-  ? createInboxRoutes({
-      internalToken: config.internalToken,
-      svc: {
-        inbox: inboxStore, insights: insightDeps.insights, spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
-        resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
-      },
-      startExplore: async (projectId) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; },
-    })
-  : [];
+// C4: the inbox is mounted also with the insight modes off, since a class change (POST /projects/class) waits for its approval there.
+const classChangeDeps: ClassChangeDeps = { projects: projectStore, inbox: inboxStore, onboardingActive: classGate.onboardingActive, clock: () => new Date() };
+const inboxRoutes = [
+  ...createInboxRoutes({
+    internalToken: config.internalToken,
+    svc: {
+      inbox: inboxStore, insights: insightDeps?.insights ?? pgInsightStore(pool), spend: pgSpendStore(pool), caps: spendCapsFromEnv(), clock: () => new Date(),
+      resumeWorkflow: (a) => resumeWithRecord(rec, { projectId: a.projectId, runId: a.runId, read: snapshotReader(mastraRef, a.workflowId, a.runId) }, async () => { const r = await mastraRef!.getWorkflow(a.workflowId as "insightExplore").createRun({ runId: a.runId }); await r.resume({ step: a.stepId, resumeData: a.resumeData as never }); }),
+      classChange: classChangeHook(classChangeDeps),
+    },
+    ...(insightDeps ? { startExplore: async (projectId: string) => { const r = await (await mastraRef!.getWorkflow("insightExplore").createRun()).start({ inputData: { projectId } }); return { started: true, status: r.status }; } } : {}),
+  }),
+  ...createClassChangeRoutes({ deps: classChangeDeps, internalToken: config.internalToken }),
+];
 if (insightDeps) startInboxReaper({ inbox: inboxStore, insights: insightDeps.insights, clock: () => new Date() });
 let mastraRef: Mastra | undefined;
 

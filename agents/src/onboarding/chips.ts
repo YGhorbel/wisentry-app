@@ -1,4 +1,6 @@
 import type { Brief } from "../brief/schema";
+import type { BusinessClass } from "../registry/classes";
+import { guessClass, orderClasses } from "./class-guess";
 import type { Plan } from "./planner";
 import { OBJECTIVES, type Chip } from "./schema";
 
@@ -8,11 +10,15 @@ const OBJECTIVE_LABELS: Record<(typeof OBJECTIVES)[number], string> = {
 };
 
 /** Quick replies come from code: templates per question, never model output. Tapping one sends a structured turn, so it costs no tokens. */
+/** C4: the class chips and the founder's side of the transcript when one is tapped. */
+export const CLASS_LABEL: Record<BusinessClass, string> = { b2c: "Consumers (B2C)", b2b: "Businesses (B2B)", b2b2c: "Businesses that serve consumers (B2B2C)" };
+
 export function chipsFor(p: Plan, _brief: Brief): Chip[] {
-  void _brief;
   switch (p.action) {
     case "confirmSite":
       return [{ id: "site-yes", label: "Yes, that's right", send: { action: "confirm_site" } }, { id: "site-no", label: "Not quite", send: { action: "reject_site" } }];
+    case "confirmClass":
+      return orderClasses(guessClass(_brief)).map((c) => ({ id: `class-${c}`, label: CLASS_LABEL[c], send: { action: "confirm_class" as const, class: c } }));
     case "offerContinue":
       return [{ id: "continue", label: "Continue to workspace", send: { continue: true } }];
     case "ask": {

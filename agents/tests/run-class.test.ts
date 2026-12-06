@@ -1,21 +1,44 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { memoryProjectStore } from "../src/projects/store";
 import { buildRegistry } from "../src/registry";
 import { B2B_PACK } from "../src/registry/classes/b2b";
 import { PACK_REF_RE } from "../src/registry/classes";
-import { createRunClassResolver, keepAllowed, packRefFor, resolveRunClass } from "../src/registry/classes/run-class";
+import { classForRun, createRunClassResolver, keepAllowed, ONBOARDING_RUN_KINDS, packRefFor, RunClassError } from "../src/registry/classes/run-class";
 import { NARROW_OUT, NARROW_PACKS, classReader as reader } from "./helpers/class-packs";
 
 /** C3 of ADR #179: run paths take their entries from the project's class. No model, no network; the registry is built without files. */
 const registry = buildRegistry({ readFile: () => { throw new Error("no file"); } });
 const fixture = (cls: string) => JSON.parse(readFileSync(new URL(`./fixtures/classes/${cls}/entries.json`, import.meta.url), "utf8")) as Record<string, string[]>;
 
-describe("resolveRunClass", () => {
-  it("a null class runs as b2c until C4 adds the confirm step", () => {
-    expect(resolveRunClass(null)).toBe("b2c");
+describe("classForRun (C4)", () => {
+  it("a stored class is kept and nothing is backfilled", async () => {
+    const projects = { ...reader({ pb: "b2b" }), backfillClass: vi.fn(async () => "b2c" as const) };
+    expect(await classForRun({ projects }, "pb")).toBe("b2b");
+    expect(projects.backfillClass).not.toHaveBeenCalled();
   });
-  it("a stored class is kept", () => {
-    for (const c of ["b2c", "b2b", "b2b2c"] as const) expect(resolveRunClass(c)).toBe(c);
+  it("a null class outside onboarding is backfilled to b2c (Q13), once, so no run sees null", async () => {
+    const classes: Record<string, "b2c" | null> = { pn: null };
+    const projects = reader(classes);
+    expect(await classForRun({ projects, onboardingActive: async () => false }, "pn")).toBe("b2c");
+    expect(classes.pn).toBe("b2c");
+  });
+  it("a store backfill writes the event once and keeps a class the founder set", async () => {
+    const store = memoryProjectStore();
+    await store.claim("pn", "u1");
+    const at = new Date("2026-11-19T09:00:00Z");
+    expect(await classForRun({ projects: store, clock: () => at }, "pn")).toBe("b2c");
+    expect(await classForRun({ projects: store, clock: () => at }, "pn")).toBe("b2c");
+    expect((await store.classEvents("pn")).map((e) => e.source)).toEqual(["backfill"]);
+  });
+  it("refuses while onboarding is active and the founder has not confirmed a class", async () => {
+    const projects = reader({ pn: null });
+    await expect(classForRun({ projects, onboardingActive: async () => true }, "pn")).rejects.toMatchObject({ code: "class_unconfirmed" });
+    expect(await projects.businessClass("pn")).toBeNull(); // nothing was backfilled
+  });
+  it("refuses an unknown project", async () => {
+    await expect(classForRun({ projects: reader({}) }, "nobody")).rejects.toBeInstanceOf(RunClassError);
+    await expect(classForRun({ projects: reader({}) }, "nobody")).rejects.toMatchObject({ code: "no_project" });
   });
 });
 
@@ -40,7 +63,7 @@ describe("createRunClassResolver", () => {
     expect((await resolve("pc", "internal_test")).allowed.has("widget:persona-cards")).toBe(true);
   });
 
-  it("a null class behaves exactly as b2c", async () => {
+  it("a null class is backfilled to b2c and then behaves exactly as b2c", async () => {
     for (const rt of ["dev", "internal_test", "customer"] as const) {
       const n = await resolve("pn", rt), c = await resolve("pc", rt);
       expect(n.cls).toBe("b2c");
@@ -49,8 +72,26 @@ describe("createRunClassResolver", () => {
     }
   });
 
-  it("an unknown project resolves as a null class", async () => {
-    expect((await resolve("nobody", "dev")).cls).toBe("b2c");
+  it("C4: an unknown project, or a classless one in active onboarding, is refused (no run sees null)", async () => {
+    await expect(resolve("nobody", "dev")).rejects.toMatchObject({ code: "no_project" });
+    const r = createRunClassResolver({ projects: reader({ pn: null }), entries: registry, onboardingActive: async () => true });
+    await expect(r("pn", "dev")).rejects.toMatchObject({ code: "class_unconfirmed" });
+  });
+
+  it("C4: a resumed run uses the pack ref it started under, not the project's class now", async () => {
+    const projects = reader({ pb: "b2b2c" }); // changed after the run started under b2b
+    const r = createRunClassResolver({ projects, entries: registry, packs: NARROW_PACKS });
+    const back = await r("pb", "internal_test", { packRef: "b2b@1" });
+    expect(back.cls).toBe("b2b");
+    expect(back.packRef).toBe("b2b@1");
+    for (const id of NARROW_OUT) expect(back.allowed.has(id)).toBe(false);
+    expect((await r("pb", "internal_test")).cls).toBe("b2b2c");
+  });
+
+  it("C4: a stored ref that is malformed or from another pack version fails closed", async () => {
+    const r = createRunClassResolver({ projects: reader({ pb: "b2b" }), entries: registry });
+    await expect(r("pb", "dev", { packRef: "enterprise@1" })).rejects.toMatchObject({ code: "bad_pack_ref" });
+    await expect(r("pb", "dev", { packRef: "b2b@2" })).rejects.toMatchObject({ code: "pack_stale" });
   });
 
   it("gives the pack ref of the class", async () => {
@@ -59,7 +100,7 @@ describe("createRunClassResolver", () => {
   });
 
   it("a class read that throws rejects (fail closed, never the full registry)", async () => {
-    const r = createRunClassResolver({ projects: { async businessClass() { throw new Error("db down"); } }, entries: registry });
+    const r = createRunClassResolver({ projects: { async businessClass() { throw new Error("db down"); }, async backfillClass() { throw new Error("db down"); } }, entries: registry });
     await expect(r("p", "dev")).rejects.toThrow("db down");
   });
 
@@ -72,10 +113,20 @@ describe("createRunClassResolver", () => {
 });
 
 describe("packRefFor", () => {
-  it("writes the class and pack version; null is b2c", async () => {
+  it("writes the class and pack version; a null class is backfilled to b2c first", async () => {
     const p = reader({ pb: "b2b", pn: null });
-    expect(await packRefFor(p, "pb")).toBe("b2b@1");
-    expect(await packRefFor(p, "pn")).toBe("b2c@1");
+    expect(await packRefFor({ projects: p }, "pb", "listener")).toBe("b2b@1");
+    expect(await packRefFor({ projects: p }, "pn", "insight_explore")).toBe("b2c@1");
+    expect(await p.businessClass("pn")).toBe("b2c");
+  });
+  it("C4: onboarding runs read the class without a backfill, and write no ref while it is open", async () => {
+    for (const kind of ONBOARDING_RUN_KINDS) {
+      const p = reader({ pn: null, pb: "b2b" });
+      expect(await packRefFor({ projects: p }, "pn", kind)).toBeUndefined();
+      expect(await p.businessClass("pn")).toBeNull();
+      expect(await packRefFor({ projects: p }, "pb", kind)).toBe("b2b@1");
+    }
+    expect([...ONBOARDING_RUN_KINDS].sort()).toEqual(["brief", "onboarding_turn"]);
   });
 });
 

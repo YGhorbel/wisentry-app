@@ -19,8 +19,9 @@ import { RUN_TRIGGERS, type RunCounts, type RunStatus, type RunStore, type RunTr
  */
 export type RunRecordDeps = {
   store: RunStore; clock?: () => Date; tracker?: StepTracker;
-  /** C3 of ADR #179: the class pack ref of the project (registry/classes/run-class.ts packRefFor). A read that throws writes the row without it. */
-  packRef?: (projectId: string) => Promise<string>;
+  /** C3 of ADR #179: the class pack ref of the project (registry/classes/run-class.ts packRefFor). A read that throws, or undefined (C4: an
+   * onboarding run before the class is confirmed), writes the row without it. */
+  packRef?: (projectId: string, runKind: string) => Promise<string | undefined>;
 };
 export type RunRecordConfig = { runKind: string; /** used when neither the request context nor the input names a trigger */ trigger?: RunTrigger };
 
@@ -97,7 +98,7 @@ export function runRecordOptions(deps: RunRecordDeps | undefined, cfg: RunRecord
       const projectId = projectIdOf(input);
       if (!projectId) { logFailure(STEP, Object.assign(new Error("no project id"), { code: "no_project" })); return; }
       let ref: string | undefined;
-      if (deps.packRef) await safely(async () => { ref = await deps.packRef!(projectId); });
+      if (deps.packRef) await safely(async () => { ref = await deps.packRef!(projectId, cfg.runKind); });
       await safely(() => deps.store.start({
         runId: info.runId, projectId, workflowId: info.workflowId, runKind: cfg.runKind, trigger: triggerOf(info.requestContext, input, fallback), startedAt: now(),
         ...(ref && PACK_REF_RE.test(ref) ? { packRef: ref } : {}), // a malformed ref never costs the row

@@ -30,7 +30,7 @@ export function memoryOnboardingStore(): OnboardingStore {
   };
 }
 
-const STATE_KEYS = ["asked", "offTopic", "fallbacks", "injectionBlocks", "inventedAttempts", "siteRead", "siteConfirmAsked", "linkAsked", "continueOffered", "lastPlan"] as const;
+const STATE_KEYS = ["asked", "offTopic", "fallbacks", "injectionBlocks", "inventedAttempts", "siteRead", "siteConfirmAsked", "linkAsked", "continueOffered", "classConfirmAsked", "classGate", "lastPlan"] as const;
 
 export function pgOnboardingStore(pool: pg.Pool): OnboardingStore {
   const fromRow = (r: Record<string, unknown>): OnboardingRecord =>

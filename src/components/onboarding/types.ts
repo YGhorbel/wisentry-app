@@ -2,7 +2,9 @@
 export type FieldStatus = "observed" | "inferred" | "missing" | "confirmed";
 export type PanelField = { field: string; status: FieldStatus; value?: string | string[]; basis?: string };
 export type PanelState = { fields: PanelField[]; filled: number; total: number; essentialsDone: boolean; version: number; finalized: boolean; notice?: "suggestions_unavailable" };
-export type ChipSend = { continue: true } | { action: "confirm_site" | "reject_site" | "skip" } | { edit: { field: "objective"; value: string } };
+export type BusinessClassChoice = "b2c" | "b2b" | "b2b2c";
+export type ChipSend = { continue: true } | { action: "confirm_site" | "reject_site" | "skip" } | { action: "confirm_class"; class: BusinessClassChoice } | { edit: { field: "objective"; value: string } };
+const CLASSES: readonly string[] = ["b2c", "b2b", "b2b2c"];
 export type Chip = { id: string; label: string; send: ChipSend };
 export type SiteStep = { label: string; state: "pending" | "done" };
 
@@ -24,6 +26,7 @@ export function parsePanel(v: unknown): PanelState | null {
 function parseSend(s: unknown): ChipSend | null {
   if (!isObj(s)) return null;
   const keys = Object.keys(s);
+  if (keys.length === 2 && s.action === "confirm_class" && typeof s.class === "string" && CLASSES.includes(s.class)) return { action: "confirm_class", class: s.class as BusinessClassChoice };
   if (keys.length !== 1) return null;
   if (s.continue === true) return { continue: true };
   if (s.action === "confirm_site" || s.action === "reject_site" || s.action === "skip") return { action: s.action };

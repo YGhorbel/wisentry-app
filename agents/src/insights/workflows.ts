@@ -114,10 +114,13 @@ async function finalize(deps: InsightWorkflowDeps, st: State, extra?: { stopReas
   return { runId: st.runId, status, stopReason, counts, insightIds: insights.map((i) => i.id), gapCount: gaps.length, calls: spent.modelCalls, inputTokens: spent.inputTokens, outputTokens: spent.outputTokens, costUsd: st.budget.costUsd() };
 }
 
-/** C3: the explore tools the project's class allows, counting each dropped one. Undefined (no resolver) keeps them all. A read error throws. */
-async function packTools(deps: InsightWorkflowDeps, st: State): Promise<string[] | undefined> {
+/**
+ * C3: the explore tools the project's class allows, counting each dropped one. Undefined (no resolver) keeps them all. A read error throws.
+ * C4: `packRef` is the ref the run started under (app.runs.pack_ref), so a run approved after a class change keeps its first pack.
+ */
+async function packTools(deps: InsightWorkflowDeps, st: State, packRef?: string): Promise<string[] | undefined> {
   if (!deps.classes) return undefined;
-  const { allowed } = await deps.classes(st.projectId, deps.runType ?? "internal_test");
+  const { allowed } = await deps.classes(st.projectId, deps.runType ?? "internal_test", packRef ? { packRef } : undefined);
   for (const id of INSIGHT_TOOL_IDS) if (!allowed.has(id)) { bump(st, "not_in_pack"); bump(st, `not_in_pack@${id}`); }
   return INSIGHT_TOOL_IDS.filter((id) => allowed.has(id));
 }
@@ -298,7 +301,8 @@ function exploreWorkflow(deps: InsightWorkflowDeps, rec?: RunRecordDeps) {
       const current = await deps.insights.getRun(projectId, runId);
       if (current?.status !== "running") throw new Error("explore run was not approved");
       try {
-        const tools = await packTools(deps, st);
+        const startedUnder = rec && deps.classes ? (await rec.store.get(projectId, wfRunId))?.packRef : undefined; // a read error fails closed below
+        const tools = await packTools(deps, st, startedUnder);
         if (tools?.length === 0) return finalize(deps, st, { stopReason: "not_in_pack" }); // no tool left: nothing to explore with, no spend
         const prompt = `${await briefText(deps, projectId)}\n\nExplore the evidence with your tools and write the claims it supports.`;
         st.result = await runMode({ ledger: deps.ledger, agents: deps.agents, judge: deps.judge, clock: deps.clock }, { projectId, runId, mode, prompt, budget: st.budget, signal: abortSignal, ...(tools ? { tools } : {}) });

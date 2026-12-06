@@ -22,6 +22,7 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/seo\/prompt-candidates$/ }, // writes disabled candidate prompts for the project, under a lease
   { method: "POST", path: /^\/seo\/crawl$/ }, // a lease and live requests to the project's own site
   { method: "PUT", path: /^\/projects\/site$/ }, // writes the site settings; a property is checked against Google
+  { method: "POST", path: /^\/projects\/class$/ }, // C4: opens a class change approval
   { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
 

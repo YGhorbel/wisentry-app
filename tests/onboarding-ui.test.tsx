@@ -115,6 +115,17 @@ describe("chips and checklist stay plain text and carry only known payloads", ()
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toContain(XSS);
   });
+  it("C4: keeps a confirm_class chip with a known class, and drops one with any other class or extra key", async () => {
+    const { parseChips } = await import("@/components/onboarding/types");
+    const kept = parseChips([
+      { id: "class-b2b", label: "Businesses", send: { action: "confirm_class", class: "b2b" } },
+      { id: "x1", label: "Bad", send: { action: "confirm_class", class: "enterprise" } },
+      { id: "x2", label: "Bad", send: { action: "confirm_class" } },
+      { id: "x3", label: "Bad", send: { action: "confirm_class", class: "b2c", extra: 1 } },
+      { id: "x4", label: "Bad", send: { action: "skip", class: "b2c" } },
+    ]);
+    expect(kept).toEqual([{ id: "class-b2b", label: "Businesses", send: { action: "confirm_class", class: "b2b" } }]);
+  });
   it("ignores a malformed history from /state instead of failing", async () => {
     const { parseHistory } = await import("@/components/onboarding/types");
     expect(parseHistory({ nope: 1 })).toEqual([]);
