@@ -23,8 +23,11 @@ export const ARCTIC = {
     "tokenizer_config.json": undefined,
     "special_tokens_map.json": undefined,
     "onnx/model_int8.onnx": { bytes: 310_916_060, sha256: "03d923bb1850ebdccb068e2f3abd8aa43fe81c50d07d037ef103fe3d0fb78e3b" },
-  } as Record<string, { bytes: number; sha256: string } | undefined>,
+  } as Pins,
 } as const;
+
+/** Files of a copy, each with its pinned size and sha256, or undefined where only presence is pinned (the hash is recorded at download). */
+export type Pins = Record<string, { bytes: number; sha256: string } | undefined>;
 
 /** The manifest the download writes next to the files. It is the only sign that a complete, checked copy is there. */
 export const MANIFEST_FILE = "wisentry-embedder.json";
@@ -52,14 +55,14 @@ export const localModelDir = (root: string): string => join(root, ...ARCTIC.repo
  * The manifest of a complete local copy, or undefined: no manifest, an invalid one, another revision, or a listed file missing or of another
  * size. Synchronous and cheap (sizes, not hashes): it runs once at boot. Never throws.
  */
-export function readLocalManifest(root: string): LocalManifest | undefined {
+export function readLocalManifest(root: string, pins: Pins = ARCTIC.files): LocalManifest | undefined {
   const dir = localModelDir(root);
   try {
     const path = join(dir, MANIFEST_FILE);
     if (!existsSync(path)) return undefined;
     const m = LocalManifestSchema.safeParse(JSON.parse(readFileSync(path, "utf8")));
     if (!m.success) return undefined;
-    for (const [name, pin] of Object.entries(ARCTIC.files)) {
+    for (const [name, pin] of Object.entries(pins)) {
       const got = m.data.files[name];
       if (!got || (pin && (got.bytes !== pin.bytes || got.sha256 !== pin.sha256))) return undefined;
       const f = join(dir, name);
