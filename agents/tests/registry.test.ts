@@ -69,7 +69,7 @@ describe("boot assert", () => {
   });
   it("runs at server boot, next to assertBedrockOnly", () => {
     const boot = readFileSync(new URL("../src/mastra/index.ts", import.meta.url), "utf8");
-    expect(boot).toMatch(/^loadRegistry\(\);/m);
+    expect(boot).toMatch(/^const registryEntries = loadRegistry\(\);/m); // C3: the checked entries feed the class resolver
   });
   it("refuses two entries with the same id", () => {
     expect(() => assertRegistry([base(), base()], {}, [])).toThrow(/twice/);

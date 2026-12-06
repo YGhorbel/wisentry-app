@@ -8,6 +8,9 @@ import { RUN_TRIGGER_KEY, mapStatus, resumeWithRecord, runRecordOptions, stopRea
 import { createStepTracker } from "../src/harness/run-steps";
 import type { RunStore } from "../src/harness/store";
 import { memoryRunStore } from "../src/harness/store-memory";
+import { packRefFor } from "../src/registry/classes/run-class";
+import type { BusinessClass } from "../src/registry/classes/schema";
+import { classReader } from "./helpers/class-packs";
 
 const T0 = new Date("2026-11-18T10:00:00Z");
 const Out = z.object({ status: z.string(), stopReason: z.string().optional(), counts: z.record(z.string(), z.number()) });
@@ -61,6 +64,41 @@ describe("H2 run record", () => {
     row = await store.get("p1", run.runId);
     expect(row).toMatchObject({ status: "success", attempt: 2, stopReason: "baseline_run", counts: { reasons: { no_url: 2, baseline_run: 1 } } });
     expect(row?.finishedAt).toEqual(T0);
+  });
+
+  it("C3: writes the project's class pack ref at start; a null class writes b2c@1; a resume keeps the first ref", async () => {
+    const store = memoryRunStore();
+    const classes: Record<string, BusinessClass | null> = { pb: "b2b", pn: null };
+    const projects = classReader(classes);
+    const rec: RunRecordDeps = { store, clock: () => T0, packRef: (p) => packRefFor(projects, p) };
+    const m = mastraFor(planted(rec, { gate: true }));
+    const b = await m.getWorkflow("plantedRun").createRun();
+    await b.start({ inputData: { projectId: "pb" } });
+    expect((await store.get("pb", b.runId))?.packRef).toBe("b2b@1");
+    const n = await m.getWorkflow("plantedRun").createRun();
+    await n.start({ inputData: { projectId: "pn" } });
+    expect((await store.get("pn", n.runId))?.packRef).toBe("b2c@1");
+
+    classes.pb = "b2b2c"; // the class changes while the run waits: the resumed run keeps the ref it started under
+    await resumeWithRecord(rec, { projectId: "pb", runId: b.runId }, async () => {
+      const again = await m.getWorkflow("plantedRun").createRun({ runId: b.runId });
+      expect((await again.resume({ step: "gate", resumeData: { approve: true } })).status).toBe("success");
+    });
+    expect(await store.get("pb", b.runId)).toMatchObject({ status: "success", attempt: 2, packRef: "b2b@1" });
+  });
+
+  it("C3: a class read that throws, or a malformed ref, still writes the run row, without a pack ref", async () => {
+    const store = memoryRunStore();
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const packRef of [async () => { throw new Error("db down"); }, async () => "not a ref"]) {
+      const m = mastraFor(planted({ store, clock: () => T0, packRef }));
+      const run = await m.getWorkflow("plantedRun").createRun();
+      expect((await run.start({ inputData: { projectId: "p1" } })).status).toBe("success");
+      const row = await store.get("p1", run.runId);
+      expect(row?.status).toBe("success");
+      expect(row?.packRef).toBeUndefined();
+    }
+    log.mockRestore();
   });
 
   it("takes the trigger from the request context when it is a known trigger", async () => {
