@@ -214,7 +214,7 @@ describe("free chains refresh (2026-11-19, founder bug: dead strong chain)", () 
   });
   it("keeps Gemini in a default chain only when DEPLOY_ENV=development", () => {
     expect(freeChain("strong", DEV).some(isGemini)).toBe(true);
-    for (const env of [FREE, { ...FREE, DEPLOY_ENV: "production" }, { ...FREE, DEPLOY_ENV: "staging" }]) {
+    for (const env of [FREE as Record<string, string>, { ...FREE, DEPLOY_ENV: "production" }, { ...FREE, DEPLOY_ENV: "staging" }]) {
       for (const slot of Object.keys(FREE_CHAINS) as Array<keyof typeof FREE_CHAINS>) expect(freeChain(slot, env).some(isGemini), `${slot} ${env.DEPLOY_ENV}`).toBe(false);
     }
     expect(freeChain("strong", { MODEL_PROVIDER_MODE: "free", GOOGLE_API_KEY: "k" })).toEqual([]);
