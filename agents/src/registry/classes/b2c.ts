@@ -5,13 +5,13 @@ import { QUOTE_ABOVE_USD_DEFAULT, WORKFLOW_IDS, type ClassPack } from "./schema"
 /**
  * The registry ids (not widgets) a v1 pack may call: every entry of today's registry whose terms are not blocked. Listed by hand so any
  * widening shows in a PR diff; the golden test (tests/fixtures/classes/) fails when this list and the registry drift apart.
- * Left out on purpose: `ai-overview-scrape` and `chatgpt-ui-scrape` (terms blocked). Feeds: none in the manifest yet; a cleared feed is
+ * Left out on purpose: `ai-overview-scrape`, `chatgpt-ui-scrape` and `gemini` (terms blocked; gemini since H34a, #170). Feeds: none in the manifest yet; a cleared feed is
  * added here by its `feed:<id>` once someone decides which classes may read it.
  */
 export const V1_ENTRIES = [
   "gsc", "bing", "ga4", "linkup",
   "replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news",
-  "stub", "openai", "anthropic", "gemini", "perplexity",
+  "stub", "openai", "anthropic", "perplexity",
   "searchEvidence", "getSignals", "getBrief", "studio.visualise",
 ] as const;
 

@@ -16,7 +16,7 @@ import { makeDeps, rid } from "./helpers/listener-fakes";
 const registry = buildRegistry({ readFile: () => { throw new Error("no file"); } });
 
 const ALL_WIDGETS = [
-  "kpis", "cross", "emerging", "competitor-changes", "persona-cards", "landscape", "visibility", "share", "prompt-visibility",
+  "kpis", "cross", "emerging", "competitor-changes", "won-lost", "persona-cards", "landscape", "visibility", "share", "prompt-visibility",
   "sov-leaderboard", "sentiment", "sentiment-by-model", "responses", "sentiment-quotes", "citations", "citation-categories",
   "citation-page-types", "citation-urls", "citation-changes", "content-gaps", "opportunities", "citation-reddit", "fanout",
   "fanout-prompts", "top-queries", "query-words", "seo", "seo-devices", "seo-countries", "keywords", "pages", "technical", "backlinks",
