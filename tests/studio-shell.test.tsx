@@ -53,6 +53,7 @@ describe("studio shell and home (UI1)", () => {
     expect(hrefOf("Plugins")).toBe("/studio/plugins");
     expect(hrefOf("Scheduled")).toBe("/studio/scheduled");
     expect(hrefOf("AI claims")).toBe("/studio/claims");
+    expect(hrefOf("AI gaps")).toBe("/studio/gaps");
     for (const row of SAMPLE_PLAYGROUNDS.rows) {
       expect(within(nav).getByRole("link", { name: row.title }).getAttribute("href")).toBe(`/studio/p/${row.id}`);
     }
