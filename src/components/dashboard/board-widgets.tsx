@@ -16,7 +16,7 @@ import {
   CITATION_URLS,
   CITATION_WHATS_CHANGED,
   FANOUT,
-  FANOUT_STATS,
+  FANOUT_STATS as SAMPLE_FANOUT_STATS,
   FANOUT_TOP_QUERIES,
   FANOUT_WORD_CHANGES,
   OPPORTUNITIES,
@@ -35,6 +35,8 @@ import {
   promptVisibility,
   snapshot,
   type Metric,
+  type ModelFilter,
+  type RangeDays,
 } from "@/lib/dashboard/data";
 import {
   CROSS_CHANNEL,
@@ -43,14 +45,16 @@ import {
   SEO_DEVICES,
   SEO_KEYWORDS,
   SEO_PAGES,
-  SEO_SUMMARY,
+  SEO_SUMMARY as SAMPLE_SEO_SUMMARY,
   SEO_TECHNICAL,
   SEO_TRAFFIC_SERIES,
 } from "@/lib/dashboard/seo-data";
 import { shareOfVoiceEntries, shareSlices } from "@/lib/dashboard/share-of-voice";
+import type { CitationPageTypeTrendPoint } from "@/lib/dashboard/source/types";
 import { promptVisibilityRows, visibilityTotals } from "@/lib/dashboard/visibility";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { cn } from "@/lib/utils";
+import { LiveGate, useBoardData, useLive } from "./board-data";
 import { ChartFilters, HeadlineCards, Mark, ModelGrid, Panel, Spark, TrendChart } from "./chrome";
 import { CompetitorChangesWidget } from "./competitor-changes";
 import { EngineLabel, ExternalLink } from "./engine-answer";
@@ -95,7 +99,27 @@ const SENTIMENT_COLORS: Record<(typeof SIDES)[number], string> = {
   negative: "var(--chart-5)",
 };
 
+/** Live mode: the founder's own data, or an honest empty or pending state (LiveGate). Sample mode: unchanged. */
 export function BoardWidget({ id }: { id: WidgetId }) {
+  return (
+    <LiveGate id={id}>
+      <WidgetBody id={id} />
+    </LiveGate>
+  );
+}
+
+function countSentiments(answers: { sentiment: string }[]) {
+  const counts = { positive: 0, neutral: 0, mixed: 0, negative: 0 };
+  for (const a of answers) if (a.sentiment in counts) counts[a.sentiment as keyof typeof counts] += 1;
+  return counts;
+}
+
+/** The live Mentions snapshot (computed on the server for this range and model), or the sample one. */
+function useSnap(range: RangeDays, model: ModelFilter) {
+  return useLive("mentions")?.snapshot ?? snapshot(range, model);
+}
+
+function WidgetBody({ id }: { id: WidgetId }) {
   switch (id) {
     case "kpis":
       return <KpisWidget />;
@@ -175,8 +199,14 @@ export function BoardWidget({ id }: { id: WidgetId }) {
 function KpisWidget() {
   const { model, range } = useDashFilters();
   const { density, height } = useWidgetFit();
-  const data = snapshot(range, model);
-  const citationTotal = totalCitationCount();
+  const data = useSnap(range, model);
+  const live = useBoardData() !== null;
+  const src = useLive("sources");
+  const seo = useLive("seo");
+  // Live: real figures only, "—" for what has no data yet. Sample: the sample figures.
+  const domains = live ? src?.domains ?? [] : CITATION_DOMAINS;
+  const citationTotal = live ? (src ? domains.reduce((sum, d) => sum + d.count, 0) : null) : totalCitationCount();
+  const gsc = live ? (seo?.coverage?.gsc ? seo.summary : null) : SAMPLE_SEO_SUMMARY;
   const brand = data.companies.find((c) => c.isBrand);
   const showLinks = height >= 280;
   const linkCols =
@@ -192,25 +222,25 @@ function KpisWidget() {
           <KpiLink
             href="/dashboard/sources"
             label="Citation performance"
-            value={citationTotal.toLocaleString()}
+            value={citationTotal?.toLocaleString() ?? "—"}
             hint="Total citations across tracked answers"
-            detail={`${CITATION_DOMAINS.length} domains`}
+            detail={`${domains.length} domains`}
             compact={density === "xs" || density === "sm"}
           />
           <KpiLink
             href="/dashboard/seo"
             label="Organic clicks"
-            value={SEO_SUMMARY.clicks.toLocaleString()}
-            hint="Sample Search Console clicks in period"
-            detail={`${(SEO_SUMMARY.clicksChange * 100).toFixed(0)}% vs prior`}
+            value={gsc?.clicks.toLocaleString() ?? "—"}
+            hint={live ? "Search Console clicks in period" : "Sample Search Console clicks in period"}
+            detail={gsc ? `${(gsc.clicksChange * 100).toFixed(0)}% vs prior` : "No Search Console data yet"}
             compact={density === "xs" || density === "sm"}
           />
           <KpiLink
             href="/dashboard/seo"
             label="Organic impressions"
-            value={SEO_SUMMARY.impressions.toLocaleString()}
-            hint="Sample Search Console impressions"
-            detail={`CTR ${(SEO_SUMMARY.ctr * 100).toFixed(1)}%`}
+            value={gsc?.impressions.toLocaleString() ?? "—"}
+            hint={live ? "Search Console impressions" : "Sample Search Console impressions"}
+            detail={gsc ? `CTR ${(gsc.ctr * 100).toFixed(1)}%` : "No Search Console data yet"}
             compact={density === "xs" || density === "sm"}
           />
           <KpiLink
@@ -229,7 +259,7 @@ function KpisWidget() {
 
 function LandscapeWidget() {
   const { model, range } = useDashFilters();
-  const data = snapshot(range, model);
+  const data = useSnap(range, model);
   const [metric, setMetric] = useState<Metric>("visibility");
   const meta = METRIC_META[metric];
   const charted = useMemo(
@@ -305,7 +335,7 @@ function LandscapeWidget() {
 
 function VisibilityWidget() {
   const { model, range } = useDashFilters();
-  const data = snapshot(range, model);
+  const data = useSnap(range, model);
   const brand = data.companies.find((c) => c.isBrand);
   const rows = [...data.companies]
     .sort((a, b) => b.totals.visibility - a.totals.visibility);
@@ -338,17 +368,18 @@ function VisibilityWidget() {
 
 function ShareWidget() {
   const { model, range } = useDashFilters();
-  const data = snapshot(range, model);
+  const data = useSnap(range, model);
   const rows = [...data.companies].sort((a, b) => b.totals.share - a.totals.share);
   const max = rows[0]?.totals.share ?? 1;
   const barCount = useVisibleCount(28, 120, 3);
   const { width, bodyHeight } = useWidgetFit();
   const showRing = width >= 480 && bodyHeight >= 200;
+  const liveShare = useLive("mentions")?.share;
   const ring = useMemo(() => {
-    const { entries } = shareOfVoiceEntries(range, model);
+    const { entries } = liveShare ?? shareOfVoiceEntries(range, model);
     const brandEntry = entries.find((entry) => entry.isBrand);
     return { slices: shareSlices(entries), center: brandEntry ? `${Math.round(brandEntry.share * 100)}%` : "—" };
-  }, [model, range]);
+  }, [liveShare, model, range]);
 
   return (
     <FitPanel
@@ -414,13 +445,15 @@ function PromptVisibilityWidget() {
   const { isNarrow, bodyHeight } = useWidgetFit();
   const showBar = bodyHeight >= 190;
   const n = useVisibleCount(52, showBar ? 56 : 8, 2);
-  const totals = useMemo(() => visibilityTotals(range, promptVisibilityRows(range, model)), [model, range]);
+  const live = useLive("mentions");
+  const sampleTotals = useMemo(() => visibilityTotals(range, promptVisibilityRows(range, model)), [model, range]);
+  const totals = live?.totals ?? sampleTotals;
 
   return (
     <FitPanel className="h-full">
       {showBar ? <VisibilityBar totals={totals} className="mb-2 shrink-0" /> : null}
       <ul className="flex min-h-0 flex-1 flex-col gap-1.5">
-        {PROMPTS.slice(0, n).map((prompt) => {
+        {(live?.prompts ?? PROMPTS).slice(0, n).map((prompt) => {
           const vis = promptVisibility(prompt, model);
           return (
             <li key={prompt.id} className="flex min-h-0 items-center gap-2 rounded-lg border border-border px-2 py-1.5 text-sm">
@@ -448,7 +481,7 @@ function PromptVisibilityWidget() {
 function SovLeaderboardWidget() {
   const { model, range } = useDashFilters();
   const { isNarrow } = useWidgetFit();
-  const data = snapshot(range, model);
+  const data = useSnap(range, model);
   const rows = [...data.companies].sort((a, b) => b.totals.share - a.totals.share);
   const n = useVisibleCount(32, 28, 3);
 
@@ -488,11 +521,16 @@ function SovLeaderboardWidget() {
 function SentimentWidget() {
   const { model, range } = useDashFilters();
   const { density, isNarrow } = useWidgetFit();
-  const data = snapshot(range, model);
+  const data = useSnap(range, model);
   const brand = data.companies.find((c) => c.isBrand);
+  const live = useBoardData() !== null;
+  const answers = useLive("answers")?.answers;
+  const mentions = useLive("mentions");
+  const hasScore = !live || mentions !== null;
   const score = Math.round((brand?.totals.sentiment ?? 0) * 100);
-  const counts = { positive: 248, neutral: 96, mixed: 71, negative: 40 };
-  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  // Live: counted from the founder's answers (board model filter applied). Sample: the sample split.
+  const counts = answers ? countSentiments(answers.filter((a) => model === "all" || a.model === model)) : { positive: 248, neutral: 96, mixed: 71, negative: 40 };
+  const total = Math.max(1, Object.values(counts).reduce((sum, n) => sum + n, 0));
   const pieR = density === "xs" ? { inner: 22, outer: 36 } : { inner: 32, outer: 50 };
 
   return (
@@ -507,7 +545,7 @@ function SentimentWidget() {
       <div className="flex h-full min-h-0 flex-col gap-2">
         <div className={cn("grid min-h-0 flex-1 gap-2", isNarrow ? "grid-cols-1" : "grid-cols-[minmax(0,100px)_1fr]")}>
           <div className="shrink-0">
-            <p className={cn("font-bold tabular-nums", density === "xs" ? "text-2xl" : "text-4xl")}>{score}</p>
+            <p className={cn("font-bold tabular-nums", density === "xs" ? "text-2xl" : "text-4xl")}>{hasScore ? score : "—"}</p>
             <p className="text-xs text-muted-foreground">out of 100</p>
           </div>
           <WidgetChartSlot className="mx-auto w-full max-w-[160px]">
@@ -555,7 +593,7 @@ function SentimentWidget() {
 
 function SentimentByModelWidget() {
   const { model, range } = useDashFilters();
-  const data = snapshot(range, model);
+  const data = useSnap(range, model);
   const rows = useVisibleCount(36, 24, 3);
 
   return (
@@ -572,7 +610,7 @@ function SentimentByModelWidget() {
 
 function ResponsesWidget() {
   const { model } = useDashFilters();
-  const filtered = ANSWERS.filter((answer) => model === "all" || answer.model === model);
+  const filtered = (useLive("answers")?.answers ?? ANSWERS).filter((answer) => model === "all" || answer.model === model);
   const n = useVisibleCount(88, 8, 2);
 
   return (
@@ -603,10 +641,11 @@ function ResponsesWidget() {
 function SentimentQuotesWidget() {
   const { model } = useDashFilters();
   const { isNarrow } = useWidgetFit();
-  const praise = ANSWERS.filter(
+  const answers = useLive("answers")?.answers ?? ANSWERS;
+  const praise = answers.filter(
     (a) => a.sentiment === "positive" && (model === "all" || a.model === model),
   ).slice(0, 2);
-  const criticism = ANSWERS.filter(
+  const criticism = answers.filter(
     (a) => a.sentiment === "negative" && (model === "all" || a.model === model),
   ).slice(0, 2);
 
@@ -641,7 +680,9 @@ function SentimentQuotesWidget() {
 }
 
 function CitationsWidget() {
-  const citationTotal = totalCitationCount();
+  const live = useLive("sources");
+  const domains = live?.domains ?? CITATION_DOMAINS;
+  const citationTotal = live ? domains.reduce((sum, d) => sum + d.count, 0) : totalCitationCount();
   const n = useVisibleCount(28, 32, 3);
 
   return (
@@ -653,9 +694,9 @@ function CitationsWidget() {
         </Link>
       }
     >
-      <p className="mb-2 shrink-0 text-xs text-muted-foreground">{citationTotal.toLocaleString()} citations · sample</p>
+      <p className="mb-2 shrink-0 text-xs text-muted-foreground">{citationTotal.toLocaleString()} citations{live ? "" : " · sample"}</p>
       <ul className="flex min-h-0 flex-1 flex-col gap-1.5 text-sm">
-        {CITATION_DOMAINS.slice(0, n).map((row) => (
+        {domains.slice(0, n).map((row) => (
           <li key={row.domain} className="flex items-center justify-between gap-3">
             <span className="truncate">{row.domain}</span>
             <span className="tabular-nums text-muted-foreground">{row.count}</span>
@@ -669,12 +710,13 @@ function CitationsWidget() {
 function CitationCategoriesWidget() {
   const { range } = useDashFilters();
   const { isNarrow } = useWidgetFit();
-  const series = citationCategoryTrend(range);
+  const live = useLive("sources");
+  const series = live?.categoryTrend ?? citationCategoryTrend(range);
   const keys = Object.keys(CITATION_CATEGORY_META) as CitationCategoryKey[];
   const config = Object.fromEntries(
     keys.map((key) => [key, { label: CITATION_CATEGORY_META[key].label, color: CITATION_CATEGORY_META[key].color }]),
   ) as ChartConfig;
-  const chips = CITATION_CATEGORIES.slice(0, isNarrow ? 2 : 4);
+  const chips = (live?.categories ?? CITATION_CATEGORIES).slice(0, isNarrow ? 2 : 4);
 
   return (
     <FitPanel className="h-full">
@@ -711,8 +753,9 @@ function CitationCategoriesWidget() {
 
 function CitationPageTypesWidget() {
   const { range } = useDashFilters();
-  const series = citationPageTypeTrend(range);
-  const keys = CITATION_PAGE_TYPES.map((p) => p.key);
+  const live = useLive("sources");
+  const series: CitationPageTypeTrendPoint[] = live?.pageTypeTrend ?? citationPageTypeTrend(range);
+  const keys = (live?.pageTypes ?? CITATION_PAGE_TYPES).map((p) => p.key);
   const config = Object.fromEntries(
     keys.map((key) => [key, { label: CITATION_PAGE_TYPE_META[key].label, color: CITATION_PAGE_TYPE_META[key].color }]),
   ) as ChartConfig;
@@ -748,7 +791,7 @@ function CitationUrlsWidget() {
   return (
     <FitPanel className="h-full">
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {CITATION_URLS.slice(0, n).map((row) => (
+        {(useLive("sources")?.urls ?? CITATION_URLS).slice(0, n).map((row) => (
           <li key={row.url} className="flex items-center justify-between gap-3">
             <ExternalLink href={row.url} className="min-w-0 truncate font-mono text-xs hover:underline">
               <span title={row.url}>{row.url.replace(/^https?:\/\//, "")}</span>
@@ -762,7 +805,8 @@ function CitationUrlsWidget() {
 }
 
 function CitationChangesWidget() {
-  const { newDomains, droppedDomains, newUrls } = CITATION_WHATS_CHANGED;
+  const live = useLive("sources");
+  const { newDomains, droppedDomains, newUrls } = live?.whatsChanged ?? CITATION_WHATS_CHANGED;
   const { isNarrow } = useWidgetFit();
   const n = useVisibleCount(28, 40, 2);
 
@@ -791,7 +835,7 @@ function CitationChangesWidget() {
           </ul>
         </div>
       </div>
-      <p className="mt-1 shrink-0 text-xs text-muted-foreground">{newUrls.length} new pages · sample</p>
+      <p className="mt-1 shrink-0 text-xs text-muted-foreground">{newUrls.length} new pages{live ? "" : " · sample"}</p>
     </FitPanel>
   );
 }
@@ -801,7 +845,7 @@ function ContentGapsWidget() {
   return (
     <FitPanel className="h-full">
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {CITATION_CONTENT_GAPS.slice(0, n).map((gap) => (
+        {(useLive("sources")?.contentGaps ?? CITATION_CONTENT_GAPS).slice(0, n).map((gap) => (
           <li key={gap.id} className="rounded-lg border border-border p-2">
             <p className="truncate font-medium">{gap.value}</p>
             <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
@@ -826,7 +870,7 @@ function OpportunitiesWidget() {
       }
     >
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {OPPORTUNITIES.items.slice(0, n).map((item) => (
+        {(useLive("sources")?.opportunities ?? OPPORTUNITIES).items.slice(0, n).map((item) => (
           <li key={item.title} className="rounded-lg border border-border p-2">
             <p className="truncate font-medium">{item.title}</p>
             <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.category}</p>
@@ -842,7 +886,7 @@ function CitationRedditWidget() {
   return (
     <FitPanel className="h-full">
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {CITATION_SUBREDDITS.slice(0, n).map((sub) => (
+        {(useLive("sources")?.subreddits ?? CITATION_SUBREDDITS).slice(0, n).map((sub) => (
           <li key={sub.name} className="flex items-center justify-between gap-3 rounded-lg border border-border px-2 py-1.5">
             <div className="min-w-0">
               <p className="truncate font-medium">{sub.name}</p>
@@ -859,6 +903,7 @@ function CitationRedditWidget() {
 }
 
 function FanoutWidget() {
+  const FANOUT_STATS = useLive("searches")?.stats ?? SAMPLE_FANOUT_STATS;
   const { density } = useWidgetFit();
   const n = useVisibleCount(28, 88, 2);
 
@@ -902,7 +947,7 @@ function FanoutPromptsWidget() {
   return (
     <FitPanel className="h-full">
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {FANOUT.slice(0, n).map((row) => (
+        {(useLive("searches")?.prompts ?? FANOUT).slice(0, n).map((row) => (
           <li key={row.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-2 py-1.5">
             <span className="min-w-0 truncate">{row.text}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
@@ -920,7 +965,7 @@ function TopQueriesWidget() {
   return (
     <FitPanel className="h-full">
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {FANOUT_TOP_QUERIES.slice(0, n).map((row) => (
+        {(useLive("searches")?.topQueries ?? FANOUT_TOP_QUERIES).slice(0, n).map((row) => (
           <li key={row.query} className="flex items-center justify-between gap-3">
             <span className="min-w-0 truncate">{row.query}</span>
             <span className="tabular-nums text-muted-foreground">{row.runs}</span>
@@ -933,8 +978,9 @@ function TopQueriesWidget() {
 
 function QueryWordsWidget() {
   const { isNarrow } = useWidgetFit();
-  const rising = FANOUT_WORD_CHANGES.added;
-  const falling = FANOUT_WORD_CHANGES.dropped;
+  const words = useLive("searches")?.wordChanges ?? FANOUT_WORD_CHANGES;
+  const rising = words.added;
+  const falling = words.dropped;
   const n = useVisibleCount(28, 36, 2);
 
   return (
@@ -970,6 +1016,8 @@ function QueryWordsWidget() {
 function SeoWidget() {
   const { density, isShort } = useWidgetFit();
   const hideAxis = density === "xs" || isShort;
+  const live = useLive("seo");
+  const SEO_SUMMARY = live?.summary ?? SAMPLE_SEO_SUMMARY;
 
   return (
     <FitPanel
@@ -994,7 +1042,7 @@ function SeoWidget() {
         </div>
         <WidgetChartSlot>
           <ChartContainer config={seoChartConfig} className="aspect-auto! h-full w-full min-h-0 min-w-0">
-            <AreaChart data={SEO_TRAFFIC_SERIES} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
+            <AreaChart data={live?.traffic ?? SEO_TRAFFIC_SERIES} margin={{ top: 4, right: 4, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} hide={hideAxis} />
               <ChartTooltip content={<ChartTooltipContent />} />
@@ -1031,7 +1079,7 @@ function SeoDevicesWidget() {
     <FitPanel className="h-full">
       <WidgetChartSlot>
         <ChartContainer config={deviceConfig} className="aspect-auto! h-full w-full min-h-0 min-w-0">
-          <BarChart data={SEO_DEVICES} layout="vertical" margin={{ left: 4, right: 8 }}>
+          <BarChart data={useLive("seo")?.devices ?? SEO_DEVICES} layout="vertical" margin={{ left: 4, right: 8 }}>
             <CartesianGrid horizontal={false} />
             <XAxis type="number" hide />
             <YAxis type="category" dataKey="device" width={yWidth} tickLine={false} axisLine={false} />
@@ -1049,7 +1097,7 @@ function SeoCountriesWidget() {
   return (
     <FitPanel className="h-full">
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {SEO_COUNTRIES.slice(0, n).map((row) => (
+        {(useLive("seo")?.countries ?? SEO_COUNTRIES).slice(0, n).map((row) => (
           <li key={row.country} className="flex items-center justify-between gap-3">
             <span className="truncate">{row.country}</span>
             <span className="tabular-nums text-muted-foreground">{row.clicks.toLocaleString()}</span>
@@ -1072,7 +1120,7 @@ function KeywordsWidget() {
       }
     >
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {SEO_KEYWORDS.slice(0, n).map((row) => (
+        {(useLive("seo")?.keywords ?? SEO_KEYWORDS).slice(0, n).map((row) => (
           <li key={row.keyword} className="flex items-center justify-between gap-3">
             <span className="min-w-0 truncate">{row.keyword}</span>
             <span className="tabular-nums text-muted-foreground">#{row.position.toFixed(1)}</span>
@@ -1095,7 +1143,7 @@ function PagesWidget() {
       }
     >
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {SEO_PAGES.slice(0, n).map((row) => (
+        {(useLive("seo")?.pages ?? SEO_PAGES).slice(0, n).map((row) => (
           <li key={row.path} className="flex items-center justify-between gap-3">
             <span className="min-w-0 truncate font-mono text-xs">{row.path}</span>
             <span className="tabular-nums text-muted-foreground">{row.clicks.toLocaleString()}</span>
@@ -1118,7 +1166,7 @@ function TechnicalWidget() {
       }
     >
       <ul className="flex h-full min-h-0 flex-col gap-1.5 text-sm">
-        {SEO_TECHNICAL.slice(0, n).map((row) => (
+        {(useLive("seo")?.technical ?? SEO_TECHNICAL).slice(0, n).map((row) => (
           <li key={row.id} className="rounded-lg border border-border p-2">
             <p className="truncate font-medium">{row.title}</p>
             <p className="mt-0.5 line-clamp-2 text-xs capitalize text-muted-foreground">{row.severity}</p>
@@ -1131,6 +1179,8 @@ function TechnicalWidget() {
 
 function BacklinksWidget() {
   const n = useVisibleCount(28, 36, 3);
+  const live = useLive("seo");
+  const SEO_SUMMARY = live?.summary ?? SAMPLE_SEO_SUMMARY;
   return (
     <FitPanel
       className="h-full"
@@ -1144,7 +1194,7 @@ function BacklinksWidget() {
         {SEO_SUMMARY.referringDomains} domains · {SEO_SUMMARY.backlinks.toLocaleString()} links
       </p>
       <ul className="flex min-h-0 flex-1 flex-col gap-1.5 text-sm">
-        {SEO_BACKLINKS.slice(0, n).map((row) => (
+        {(live?.backlinks ?? SEO_BACKLINKS).slice(0, n).map((row) => (
           <li key={row.domain} className="flex items-center justify-between gap-3">
             <span className="truncate">{row.domain}</span>
             <span className="tabular-nums text-muted-foreground">{row.links}</span>
@@ -1160,7 +1210,7 @@ function CrossWidget() {
   return (
     <FitPanel className="h-full">
       <div className="flex h-full min-h-0 flex-col gap-1.5">
-        {CROSS_CHANNEL.slice(0, n).map((item) => (
+        {(useLive("seo")?.crossChannel ?? CROSS_CHANNEL).slice(0, n).map((item) => (
           <div key={item.title} className="rounded-lg border border-border p-2">
             <h3 className="truncate text-sm font-semibold">{item.title}</h3>
             <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.detail}</p>
