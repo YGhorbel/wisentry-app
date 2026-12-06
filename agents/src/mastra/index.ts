@@ -143,7 +143,7 @@ const reportRoutes = createRealReportRoutes({ pool, internalToken: config.intern
 
 // The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
 // C4: the inbox is mounted also with the insight modes off, since a class change (POST /projects/class) waits for its approval there.
-const classChangeDeps: ClassChangeDeps = { projects: projectStore, inbox: inboxStore, onboardingActive: classGate.onboardingActive, clock: () => new Date() };
+const classChangeDeps: ClassChangeDeps = { projects: projectStore, inbox: inboxStore, briefs: pgBriefStore(pool), onboardingActive: classGate.onboardingActive, clock: () => new Date() };
 const inboxRoutes = [
   ...createInboxRoutes({
     internalToken: config.internalToken,

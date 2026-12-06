@@ -18,6 +18,8 @@ export type Prepared = { kind: "duplicate"; runId: string; status: string } | { 
  */
 export async function prepareRun(deps: ListenerDeps, projectId: string, wfRunId?: string): Promise<Prepared> {
   // C3: the class is read before the claim, so a failed read claims nothing and runs nothing (fail closed, never the full source list).
+  // C5: a Listener run has no approval to wait on, so it never resumes: it reads the class as it is now (no pack ref), and a class change
+  // applies from the next run.
   const rc = deps.classes ? await deps.classes(projectId, deps.runType ?? "internal_test") : undefined;
   const now = deps.clock();
   const maxAge = deps.maxAgeDays ?? DEFAULT_MAX_AGE_DAYS;

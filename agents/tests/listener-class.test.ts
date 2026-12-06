@@ -55,6 +55,25 @@ describe("Listener class filter", () => {
     expect(r.run).toMatchObject({ status: "cancelled", stopReason: "not_in_pack" });
   });
 
+  it("C5: each run reads the class as it is at start, with no stored pack ref, so a class change applies from the next run", async () => {
+    const projectId = `test-listener-class-${rid()}`;
+    const forum = as("linkup:forum"); const spy = vi.spyOn(forum, "search");
+    const map: Record<string, BusinessClass | null> = { [projectId]: "b2c" };
+    const inner = createRunClassResolver({ projects: classReader(map), entries: registry, packs: NARROW_PACKS });
+    const calls: unknown[][] = [];
+    const classes: typeof inner = (...a) => { calls.push(a); return inner(...a); };
+    const first = await runListener(makeDeps({ adapters: [forum], classes }).deps, projectId);
+    expect(first.kind).toBe("finished");
+    const searched = spy.mock.calls.length;
+    expect(searched).toBeGreaterThan(0);
+    map[projectId] = "b2b"; // the change is approved between two runs
+    const second = await runListener(makeDeps({ adapters: [forum], classes }).deps, projectId);
+    if (second.kind !== "finished") throw new Error("expected a finished run");
+    expect(spy.mock.calls.length).toBe(searched); // b2b leaves the forum out: no new search
+    expect(second.run).toMatchObject({ stopReason: "not_in_pack" });
+    expect(calls).toEqual([[projectId, "internal_test"], [projectId, "internal_test"]]); // one read per run, never a pack ref to resume under
+  });
+
   it("a class read that fails rejects the run before it is claimed (fail closed)", async () => {
     const classes = async () => { throw new Error("db down"); };
     const d = makeDeps({ classes });

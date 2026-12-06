@@ -6,9 +6,11 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { SAMPLE_RUNS, type AskBody, type PanelItem, type PlaygroundMessage, type PlaygroundView as Playground } from "@/lib/studio";
+import { allowedSet, allowsWidget } from "@/lib/studio/classes";
 import { closest, matchIntent } from "@/lib/studio/intents";
 import { partialAnswer } from "@/lib/studio/partial";
 import { AnswerState, answerKindFor, type AnswerKind, type PartialProps } from "./AnswerStates";
+import { useClassView } from "./class-view";
 import { askStudio, replyFor } from "./ask-client";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
@@ -39,6 +41,7 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
   const sentFirst = useRef(false);
   const seq = useRef(0);
   const mobile = useIsMobile();
+  const view = useClassView(); // C5: null until the class view loads, and then nothing is filtered
   const item = items.find((p) => p.id === openId) ?? null;
   const open = Boolean(item || pending);
   // No run record is linked to a message yet (ST4): the sample playground shows one illustrative footer.
@@ -64,9 +67,12 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
 
   const ask = async (body: AskBody, text: string) => {
     lastAsk.current = { body, text };
-    const near = closest(text, 3);
+    const near = closest(text, 3, allowedSet(view));
     const turn = ++seq.current;
     setOpenId(null);
+    // C5: a question for a widget the project's class hides is answered here, with no ask call.
+    const matched = matchIntent(text);
+    if (matched && !allowsWidget(view, matched.widgetId)) return setPending({ kind: "not_in_class", closest: near });
     setPending({ kind: "loading", closest: near });
     const outcome = await askStudio(body);
     if (turn !== seq.current) return;
@@ -76,6 +82,7 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
     }
     const drawn = drawable(outcome.asked);
     if (!drawn) return setPending({ kind: answerKindFor(outcome.asked.part.output), closest: near });
+    if (!allowsWidget(view, drawn.widgetId)) return setPending({ kind: "not_in_class", closest: near });
     const panelItemId = `${drawn.id}_${turn}`;
     const now = new Date().toISOString();
     setItems((prev) => [...prev, { ...drawn, id: panelItemId }]);
