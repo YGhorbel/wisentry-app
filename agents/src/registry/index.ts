@@ -81,13 +81,17 @@ function sources(feeds: FeedEntry[]): RegistryEntry[] {
 }
 
 // ---- Answer engines (visibility/targets.ts) ----
-const ENGINE_META: Record<string, Meta & { name?: string }> = {
+const ENGINE_META: Record<string, Meta & { name?: string; description?: string }> = {
   stub: { name: "Stub engine (dev)", risk: [], envNames: [], hosts: [], termsCheckedOn: "2026-11-18", note: "fixed fake answers, dev runs only; no outside service (checked when H6 was built)" },
   openai: { risk: ["read_untrusted_text", "paid_call"], envNames: ["OPENAI_API_KEY", "VIS_MODEL_OPENAI", "VIS_PRICE_OPENAI_USD", "VIS_WORST_OPENAI_USD"], hosts: ["api.openai.com"], note: PRELAUNCH },
   anthropic: { risk: ["read_untrusted_text", "paid_call"], envNames: ["ANTHROPIC_API_KEY", "VIS_MODEL_ANTHROPIC", "VIS_PRICE_ANTHROPIC_USD", "VIS_WORST_ANTHROPIC_USD"], hosts: ["api.anthropic.com"], note: PRELAUNCH },
   gemini: { risk: ["read_untrusted_text", "paid_call"], envNames: ["GOOGLE_GENERATIVE_AI_API_KEY", "VIS_MODEL_GEMINI", "VIS_PRICE_GEMINI_USD", "VIS_WORST_GEMINI_USD"], hosts: ["generativelanguage.googleapis.com"],
     note: "blocked: Grounding with Google Search terms forbid caching or analysing grounded results (#170, read 2026-11-18)" },
   perplexity: { risk: ["read_untrusted_text", "paid_call"], envNames: ["PERPLEXITY_API_KEY", "VIS_MODEL_PERPLEXITY", "VIS_PRICE_PERPLEXITY_USD", "VIS_WORST_PERPLEXITY_USD"], hosts: ["api.perplexity.ai"], note: PRELAUNCH },
+  "gemini-ungrounded": { name: "Gemini (test engine, no web search)", description: "Asks Gemini the project's prompts without web search and reads the answer only; it returns no sources.",
+    risk: ["read_untrusted_text"], hosts: ["generativelanguage.googleapis.com"],
+    envNames: ["GOOGLE_GENERATIVE_AI_API_KEY", "VIS_MODEL_GEMINI_UNGROUNDED", "VIS_PRICE_GEMINI_UNGROUNDED_USD", "VIS_WORST_GEMINI_UNGROUNDED_USD", "DEPLOY_ENV", "FREE_MODE_ALLOW_TRAINING_PROVIDERS"],
+    note: "Gemini free tier, no Google Search grounding, no citations; the free tier trains on prompts, so DEPLOY_ENV=development with the training opt-in only (#136, #170)" },
   "ai-overview-scrape": { risk: ["read_public", "read_untrusted_text"], envNames: [], hosts: ["google.com"], note: "scraping vendor, never asked until a terms check" },
   "chatgpt-ui-scrape": { risk: ["read_public", "read_untrusted_text"], envNames: [], hosts: ["chatgpt.com"], note: "scraping, never asked until a terms check" },
 };
@@ -102,10 +106,10 @@ function engines(): RegistryEntry[] {
   return targets.flatMap((t) => {
     const m = ENGINE_META[t.id];
     if (!m) return []; // undeclared: tests/registry-coverage.test.ts names it
-    const { name, ...meta } = m;
+    const { name, description, ...meta } = m;
     const label = findEngine(t.engineId)?.label ?? t.engineId;
     return [entry({ id: t.id, kind: "answer_engine", name: name ?? `${label} (${t.surface === "api" ? "official API" : "scraped"})`,
-      description: `Asks ${label} the project's prompts and reads the answer and its citations.`, terms: t.terms, ...meta,
+      description: description ?? `Asks ${label} the project's prompts and reads the answer and its citations.`, terms: t.terms, ...meta,
       price: t.price, freshness: t.cadence, runTypes: [...runsOf(t, meta.risk)], enabled: isOn(t.id) })];
   });
 }

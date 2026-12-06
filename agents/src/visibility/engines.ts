@@ -7,6 +7,7 @@ export const ENGINES: readonly EngineDef[] = [
   { id: "claude", label: "Claude", terms: "needs_review" },
   { id: "gemini", label: "Gemini", terms: "blocked" }, // H34a: grounding terms forbid caching or analysing grounded results (#170)
   { id: "perplexity", label: "Perplexity", terms: "needs_review" },
+  { id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only" }, // free tier, no grounding, no citations; internal tests only
   { id: "google-ai-overview", label: "AI Overviews", terms: "blocked" }, // scraping vendors: terms check pending
 ];
 
