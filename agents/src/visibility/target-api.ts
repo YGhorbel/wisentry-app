@@ -1,4 +1,4 @@
-import { trainingFlagOn } from "../free-models";
+import { isAllowedFreeModel, trainingFlagOn } from "../free-models";
 import type { Terms } from "./engines";
 import { hostFrom } from "./names";
 import { TargetError, type AnswerTarget, type AskOpts, type AskResult } from "./targets";
@@ -106,18 +106,30 @@ function perplexityBody(model: string, input: string): Record<string, unknown> {
  * with an advisor first); Gemini is blocked, because the Grounding with Google Search terms forbid caching or analysing grounded results (#170).
  */
 type Env = Record<string, string | undefined>;
-type Spec = { key: string; id: string; engineId: string; envKey: string; envModel: string; terms: Terms; allowed?: (env: Env) => boolean };
+/** `refusal` names the first failed part of an extra gate (a reason id, never a value); null when the gate holds. */
+type Spec = { key: string; id: string; engineId: string; envKey: string; envModel: string; terms: Terms; refusal?: (env: Env) => string | null };
 /**
  * gemini-ungrounded (brief 2026-11-19): a test engine on the Gemini free tier with no Google Search grounding, so the grounding terms do not apply
  * and no citations come back. The free tier trains on prompts (#136), so it is configured only with DEPLOY_ENV=development and the training opt-in.
+ * Its default price is $0, so the model must be on the free Gemini allowlist (free-models.ts, bare id): any other id is refused (PR #230 QA).
  */
-const devTrainingOptIn = (env: Env): boolean => env.DEPLOY_ENV?.trim() === "development" && trainingFlagOn(env);
+export function ungroundedRefusal(env: Env): string | null {
+  if (env.DEPLOY_ENV?.trim() !== "development") return "deploy_env";
+  if (!trainingFlagOn(env)) return "training_opt_in";
+  if (!env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()) return "key";
+  const model = env.VIS_MODEL_GEMINI_UNGROUNDED?.trim() ?? "";
+  if (!model) return "model";
+  return isAllowedFreeModel(`google/${model}`) ? null : "model_not_free";
+}
+/** Names only: the target, the reason id and, for a bad model, the setting's name. Never its value or the key. */
+const logNotConfigured = (target: string, reason: string, setting?: string): void =>
+  console.warn(JSON.stringify({ event: "vis_engine_not_configured", target, reason, ...(setting ? { setting } : {}) }));
 const SPECS: Spec[] = [
   { key: "OPENAI", id: "openai", engineId: "chatgpt", envKey: "OPENAI_API_KEY", envModel: "VIS_MODEL_OPENAI", terms: "internal_test_only" },
   { key: "ANTHROPIC", id: "anthropic", engineId: "claude", envKey: "ANTHROPIC_API_KEY", envModel: "VIS_MODEL_ANTHROPIC", terms: "internal_test_only" },
   { key: "GEMINI", id: "gemini", engineId: "gemini", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI", terms: "blocked" },
   { key: "PERPLEXITY", id: "perplexity", engineId: "perplexity", envKey: "PERPLEXITY_API_KEY", envModel: "VIS_MODEL_PERPLEXITY", terms: "internal_test_only" },
-  { key: "GEMINI_UNGROUNDED", id: "gemini-ungrounded", engineId: "gemini-ungrounded", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI_UNGROUNDED", terms: "internal_test_only", allowed: devTrainingOptIn },
+  { key: "GEMINI_UNGROUNDED", id: "gemini-ungrounded", engineId: "gemini-ungrounded", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI_UNGROUNDED", terms: "internal_test_only", refusal: ungroundedRefusal },
 ];
 
 export function buildApiTargets(env: Env, fetchFn: typeof fetch): AnswerTarget[] {
@@ -126,9 +138,17 @@ export function buildApiTargets(env: Env, fetchFn: typeof fetch): AnswerTarget[]
     const model = env[s.envModel]?.trim() ?? "";
     const typicalUsd = num(env[`VIS_PRICE_${s.key}_USD`]) ?? DEFAULTS[s.key].typical;
     const worstUsd = Math.max(typicalUsd, num(env[`VIS_WORST_${s.key}_USD`]) ?? DEFAULTS[s.key].worst);
-    const call = (prompt: { text: string }, opts: AskOpts): Promise<Omit<AskResult, "costUsd">> => ask[s.key](fetchFn, key, model, prompt.text, opts);
+    const refused = s.refusal?.(env) ?? null;
+    if (refused === "model_not_free") logNotConfigured(s.id, refused, s.envModel);
+    const call = (prompt: { text: string }, opts: AskOpts): Promise<Omit<AskResult, "costUsd">> => {
+      if (!s.refusal) return ask[s.key](fetchFn, key, model, prompt.text, opts);
+      // A gated target re-checks its gate on every call, then uses the key and model it just checked, never the ones read at boot.
+      const why = s.refusal(env);
+      if (why) { logNotConfigured(s.id, why); return Promise.reject(new TargetError("engine_error")); }
+      return ask[s.key](fetchFn, env[s.envKey]?.trim() ?? "", env[s.envModel]?.trim() ?? "", prompt.text, opts);
+    };
     return {
-      id: s.id, engineId: s.engineId, surface: "api" as const, terms: s.terms, price: { typicalUsd, worstUsd }, cadence: "weekly" as const, configured: key !== "" && model !== "" && (s.allowed?.(env) ?? true),
+      id: s.id, engineId: s.engineId, surface: "api" as const, terms: s.terms, price: { typicalUsd, worstUsd }, cadence: "weekly" as const, configured: key !== "" && model !== "" && refused === null,
       async ask(prompt, _ctx, opts) {
         const r = await call(prompt, opts);
         return { ...r, text: r.text.trim().slice(0, MAX_TEXT), costUsd: typicalUsd };
