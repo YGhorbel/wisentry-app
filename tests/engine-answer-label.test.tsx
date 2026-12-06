@@ -161,7 +161,7 @@ describe("no render path can skip the label", () => {
       const src = readFileSync(f, "utf8");
       return src.includes("CITATION_URLS") && /\.url\b/.test(src);
     });
-    expect(users).toContain(join("src", "components", "dashboard", "board-widgets.tsx"));
+    expect(users).toContain(join("src", "components", "dashboard", "board-widgets-sources.tsx"));
     for (const f of users) {
       expect(readFileSync(f, "utf8"), f).toMatch(/import \{[^}]*\bExternalLink\b[^}]*\} from "\.\/engine-answer"/);
     }

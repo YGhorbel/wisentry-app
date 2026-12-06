@@ -75,6 +75,7 @@ const LIVE_NEEDS: Record<WidgetId, Need> = {
   cross: need("seo", (d) => d.crossChannel.length > 0),
   emerging: null,
   "competitor-changes": null,
+  "won-lost": null,
   "persona-cards": null,
 };
 
