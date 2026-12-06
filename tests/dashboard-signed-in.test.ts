@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
@@ -22,6 +22,9 @@ const noSignin = { ...LIVE, AUTH_SESSION_SECRET: undefined };
 const A = "u_AAAAAAAAAAAAAAAAAAAAAA", B = "u_BBBBBBBBBBBBBBBBBBBBBB";
 const cookieFor = async (u: string) => `${SESSION_COOKIE}=${await signSession(u, SECRET)}`;
 const page = (path: string, cookie?: string) => new Request(`${SITE}${path}`, { headers: cookie ? { cookie } : {} });
+// D3b: a magic-link session also asks the agents server (POST /auth/session) that the founder's project still exists; here it always does.
+beforeEach(() => { vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request) => String(url).endsWith("/auth/session") ? Response.json({ active: true }) : new Response(null, { status: 404 }))); });
+afterEach(() => vi.unstubAllGlobals());
 
 describe("resolveSession on the signed-in session (A2)", () => {
   it("returns the cookie user's proj-<userId> in live mode", async () => {
