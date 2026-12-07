@@ -80,3 +80,59 @@ describe("GET /projects/first-run", () => {
     warn.mockRestore();
   });
 });
+
+describe("POST /projects/first-run/class", () => {
+  type Confirm = NonNullable<Parameters<typeof createFirstRunRoutes>[0]["confirmClass"]>;
+  function post(confirmClass: Confirm | undefined, body: unknown, headers: Record<string, string> = good) {
+    const { fr } = setup();
+    const routes = createFirstRunRoutes({ firstRun: fr, internalToken: token, confirmClass }) as unknown as Route[];
+    const h = new Headers(headers);
+    const c = { req: { header: (n: string) => h.get(n) ?? undefined, url: "http://agents/projects/first-run/class", json: async () => body }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) };
+    const route = routes.find((r) => r.method === "POST" && r.path === "/projects/first-run/class");
+    return route ? route.handler(c).then(async (res) => ({ status: res.status, body: (await res.json()) as any })) : Promise.resolve(undefined);
+  }
+
+  it("confirms the caller's project with the picked class and returns the outcome and the view", async () => {
+    const view = { status: "running" as const, steps: {}, startedAt: "2026-11-19T09:00:00.000Z", packRef: "b2b@1" };
+    const confirm = vi.fn<Confirm>(async () => ({ ok: true, outcome: "started", view }));
+    expect(await post(confirm, { class: "b2b" })).toEqual({ status: 200, body: { outcome: "started", view } });
+    expect(confirm).toHaveBeenCalledWith("proj-a", "b2b");
+  });
+
+  it("answers 202 when the change waits for approval in the inbox", async () => {
+    expect(await post(async () => ({ ok: true, outcome: "change_requested" }), { class: "b2c" })).toEqual({ status: 202, body: { outcome: "change_requested" } });
+  });
+
+  it("answers 409 with the refusal code", async () => {
+    for (const error of ["onboarding", "busy", "not_allowed", "daily_limit"] as const) {
+      expect(await post(async () => ({ ok: false, error }), { class: "b2c" })).toEqual({ status: 409, body: { error } });
+    }
+  });
+
+  it("checks the body with zod: an unknown class, extra keys or no body are 400 and nothing is called", async () => {
+    const confirm = vi.fn<Confirm>();
+    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, null, "b2c", { class: ["b2c"] }]) {
+      expect(await post(confirm, bad)).toEqual({ status: 400, body: { error: "invalid_request" } });
+    }
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("no identity is 403 and nothing is called", async () => {
+    const confirm = vi.fn<Confirm>();
+    expect((await post(confirm, { class: "b2c" }, { ...good, authorization: "Bearer wrong" }))?.status).toBe(403);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("a throw or a view that fails the schema is 503 without detail", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await post(async () => { throw new Error("db down jo@acme.io"); }, { class: "b2c" })).toEqual({ status: 503, body: { error: "Unavailable" } });
+    expect(await post(async () => ({ ok: true, outcome: "started", view: { status: "done", packRef: "b2b@1 <b>" } as never }), { class: "b2c" })).toEqual({ status: 503, body: { error: "Unavailable" } });
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/acme/);
+    warn.mockRestore();
+  });
+
+  it("is mounted only when the confirm is wired, and it is a run-starting route (consent)", async () => {
+    expect(await post(undefined, { class: "b2c" })).toBeUndefined();
+    expect(START_ROUTES.some((r) => r.method === "POST" && r.path.test("/projects/first-run/class"))).toBe(true);
+  });
+});

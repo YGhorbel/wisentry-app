@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { FIRST_RUN_STEP_NAMES, FirstRunViewSchema, packClassOf, type FirstRunStep, type FirstRunView } from "@/lib/first-run-view";
+import { useEffect, useRef, useState } from "react";
+import {
+  FIRST_RUN_CLASSES, FIRST_RUN_STEP_NAMES, FirstRunClassRefusalSchema, FirstRunClassResultSchema, FirstRunViewSchema, packClassOf,
+  type FirstRunPackClass, type FirstRunStep, type FirstRunView,
+} from "@/lib/first-run-view";
+import { ChipRow } from "./ChipRow";
 import { COPY } from "./copy";
+import type { Chip } from "./types";
 
 /** Poll pace and cap: a crawl can take a few minutes; after the cap the panel asks for a reload instead of polling on. */
 export const FIRST_RUN_POLL_MS = 4000;
@@ -16,13 +21,57 @@ const stepText = (s: FirstRunStep | undefined) => {
   return (s.code && COPY.firstRun.codes[s.code]) || COPY.firstRun.states[s.state];
 };
 
+// The Guide's class buttons (same ids and labels as agents/src/onboarding/chips.ts), in a fixed order.
+const CLASS_CHIPS: Chip[] = FIRST_RUN_CLASSES.map((c) => ({ id: `class-${c}`, label: COPY.firstRun.packs[c], send: { action: "confirm_class", class: c } }));
+const classOf = (c: Chip): FirstRunPackClass | null => ("action" in c.send && c.send.action === "confirm_class" ? c.send.class : null);
+
 /**
  * The first run's status after the Brief is saved (A3). It reads GET /api/projects/first-run, polls while the run is
  * not started or running, and stops on done, failed, no_class (no class to run under), a 404 (first run not available here), an error or
  * the cap. Only fixed copy is shown: the body is checked against the strict schema, step codes and the pack's class map to COPY.
+ * On no_class it shows the Guide's class buttons (A3 x C4): a pick posts {class} to /api/projects/first-run/class; a started run is
+ * shown and polled again, a class change that waits for approval says so, and a refusal or an error shows a fixed line.
  */
 export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [state, setState] = useState<State>({ kind: "loading" });
+  // Bumped after a confirm starts the run, so the polling effect starts again.
+  const [round, setRound] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [changeRequested, setChangeRequested] = useState(false);
+  const inFlight = useRef(false);
+
+  const confirmClass = async (cls: FirstRunPackClass) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setSaving(true);
+    setNote(null);
+    let line: string | null = COPY.firstRun.classRetry;
+    try {
+      const res = await (fetchFn ?? fetch)("/api/projects/first-run/class", {
+        method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ class: cls }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok) {
+        const r = FirstRunClassResultSchema.safeParse(body);
+        const out = r.success ? r.data : null;
+        if (out?.outcome === "change_requested") { setChangeRequested(true); line = null; }
+        else if (out && "view" in out && out.outcome !== "no_class" && out.view.code !== "no_class") {
+          setState({ kind: "view", view: out.view, capped: false });
+          setRound((n) => n + 1);
+          line = null;
+        }
+      } else if (res.status === 409 || res.status === 403) {
+        const r = FirstRunClassRefusalSchema.safeParse(body);
+        if (r.success) line = COPY.firstRun.classRefusals[r.data.error];
+      }
+    } catch {
+      // the retry line stays
+    }
+    inFlight.current = false;
+    setNote(line);
+    setSaving(false);
+  };
 
   useEffect(() => {
     let stopped = false;
@@ -51,13 +100,21 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
     };
     void poll();
     return () => { stopped = true; if (timer) clearTimeout(timer); };
-  }, [fetchFn]);
+  }, [fetchFn, round]);
 
   if (state.kind === "hidden") return null;
   if (state.kind === "loading") return <p className="mt-2 text-muted-foreground">{COPY.firstRun.notStarted}</p>;
   if (state.kind === "unavailable") return <p className="mt-2 text-muted-foreground">{COPY.firstRun.unavailable}</p>;
   const { view, capped } = state;
-  if (view.code === "no_class") return <p className="mt-2 font-medium text-foreground">{COPY.firstRun.noClass}</p>;
+  if (view.code === "no_class") {
+    return (
+      <div className="mt-2 flex flex-col gap-2">
+        <p className="font-medium text-foreground">{changeRequested ? COPY.firstRun.classChangeRequested : COPY.firstRun.noClass}</p>
+        {changeRequested ? null : <ChipRow chips={CLASS_CHIPS} disabled={saving} onPick={(c) => { const cls = classOf(c); if (cls) void confirmClass(cls); }} />}
+        <p role="status" className="text-muted-foreground empty:hidden">{note}</p>
+      </div>
+    );
+  }
   const headline = capped && view.status === "not_started" ? COPY.firstRun.slow : COPY.firstRun[view.status === "not_started" ? "notStarted" : view.status];
   return (
     <div className="mt-2 flex flex-col gap-2">
