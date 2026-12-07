@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { logFailure } from "../brief/log";
-import { CLASS_PACKS } from "../registry/classes";
+import { CLASS_PACKS, PACK_REF_RE } from "../registry/classes";
 import { RunClassError, type RunClass, type RunClassErrorCode, type RunClassResolver } from "../registry/classes/run-class";
 import type { BusinessClass, ClassPack, WorkflowId } from "../registry/classes/schema";
 import type { RegistryRunType } from "../registry/schema";
@@ -16,6 +16,7 @@ import type { GscRunResult } from "../seo/gsc/run";
  * A3 x C4: the run uses the class pack the founder confirmed in onboarding. The class is resolved once, before the claim, through the
  * same resolver every run path uses (classForRun); a class that cannot be read claims nothing, so no first run ever falls back to a
  * default pack. A step the pack leaves out is skipped as `not_in_pack` and its dependency is never called. The row keeps the pack ref.
+ * The status view returns that ref, and a kick that found no class reads as not_started with code `no_class`, so the page can say why.
  */
 export const FIRST_RUN_STEPS = ["seed", "crawl", "gsc"] as const;
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
@@ -29,7 +30,21 @@ export const FIRST_RUN_ENTRIES: Partial<Record<FirstRunStep, string>> = { gsc: "
 export const StepsSchema = z.object({ seed: StepStateSchema.optional(), crawl: StepStateSchema.optional(), gsc: StepStateSchema.optional() }).strict();
 
 export type FirstRunRow = { projectId: string; status: "running" | "done" | "failed"; steps: FirstRunSteps; startedAt: Date; finishedAt?: Date; packRef?: string };
-export type FirstRunView = { status: "not_started" | "running" | "done" | "failed"; steps?: FirstRunSteps; code?: "stale"; startedAt?: string; finishedAt?: string };
+/**
+ * What GET /projects/first-run returns, checked by the route before it leaves. `packRef` is the pack the run started under (0045); rows
+ * from before it have none. `code`: "stale" for a run that died mid-way, "no_class" for a kick that found no class and claimed nothing.
+ */
+export const FirstRunViewSchema = z.object({
+  status: z.enum(["not_started", "running", "done", "failed"]),
+  steps: StepsSchema.optional(),
+  code: z.enum(["stale", "no_class"]).optional(),
+  startedAt: z.string().max(40).optional(),
+  finishedAt: z.string().max(40).optional(),
+  packRef: z.string().regex(PACK_REF_RE).optional(),
+}).strict();
+export type FirstRunView = z.infer<typeof FirstRunViewSchema>;
+/** How many projects the no_class outcome is kept for, in process memory only (no table, so a restart forgets it). Oldest first out. */
+export const FIRST_RUN_NO_CLASS_MAX = 1000;
 
 export interface FirstRunStore {
   /** Inserts the running row. Returns false when the project already has one (any status): the caller then starts nothing. */
@@ -91,6 +106,13 @@ const gscStep = (r: GscRunResult): StepState => {
 export function createFirstRun(deps: FirstRunDeps) {
   const now = () => (deps.clock ?? (() => new Date()))();
   const staleMs = deps.staleAfterMs ?? 30 * 60_000;
+  // Projects whose last kick found no class. A Set keeps insertion order, so the first value is the oldest.
+  const noClass = new Set<string>();
+  const markNoClass = (projectId: string) => {
+    noClass.delete(projectId);
+    noClass.add(projectId);
+    if (noClass.size > FIRST_RUN_NO_CLASS_MAX) noClass.delete(noClass.values().next().value as string);
+  };
   const step = async (name: FirstRunStep, fn: () => Promise<StepState>): Promise<StepState> => {
     try { return await fn(); } catch (e) { logFailure(`firstRun.${name}`, e); return { state: "failed", code: "error" }; }
   };
@@ -115,16 +137,20 @@ export function createFirstRun(deps: FirstRunDeps) {
       let rc: RunClass;
       try { rc = await deps.classes(projectId, deps.runType ?? "dev"); } catch (e) {
         logFailure("firstRun.class", e);
+        markNoClass(projectId);
         return { status: "no_class", code: e instanceof RunClassError ? e.code : "error" };
       }
+      noClass.delete(projectId);
       if (!(await deps.store.claim(projectId, now(), rc.packRef))) return { status: "already" };
       const done = run(projectId, rc).catch((e) => { logFailure("firstRun.run", e); });
       return { status: "started", done };
     },
     async status(projectId: string): Promise<FirstRunView> {
       const row = await deps.store.get(projectId);
-      if (!row) return { status: "not_started" };
-      const view: FirstRunView = { status: row.status, steps: row.steps, startedAt: row.startedAt.toISOString(), ...(row.finishedAt ? { finishedAt: row.finishedAt.toISOString() } : {}) };
+      // A read only: it never resolves the class, since the resolver may backfill one (a write).
+      if (!row) return noClass.has(projectId) ? { status: "not_started", code: "no_class" } : { status: "not_started" };
+      const view: FirstRunView = { status: row.status, steps: row.steps, startedAt: row.startedAt.toISOString(), ...(row.finishedAt ? { finishedAt: row.finishedAt.toISOString() } : {}),
+        ...(row.packRef && PACK_REF_RE.test(row.packRef) ? { packRef: row.packRef } : {}) };
       if (row.status === "running" && now().getTime() - row.startedAt.getTime() > staleMs) return { ...view, status: "failed", code: "stale" };
       return view;
     },
