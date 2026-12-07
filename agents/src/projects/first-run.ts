@@ -17,7 +17,9 @@ import type { GscRunResult } from "../seo/gsc/run";
  * same resolver every run path uses (classForRun); a class that cannot be read claims nothing, so no first run ever falls back to a
  * default pack. A step the pack leaves out is skipped as `not_in_pack` and its dependency is never called. The row keeps the pack ref.
  * The status view returns that ref. A finalized project with no stored class and no run row reads as not_started with code `no_class`,
- * so the page can say why. It is derived from stored state on each read, never kept in memory, so it survives a restart.
+ * so the page can say why. It is derived from stored state on each read, never kept in memory, so it survives a restart. A finalized
+ * project with a stored class and no run row reads `class_set`: the class was saved but the kick claimed nothing (no project row, a
+ * database error), so polling cannot change the answer and the panel offers a retry through the confirm route.
  */
 export const FIRST_RUN_STEPS = ["seed", "crawl", "gsc"] as const;
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
@@ -34,12 +36,13 @@ export type FirstRunRow = { projectId: string; status: "running" | "done" | "fai
 /**
  * What GET /projects/first-run returns, checked by the route before it leaves. `packRef` is the pack the run started under (0045); rows
  * from before it have none. `code`: "stale" for a run that died mid-way, "no_class" for a finalized project with no stored class and no
- * run row (a kick found no class and claimed nothing, or never ran).
+ * run row (a kick found no class and claimed nothing, or never ran), "class_set" for a finalized project with a stored class and no run
+ * row (the class was saved but the run did not start).
  */
 export const FirstRunViewSchema = z.object({
   status: z.enum(["not_started", "running", "done", "failed"]),
   steps: StepsSchema.optional(),
-  code: z.enum(["stale", "no_class"]).optional(),
+  code: z.enum(["stale", "no_class", "class_set"]).optional(),
   startedAt: z.string().max(40).optional(),
   finishedAt: z.string().max(40).optional(),
   packRef: z.string().regex(PACK_REF_RE).optional(),
@@ -142,11 +145,12 @@ export function createFirstRun(deps: FirstRunDeps) {
     },
     async status(projectId: string): Promise<FirstRunView> {
       const row = await deps.store.get(projectId);
-      // A read only: it never resolves the class, since the resolver may backfill one (a write). No row, a finalized onboarding and no
-      // stored class mean no run can start until the founder confirms one (no_class), however long ago the kick was and in which process.
+      // A read only: it never resolves the class, since the resolver may backfill one (a write). No row and a finalized onboarding mean
+      // the kick claimed nothing, however long ago it was and in which process: with no stored class the founder must confirm one
+      // (no_class); with one the class was saved but the run did not start (class_set), and only a retry can start it.
       if (!row) {
-        const noClass = (await deps.onboardingFinalized(projectId)) && (await deps.projects.businessClass(projectId)) === null;
-        return noClass ? { status: "not_started", code: "no_class" } : { status: "not_started" };
+        if (!(await deps.onboardingFinalized(projectId))) return { status: "not_started" };
+        return { status: "not_started", code: (await deps.projects.businessClass(projectId)) === null ? "no_class" : "class_set" };
       }
       const view: FirstRunView = { status: row.status, steps: row.steps, startedAt: row.startedAt.toISOString(), ...(row.finishedAt ? { finishedAt: row.finishedAt.toISOString() } : {}),
         ...(row.packRef && PACK_REF_RE.test(row.packRef) ? { packRef: row.packRef } : {}) };

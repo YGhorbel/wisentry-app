@@ -23,7 +23,7 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/seo\/crawl$/ }, // a lease and live requests to the project's own site
   { method: "PUT", path: /^\/projects\/site$/ }, // writes the site settings; a property is checked against Google
   { method: "POST", path: /^\/projects\/class$/ }, // C4: opens a class change approval
-  { method: "POST", path: /^\/projects\/first-run\/class$/ }, // A3 x C4: sets the class and starts the first run
+  { method: "POST", path: /^\/projects\/first-run\/class$/ }, // A3 x C4: sets the class (or, on {retry: true}, keeps it) and starts the first run
   { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
 

@@ -125,10 +125,64 @@ describe("confirm the class from the first-run panel", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const s = await setup({ classes: async () => { throw new RunClassError("no_project"); } });
     const r = await s.confirm(P, "b2b");
-    // The pick was stored, so the view no longer reads no_class; the outcome says the run did not start.
-    expect(r).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started" } });
+    // The pick was stored, so the view no longer reads no_class: it reads class_set, the run did not start and the panel offers a retry.
+    expect(r).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started", code: "class_set" } });
     expect(await s.projects.businessClass(P)).toBe("b2b");
     expect(await s.store.get(P)).toBeUndefined();
+    warn.mockRestore();
+  });
+});
+
+/** A class saved after onboarding whose run did not start (the kick failed after setClass): the status reads class_set. */
+async function stoppedOnClassSet() {
+  const s = await setup();
+  await s.projects.setClass(P, "b2b", T0);
+  expect(await s.firstRun.status(P)).toEqual({ status: "not_started", code: "class_set" });
+  return s;
+}
+
+describe("retry a first run whose class is saved (class_set)", () => {
+  it("a retry kicks the run under the stored class and writes no class", async () => {
+    const s = await stoppedOnClassSet();
+    const r = await s.confirm(P);
+    expect(r).toMatchObject({ ok: true, outcome: "started" });
+    expect((await s.store.get(P))?.packRef).toBe("b2b@1");
+    expect(await s.projects.classEvents(P)).toHaveLength(1); // only the original confirm
+    expect(await s.inbox.list(P)).toEqual([]); // never a class change request
+    expect(r.ok && "view" in r ? r.view.code : "x").toBeUndefined(); // class_set is gone
+  });
+
+  it("a second retry claims no second run", async () => {
+    const s = await stoppedOnClassSet();
+    await s.confirm(P);
+    expect(await s.confirm(P)).toMatchObject({ ok: true, outcome: "already" });
+    await vi.waitFor(async () => expect((await s.store.get(P))?.status).toBe("done"));
+    expect(s.calls.seed).toBe(1);
+  });
+
+  it("a retry with no stored class writes nothing, kicks nothing and returns the no_class view", async () => {
+    const s = await stoppedOnNoClass();
+    const kick = vi.spyOn(s.firstRun, "kick");
+    expect(await s.confirm(P)).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started", code: "no_class" } });
+    expect(kick).not.toHaveBeenCalled();
+    expect(await s.projects.businessClass(P)).toBeNull();
+  });
+
+  it("a retry keeps the same refusals: onboarding open, then no consent", async () => {
+    const open = await setup({ finalized: false });
+    await open.projects.setClass(P, "b2c", T0);
+    expect(await open.confirm(P)).toEqual({ ok: false, error: "onboarding" });
+    const s = await setup({ allowed: false });
+    await s.projects.setClass(P, "b2c", T0);
+    expect(await s.confirm(P)).toEqual({ ok: false, error: "not_allowed" });
+    expect(await s.store.get(P)).toBeUndefined();
+  });
+
+  it("a retry whose kick still cannot read the class answers no_class with the class_set view", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = await setup({ classes: async () => { throw new RunClassError("no_project"); } });
+    await s.projects.setClass(P, "b2b", T0);
+    expect(await s.confirm(P)).toEqual({ ok: true, outcome: "no_class", view: { status: "not_started", code: "class_set" } });
     warn.mockRestore();
   });
 });

@@ -12,7 +12,8 @@ const PACK_REF_RE = /^(b2c|b2b|b2b2c)@[1-9][0-9]{0,5}$/;
 export const FirstRunViewSchema = z.object({
   status: z.enum(["not_started", "running", "done", "failed"]),
   steps: z.object({ seed: Step.optional(), crawl: Step.optional(), gsc: Step.optional() }).strict().optional(),
-  code: z.enum(["stale", "no_class"]).optional(),
+  /** stale: a run that stopped; no_class: no business class yet; class_set: the class is saved but the run did not start (retry). */
+  code: z.enum(["stale", "no_class", "class_set"]).optional(),
   startedAt: z.string().max(40).optional(),
   finishedAt: z.string().max(40).optional(),
   packRef: z.string().regex(PACK_REF_RE).optional(),
@@ -25,7 +26,8 @@ export type FirstRunStep = z.infer<typeof Step>;
 
 /** A3 x C4: the class the founder picks on the first-run panel after onboarding (POST /api/projects/first-run/class). */
 export const FIRST_RUN_CLASSES = ["b2c", "b2b", "b2b2c"] as const;
-export const FirstRunClassBodySchema = z.object({ class: z.enum(FIRST_RUN_CLASSES) }).strict();
+/** {class} confirms a pick; {retry: true} starts a run whose class is already saved (class_set) and writes no class. */
+export const FirstRunClassBodySchema = z.union([z.object({ class: z.enum(FIRST_RUN_CLASSES) }).strict(), z.object({ retry: z.literal(true) }).strict()]);
 /** What the confirm returns: the kick's outcome and the next view, or a class change that waits for approval in the inbox. */
 export const FirstRunClassResultSchema = z.union([
   z.object({ outcome: z.enum(["started", "already", "no_class"]), view: FirstRunViewSchema }).strict(),

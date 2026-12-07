@@ -1,16 +1,16 @@
 // A3: GET /projects/first-run, the status the onboarding panel polls. A read: no consent, no side effect.
 import { describe, expect, it, vi } from "vitest";
 import { START_ROUTES } from "../src/projects/access";
-import { createFirstRun, memoryFirstRunStore } from "../src/projects/first-run";
+import { createFirstRun, memoryFirstRunStore, type FirstRunDeps } from "../src/projects/first-run";
 import { createFirstRunRoutes } from "../src/projects/first-run-routes";
 
 const token = "t".repeat(32);
 const good = { authorization: `Bearer ${token}`, "x-wisentry-user": "alice", "x-wisentry-project": "proj-a" };
 type Route = { path: string; method: string; handler: (c: unknown) => Promise<Response> };
 
-function setup(over: { status?: () => Promise<never> } = {}) {
+function setup(over: { status?: () => Promise<never>; deps?: Partial<FirstRunDeps> } = {}) {
   const store = memoryFirstRunStore();
-  const fr = createFirstRun({ store, allowed: async () => true, classes: async () => ({ cls: "b2c", packRef: "b2c@1", allowed: new Set(["gsc"]) }), projects: { businessClass: async () => "b2c" }, onboardingFinalized: async () => true, seed: async () => "done", crawl: async () => ({ status: "no_site" }), gscProperty: async () => undefined, pullGsc: async () => ({ status: "busy" }) });
+  const fr = createFirstRun({ store, allowed: async () => true, classes: async () => ({ cls: "b2c", packRef: "b2c@1", allowed: new Set(["gsc"]) }), projects: { businessClass: async () => "b2c" }, onboardingFinalized: async () => true, seed: async () => "done", crawl: async () => ({ status: "no_site" }), gscProperty: async () => undefined, pullGsc: async () => ({ status: "busy" }), ...over.deps });
   const svc = over.status ? { ...fr, status: over.status } : fr;
   const routes = createFirstRunRoutes({ firstRun: svc, internalToken: token }) as unknown as Route[];
   const call = async (headers: Record<string, string> = good) => {
@@ -24,7 +24,7 @@ function setup(over: { status?: () => Promise<never> } = {}) {
 
 describe("GET /projects/first-run", () => {
   it("reads not_started, then the finished steps", async () => {
-    const { fr, call } = setup();
+    const { fr, call } = setup({ deps: { onboardingFinalized: async () => false } });
     expect(await call()).toEqual({ status: 200, body: { status: "not_started" } });
     const k = await fr.kick("proj-a");
     if (k.status === "started") await k.done;
@@ -47,6 +47,22 @@ describe("GET /projects/first-run", () => {
     warn.mockRestore();
   });
 
+  it("returns class_set, read from stored state, when the class is saved but no run was claimed", async () => {
+    const { call } = setup();
+    expect(await call()).toEqual({ status: 200, body: { status: "not_started", code: "class_set" } });
+  });
+
+  it("a status read that throws (onboarding or the stored class) answers 503 without detail", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const boom = async () => { throw new Error("db down for jo@acme.io idea"); };
+    for (const deps of [{ onboardingFinalized: boom }, { projects: { businessClass: boom } }] as Partial<FirstRunDeps>[]) {
+      const { call } = setup({ deps });
+      expect(await call()).toEqual({ status: 503, body: { error: "Unavailable" } });
+    }
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/acme|idea/);
+    warn.mockRestore();
+  });
+
   it("a view that fails the schema answers 503 and never passes on", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (const bad of [{ status: "done", packRef: "b2b@1 <b>" }, { status: "done", steps: { seed: { state: "done", message: "jo@acme.io" } } }, { status: "odd" }]) {
@@ -60,7 +76,7 @@ describe("GET /projects/first-run", () => {
     const { fr, call } = setup();
     const k = await fr.kick("proj-a");
     if (k.status === "started") await k.done;
-    expect((await call({ ...good, "x-wisentry-project": "proj-b" })).body).toEqual({ status: "not_started" });
+    expect((await call({ ...good, "x-wisentry-project": "proj-b" })).body).toEqual({ status: "not_started", code: "class_set" });
     expect((await call({ ...good, authorization: "Bearer wrong" })).status).toBe(403);
   });
 
@@ -99,6 +115,12 @@ describe("POST /projects/first-run/class", () => {
     expect(confirm).toHaveBeenCalledWith("proj-a", "b2b");
   });
 
+  it("a retry body {retry: true} confirms the caller's project with no class, so the stored class is kept", async () => {
+    const confirm = vi.fn<Confirm>(async () => ({ ok: true, outcome: "already", view: { status: "running" } }));
+    expect(await post(confirm, { retry: true })).toEqual({ status: 200, body: { outcome: "already", view: { status: "running" } } });
+    expect(confirm).toHaveBeenCalledWith("proj-a", undefined);
+  });
+
   it("answers 202 when the change waits for approval in the inbox", async () => {
     expect(await post(async () => ({ ok: true, outcome: "change_requested" }), { class: "b2c" })).toEqual({ status: 202, body: { outcome: "change_requested" } });
   });
@@ -111,7 +133,7 @@ describe("POST /projects/first-run/class", () => {
 
   it("checks the body with zod: an unknown class, extra keys or no body are 400 and nothing is called", async () => {
     const confirm = vi.fn<Confirm>();
-    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, null, "b2c", { class: ["b2c"] }]) {
+    for (const bad of [{ class: "b2g" }, { class: "b2c", projectId: "proj-b" }, null, "b2c", { class: ["b2c"] }, {}, { retry: false }, { retry: "yes" }, { retry: true, class: "b2c" }]) {
       expect(await post(confirm, bad)).toEqual({ status: 400, body: { error: "invalid_request" } });
     }
     expect(confirm).not.toHaveBeenCalled();

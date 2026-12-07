@@ -6,6 +6,7 @@ import {
   FIRST_RUN_CLASSES, FIRST_RUN_STEP_NAMES, FirstRunClassRefusalSchema, FirstRunClassResultSchema, FirstRunViewSchema, packClassOf,
   type FirstRunPackClass, type FirstRunStep, type FirstRunView,
 } from "@/lib/first-run-view";
+import { Button } from "@/components/shadcn/button";
 import { ChipRow } from "./ChipRow";
 import { COPY } from "./copy";
 import type { Chip } from "./types";
@@ -15,6 +16,9 @@ export const FIRST_RUN_POLL_MS = 4000;
 export const FIRST_RUN_MAX_POLLS = 60;
 
 type State = { kind: "loading" } | { kind: "hidden" } | { kind: "unavailable" } | { kind: "view"; view: FirstRunView; capped: boolean };
+type ClassPost = { class: FirstRunPackClass } | { retry: true };
+/** Codes on which polling cannot change the answer: the panel waits for the founder instead. */
+const waitsForFounder = (v: FirstRunView) => v.code === "no_class" || v.code === "class_set";
 
 const stepText = (s: FirstRunStep | undefined) => {
   if (!s) return COPY.firstRun.working;
@@ -31,6 +35,8 @@ const classOf = (c: Chip): FirstRunPackClass | null => ("action" in c.send && c.
  * the cap. Only fixed copy is shown: the body is checked against the strict schema, step codes and the pack's class map to COPY.
  * On no_class it shows the Guide's class buttons (A3 x C4): a pick posts {class} to /api/projects/first-run/class; a started run is
  * shown and polled again, a class change that waits for approval says so, and a refusal or an error shows a fixed line.
+ * On class_set (the class is saved but the run did not start) it stops polling and shows one retry button, which posts {retry: true}
+ * to the same route: the stored class is kept and no class change can be filed. A pick that lands on class_set switches to that button.
  */
 export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -41,7 +47,7 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [changeRequested, setChangeRequested] = useState(false);
   const inFlight = useRef(false);
 
-  const confirmClass = async (cls: FirstRunPackClass) => {
+  const postClass = async (payload: ClassPost) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
@@ -49,17 +55,20 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
     let line: string | null = COPY.firstRun.classRetry;
     try {
       const res = await (fetchFn ?? fetch)("/api/projects/first-run/class", {
-        method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ class: cls }),
+        method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
       });
       const body = await res.json().catch(() => null);
       if (res.ok) {
         const r = FirstRunClassResultSchema.safeParse(body);
         const out = r.success ? r.data : null;
         if (out?.outcome === "change_requested") { setChangeRequested(true); line = null; }
-        else if (out && "view" in out && out.outcome !== "no_class" && out.view.code !== "no_class") {
+        else if (out && "view" in out && out.outcome !== "no_class" && !waitsForFounder(out.view)) {
           setState({ kind: "view", view: out.view, capped: false });
           setRound((n) => n + 1);
           line = null;
+        } else if (out && "view" in out && waitsForFounder(out.view)) {
+          // Still not started: show the matching state (class buttons or the retry button); the retry line stays.
+          setState({ kind: "view", view: out.view, capped: false });
         }
       } else if (res.status === 409 || res.status === 403) {
         const r = FirstRunClassRefusalSchema.safeParse(body);
@@ -92,8 +101,8 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
         next = { kind: "unavailable" };
       }
       if (stopped) return;
-      // no_class: the kick claimed nothing, so polling cannot change the answer.
-      const working = next.kind === "view" && next.view.code !== "no_class" && (next.view.status === "not_started" || next.view.status === "running");
+      // no_class or class_set: the kick claimed nothing, so polling cannot change the answer.
+      const working = next.kind === "view" && !waitsForFounder(next.view) && (next.view.status === "not_started" || next.view.status === "running");
       if (working && polls >= FIRST_RUN_MAX_POLLS) next = { ...(next as Extract<State, { kind: "view" }>), capped: true };
       setState(next);
       if (working && polls < FIRST_RUN_MAX_POLLS) timer = setTimeout(poll, FIRST_RUN_POLL_MS);
@@ -110,7 +119,20 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
     return (
       <div className="mt-2 flex flex-col gap-2">
         <p className="font-medium text-foreground">{changeRequested ? COPY.firstRun.classChangeRequested : COPY.firstRun.noClass}</p>
-        {changeRequested ? null : <ChipRow chips={CLASS_CHIPS} disabled={saving} onPick={(c) => { const cls = classOf(c); if (cls) void confirmClass(cls); }} />}
+        {changeRequested ? null : <ChipRow chips={CLASS_CHIPS} disabled={saving} onPick={(c) => { const cls = classOf(c); if (cls) void postClass({ class: cls }); }} />}
+        <p role="status" className="text-muted-foreground empty:hidden">{note}</p>
+      </div>
+    );
+  }
+  if (view.code === "class_set") {
+    return (
+      <div className="mt-2 flex flex-col gap-2">
+        <p className="font-medium text-foreground">{COPY.firstRun.classSet}</p>
+        <div>
+          <Button type="button" variant="outline" disabled={saving} onClick={() => void postClass({ retry: true })} className="h-auto min-h-11 whitespace-normal px-3 py-1.5">
+            {COPY.firstRun.retryRun}
+          </Button>
+        </div>
         <p role="status" className="text-muted-foreground empty:hidden">{note}</p>
       </div>
     );
