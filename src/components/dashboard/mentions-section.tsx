@@ -43,7 +43,7 @@ function RunRows({ rows, labelStub }: { rows: Answer[]; labelStub: boolean }) {
 }
 
 /** The answers that name the brand for one prompt: the loaded answers (live or sample), or their empty or error state. */
-function MentionRuns({ promptId, answers, brandName }: { promptId: string; answers: Sourced<AnswersView>; brandName: string | null }) {
+export function MentionRuns({ promptId, answers = SAMPLE_ANSWERS, brandName = null }: { promptId: string; answers?: Sourced<AnswersView>; brandName?: string | null }) {
   const isSample = answers.status === "ok" && answers.isSample;
   return (
     <SourcedState value={answers}>
