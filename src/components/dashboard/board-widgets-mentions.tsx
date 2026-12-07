@@ -85,6 +85,7 @@ export function LandscapeWidget() {
               name: company.name,
               color: companyColor(company.name),
               values: company.series[metric],
+              isBrand: company.isBrand,
             }))}
           />
         </WidgetChartSlot>
@@ -161,6 +162,7 @@ export function ShareWidget() {
                 name: company.name,
                 color: companyColor(company.name),
                 values: company.series.share,
+                isBrand: company.isBrand,
               }))}
             />
           </WidgetChartSlot>
@@ -178,6 +180,7 @@ export function ShareWidget() {
               name: company.name,
               color: companyColor(company.name),
               values: company.series.share,
+              isBrand: company.isBrand,
             }))}
           />
         </WidgetChartSlot>

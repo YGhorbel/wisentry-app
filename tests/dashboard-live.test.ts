@@ -115,6 +115,12 @@ describe("live answers", () => {
     expect(r.status).toBe("ok");
     if (r.status === "ok") expect(r.data.answers[0].citations).toEqual([{ title: "Byrdie", domain: "byrdie.com", url: "https://byrdie.com/a" }]);
   });
+  it("carries the model version, so the dev stub's answers can be labelled", async () => {
+    const stub = { ...answers.answers[0], modelVersion: "stub-1" };
+    const r = await live(() => res(200, { answers: [stub] })).src.answers({ ...q, limit: 10 });
+    expect(r.status).toBe("ok");
+    if (r.status === "ok") expect(r.data.answers[0].modelVersion).toBe("stub-1");
+  });
   it("is empty when the server has no answers, and an error when it fails", async () => {
     expect(await live(() => res(200, { answers: [] })).src.answers({ ...q, limit: 10 })).toEqual({ status: "empty", mode: "live", reason: "no_runs" });
     expect(await live(() => res(500, {})).src.answers({ ...q, limit: 10 })).toEqual({ status: "error", mode: "live", code: "unavailable" });

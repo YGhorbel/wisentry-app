@@ -3,9 +3,11 @@
 import { useMemo } from "react";
 import { ANSWERS, type Answer } from "@/lib/dashboard/content";
 import { BRAND, PROMPTS, snapshot } from "@/lib/dashboard/data";
+import { STUB_MODEL_VERSION, TEST_ANSWER_LABEL } from "@/lib/dashboard/sections";
 import { shareOfVoiceEntries } from "@/lib/dashboard/share-of-voice";
 import type { AnswersView, MentionsView, Sourced } from "@/lib/dashboard/source/types";
 import { promptVisibilityRows, visibilityTotals } from "@/lib/dashboard/visibility";
+import { Badge } from "@/components/shadcn/badge";
 import { Panel } from "./chrome";
 import { EngineLabel } from "./engine-answer";
 import { SectionFrame } from "./section-frame";
@@ -23,12 +25,16 @@ function sampleMentions(): Sourced<MentionsView> {
   return { status: "ok", mode: "sample", isSample: true, asOf: new Date(0).toISOString(), data };
 }
 
-function RunRows({ rows }: { rows: Answer[] }) {
+/** `labelStub` is set for live answers only: an answer from the dev stub then carries a visible test label. */
+function RunRows({ rows, labelStub }: { rows: Answer[]; labelStub: boolean }) {
   if (rows.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">No mention runs for this prompt.</p>;
   return rows.map((answer) => (
     <Panel key={answer.id}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <EngineLabel model={answer.model} nameClassName="text-sm font-medium" />
+      <div data-answer={answer.id} className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="flex items-baseline gap-2">
+          <EngineLabel model={answer.model} nameClassName="text-sm font-medium" />
+          {labelStub && answer.modelVersion === STUB_MODEL_VERSION ? <Badge variant="outline">{TEST_ANSWER_LABEL}</Badge> : null}
+        </span>
         <span className="text-xs capitalize text-muted-foreground">{answer.sentiment}</span>
       </div>
       <p className="mt-2 text-sm leading-relaxed">{answer.text}</p>
@@ -48,7 +54,7 @@ function MentionRuns({ promptId, answers, brandName }: { promptId: string; answe
               ? `Sample mention runs for this prompt — answers that name ${BRAND.name}.`
               : `Mention runs for this prompt${brandName ? ` — answers that name ${brandName}` : ""}.`}
           </p>
-          <RunRows rows={data.answers.filter((a) => a.promptId === promptId)} />
+          <RunRows rows={data.answers.filter((a) => a.promptId === promptId)} labelStub={!isSample} />
         </div>
       )}
     </SourcedState>
@@ -65,7 +71,7 @@ export function MentionsSection({ mentions, answers = SAMPLE_ANSWERS }: { mentio
   const brandName = live?.snapshot.companies.find((c) => c.isBrand)?.name ?? null;
 
   return (
-    <SectionFrame section="mentions" {...(live ? { prompts: live.prompts } : {})}>
+    <SectionFrame section="mentions" isSample={!live} {...(live ? { prompts: live.prompts } : {})}>
       {({ tab, promptId }) => {
         if (tab === "runs" && promptId) return <MentionRuns promptId={promptId} answers={answers} brandName={brandName} />;
         return (
@@ -74,7 +80,7 @@ export function MentionsSection({ mentions, answers = SAMPLE_ANSWERS }: { mentio
               tab === "share" ? (
                 <ShareView embedded={true} promptId={promptId} isSample={!live} {...(live ? { live } : {})} />
               ) : (
-                <VisibilityView embedded={true} promptId={promptId} isSample={!live} {...(live ? { live } : {})} />
+                <VisibilityView embedded={true} promptId={promptId} isSample={!live} brand={brandName} {...(live ? { live } : {})} />
               )
             }
           </SourcedState>
