@@ -1,6 +1,7 @@
 import type pg from "pg";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { embedderFromEnv, hasAwsCredentials } from "../ledger/embed";
+import { isLocalSpace, localSimFromEnv } from "../ledger/local-embed";
 import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
 import { createBudget } from "../listener/budget";
@@ -22,7 +23,7 @@ export { hasAwsCredentials };
 /**
  * Production-shaped wiring for the insight modes (brick 6). Returns undefined unless INSIGHTS_ENABLED=1, so nothing insight-related is
  * registered by accident (Mastra's own REST routes would start a run for any project id: findings 21 and 58, ownership waits for D3).
- * Fails at boot if the Verifier's judge shares a model family with the claim writers.
+ * Fails at boot if the Verifier's judge shares a model family with the claim writers, or (local embedder) on a bad similarity threshold.
  */
 export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined> }): InsightWorkflowDeps | undefined {
   const env = opts.env ?? process.env;
@@ -31,6 +32,7 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
   const ledger = pgLedgerStore(opts.pool), listener = pgListenerStore(opts.pool);
   const briefs = createBriefService(pgBriefStore(opts.pool));
   const { embedder, embedStatus, embedSpace } = embedderFromEnv(env); // A5: free mode builds no Bedrock client and says so
+  if (isLocalSpace(embedSpace)) localSimFromEnv(env); // a bad LOCAL_EMBED_MATCH_SIM or LOCAL_EMBED_MIN_SIM fails at boot, not mid-run
   const knownIds = ledger.knownIds.bind(ledger);
   // The tools take the run's budget from the request context; this zero-allowance default makes a missing meter fail closed.
   const tools = createInsightTools({ ledger, listener, briefs, embedder, budget: createBudget({ maxModelCalls: 0, maxInputTokens: 0, maxOutputTokens: 0, maxPages: 0, maxPaidCalls: 0, maxEmbedTexts: 0, maxUsd: 0 }) });
