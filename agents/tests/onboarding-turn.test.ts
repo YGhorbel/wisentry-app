@@ -326,3 +326,35 @@ describe("a failed suggestion step is visible in the panel", () => {
     expect(panels.some((p) => p.notice)).toBe(false);
   });
 });
+
+describe("first run hand-off (A3)", () => {
+  it("finalize calls onFinalized once, before the done event; a later turn does not call it again", async () => {
+    const { deps } = makeDeps();
+    const order: string[] = [];
+    deps.onFinalized = vi.fn(async () => { order.push("onFinalized"); });
+    const rec = recordingEmit();
+    const emit = { ...rec.emit, data: (t: `data-${string}`, d: unknown, o?: { transient?: boolean }) => { order.push(t); return rec.emit.data(t, d, o); } };
+    await runTurn(deps, CTX, { continue: true });
+    expect(deps.onFinalized).not.toHaveBeenCalled(); // asked for a link, not finalized yet
+    const fin = await runTurn(deps, CTX, { continue: true }, emit);
+    expect(fin.finalized).toBe(true);
+    expect(deps.onFinalized).toHaveBeenCalledTimes(1);
+    expect(deps.onFinalized).toHaveBeenCalledWith(CTX.projectId);
+    expect(order.indexOf("onFinalized")).toBeLessThan(order.indexOf("data-onboarding-done"));
+    await runTurn(deps, CTX, { continue: true });
+    await runTurn(deps, CTX, { message: "hello again" });
+    expect(deps.onFinalized).toHaveBeenCalledTimes(1);
+  });
+
+  it("a failing hand-off is logged by code and never fails the turn", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { deps } = makeDeps();
+    deps.onFinalized = async () => { throw new Error("db down for idea text"); };
+    await runTurn(deps, CTX, { continue: true });
+    const fin = await runTurn(deps, CTX, { continue: true });
+    expect(fin.finalized).toBe(true);
+    expect(warn.mock.calls.flat().join(" ")).toMatch(/onboarding\.firstRun/);
+    expect(warn.mock.calls.flat().join(" ")).not.toMatch(/idea text/);
+    warn.mockRestore();
+  });
+});

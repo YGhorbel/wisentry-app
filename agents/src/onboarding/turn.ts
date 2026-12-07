@@ -50,6 +50,8 @@ export type TurnDeps = {
   /** C4: where the business class lives. Given, onboarding cannot finish until the founder confirms a class; absent, the class step is off. */
   projects?: Pick<ProjectStore, "businessClass" | "setClass">;
   clock?: () => Date;
+  /** A3: called once, when this turn finalizes the Brief (after the record is saved). Starts the first run; a failure is logged, never shown. */
+  onFinalized?: (projectId: string) => Promise<void>;
 };
 export type UnderstandFn = (i: { message: string; context: string }) => Promise<UnderstandOutcome>;
 export type RespondFn = (i: { message: string; context: string; signal?: AbortSignal }) => Promise<RespondHandle>;
@@ -331,6 +333,7 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
   await emit.data("data-brief", panel);
   await emit.data("data-chips", chips);
   plog("turn.end");
+  if (finalized && deps.onFinalized) { try { await deps.onFinalized(ctx.projectId); } catch (e) { logFailure("onboarding.firstRun", e); } }
   if (finalized) await emit.data("data-onboarding-done", { briefVersion: brief.version });
   if (late) {
     // The reply, Brief and record are saved: a failure here (usage bookkeeping, the final read) is logged, never shown as a failed turn.
