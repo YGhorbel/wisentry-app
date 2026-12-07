@@ -10,7 +10,7 @@ type Route = { path: string; method: string; handler: (c: unknown) => Promise<Re
 
 function setup(over: { status?: () => Promise<never> } = {}) {
   const store = memoryFirstRunStore();
-  const fr = createFirstRun({ store, allowed: async () => true, classes: async () => ({ cls: "b2c", packRef: "b2c@1", allowed: new Set(["gsc"]) }), seed: async () => "done", crawl: async () => ({ status: "no_site" }), gscProperty: async () => undefined, pullGsc: async () => ({ status: "busy" }) });
+  const fr = createFirstRun({ store, allowed: async () => true, classes: async () => ({ cls: "b2c", packRef: "b2c@1", allowed: new Set(["gsc"]) }), projects: { businessClass: async () => "b2c" }, onboardingFinalized: async () => true, seed: async () => "done", crawl: async () => ({ status: "no_site" }), gscProperty: async () => undefined, pullGsc: async () => ({ status: "busy" }) });
   const svc = over.status ? { ...fr, status: over.status } : fr;
   const routes = createFirstRunRoutes({ firstRun: svc, internalToken: token }) as unknown as Route[];
   const call = async (headers: Record<string, string> = good) => {

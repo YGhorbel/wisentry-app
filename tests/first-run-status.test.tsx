@@ -215,6 +215,13 @@ describe("FirstRunStatus: confirming the class after onboarding (A3 x C4)", () =
     }
   });
 
+  it("a 403 that carries the consent version shows the consent line", async () => {
+    render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 })) as unknown as typeof fetch} />);
+    await flush();
+    await pick(COPY.firstRun.packs.b2c);
+    expect(screen.getByText(COPY.firstRun.classRefusals.consent_required)).toBeTruthy();
+  });
+
   it("no_class again, an unknown body, an error or a network failure shows the retry line, never the body", async () => {
     for (const post of [
       () => Response.json({ outcome: "no_class", view: noClass }),

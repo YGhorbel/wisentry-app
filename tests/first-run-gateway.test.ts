@@ -140,7 +140,14 @@ describe("first run class gateway (POST /api/projects/first-run/class)", () => {
       expect([x.status, await x.json()]).toEqual([409, { error }]);
     }
     const c = await handleFirstRunClass(post({ class: "b2c" }), d(async () => Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 })));
-    expect([c.status, await c.json()]).toEqual([403, { error: "consent_required" }]);
+    expect([c.status, await c.json()]).toEqual([403, { error: "consent_required", version: "2026-11-16" }]);
+  });
+
+  it("passes the consent version on a 403 only, as the project site gateway does", async () => {
+    const bare = await handleFirstRunClass(post({ class: "b2c" }), d(async () => Response.json({ error: "consent_required" }, { status: 403 })));
+    expect([bare.status, await bare.json()]).toEqual([403, { error: "consent_required" }]);
+    const refusal = await handleFirstRunClass(post({ class: "b2c" }), d(async () => Response.json({ error: "busy", version: "2026-11-16" }, { status: 409 })));
+    expect([refusal.status, await refusal.json()]).toEqual([409, { error: "busy" }]);
   });
 
   it("an unknown outcome or code, a view outside the schema, an upstream error or a network failure is a plain 502, and logs hold no body", async () => {

@@ -1,7 +1,7 @@
 // A3 x C4 wiring: the first run after onboarding uses the class pack the founder confirmed, never a default one.
 // Per-class fixture packs, fakes only: no model, no network, no database.
 import { describe, expect, it, vi } from "vitest";
-import { createFirstRun, memoryFirstRunStore, FIRST_RUN_NO_CLASS_MAX, FIRST_RUN_WORKFLOWS, FirstRunViewSchema, type FirstRunDeps } from "../src/projects/first-run";
+import { createFirstRun, memoryFirstRunStore, FIRST_RUN_WORKFLOWS, FirstRunViewSchema, type FirstRunDeps } from "../src/projects/first-run";
 import { memoryProjectStore } from "../src/projects/store";
 import { buildRegistry } from "../src/registry";
 import { BUSINESS_CLASSES, CLASS_PACKS, packRef } from "../src/registry/classes";
@@ -32,6 +32,8 @@ function deps(classes: Record<string, BusinessClass | null>, over: Partial<First
     store: memoryFirstRunStore(),
     allowed: async () => true,
     classes: createRunClassResolver({ projects: classReader(classes), entries: registry, packs }),
+    projects: classReader(classes),
+    onboardingFinalized: async () => true,
     packs,
     seed: async () => { calls.seed++; return "done"; },
     crawl: async () => { calls.crawl++; return { status: "ok", runId: "c1", pages: 3, capped: false, blockedByRobots: 0, counts: {} } as never; },
@@ -135,39 +137,52 @@ describe("no class, no first run (fail closed, never a default pack)", () => {
     await store.claim(P, "u1");
     let active = true;
     const resolver = createRunClassResolver({ projects: store, entries: registry, onboardingActive: async () => active });
-    const { d, calls } = deps({}, { classes: resolver });
+    const { d, calls } = deps({}, { classes: resolver, projects: store, onboardingFinalized: async () => !active });
     const fr = createFirstRun(d);
     expect(await fr.kick(P)).toEqual({ status: "no_class", code: "class_unconfirmed" });
     expect(calls).toMatchObject({ seed: 0, crawl: 0, gsc: 0 });
-    expect(await fr.status(P)).toEqual({ status: "not_started", code: "no_class" });
+    expect(await fr.status(P)).toEqual({ status: "not_started" }); // onboarding still open: the Guide asks for the class, not the panel
     expect(await store.businessClass(P)).toBeNull(); // nothing was backfilled behind the founder's back
+    active = false;
+    expect(await fr.status(P)).toEqual({ status: "not_started", code: "no_class" });
 
     await store.setClass(P, "b2b", T0);
-    active = false;
     expect((await kickAndWait(fr)).status).toBe("started");
     expect((await d.store.get(P))?.packRef).toBe("b2b@1");
     expect(await fr.status(P)).not.toHaveProperty("code"); // the run started: no_class is gone
   });
 
-  it("no_class is kept for the project it happened to only, and reading it changes nothing", async () => {
-    const classes = vi.fn(async () => { throw new RunClassError("class_unconfirmed"); });
-    const { d } = deps({}, { classes });
-    const fr = createFirstRun(d);
-    await fr.kick(P);
-    expect(await fr.status("proj-other")).toEqual({ status: "not_started" });
-    expect(await fr.status(P)).toEqual({ status: "not_started", code: "no_class" });
+  it("no_class is read from stored state, so it survives a restart: a fresh instance that kicked nothing still reads it", async () => {
+    const store = memoryFirstRunStore();
+    const classes = vi.fn(async () => { throw new RunClassError("no_project"); });
+    const before = createFirstRun(deps({ [P]: null }, { store, classes }).d);
+    expect((await before.kick(P)).status).toBe("no_class");
+    const after = createFirstRun(deps({ [P]: null }, { store, classes }).d); // the process restarted: nothing kept in memory
+    expect(await after.status(P)).toEqual({ status: "not_started", code: "no_class" });
     expect(classes).toHaveBeenCalledTimes(1); // the status read never resolves the class (no backfill write)
-    expect(await d.store.get(P)).toBeUndefined();
+    expect(await store.get(P)).toBeUndefined();
   });
 
-  it("the no_class memory is bounded: the oldest project drops out first", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { d } = deps({}, { classes: async () => { throw new RunClassError("class_unconfirmed"); } });
+  it("no_class needs all three: onboarding finalized, no stored class and no claimed run", async () => {
+    const finalized: Record<string, boolean> = { "p-open": false, "p-class": true, "p-none": true };
+    const { d } = deps({ "p-open": null, "p-class": "b2b", "p-none": null }, { onboardingFinalized: async (p) => finalized[p] ?? false });
     const fr = createFirstRun(d);
-    for (let i = 0; i <= FIRST_RUN_NO_CLASS_MAX; i++) await fr.kick(`p-${i}`);
-    expect(await fr.status("p-0")).toEqual({ status: "not_started" });
-    expect(await fr.status(`p-${FIRST_RUN_NO_CLASS_MAX}`)).toEqual({ status: "not_started", code: "no_class" });
-    warn.mockRestore();
+    expect(await fr.status("p-open")).toEqual({ status: "not_started" });
+    expect(await fr.status("p-class")).toEqual({ status: "not_started" });
+    expect(await fr.status("proj-other")).toEqual({ status: "not_started" });
+    expect(await fr.status("p-none")).toEqual({ status: "not_started", code: "no_class" });
+    await d.store.claim("p-none", T0);
+    expect((await fr.status("p-none")).code).toBeUndefined(); // a claimed run reads as its row, never as no_class
+  });
+
+  it("a status read of a project with a run row reads neither onboarding nor the class", async () => {
+    const onboardingFinalized = vi.fn(async () => true);
+    const businessClass = vi.fn(async () => null);
+    const { d } = deps({}, { onboardingFinalized, projects: { businessClass } });
+    await d.store.claim(P, T0, "b2c@1");
+    expect((await createFirstRun(d).status(P)).status).toBe("running");
+    expect(onboardingFinalized).not.toHaveBeenCalled();
+    expect(businessClass).not.toHaveBeenCalled();
   });
 
   it("a class read that throws claims nothing, and the log holds the code only", async () => {
@@ -194,7 +209,7 @@ describe("onboarding hand-off: confirm_class then the first run", () => {
     it(`a gated finish starts nothing; confirming ${cls} finalizes and the first run runs under ${cls}'s pack`, async () => {
       const projects = await classlessProject();
       const { d, calls } = deps({});
-      const fr = createFirstRun({ ...d, classes: createRunClassResolver({ projects, entries: registry, packs: FIXTURE_PACKS }) });
+      const fr = createFirstRun({ ...d, projects, classes: createRunClassResolver({ projects, entries: registry, packs: FIXTURE_PACKS }) });
       const kicks: Promise<unknown>[] = [];
       const { deps: turnDeps } = makeDeps({ projects });
       turnDeps.onFinalized = async (p) => { const r = await fr.kick(p); if (r.status === "started") kicks.push(r.done); };

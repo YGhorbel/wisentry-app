@@ -32,7 +32,7 @@ export const FirstRunClassResultSchema = z.union([
   z.object({ outcome: z.literal("change_requested") }).strict(),
 ]);
 export type FirstRunClassResult = z.infer<typeof FirstRunClassResultSchema>;
-/** The 409 refusal codes of the agents route; the panel also reads the 403 consent_required. */
+/** The 409 refusal codes of the agents route; the panel also reads the 403 consent_required, which carries the consent version. */
 export const FIRST_RUN_CLASS_REFUSALS = ["onboarding", "busy", "not_allowed", "daily_limit"] as const;
-export const FirstRunClassRefusalSchema = z.object({ error: z.enum([...FIRST_RUN_CLASS_REFUSALS, "consent_required"]) }).strict();
+export const FirstRunClassRefusalSchema = z.object({ error: z.enum([...FIRST_RUN_CLASS_REFUSALS, "consent_required"]), version: z.string().max(40).optional() }).strict();
 export type FirstRunClassRefusal = z.infer<typeof FirstRunClassRefusalSchema>["error"];
