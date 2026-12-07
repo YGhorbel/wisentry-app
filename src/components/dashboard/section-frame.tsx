@@ -23,10 +23,13 @@ export function SectionFrame({
   section,
   children,
   showFilterBar = true,
+  prompts = PROMPTS,
 }: {
   section: SectionId;
   children: (ctx: SectionContext) => ReactNode;
   showFilterBar?: boolean;
+  /** Where the scope bar looks up the prompt's title. Live sections pass their own prompts; the default is the sample list. */
+  prompts?: readonly { id: string; text: string }[];
 }) {
   const def = SECTIONS[section];
   const router = useRouter();
@@ -34,8 +37,8 @@ export function SectionFrame({
   const params = useSearchParams();
   const promptId = params.get("prompt");
   const promptText = useMemo(
-    () => (promptId ? (PROMPTS.find((p) => p.id === promptId)?.text ?? null) : null),
-    [promptId],
+    () => (promptId ? (prompts.find((p) => p.id === promptId)?.text ?? null) : null),
+    [promptId, prompts],
   );
 
   const visibleTabs = def.tabs.filter((t) => !t.promptOnly || promptId);

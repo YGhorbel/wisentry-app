@@ -6,6 +6,7 @@ import { Badge } from "@/components/shadcn/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { companyColor } from "@/lib/dashboard/data";
 import { shareOfVoiceEntries, shareSlices } from "@/lib/dashboard/share-of-voice";
+import type { MentionsView } from "@/lib/dashboard/source/types";
 import { FilterBar, Mark, PageHeader, Panel, TrendChart } from "./chrome";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
@@ -33,14 +34,20 @@ function ColHead({ label, tip, right }: { label: string; tip: string; right?: bo
 export function ShareView({
   embedded = false,
   isSample = true,
+  live,
 }: {
   embedded?: boolean;
   /** Defaults to true so the SAMPLE label is never lost. */
   isSample?: boolean;
   promptId?: string | null;
+  /** Live entries and trend from the server load. Without it the view draws the sample for the chosen filters. */
+  live?: Pick<MentionsView, "share" | "snapshot">;
 }) {
   const { model, range } = useDashFilters();
-  const { entries, data } = useMemo(() => shareOfVoiceEntries(range, model), [model, range]);
+  const { entries, data } = useMemo(
+    () => (live ? { entries: live.share.entries, data: live.snapshot } : shareOfVoiceEntries(range, model)),
+    [live, model, range],
+  );
   const slices = useMemo(() => shareSlices(entries), [entries]);
   const brand = entries.find((entry) => entry.isBrand);
   const max = entries[0]?.mentions ?? 0;
