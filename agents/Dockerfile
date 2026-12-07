@@ -12,14 +12,21 @@ USER node
 CMD ["npx", "tsx", "scripts/migrate.ts"]
 
 # The server builds and runs on glibc (Debian slim): onnxruntime-node, which the local free-mode embedder loads, has no musl build.
-# .npmrc skips its CUDA download; the macOS and Windows binaries it ships are dropped from the output.
+# .npmrc skips its CUDA download. Dropped from the output, as the server never loads them on Node and glibc:
+# - onnxruntime-node binaries for macOS, Windows and the other Linux CPU (the image runs on the CPU it was built on);
+# - onnxruntime-web (transformers.js loads onnxruntime-node on Node; its node build has no import of onnxruntime-web);
+# - the musl (Alpine) builds of sharp and libvips.
 FROM node:22-bookworm-slim AS build-run
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci
 COPY . .
 RUN npx mastra build \
- && rm -rf .mastra/output/node_modules/onnxruntime-node/bin/napi-v6/darwin .mastra/output/node_modules/onnxruntime-node/bin/napi-v6/win32
+ && cd .mastra/output/node_modules \
+ && arch="$(node -p process.arch)" \
+ && rm -rf onnxruntime-node/bin/napi-v6/darwin onnxruntime-node/bin/napi-v6/win32 onnxruntime-web @img/sharp-linuxmusl-* @img/sharp-libvips-linuxmusl-* \
+ && find onnxruntime-node/bin/napi-v6/linux -mindepth 1 -maxdepth 1 ! -name "$arch" -exec rm -rf {} + \
+ && test -d "onnxruntime-node/bin/napi-v6/linux/$arch"
 
 # Local embedder weights (about 330 MB), downloaded at build time only when asked: docker build --target run --build-arg EMBED_MODEL_BAKE=1
 # An optional read-only Hugging Face token: --secret id=hf_token,env=HF_TOKEN. Without the weights /models stays empty and free mode
