@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { logFailure } from "../brief/log";
+import { CLASS_PACKS } from "../registry/classes";
+import { RunClassError, type RunClass, type RunClassErrorCode, type RunClassResolver } from "../registry/classes/run-class";
+import type { BusinessClass, ClassPack, WorkflowId } from "../registry/classes/schema";
+import type { RegistryRunType } from "../registry/schema";
 import type { CrawlTriggerResult } from "../seo/trigger";
 import type { GscRunResult } from "../seo/gsc/run";
 
@@ -9,20 +13,27 @@ import type { GscRunResult } from "../seo/gsc/run";
  * site, and pull Search Console when a property is set. No step calls a model, so the run spends nothing under any MODEL_PROVIDER_MODE
  * and never touches the free-mode request caps. A row in app.first_runs is claimed before anything runs, so a reload or a double
  * confirm cannot start a second run. Results hold fixed codes only, never error messages, URLs or Brief text.
+ * A3 x C4: the run uses the class pack the founder confirmed in onboarding. The class is resolved once, before the claim, through the
+ * same resolver every run path uses (classForRun); a class that cannot be read claims nothing, so no first run ever falls back to a
+ * default pack. A step the pack leaves out is skipped as `not_in_pack` and its dependency is never called. The row keeps the pack ref.
  */
 export const FIRST_RUN_STEPS = ["seed", "crawl", "gsc"] as const;
 export type FirstRunStep = (typeof FIRST_RUN_STEPS)[number];
 export const StepStateSchema = z.object({ state: z.enum(["done", "skipped", "failed"]), code: z.string().max(40).optional() }).strict();
 export type StepState = z.infer<typeof StepStateSchema>;
 export type FirstRunSteps = Partial<Record<FirstRunStep, StepState>>;
+/** The pack workflow each step belongs to: a pack without it skips the step. */
+export const FIRST_RUN_WORKFLOWS: Record<FirstRunStep, WorkflowId> = { seed: "visibilityRun", crawl: "seoCrawlRun", gsc: "gscPullRun" };
+/** The registry entry a step calls, when it calls one: the pack's allow list must hold it too. */
+export const FIRST_RUN_ENTRIES: Partial<Record<FirstRunStep, string>> = { gsc: "gsc" };
 export const StepsSchema = z.object({ seed: StepStateSchema.optional(), crawl: StepStateSchema.optional(), gsc: StepStateSchema.optional() }).strict();
 
-export type FirstRunRow = { projectId: string; status: "running" | "done" | "failed"; steps: FirstRunSteps; startedAt: Date; finishedAt?: Date };
+export type FirstRunRow = { projectId: string; status: "running" | "done" | "failed"; steps: FirstRunSteps; startedAt: Date; finishedAt?: Date; packRef?: string };
 export type FirstRunView = { status: "not_started" | "running" | "done" | "failed"; steps?: FirstRunSteps; code?: "stale"; startedAt?: string; finishedAt?: string };
 
 export interface FirstRunStore {
   /** Inserts the running row. Returns false when the project already has one (any status): the caller then starts nothing. */
-  claim(projectId: string, now: Date): Promise<boolean>;
+  claim(projectId: string, now: Date, packRef?: string): Promise<boolean>;
   finish(projectId: string, status: "done" | "failed", steps: FirstRunSteps, now: Date): Promise<void>;
   get(projectId: string): Promise<FirstRunRow | undefined>;
 }
@@ -31,6 +42,12 @@ export type FirstRunDeps = {
   store: FirstRunStore;
   /** The owner accepted the current terms. Checked before the claim: a project without consent gets no row. */
   allowed(projectId: string): Promise<boolean>;
+  /** The run-class resolver every run path uses (registry/classes/run-class.ts). Read after consent and before the claim. */
+  classes: RunClassResolver;
+  /** The packs the resolver reads; the step plan comes from the same pack. Default: the packs in code. */
+  packs?: Record<BusinessClass, ClassPack>;
+  /** The run type the class allow list is read for. Default "dev": the first run is off in production. */
+  runType?: RegistryRunType;
   /** Seeds from the latest Brief without a suggester. "no_brief" when there is none. */
   seed(projectId: string): Promise<"done" | "no_brief">;
   crawl(projectId: string): Promise<CrawlTriggerResult>;
@@ -42,7 +59,15 @@ export type FirstRunDeps = {
   staleAfterMs?: number;
 };
 
-export type KickResult = { status: "started"; done: Promise<void> } | { status: "already" } | { status: "not_allowed" };
+export type KickResult = { status: "started"; done: Promise<void> } | { status: "already" } | { status: "not_allowed" }
+  | { status: "no_class"; code: RunClassErrorCode | "error" };
+
+/** True when the class pack keeps this step: its workflow is in the plan and, for a step that calls one, its registry entry is allowed. */
+export function stepInPack(step: FirstRunStep, rc: RunClass, packs: Record<BusinessClass, ClassPack> = CLASS_PACKS): boolean {
+  const entry = FIRST_RUN_ENTRIES[step];
+  return packs[rc.cls].plan.workflows.includes(FIRST_RUN_WORKFLOWS[step]) && (entry === undefined || rc.allowed.has(entry));
+}
+const NOT_IN_PACK: StepState = { state: "skipped", code: "not_in_pack" };
 
 const crawlStep = (r: CrawlTriggerResult): StepState => {
   switch (r.status) {
@@ -70,11 +95,13 @@ export function createFirstRun(deps: FirstRunDeps) {
     try { return await fn(); } catch (e) { logFailure(`firstRun.${name}`, e); return { state: "failed", code: "error" }; }
   };
 
-  async function run(projectId: string): Promise<void> {
+  async function run(projectId: string, rc: RunClass): Promise<void> {
+    const packs = deps.packs ?? CLASS_PACKS;
+    const inPack = (name: FirstRunStep, fn: () => Promise<StepState>) => (stepInPack(name, rc, packs) ? step(name, fn) : Promise.resolve(NOT_IN_PACK));
     const [seed, crawl, gsc] = await Promise.all([
-      step("seed", async () => ((await deps.seed(projectId)) === "no_brief" ? { state: "skipped", code: "no_brief" } : { state: "done" })),
-      step("crawl", async () => crawlStep(await deps.crawl(projectId))),
-      step("gsc", async () => ((await deps.gscProperty(projectId)) ? gscStep(await deps.pullGsc(projectId)) : { state: "skipped", code: "not_connected" })),
+      inPack("seed", async () => ((await deps.seed(projectId)) === "no_brief" ? { state: "skipped", code: "no_brief" } : { state: "done" })),
+      inPack("crawl", async () => crawlStep(await deps.crawl(projectId))),
+      inPack("gsc", async () => ((await deps.gscProperty(projectId)) ? gscStep(await deps.pullGsc(projectId)) : { state: "skipped", code: "not_connected" })),
     ]);
     const steps: FirstRunSteps = { seed, crawl, gsc };
     const failed = Object.values(steps).some((s) => s.state === "failed");
@@ -85,8 +112,13 @@ export function createFirstRun(deps: FirstRunDeps) {
     /** Claims the run and starts it in the background. Resolves once the claim is made; `done` settles when every step has, and never rejects. */
     async kick(projectId: string): Promise<KickResult> {
       if (!(await deps.allowed(projectId))) return { status: "not_allowed" };
-      if (!(await deps.store.claim(projectId, now()))) return { status: "already" };
-      const done = run(projectId).catch((e) => { logFailure("firstRun.run", e); });
+      let rc: RunClass;
+      try { rc = await deps.classes(projectId, deps.runType ?? "dev"); } catch (e) {
+        logFailure("firstRun.class", e);
+        return { status: "no_class", code: e instanceof RunClassError ? e.code : "error" };
+      }
+      if (!(await deps.store.claim(projectId, now(), rc.packRef))) return { status: "already" };
+      const done = run(projectId, rc).catch((e) => { logFailure("firstRun.run", e); });
       return { status: "started", done };
     },
     async status(projectId: string): Promise<FirstRunView> {
@@ -103,9 +135,9 @@ export type FirstRun = ReturnType<typeof createFirstRun>;
 export function memoryFirstRunStore(): FirstRunStore {
   const rows = new Map<string, FirstRunRow>();
   return {
-    async claim(projectId, at) {
+    async claim(projectId, at, packRef) {
       if (rows.has(projectId)) return false;
-      rows.set(projectId, { projectId, status: "running", steps: {}, startedAt: at });
+      rows.set(projectId, { projectId, status: "running", steps: {}, startedAt: at, ...(packRef ? { packRef } : {}) });
       return true;
     },
     async finish(projectId, status, steps, at) {
@@ -120,19 +152,19 @@ type Queryable = { query: (text: string, params?: unknown[]) => Promise<{ rows: 
 
 export function pgFirstRunStore(pool: Queryable): FirstRunStore {
   return {
-    async claim(projectId, at) {
-      const r = await pool.query("INSERT INTO app.first_runs (project_id, status, steps, started_at) VALUES ($1, 'running', '{}'::jsonb, $2) ON CONFLICT (project_id) DO NOTHING RETURNING project_id", [projectId, at]);
+    async claim(projectId, at, packRef) {
+      const r = await pool.query("INSERT INTO app.first_runs (project_id, status, steps, started_at, pack_ref) VALUES ($1, 'running', '{}'::jsonb, $2, $3) ON CONFLICT (project_id) DO NOTHING RETURNING project_id", [projectId, at, packRef ?? null]);
       return r.rows.length === 1;
     },
     async finish(projectId, status, steps, at) {
       await pool.query("UPDATE app.first_runs SET status = $2, steps = $3::jsonb, finished_at = $4 WHERE project_id = $1 AND status = 'running'", [projectId, status, JSON.stringify(StepsSchema.parse(steps)), at]);
     },
     async get(projectId) {
-      const r = await pool.query("SELECT project_id, status, steps, started_at, finished_at FROM app.first_runs WHERE project_id = $1", [projectId]);
+      const r = await pool.query("SELECT project_id, status, steps, started_at, finished_at, pack_ref FROM app.first_runs WHERE project_id = $1", [projectId]);
       const row = r.rows[0];
       if (!row) return undefined;
       const steps = StepsSchema.safeParse(row.steps);
-      return { projectId: row.project_id, status: row.status, steps: steps.success ? steps.data : {}, startedAt: new Date(row.started_at), ...(row.finished_at ? { finishedAt: new Date(row.finished_at) } : {}) };
+      return { projectId: row.project_id, status: row.status, steps: steps.success ? steps.data : {}, startedAt: new Date(row.started_at), ...(row.finished_at ? { finishedAt: new Date(row.finished_at) } : {}), ...(row.pack_ref ? { packRef: row.pack_ref } : {}) };
     },
   };
 }

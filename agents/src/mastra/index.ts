@@ -199,6 +199,9 @@ const refreshPrompts: RefreshFn = (i) => refreshPromptResearch({ gsc: pgGscStore
 const firstRun = process.env.DEPLOY_ENV === "production" ? undefined : createFirstRun({
   store: pgFirstRunStore(pool),
   allowed: async (p) => { const owner = await projectStore.owner(p); return !!owner && projectStore.hasConsent(owner, "privacy", CONSENT_VERSION); },
+  // A3 x C4: the class the founder confirmed in onboarding picks the pack; a class that cannot be read starts nothing (no default pack).
+  classes,
+  runType: visRunType,
   seed: async (p) => { const b = await createBriefService(pgBriefStore(pool)).latest(p); if (!b) return "no_brief"; await seedFromBrief(visStore, b, {}); return "done"; },
   crawl: (p) => runCrawlForProject(seoCrawlDeps, p),
   gscProperty: (p) => projectStore.site(p).then((x) => x.gscProperty),

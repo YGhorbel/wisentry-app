@@ -1,4 +1,4 @@
-// A3: app.first_runs on a real Postgres. Needs DATABASE_URL and the migrated schema (npm run db:migrate, through 0044); without it, it is skipped.
+// A3: app.first_runs on a real Postgres. Needs DATABASE_URL and the migrated schema (npm run db:migrate, through 0045); without it, it is skipped.
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { pgFirstRunStore } from "../src/projects/first-run";
@@ -31,6 +31,14 @@ describe.skipIf(!pool)("first_runs store (pg)", () => {
     const r = await s.get(p);
     expect(r).toMatchObject({ status: "failed", steps: { seed: { state: "failed", code: "error" }, crawl: { state: "done" } } });
     expect(r!.finishedAt?.toISOString()).toBe(T(2).toISOString());
+  });
+
+  it("keeps the pack ref the run was claimed under (0045), and refuses a malformed one", async () => {
+    const s = pgFirstRunStore(pool!);
+    const p = fresh();
+    expect(await s.claim(p, T(0), "b2b@1")).toBe(true);
+    expect((await s.get(p))?.packRef).toBe("b2b@1");
+    await expect(s.claim(fresh(), T(0), "enterprise@1")).rejects.toThrow();
   });
 
   it("project deletion removes the row", async () => {
