@@ -13,6 +13,9 @@ const P = "proj-u1";
 const T0 = new Date(Date.UTC(2026, 10, 19, 9, 0));
 const registry = buildRegistry({ readFile: () => { throw new Error("no file"); } });
 
+/** C5: class changes read the latest Brief version; these projects have none yet. */
+const NO_BRIEF = { latestVersion: async () => 0 };
+
 async function setup(o: { finalized?: boolean; allowed?: boolean; classes?: FirstRunDeps["classes"] } = {}) {
   const projects = memoryProjectStore();
   await projects.claim(P, "u1");
@@ -33,7 +36,7 @@ async function setup(o: { finalized?: boolean; allowed?: boolean; classes?: Firs
   const onboardingActive = async () => !state.finalized;
   const d: FirstRunClassDeps = {
     projects, firstRun, allowed: async () => state.allowed, onboardingFinalized: async () => state.finalized, clock: () => T0,
-    classChange: { projects, inbox, onboardingActive, clock: () => T0 },
+    classChange: { projects, inbox, briefs: NO_BRIEF, onboardingActive, clock: () => T0 },
   };
   return { d, projects, inbox, store, firstRun, calls, state, confirm: createFirstRunClassConfirm(d) };
 }
@@ -134,7 +137,7 @@ describe("an approved class change starts a first run that stopped on no_class",
   it("applies the class, then kicks the first run under the new pack", async () => {
     const s = await stoppedOnNoClass();
     await s.projects.backfillClass(P, T0);
-    const hook = withFirstRunKick(classChangeHook({ projects: s.projects }), { kick: s.firstRun.kick, onboardingFinalized: s.d.onboardingFinalized });
+    const hook = withFirstRunKick(classChangeHook({ projects: s.projects, briefs: NO_BRIEF }), { kick: s.firstRun.kick, onboardingFinalized: s.d.onboardingFinalized });
     await hook.apply(P, "b2b", T0);
     expect(await s.projects.businessClass(P)).toBe("b2b");
     expect((await s.store.get(P))?.packRef).toBe("b2b@1");
@@ -144,7 +147,7 @@ describe("an approved class change starts a first run that stopped on no_class",
     const s = await setup();
     await s.projects.backfillClass(P, T0);
     s.state.finalized = false;
-    const hook = withFirstRunKick(classChangeHook({ projects: s.projects }), { kick: s.firstRun.kick, onboardingFinalized: s.d.onboardingFinalized });
+    const hook = withFirstRunKick(classChangeHook({ projects: s.projects, briefs: NO_BRIEF }), { kick: s.firstRun.kick, onboardingFinalized: s.d.onboardingFinalized });
     await hook.apply(P, "b2b", T0);
     expect(await s.store.get(P)).toBeUndefined();
   });
@@ -153,7 +156,7 @@ describe("an approved class change starts a first run that stopped on no_class",
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const s = await setup();
     await s.projects.backfillClass(P, T0);
-    const hook = withFirstRunKick(classChangeHook({ projects: s.projects }), { kick: async () => { throw new Error("jo@acme.io idea"); }, onboardingFinalized: async () => true });
+    const hook = withFirstRunKick(classChangeHook({ projects: s.projects, briefs: NO_BRIEF }), { kick: async () => { throw new Error("jo@acme.io idea"); }, onboardingFinalized: async () => true });
     await expect(hook.apply(P, "b2b", T0)).resolves.toBeUndefined();
     expect(warn.mock.calls.flat().join(" ")).not.toMatch(/acme|idea/);
     warn.mockRestore();
