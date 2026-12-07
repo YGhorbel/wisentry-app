@@ -10,12 +10,17 @@ export const BRAND = {
   lastUpdatedAt: "2026-11-09T14:20:00.000Z",
 };
 
+/**
+ * The answer engines, in the order and with the labels and terms of agents/src/visibility/engines.ts (a test keeps them equal).
+ * gemini-ungrounded is a test engine with no web search, for internal tests only.
+ */
 export const MODELS = [
-  { id: "chatgpt", label: "ChatGPT" },
-  { id: "claude", label: "Claude" },
-  { id: "gemini", label: "Gemini" },
-  { id: "perplexity", label: "Perplexity" },
-  { id: "google-ai-overview", label: "AI Overviews" },
+  { id: "chatgpt", label: "ChatGPT", terms: "needs_review" },
+  { id: "claude", label: "Claude", terms: "needs_review" },
+  { id: "gemini", label: "Gemini", terms: "blocked" },
+  { id: "perplexity", label: "Perplexity", terms: "needs_review" },
+  { id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only" },
+  { id: "google-ai-overview", label: "AI Overviews", terms: "blocked" },
 ] as const;
 
 export type ModelId = (typeof MODELS)[number]["id"];

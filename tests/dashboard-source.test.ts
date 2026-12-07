@@ -89,6 +89,19 @@ describe("params", () => {
   });
 });
 
+describe("MODELS", () => {
+  it("lists the same engines, labels and terms as the agents engine registry, in the same order", () => {
+    const src = readFileSync("agents/src/visibility/engines.ts", "utf8");
+    const engines = [...src.matchAll(/\{ id: "([^"]+)", label: "([^"]+)", terms: "([^"]+)" \}/g)].map(([, id, label, terms]) => ({ id, label, terms }));
+    expect(engines.length).toBeGreaterThan(5);
+    expect(MODELS.map((m) => ({ id: m.id, label: m.label, terms: m.terms }))).toEqual(engines);
+  });
+
+  it("marks gemini-ungrounded as the internal-only test engine with no web search", () => {
+    expect(MODELS.find((m) => m.id === "gemini-ungrounded")).toEqual({ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only" });
+  });
+});
+
 describe("types.ts", () => {
   it("imports nothing server-only", () => {
     const src = readFileSync("src/lib/dashboard/source/types.ts", "utf8");
