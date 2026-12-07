@@ -25,9 +25,10 @@ export type WonLost = { rows: WonLostRow[]; totals: WonLostTotals };
 
 /**
  * Gemini is blocked by the pre-launch provider terms. engines.ts still lists it as needs_review (another branch changes that file),
- * so it is excluded here as well; blocked and unknown engines are excluded through engines.ts.
+ * so it is excluded here as well; blocked and unknown engines are excluded through engines.ts. gemini-ungrounded is a filler test engine with
+ * no web search (PR #230 QA): its answers say nothing about what changed this week, so it is excluded too.
  */
-const EXCLUDED_ENGINES = new Set(["gemini"]);
+const EXCLUDED_ENGINES = new Set(["gemini", "gemini-ungrounded"]);
 export const isWonLostEngine = (id: string): boolean => {
   const e = findEngine(id);
   return !!e && e.terms !== "blocked" && !EXCLUDED_ENGINES.has(id);

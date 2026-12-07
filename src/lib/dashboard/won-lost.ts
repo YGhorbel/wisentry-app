@@ -28,8 +28,8 @@ export type WonLostReplyLike = {
   totals: WonLostTotals;
 };
 
-/** Engines never shown here, whatever the server sends. */
-export const WON_LOST_BLOCKED_MODELS: readonly string[] = ["gemini"];
+/** Engines never shown here, whatever the server sends. gemini-ungrounded is a filler test engine with no web search. */
+export const WON_LOST_BLOCKED_MODELS: readonly string[] = ["gemini", "gemini-ungrounded"];
 const KNOWN = new Set<string>(MODELS.map((m) => m.id));
 export const isWonLostModel = (id: string): id is ModelId => KNOWN.has(id) && !WON_LOST_BLOCKED_MODELS.includes(id);
 
