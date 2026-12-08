@@ -187,6 +187,31 @@ describe("OnboardingShell", () => {
     }
   });
 
+  it("says the AI is busy with a retry when no model answered, and clears it on the resend", async () => {
+    const bodies: unknown[] = [];
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/state")) return stateRes();
+      bodies.push(JSON.parse(init!.body as string));
+      return n++ === 0
+        ? reply("The AI is busy right now, so I could not answer that.", [{ type: "data-chips", data: [] }, { type: "data-guide-busy", data: { retry: true } }])
+        : reply("Who is it for?");
+    }));
+    render(<OnboardingShell />);
+    fireEvent.change(screen.getByLabelText(COPY.composerLabel), { target: { value: "A sleep tracker" } });
+    fireEvent.click(screen.getByRole("button", { name: COPY.send }));
+    const notice = await screen.findByText(COPY.aiBusy);
+    expect(notice.closest("[role=status]")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull(); // not the broken-turn error
+    expect(screen.getAllByText("A sleep tracker")).toHaveLength(1);
+    await waitFor(() => expect((screen.getByRole("button", { name: COPY.retry }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: COPY.retry }));
+    await screen.findByText("Who is it for?");
+    expect(screen.queryByText(COPY.aiBusy)).toBeNull();
+    expect(screen.getAllByText("A sleep tracker")).toHaveLength(1); // the resend replaced the busy turn
+    expect(bodies).toEqual([{ message: "A sleep tracker" }, { message: "A sleep tracker" }]);
+  });
+
   it("rolls back a failed inline edit with a message", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("/edit") ? new Response("no", { status: 503 }) : stateRes())));
     render(<OnboardingShell />);
