@@ -1,4 +1,7 @@
 import { generateKeyPairSync, createVerify } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GSC_SCOPE, getAccessToken, loadGscConfig, signJwt, type GscTransport } from "../src/seo/gsc/auth";
 
@@ -19,6 +22,16 @@ describe("gsc config", () => {
     const bad = loadGscConfig({ GSC_KEY_FILE: "/x/key.json" }, () => '{"client_email":"a"}');
     expect(bad).toMatchObject({ configured: false });
     expect(JSON.stringify([missing, bad])).not.toContain("secret-path");
+  });
+  it("reports not configured with the real file reader when compose mounts the folder but the key file is not there yet", () => {
+    // compose.yaml mounts ~/.config/wisentry at /run/secrets/wisentry and sets GSC_KEY_FILE to gsc-key.json inside it; the founder adds the file later.
+    const dir = mkdtempSync(join(tmpdir(), "gsc-mount-"));
+    const read = (p: string) => readFileSync(p, "utf8");
+    const missing = loadGscConfig({ GSC_KEY_FILE: join(dir, "gsc-key.json") }, read);
+    expect(missing).toEqual({ configured: false, reason: "GSC_KEY_FILE does not point to a readable JSON file" });
+    mkdirSync(join(dir, "as-dir.json")); // a folder where the file should be (EISDIR)
+    expect(loadGscConfig({ GSC_KEY_FILE: join(dir, "as-dir.json") }, read)).toMatchObject({ configured: false });
+    expect(JSON.stringify(missing)).not.toContain(dir);
   });
   it("loads a valid key", () => {
     const c = loadGscConfig({ GSC_KEY_FILE: "/x/key.json" }, () => keyJson);

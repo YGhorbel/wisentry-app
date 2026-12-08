@@ -38,7 +38,18 @@ services:
     # The default profile is the Bedrock-only role (docs/runbook-aws.md, "Agents service: Bedrock access"); set AWS_PROFILE=default to use your own.
     volumes:
       - ${HOME}/.aws:/home/node/.aws:ro
+      # Search Console key (founder decision, #205): put it at ~/.config/wisentry/gsc-key.json. Compose cannot make a single-file bind optional,
+      # so the folder is mounted and created empty when missing; with no key file in it the GSC connector reports "not configured".
+      - type: bind
+        source: ${HOME}/.config/wisentry
+        target: /run/secrets/wisentry
+        read_only: true
+        bind:
+          create_host_path: true
     environment:
+      DEPLOY_ENV: development # set here, not in agents/.env (#205)
+      INSIGHTS_ENABLED: "1" # development only: mounts the inbox, insight and monitor routes; nothing runs a model at boot
+      GSC_KEY_FILE: /run/secrets/wisentry/gsc-key.json
       AWS_PROFILE: ${AWS_PROFILE:-wisentry-bedrock}
       AWS_REGION: ${AWS_REGION:-us-east-1}
       DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
