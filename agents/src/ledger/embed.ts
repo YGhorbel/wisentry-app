@@ -1,6 +1,8 @@
 import { createAmazonBedrock } from "@ai-sdk/amazon-bedrock";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { embedMany } from "ai";
+import { z } from "zod";
+import { isFreeMode } from "../free-models";
 import { EMBED_DIM, embedModelId } from "../models";
 import type { LedgerStore } from "./store";
 
@@ -46,9 +48,38 @@ export async function awsCredentialsUsable(env: Record<string, string | undefine
  * A Bedrock bearer token, when set, is used as is. Region defaults to AWS_REGION, then us-east-1.
  */
 export function bedrockEmbedder(env: Record<string, string | undefined> = process.env): Embedder {
+  if (isFreeMode(env)) throw new Error("MODEL_PROVIDER_MODE=free: no Bedrock embedder is built in free mode (use embedderFromEnv)");
   const bedrock = createAmazonBedrock({ region: env.AWS_REGION?.trim() || "us-east-1", ...(has(env.AWS_BEARER_TOKEN_BEDROCK) ? {} : { credentialProvider: fromNodeProviderChain() }) });
   return makeEmbedder(bedrock.embedding(embedModelId(env)));
 }
+
+/**
+ * Whether a run has embeddings, and why not (A5). Runs report it in their result, so a run without semantic search or clustering is never
+ * mistaken for one with it. `off` means no embedder was passed and nobody said why (tests, or wiring that predates A5).
+ */
+export const EmbedStatusSchema = z.enum(["on", "off", "off_free_mode", "off_no_credentials"]);
+export type EmbedStatus = z.infer<typeof EmbedStatusSchema>;
+export type EmbedChoice = { embedder?: Embedder; embedStatus: EmbedStatus };
+
+/**
+ * The one place the server wiring picks its embedder. MODEL_PROVIDER_MODE=free never builds a Bedrock client, even with AWS credentials set:
+ * the run goes on without embeddings (filters only, exact-match monitor rules) and says `off_free_mode`. Bedrock mode is unchanged: an
+ * embedder when credentials are configured (`credentials`, default `hasAwsCredentials`), otherwise `off_no_credentials`.
+ * TODO(founder, issue #203 A5): choose a free embedding provider for free mode (must give EMBED_DIM vectors and a provider whose terms the
+ * prelaunch policy allows). Until it is chosen, free mode has no embedder; wire the pick here, behind isFreeMode.
+ */
+export function embedderFromEnv(
+  env: Record<string, string | undefined> = process.env,
+  opts: { credentials?: (env: Record<string, string | undefined>) => boolean; make?: (env: Record<string, string | undefined>) => Embedder } = {},
+): EmbedChoice {
+  if (isFreeMode(env)) return { embedStatus: "off_free_mode" };
+  if (!(opts.credentials ?? hasAwsCredentials)(env)) return { embedStatus: "off_no_credentials" };
+  return { embedder: (opts.make ?? bedrockEmbedder)(env), embedStatus: "on" };
+}
+
+/** The status a run reports: `on` only when an embedder is really there; otherwise the reason the wiring gave, or `off`. */
+export const embedStatusOf = (deps: { embedder?: Embedder; embedStatus?: EmbedStatus }): EmbedStatus =>
+  deps.embedder ? "on" : deps.embedStatus && deps.embedStatus !== "on" ? deps.embedStatus : "off";
 
 /** Deterministic vectors from the text, for tests. Records every call so tests can count them. */
 export function fakeEmbedder(): Embedder & { calls: string[][]; purposes: string[] } {

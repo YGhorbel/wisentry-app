@@ -1,6 +1,7 @@
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
+import { EmbedStatusSchema, embedStatusOf } from "../ledger/embed";
 import { finishRun, prepareRun, runClassify, runCollect } from "./run";
 import type { ListenerDeps, RunState } from "./state";
 
@@ -16,6 +17,8 @@ const Result = z.object({
   stopReason: z.string().optional(),
   counts: z.record(z.string(), z.number()),
   calls: z.number(), inputTokens: z.number(), outputTokens: z.number(), costUsd: z.number().nullable(),
+  /** A5: whether new posts were embedded, and why not. */
+  embeddings: EmbedStatusSchema,
 });
 export type ListenerRunResult = z.infer<typeof Result>;
 
@@ -56,12 +59,12 @@ export function createListenerWorkflow(deps: ListenerDeps, rec?: RunRecordDeps) 
   const finish = createStep({
     id: "finish", inputSchema: Mid, outputSchema: Result,
     execute: async ({ inputData }) => {
-      if (inputData.skip) return { runId: inputData.runId, status: inputData.skipStatus ?? ("duplicate" as const), counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: null };
+      if (inputData.skip) return { runId: inputData.runId, status: inputData.skipStatus ?? ("duplicate" as const), counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: null, embeddings: embedStatusOf(deps) };
       const st = get(inputData.runId);
       try {
         const r = await finishRun(deps, st);
-        if (!r) return { runId: inputData.runId, status: "lost" as const, counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: null }; // another attempt holds the run
-        return { runId: r.id, status: r.status === "running" ? ("failed" as const) : r.status, stopReason: r.stopReason, counts: r.counts, calls: r.calls, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd };
+        if (!r) return { runId: inputData.runId, status: "lost" as const, counts: {}, calls: 0, inputTokens: 0, outputTokens: 0, costUsd: null, embeddings: embedStatusOf(deps) }; // another attempt holds the run
+        return { runId: r.id, status: r.status === "running" ? ("failed" as const) : r.status, stopReason: r.stopReason, counts: r.counts, calls: r.calls, inputTokens: r.inputTokens, outputTokens: r.outputTokens, costUsd: r.costUsd, embeddings: embedStatusOf(deps) };
       } finally {
         states.delete(inputData.runId);
       }

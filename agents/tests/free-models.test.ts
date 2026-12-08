@@ -6,7 +6,7 @@ import { priceModel, usdOf } from "../src/spend/prices";
 
 const ALL_KEYS = { OPENROUTER_API_KEY: "k", GROQ_API_KEY: "k", GOOGLE_GENERATIVE_AI_API_KEY: "k", HF_TOKEN: "k", OLLAMA_API_KEY: "k" };
 // #164: judge, Verifier, visJudge and strong default chains only hold training vendors, so boot needs the MR1b opt-in (tested below without it).
-const FREE = { MODEL_PROVIDER_MODE: "free", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", ...ALL_KEYS };
+const FREE = { MODEL_PROVIDER_MODE: "free", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", DEPLOY_ENV: "development", ...ALL_KEYS };
 
 describe("MR1 provider mode", () => {
   it("defaults to bedrock and rejects an unknown value", () => {
@@ -202,25 +202,27 @@ describe("free chains from research #164", () => {
 
 describe("free chains refresh (2026-11-19, founder bug: dead strong chain)", () => {
   const DEV = { ...FREE, DEPLOY_ENV: "development" };
+  // FREE carries DEPLOY_ENV=development since the training opt-in is refused elsewhere; OUT is the same env outside development.
+  const OUT: Record<string, string | undefined> = { ...FREE, DEPLOY_ENV: undefined };
   const isGemini = (id: string) => id.startsWith("google/");
   it("strong has at least 3 models from at least 2 vendors outside development, and every one passes the family rules", () => {
-    const chain = freeChain("strong", FREE);
+    const chain = freeChain("strong", OUT);
     expect(chain.length).toBeGreaterThanOrEqual(3);
     expect(new Set(chain.map(vendorOf)).size).toBeGreaterThanOrEqual(2);
-    expect(() => assertFreeChainsIndependent(FREE)).not.toThrow();
+    expect(() => assertFreeChainsIndependent(OUT)).not.toThrow();
     expect(() => assertFreeChainsIndependent(DEV)).not.toThrow();
     expect(() => assertReadthroughIndependent(DEV)).not.toThrow();
     expect(() => assertFreeOnly(DEV)).not.toThrow();
   });
   it("keeps Gemini in a default chain only when DEPLOY_ENV=development", () => {
     expect(freeChain("strong", DEV).some(isGemini)).toBe(true);
-    for (const env of [FREE as Record<string, string>, { ...FREE, DEPLOY_ENV: "production" }, { ...FREE, DEPLOY_ENV: "staging" }]) {
+    for (const env of [OUT, { ...FREE, DEPLOY_ENV: "production" }, { ...FREE, DEPLOY_ENV: "staging" }]) {
       for (const slot of Object.keys(FREE_CHAINS) as Array<keyof typeof FREE_CHAINS>) expect(freeChain(slot, env).some(isGemini), `${slot} ${env.DEPLOY_ENV}`).toBe(false);
     }
     expect(freeChain("strong", { MODEL_PROVIDER_MODE: "free", GOOGLE_API_KEY: "k" })).toEqual([]);
   });
   it("refuses a Gemini override outside development, and accepts it in development", () => {
-    expect(() => assertFreeOnly({ ...FREE, MODEL_STRONG: "google/gemini-3.5-flash" })).toThrow(/development/);
+    expect(() => assertFreeOnly({ ...OUT, MODEL_STRONG: "google/gemini-3.5-flash" })).toThrow(/Gemini model.*only when DEPLOY_ENV=development/);
     expect(() => assertFreeOnly({ ...DEV, MODEL_STRONG: "google/gemini-3.5-flash" })).not.toThrow();
   });
   it("cheap, which carries the Guide, has three Groq links before OpenRouter and no Gemini", () => {

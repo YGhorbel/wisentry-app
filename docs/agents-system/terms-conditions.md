@@ -2,7 +2,7 @@
 
 The founder's sign-off on the terms of four data sources, dated 2026-11-18. The research behind it is issue [#163](https://github.com/YGhorbel/wisentry-app/issues/163). This is not legal advice.
 
-The registry (`agents/src/registry/index.ts`) points here from the `note` of the GSC and GA4 rows. Bing and Linkup keep their registry status until the founder signs them off.
+The registry (`agents/src/registry/index.ts`) points here from the `note` of the GSC and GA4 rows. Bing and Linkup are `internal_test_only` since H34a (founder approval 2026-11-19, pre-launch internal use; terms review with an advisor before launch).
 
 All pages below were read on 2026-11-18. Re-read all four before deploy (step Z in [`04-build-order.md`](04-build-order.md)).
 
@@ -65,7 +65,7 @@ Not met yet: no OAuth flow, consent gate, delete, export or GA attribution exist
 
 Bing Webmaster Tools API.
 
-- **Status:** `needs_review`.
+- **Status:** `internal_test_only` (H34a, 2026-11-19): own-site data only until the founder reads the in-product API terms.
 - **Read on:** 2026-11-18.
 - **Sources:**
   - [Getting access](https://learn.microsoft.com/en-us/bingwebmaster/getting-access)
@@ -74,13 +74,13 @@ Bing Webmaster Tools API.
   - [Microsoft Services Agreement](https://www.microsoft.com/en-us/servicesagreement)
   - [ApiErrorCode enum](https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.apierrorcode)
 
-The API terms are shown only inside Bing Webmaster Tools, after sign-in. The founder reads them himself. Until then Bing stays `needs_review`.
+The API terms are shown only inside Bing Webmaster Tools, after sign-in. The founder reads them himself. Until then Bing reads own-site data only, in internal tests.
 
 ## Linkup
 
 Linkup search and fetch API. Wisentry calls it with its own key, for public web search.
 
-- **Status:** `needs_review`. The Listener sources stay `internal_test_only`.
+- **Status:** `internal_test_only` (H34a, 2026-11-19), as the Listener sources already were.
 - **Read on:** 2026-11-18.
 - **Sources:**
   - [Linkup Terms of Use](https://www.linkup.so/terms-of-use)

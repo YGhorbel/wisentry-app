@@ -1,4 +1,5 @@
 import { awsCredentialsUsable, bedrockEmbedder, hasAwsCredentials, type Embedder } from "../ledger/embed";
+import { isFreeMode } from "../free-models";
 import { providerOf } from "../models";
 
 /**
@@ -7,20 +8,33 @@ import { providerOf } from "../models";
  */
 export type Preflight = { embedder?: Embedder; mode: "bedrock" | "filter-only"; note: string };
 
-export function requireModelKeys(models: string[], env: Record<string, string | undefined> = process.env): void {
-  if (models.some((m) => providerOf(m) === "bedrock") && !hasAwsCredentials(env)) {
-    throw new Error("AWS credentials are missing: a bedrock/ model needs your AWS session (sign in with your CLI, then set AWS_PROFILE and AWS_REGION)");
-  }
+function requireBedrockIds(models: string[]): void {
   const other = models.find((m) => providerOf(m) !== "bedrock");
   if (other) throw new Error(`Models run on Amazon Bedrock only: "${other}" is not a bedrock/<model id>`);
 }
 
+export function requireModelKeys(models: string[], env: Record<string, string | undefined> = process.env): void {
+  if (models.some((m) => providerOf(m) === "bedrock") && !hasAwsCredentials(env)) {
+    throw new Error("AWS credentials are missing: a bedrock/ model needs your AWS session (sign in with your CLI, then set AWS_PROFILE and AWS_REGION)");
+  }
+  requireBedrockIds(models);
+}
+
+/**
+ * MODEL_PROVIDER_MODE=free (A5): the same filter-only result whatever the AWS credentials, returned before any credential lookup, Bedrock
+ * client or probe embed. Free-provider model ids are still refused here.
+ * TODO(founder): whether live evals may run on free models is pending; until decided, keep the refusal.
+ */
 export async function preflight(
   env: Record<string, string | undefined>,
   models: string[],
   make: (env: Record<string, string | undefined>) => Embedder = bedrockEmbedder,
   usable: (env: Record<string, string | undefined>) => Promise<boolean> = awsCredentialsUsable,
 ): Promise<Preflight> {
+  if (isFreeMode(env)) {
+    requireBedrockIds(models);
+    return { mode: "filter-only", note: "MODEL_PROVIDER_MODE=free: filter-only run (no Bedrock embedder, no semantic search, no clustering)" };
+  }
   requireModelKeys(models, env);
   if (!hasAwsCredentials(env)) return { mode: "filter-only", note: "AWS credentials not found: filter-only run (no semantic search, no clustering)" };
   if (!(await usable(env))) return { mode: "filter-only", note: "AWS credentials are configured but the provider chain cannot resolve them: filter-only run (no semantic search, no clustering)" };

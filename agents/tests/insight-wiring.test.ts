@@ -17,6 +17,11 @@ describe("insight wiring", () => {
   it("H21: the spend deps carry the inbox, so a run refused by a cap (insight runs and the monitor, which shares them) opens the cap item", () => {
     expect(createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1" } })!.spend?.inbox).toBeDefined();
   });
+  it("C3: the class resolver is passed through when given, and absent otherwise", () => {
+    expect(createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1" } })!.classes).toBeUndefined();
+    const classes = async () => { throw new Error("unused"); };
+    expect(createRealInsightDeps({ pool, classes, env: { INSIGHTS_ENABLED: "1" } })!.classes).toBe(classes);
+  });
   it("a verifier from the same family as a claim writer stops the boot", () => {
     expect(() => createRealInsightDeps({ pool, env: { INSIGHTS_ENABLED: "1", MODEL_VERIFIER: "bedrock/moonshotai.kimi-k2.5" } })).toThrow(/different model family/); // the default mid tier is Kimi
   });

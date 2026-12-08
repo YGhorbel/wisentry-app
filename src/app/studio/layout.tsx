@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
+import { ClassViewLoader } from "@/components/studio/ClassViewLoader";
 import { InboxBadgeLoader } from "@/components/studio/InboxLoader";
 import { StudioShell } from "@/components/studio/StudioShell";
 
@@ -14,6 +15,11 @@ export default function StudioLayout({ children }: { children: ReactNode }) {
       inboxBadge={
         <Suspense fallback={null}>
           <InboxBadgeLoader />
+        </Suspense>
+      }
+      classSync={
+        <Suspense fallback={null}>
+          <ClassViewLoader />
         </Suspense>
       }
     >

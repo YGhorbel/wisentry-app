@@ -34,7 +34,7 @@ describe("eval-trend main", () => {
     expect(r.out[0]).toBe("eval-trend: no DATABASE_URL: reading evals/results into memory, nothing is saved");
     const lines = r.out.filter((l) => l.startsWith("  "));
     expect(lines).toHaveLength(8);
-    expect(lines.find((l) => l.includes("report.sentencesJudged"))).toMatch(/^  2026-11-16  step-q-report  live  report\.sentencesJudged  204  bar >= 300 .*bar_miss/);
+    expect(lines.find((l) => l.includes("report.sentencesJudged"))).toMatch(/^  2026-11-16  step-q-report  live  b2c@1  report\.sentencesJudged  204  bar >= 300 .*bar_miss/);
     expect(lines.find((l) => l.includes("report.sentenceUnsupportedRate"))).toMatch(/0\.0245  bar <= 0\.05 .* ok  fp 3f74a033fa34  runs 1$/);
     expect(r.out.at(-1)).toBe("eval-trend: 8 series, 1 flagged");
   });
@@ -50,7 +50,7 @@ describe("eval-trend main", () => {
 
   it("flags a drop against the previous run of the same series and shows the delta", async () => {
     const store = await seeded();
-    await recordEvalResult(store, { evalId: "step-q-report", metric: "report.sentenceUnsupportedRate", value: 0.04, barMin: null, barMax: 0.05, promptFingerprint: FP, modelIds: [], gitSha: null, runEnv: "live", at: new Date("2026-11-20T00:00:00Z") });
+    await recordEvalResult(store, { evalId: "step-q-report", metric: "report.sentenceUnsupportedRate", value: 0.04, barMin: null, barMax: 0.05, promptFingerprint: FP, modelIds: [], gitSha: null, runEnv: "live", packRef: "b2c@1", at: new Date("2026-11-20T00:00:00Z") });
     const r = run(["--metric", "report.sentenceUnsupportedRate", "--eval", "step-q-report", "--env", "live"], { DATABASE_URL: "postgresql://x" }, store);
     expect(await r.code).toBe(0);
     const lines = r.out.filter((l) => l.startsWith("  "));
@@ -60,10 +60,10 @@ describe("eval-trend main", () => {
 
   it("shows bar none and fp - for a series with no bar and no fingerprint", async () => {
     const store = memoryEvalResultStore();
-    await recordEvalResult(store, { evalId: "gate", metric: "evals.mockVerdictPassed", value: 3, barMin: null, barMax: null, promptFingerprint: null, modelIds: [], gitSha: null, runEnv: "ci_fixture", at: new Date("2026-11-18T00:00:00Z") });
+    await recordEvalResult(store, { evalId: "gate", metric: "evals.mockVerdictPassed", value: 3, barMin: null, barMax: null, promptFingerprint: null, modelIds: [], gitSha: null, runEnv: "ci_fixture", packRef: "b2c@1", at: new Date("2026-11-18T00:00:00Z") });
     const r = run([], { DATABASE_URL: "postgresql://x" }, store);
     expect(await r.code).toBe(0);
-    expect(r.out.find((l) => l.startsWith("  "))).toMatch(/ci_fixture  evals\.mockVerdictPassed  3  bar none .* ok  fp -  runs 1$/);
+    expect(r.out.find((l) => l.startsWith("  "))).toMatch(/ci_fixture  b2c@1  evals\.mockVerdictPassed  3  bar none .* ok  fp -  runs 1$/);
   });
 
   it("says so when there is nothing to show", async () => {

@@ -289,7 +289,8 @@ export function TrendChart({
   lower,
 }: {
   dates: string[];
-  series: { name: string; color: string; values: number[] }[];
+  /** `isBrand` marks the current brand (the live brand, or Lumen in the sample); its line is drawn thicker. */
+  series: { name: string; color: string; values: number[]; isBrand?: boolean }[];
   format: (value: number) => string;
   lower?: boolean;
 }) {
@@ -344,7 +345,7 @@ export function TrendChart({
             type="monotone"
             dataKey={item.name}
             stroke={`var(--color-${item.name})`}
-            strokeWidth={item.name === "Lumen" ? 2.5 : 1.5}
+            strokeWidth={item.isBrand ? 2.5 : 1.5}
             dot={false}
             isAnimationActive={false}
           />

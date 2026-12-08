@@ -30,7 +30,10 @@ export const RollupsReply = z.object({
 export const AnswersReply = z.object({
   answers: z.array(z.object({
     id: z.string(), promptId: z.string(), promptText: z.string(), engineId: z.string(), askedAt: z.string(), text: z.string(),
-    citations: z.array(z.object({ title: z.string(), domain: z.string() })),
+    /** "stub-1" marks the dev stub. Optional so an older agents server still parses. */
+    modelVersion: z.string().max(80).optional(),
+    // `url` is optional so an older agents server still parses; the card links it only when it is http or https (H34b).
+    citations: z.array(z.object({ title: z.string(), domain: z.string(), url: z.string().optional() })),
     brandVerdict: z.enum(["positive", "neutral", "negative", "mixed", "other_meaning", "other_company", "no_info"]).nullable(),
   })),
 });
@@ -66,4 +69,21 @@ export const SearchesReply = z.object({
   topQueries: z.array(z.object({ query: z.string(), prompts: Count, runs: Count, promptRefs: z.array(z.object({ promptId: z.string(), promptValue: z.string(), runs: Count })) })),
   terms: z.array(z.object({ term: z.string(), count: Count })),
   wordChanges: z.object({ added: z.array(Word), preserved: z.array(Word), dropped: z.array(Word) }),
+});
+
+/** GET /visibility/won-lost (#177): per tracked question, won or lost, what changed, and the latest API answer as evidence. */
+const Names = z.array(z.string().max(200)).max(50);
+export const WonLostReply = z.object({
+  today: DayStr, lastRunAt: z.string().nullable(), window: Win,
+  rows: z.array(z.object({
+    promptId: z.string(), promptText: z.string(), engineId: z.string(), outcome: z.enum(["won", "lost", "none"]), brandNamed: z.boolean(),
+    brandChange: z.enum(["started", "stopped", "same", "first"]),
+    competitorsNamed: Names, competitorsStarted: Names, competitorsStopped: Names,
+    evidence: z.object({
+      answerId: z.string(), askedAt: z.string(), surface: z.literal("api"), snippet: z.string().max(400),
+      citations: z.array(z.object({ url: z.string(), title: z.string(), domain: z.string() })).max(20),
+    }),
+    previous: z.object({ answerId: z.string(), askedAt: z.string() }).nullable(),
+  })).max(200),
+  totals: z.object({ questions: Count, won: Count, lost: Count, none: Count, brandStarted: Count, brandStopped: Count }),
 });

@@ -7,6 +7,8 @@ import { SHOWABLE_WIDGET_IDS, WIDGETS_DATA } from "./widgets-data";
  * its terms are ok (checked on the date of this brick). The P8 terms check stays on the sources and answer engines that fed that data (D2).
  */
 const CHECKED_ON = "2026-11-18";
+/** Consumer views, tagged b2c only until arch checks them for b2b2c (#182 P2); every other widget is "all". */
+const B2C_ONLY_WIDGETS: readonly string[] = ["persona-cards", "citation-reddit"];
 
 export function widgetEntries(): RegistryEntry[] {
   return WIDGETS_DATA.map((w) => ({
@@ -15,7 +17,7 @@ export function widgetEntries(): RegistryEntry[] {
       ? `Dashboard widget ${w.id} (group ${w.group}); the Studio can draw it in an answer.`
       : `Dashboard widget ${w.id} (group ${w.group}); it opens in the dashboard, not in a Studio answer.`,
     risk: ["read_founder_data"], terms: "ok", termsCheckedOn: CHECKED_ON, envNames: [], hosts: [], access: "read",
-    runTypes: ["dev", "internal_test", "customer"], widget: { group: w.group, studio: w.studio }, enabled: safeEnabled(() => true),
+    runTypes: ["dev", "internal_test", "customer"], classes: B2C_ONLY_WIDGETS.includes(w.id) ? ["b2c"] : "all", widget: { group: w.group, studio: w.studio }, enabled: safeEnabled(() => true),
   }));
 }
 
@@ -27,7 +29,7 @@ export function visualiseToolEntry(): RegistryEntry {
   return {
     id: "studio.visualise", kind: "agent_tool", name: "studio.visualise",
     description: `Picks one Studio-showable widget (${SHOWABLE_WIDGET_IDS.join(", ")}) and a range for a founder question; our code fills the data.`,
-    risk: ["read_founder_data"], terms: "ok", termsCheckedOn: CHECKED_ON, envNames: [], hosts: [], access: "read", runTypes: ["dev"],
+    risk: ["read_founder_data"], terms: "ok", termsCheckedOn: CHECKED_ON, envNames: [], hosts: [], access: "read", runTypes: ["dev"], classes: "all",
     note: "reserved for H31; off until Bedrock is cleared and the founder says yes to the live eval",
     enabled: safeEnabled(() => false),
   };

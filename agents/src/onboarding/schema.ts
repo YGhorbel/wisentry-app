@@ -47,6 +47,9 @@ export const InferSchema = z.object({
 });
 export type Inferred = z.infer<typeof InferSchema>;
 
+/** The business classes (C1's BUSINESS_CLASSES; a test keeps them equal). Copied, not imported: the class packs import this file. */
+export const CLASS_CHOICES = ["b2c", "b2b", "b2b2c"] as const;
+
 /** What a client may send for one turn. Identity and thread are never in the body. */
 export const TURN_MAX_CHARS = 2000;
 const editValue = (field: PatchField, value: string | string[]) => ((LIST_FIELDS as readonly string[]).includes(field) ? Array.isArray(value) : !Array.isArray(value));
@@ -55,6 +58,8 @@ export const TurnInputSchema = z.union([
   z.object({ continue: z.literal(true) }).strict(),
   z.object({ edit: z.object({ field: z.enum(PATCH_FIELDS as unknown as [PatchField, ...PatchField[]]), value: z.union([text, list]) }).strict().refine((e) => editValue(e.field, e.value), "value kind does not match field") }).strict(),
   z.object({ action: z.enum(["confirm_site", "reject_site", "skip"]) }).strict(),
+  /** C4: the founder picks the business class from the chips. Only the three known classes; the store refuses anything else too. */
+  z.object({ action: z.literal("confirm_class"), class: z.enum(CLASS_CHOICES) }).strict(),
 ]);
 export type TurnInput = z.infer<typeof TurnInputSchema>;
 
@@ -80,17 +85,22 @@ export const RecordSchema = z.object({
   siteConfirmAsked: z.boolean(),
   linkAsked: z.boolean(),
   continueOffered: z.boolean(),
+  /** C4: the class question was asked once in the flow. Optional so records saved before C4 still parse. */
+  classConfirmAsked: z.boolean().optional(),
+  /** C4: a finish was held back for the class, so confirming it finishes the onboarding. */
+  classGate: z.boolean().optional(),
   /** What the Guide last asked, so a returning founder gets the same chips back. */
-  lastPlan: z.object({ action: z.enum(["finalize", "askLink", "hardCap", "confirmSite", "ask", "offerContinue"]), field: z.enum(ASK_ORDER as unknown as [AskField, ...AskField[]]).optional() }).optional(),
+  lastPlan: z.object({ action: z.enum(["finalize", "askLink", "hardCap", "confirmSite", "ask", "offerContinue", "confirmClass"]), field: z.enum(ASK_ORDER as unknown as [AskField, ...AskField[]]).optional() }).optional(),
   finalBriefVersion: z.number().int().optional(),
 });
 export type OnboardingRecord = z.infer<typeof RecordSchema>;
 
-const planExtras = { preface: z.enum(["redirect", "question"]).optional(), template: z.boolean().optional() };
+/** `gate` (C4) marks a confirmClass that stands in for a finish the class held back. */
+const planExtras = { preface: z.enum(["redirect", "question"]).optional(), template: z.boolean().optional(), gate: z.boolean().optional() };
 /** "ask" always names a field; every other action never does. */
 export const PlanSchema = z.union([
   z.object({ action: z.literal("ask"), field: z.enum(ASK_ORDER as unknown as [AskField, ...AskField[]]), ...planExtras }),
-  z.object({ action: z.enum(["finalize", "askLink", "hardCap", "confirmSite", "offerContinue"]), ...planExtras }),
+  z.object({ action: z.enum(["finalize", "askLink", "hardCap", "confirmSite", "offerContinue", "confirmClass"]), ...planExtras }),
 ]);
 export type Plan = z.infer<typeof PlanSchema>;
 export const planField = (p: Plan): AskField | undefined => (p.action === "ask" ? p.field : undefined);

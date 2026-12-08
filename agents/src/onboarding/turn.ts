@@ -17,6 +17,8 @@ import { inferContext, respondContext, understandContext, type Turn } from "./pr
 import { DEFAULT_OBJECTIVE, ONBOARDING_LIMITS, PANEL_FIELDS, PATCH_FIELDS, PlanSchema, RecordSchema, planField, threadIdFor, type Chip, type Intent, type OnboardingRecord, type PatchField, type TurnInput } from "./schema";
 import { StaleRecordError, type OnboardingStore } from "./store";
 import type { Transcript } from "./transcript";
+import type { ProjectStore } from "../projects/store";
+import { CLASS_LABEL } from "./chips";
 
 /** `wfRunId` is the Mastra run id of the turn, written on its spend events (H18); absent outside a workflow. */
 export type Ctx = { userId: string; projectId: string; wfRunId?: string };
@@ -46,6 +48,11 @@ export type TurnDeps = {
   guardPolicy: "conditional" | "always";
   /** The monthly spend record (P07). Each understanding, reply and inference call is charged to the project; a refusal falls back to the template path. */
   spend?: SpendDeps;
+  /** C4: where the business class lives. Given, onboarding cannot finish until the founder confirms a class; absent, the class step is off. */
+  projects?: Pick<ProjectStore, "businessClass" | "setClass">;
+  clock?: () => Date;
+  /** A3: called once, when this turn finalizes the Brief (after the record is saved). Starts the first run; a failure is logged, never shown. */
+  onFinalized?: (projectId: string) => Promise<void>;
 };
 export type UnderstandFn = (i: { message: string; context: string }) => Promise<UnderstandOutcome>;
 export type RespondFn = (i: { message: string; context: string; signal?: AbortSignal }) => Promise<RespondHandle>;
@@ -168,6 +175,11 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
   if (isContinue) {
     intent = "continue";
     userLabel = "Continue";
+  } else if ("action" in input && input.action === "confirm_class") {
+    userLabel = CLASS_LABEL[input.class];
+    // Only a project with no class takes one here; a later change goes through the inbox (POST /projects/class). setClass logs the decision row.
+    if (deps.projects && (await deps.projects.businessClass(ctx.projectId)) === null) await deps.projects.setClass(ctx.projectId, input.class, (deps.clock ?? (() => new Date()))());
+    if (record.classGate) intent = "continue"; // the finish this class held back goes ahead now
   } else if ("action" in input) {
     userLabel = ACTION_LABEL[input.action];
     if (input.action === "confirm_site") brief = confirmSite(brief);
@@ -243,14 +255,15 @@ export async function prepareTurn(deps: TurnDeps, ctx: Ctx, input: TurnInput, em
     }
   }
 
-  // The plan: code only.
+  // The plan: code only. No class yet means no finish (C4).
+  const classPending = deps.projects ? (await deps.projects.businessClass(ctx.projectId)) === null : false;
   let thePlan: Plan;
   if (blockedReply) {
-    thePlan = { ...planTurn({ brief, record, intent: "answer", hasPatch: false }), preface: undefined, template: true };
+    thePlan = { ...planTurn({ brief, record, intent: "answer", hasPatch: false, classPending }), preface: undefined, template: true };
   } else if (isMessage && pastHardCap) {
     thePlan = { action: "hardCap", template: true };
   } else {
-    thePlan = planTurn({ brief, record, intent, hasPatch });
+    thePlan = planTurn({ brief, record, intent, hasPatch, classPending });
     if (forceTemplate) thePlan = { ...thePlan, template: true };
   }
   if (!busy) { // a busy turn asks nothing, so the plan is not counted as asked
@@ -337,6 +350,7 @@ export async function completeTurn(deps: TurnDeps, ctx: Ctx, p: Prepared, emit: 
   await emit.data("data-chips", chips);
   if (busy) await emit.data(BUSY_PART, { retry: true });
   plog("turn.end");
+  if (finalized && deps.onFinalized) { try { await deps.onFinalized(ctx.projectId); } catch (e) { logFailure("onboarding.firstRun", e); } }
   if (finalized) await emit.data("data-onboarding-done", { briefVersion: brief.version });
   if (late) {
     // The reply, Brief and record are saved: a failure here (usage bookkeeping, the final read) is logged, never shown as a failed turn.
@@ -465,7 +479,8 @@ export async function loadState(deps: TurnDeps, ctx: Ctx): Promise<{ panel: Pane
   const brief = (await deps.briefs.latest(ctx.projectId)) ?? emptyBrief({ projectId: ctx.projectId, createdBy: "guide" });
   const messages = await deps.transcript.recent(threadId, ctx.userId, 6);
   const lp = record.lastPlan;
-  const chips = record.status === "finalized" || !lp ? [] : chipsFor((lp.action === "ask" && lp.field ? { action: "ask", field: lp.field } : { action: lp.action === "ask" ? "offerContinue" : lp.action }) as never, brief);
+  const classAnswered = lp?.action === "confirmClass" && (!deps.projects || (await deps.projects.businessClass(ctx.projectId)) !== null);
+  const chips = record.status === "finalized" || !lp || classAnswered ? [] : chipsFor((lp.action === "ask" && lp.field ? { action: "ask", field: lp.field } : { action: lp.action === "ask" ? "offerContinue" : lp.action }) as never, brief);
   return { panel: panelState(brief, record), messages, chips };
 }
 

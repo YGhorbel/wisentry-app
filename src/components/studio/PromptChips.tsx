@@ -4,10 +4,10 @@ import { Button } from "@/components/shadcn/button";
 import { STARTER_PROMPTS } from "@/lib/studio";
 
 /** Starter prompts as pills. Clicking fills the composer and never sends. One scrollable row on small screens. */
-export function PromptChips({ onPick }: { onPick: (prompt: string) => void }) {
+export function PromptChips({ onPick, prompts = STARTER_PROMPTS }: { onPick: (prompt: string) => void; prompts?: readonly string[] }) {
   return (
     <div className="studio-chips -mx-1 flex gap-2 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible" aria-label="Starter prompts" role="group">
-      {STARTER_PROMPTS.map((prompt) => (
+      {prompts.map((prompt) => (
         <Button
           key={prompt}
           type="button"

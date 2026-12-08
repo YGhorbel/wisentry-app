@@ -1,4 +1,6 @@
 import type { Brief } from "../brief/schema";
+import type { BusinessClass } from "../registry/classes";
+import { guessClass } from "./class-guess";
 import type { Plan } from "./planner";
 import type { AskField } from "./schema";
 
@@ -13,7 +15,9 @@ const QUESTIONS: Record<AskField, string> = {
   keywords: "Which words would your users use to describe the problem?",
 };
 
-const PREFACE = { redirect: "I can only help with setting up your project here.", question: "I can't answer that here, and the workspace covers it." } as const;
+const CLASS_NOUN: Record<BusinessClass, string> = { b2c: "consumers", b2b: "businesses", b2b2c: "businesses that serve consumers" };
+
+const PREFACE ={ redirect: "I can only help with setting up your project here.", question: "I can't answer that here, and the workspace covers it." } as const;
 
 /** Form-style wording from templates. Used when the model is down, after a second off-topic message, and at the hard cap. */
 export function templateReply(p: Plan, brief: Brief): string {
@@ -28,6 +32,13 @@ export function templateReply(p: Plan, brief: Brief): string {
       return `${lead}Here's what I understood: ${typeof one === "string" ? one : "your product"}. Right?`;
     }
     case "ask": return `${lead}${QUESTIONS[p.field!]}`;
+    case "confirmClass": {
+      const first = p.gate ? "One thing before I save your Brief. " : "";
+      const g = guessClass(brief);
+      return g
+        ? `${lead}${first}From what you've shared, you sell to ${CLASS_NOUN[g]}. Is that right? Pick the one that fits.`
+        : `${lead}${first}Who do you sell to: consumers, businesses, or businesses that serve consumers?`;
+    }
   }
 }
 

@@ -12,6 +12,7 @@ export const ASK_PROMPTS: Readonly<Record<StudioShowable, string>> = {
   visibility: "Am I showing up in AI answers?",
   share: "Chart my share of voice",
   sentiment: "How do AI answers talk about me?",
+  "competitor-changes": "What did competitors change?",
 };
 
 /**
