@@ -13,8 +13,18 @@ type Member = { id: string; model: { doGenerate: Call; doStream: Call } };
 export type FallbackEvent = { provider: string; model: string; errorClass: ErrorClass };
 export type ErrorClass = "rate_limit" | "server_error" | "timeout" | "unavailable" | "too_large" | "other";
 export type FallbackOptions = { streamStartMs?: number };
-/** How long a member may take to start its stream before the next one is tried. */
+/** How long a member may take to start its stream before the next one is tried, unless GUIDE_STREAM_START_TIMEOUT_MS says otherwise. */
 export const STREAM_START_MS = 20_000;
+export const STREAM_START_ENV = "GUIDE_STREAM_START_TIMEOUT_MS";
+
+/** The stream-start timeout from the environment: unset or blank keeps the default; anything but a positive whole number of ms stops the caller. */
+export function streamStartMsFromEnv(env: Record<string, string | undefined> = process.env): number {
+  const raw = env[STREAM_START_ENV]?.trim();
+  if (!raw) return STREAM_START_MS;
+  const n = Number(raw);
+  if (!/^[0-9]+$/.test(raw) || !Number.isSafeInteger(n) || n <= 0) throw new Error(`${STREAM_START_ENV} must be a positive integer of milliseconds (default ${STREAM_START_MS})`);
+  return n;
+}
 
 const statusOf = (e: unknown): number | undefined => {
   const o = e as { statusCode?: unknown; status?: unknown; response?: { status?: unknown } } | null;

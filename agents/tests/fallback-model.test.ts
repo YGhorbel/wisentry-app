@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFallbackModel, isFallbackError } from "../src/fallback-model";
+import { createFallbackModel, isFallbackError, STREAM_START_MS, streamStartMsFromEnv } from "../src/fallback-model";
 import { resolveModel } from "../src/bedrock-model";
 import { modelFor } from "../src/models";
 
@@ -97,5 +97,32 @@ describe("resolveModel in free mode", () => {
   it("refuses a non-allowlisted string in free mode and a free string in bedrock mode", () => {
     expect(() => resolveModel("groq/not-listed", env)).toThrow(/allowlist/);
     expect(() => resolveModel("groq/llama-3.3-70b-versatile", {})).toThrow(/Amazon Bedrock only/);
+  });
+  it("passes GUIDE_STREAM_START_TIMEOUT_MS to the chain: a member that never starts gives way after that many ms", async () => {
+    const made: string[] = [];
+    const hang = { modelId: "hang", doGenerate: async () => ({}), doStream: () => new Promise(() => {}) };
+    const router = (id: string) => { made.push(id); return (made.length === 1 ? hang : { modelId: id, doGenerate: async () => ({ from: id }), doStream: async () => ({ from: id }) }) as never; };
+    const m = resolveModel(modelFor("cheap", env), { ...env, GUIDE_STREAM_START_TIMEOUT_MS: "20" }, (() => { throw new Error("bedrock must not be called"); }) as never, router) as unknown as Member;
+    const started = Date.now();
+    expect(await m.doStream({})).toEqual({ from: made[1] });
+    expect(Date.now() - started).toBeLessThan(1000);
+  }, 2000);
+  it("refuses a bad GUIDE_STREAM_START_TIMEOUT_MS when it builds a chain", () => {
+    expect(() => resolveModel(modelFor("cheap", env), { ...env, GUIDE_STREAM_START_TIMEOUT_MS: "soon" }, undefined, (id: string) => ({ modelId: id }) as never)).toThrow(/GUIDE_STREAM_START_TIMEOUT_MS must be a positive integer/);
+  });
+});
+
+describe("streamStartMsFromEnv (GUIDE_STREAM_START_TIMEOUT_MS)", () => {
+  it("defaults to 20000 ms when unset or blank", () => {
+    expect(STREAM_START_MS).toBe(20_000);
+    expect(streamStartMsFromEnv({})).toBe(20_000);
+    expect(streamStartMsFromEnv({ GUIDE_STREAM_START_TIMEOUT_MS: "  " })).toBe(20_000);
+  });
+  it("reads a positive integer override", () => {
+    expect(streamStartMsFromEnv({ GUIDE_STREAM_START_TIMEOUT_MS: "45000" })).toBe(45_000);
+    expect(streamStartMsFromEnv({ GUIDE_STREAM_START_TIMEOUT_MS: " 1 " })).toBe(1);
+  });
+  it.each(["0", "-5", "1.5", "abc", "20s", "1e3", "0x10", "Infinity", "99999999999999999999"])("rejects %j with an error that names the setting", (v) => {
+    expect(() => streamStartMsFromEnv({ GUIDE_STREAM_START_TIMEOUT_MS: v })).toThrow(/GUIDE_STREAM_START_TIMEOUT_MS must be a positive integer/);
   });
 });

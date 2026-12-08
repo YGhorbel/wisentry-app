@@ -3,7 +3,7 @@ import type { MastraModelConfig } from "@mastra/core/llm";
 import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
 import { FREE_CHAINS, freeChain, isAllowedFreeModel, isFreeMode, isPaidOverrideModel, type FreeSlot } from "./free-models";
-import { createFallbackModel } from "./fallback-model";
+import { createFallbackModel, streamStartMsFromEnv } from "./fallback-model";
 
 /**
  * `bedrock/<model id>` names a text model on Amazon Bedrock, e.g. `bedrock/amazon.nova-pro-v1:0` (or an inference-profile id such as
@@ -25,7 +25,9 @@ function resolveFree(id: string, env: Env, makeRouter: RouterFactory): MastraMod
   const slot = (Object.keys(FREE_CHAINS) as FreeSlot[]).find((s) => freeChain(s, env)[0] === id && freeChain(s, env).length > 1);
   const chain = slot ? freeChain(slot, env) : [id];
   if (chain.length === 1) return makeRouter(chain[0]);
-  return createFallbackModel(chain.map((m) => ({ id: m, model: makeRouter(m) as never })));
+  // GUIDE_STREAM_START_TIMEOUT_MS covers every free chain, the Guide's included; a bad value stops the agent being built.
+  const streamStartMs = streamStartMsFromEnv(env);
+  return createFallbackModel(chain.map((m) => ({ id: m, model: makeRouter(m) as never })), undefined, { streamStartMs });
 }
 
 export function resolveModel(id: MastraModelConfig, env: Env = process.env, factory: Factory = createAmazonBedrock, makeRouter: RouterFactory = routerModel): MastraModelConfig {
