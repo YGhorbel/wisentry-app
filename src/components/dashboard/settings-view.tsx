@@ -7,8 +7,14 @@ import { sectionHref } from "@/lib/dashboard/sections";
 import { PageHeader, Panel } from "./chrome";
 import type { PageWatchView, Sourced } from "@/lib/dashboard/source/types";
 import { WatchedPages, type WatchActions } from "./watched-pages";
+import { CrawlCapSetting } from "./crawl-cap-setting";
 
-export function BrandSettings() {
+type BrandProps = {
+  /** Q5: the crawl page cap setting. `save` is given on live data only; left out, edits stay in this tab. */
+  crawlCap?: { value: number | null; save?: (patch: { crawlPageCap: number | null }) => Promise<{ ok: boolean }> };
+};
+
+export function BrandSettings({ crawlCap }: BrandProps = {}) {
   const [name, setName] = useState(BRAND.name);
   const [website, setWebsite] = useState(BRAND.website);
   const [description, setDescription] = useState(BRAND.description);
@@ -27,6 +33,7 @@ export function BrandSettings() {
           <p className="text-xs text-muted-foreground">Organization · {BRAND.org}</p>
         </form>
       </Panel>
+      <CrawlCapSetting value={crawlCap?.value ?? null} {...(crawlCap?.save ? { save: crawlCap.save } : {})} />
     </>
   );
 }

@@ -6,6 +6,7 @@ export const SettingsReply = z.object({
   settings: z.object({
     engines: z.array(z.string()), cadence: z.enum(["daily", "weekly"]), timezone: z.string(), paused: z.boolean(),
     maxUsdRun: z.number(), maxUsdMonth: z.number(), seededBriefVersion: z.number().nullable(),
+    crawlPageCap: z.number().int().nullable().optional(), // Q5; an older agents server leaves it out
   }),
   entities: z.array(z.object({ id: z.string(), kind: z.enum(["brand", "competitor"]), name: z.string(), domains: z.array(z.string()), aliases: z.array(z.string()), entityKey: z.string(), source: Origin, enabled: z.boolean() })),
   prompts: z.array(z.object({ id: z.string(), text: z.string(), tags: z.array(z.string()), systemTags: z.array(z.string()), source: Origin, enabled: z.boolean() })),

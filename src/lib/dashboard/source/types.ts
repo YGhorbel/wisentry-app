@@ -100,7 +100,8 @@ export type SeoView = {
   };
 };
 
-export type SettingsView = CoreView & { prompts: PromptRow[]; tags: string[] };
+/** `crawlPageCap` (Q5): the project's crawl page cap setting, live only; null means none. */
+export type SettingsView = CoreView & { prompts: PromptRow[]; tags: string[]; crawlPageCap?: number | null };
 
 /** Monitor alerts (step J) for the board's weekly digest. `today` ends the 7-day window. */
 export type MonitorAlertsView = MonitorAlertList & { today: string };

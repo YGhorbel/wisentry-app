@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CrawlPageCap } from "@/lib/dashboard/crawl-cap";
 import { ENGINE_IDS } from "@/lib/dashboard/data";
 import type { Session } from "@/server/agents/session";
 import type { RateLimiter } from "@/server/agents/rate-limit";
@@ -15,6 +16,7 @@ const Tag = z.string().trim().min(1).max(40);
 const SettingsPatch = z.object({
   engines: z.array(z.string().max(40)).max(ENGINE_IDS.length).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: z.string().max(60).optional(), paused: z.boolean().optional(),
   maxUsdRun: z.number().min(0).max(5).optional(), maxUsdMonth: z.number().min(0).max(100).optional(),
+  crawlPageCap: CrawlPageCap.nullable().optional(), // Q5: whole pages, 1 to 200; null clears the setting
 }).strict();
 const ID = z.string().regex(/^(ent|prm)_[a-z0-9]{20}$/);
 const ENTITY_ID = z.string().regex(/^ent_[a-z0-9]{20}$/);

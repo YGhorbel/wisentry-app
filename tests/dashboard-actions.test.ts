@@ -27,6 +27,8 @@ describe("settings actions", () => {
   it("sends each action to the right agents route, with the session identity, then expires the project's cache", async () => {
     const cases: [unknown, string, string, unknown][] = [
       [{ type: "settings", patch: { cadence: "daily", engines: ["chatgpt"] } }, "PATCH", "/visibility/settings", { cadence: "daily", engines: ["chatgpt"] }],
+      [{ type: "settings", patch: { crawlPageCap: 20 } }, "PATCH", "/visibility/settings", { crawlPageCap: 20 }],
+      [{ type: "settings", patch: { crawlPageCap: null } }, "PATCH", "/visibility/settings", { crawlPageCap: null }],
       [{ type: "saveEntity", name: "Halo", domains: ["halo.example"] }, "POST", "/visibility/entities", { name: "Halo", domains: ["halo.example"] }],
       [{ type: "saveEntity", id: ENT, name: "Halo", enabled: false }, "PATCH", `/visibility/entities/${ENT}`, { name: "Halo", enabled: false }],
       [{ type: "removeEntity", id: ENT }, "DELETE", `/visibility/entities/${ENT}`, undefined],
@@ -51,7 +53,8 @@ describe("settings actions", () => {
   });
 
   it("rejects bad input before any call, including a project id smuggled in", async () => {
-    for (const bad of [{ type: "removeEntity", id: "../x" }, { type: "savePrompt", text: "hi" }, { type: "settings", patch: { projectId: "evil" } }, { type: "nope" }, null]) {
+    for (const bad of [{ type: "removeEntity", id: "../x" }, { type: "savePrompt", text: "hi" }, { type: "settings", patch: { projectId: "evil" } }, { type: "nope" }, null,
+      ...[0, -1, 1.5, 201, "20"].map((crawlPageCap) => ({ type: "settings", patch: { crawlPageCap } }))]) {
       const { d, fetchFn } = deps();
       expect(await runAction(d, bad)).toEqual({ ok: false, code: "invalid" });
       expect(fetchFn).not.toHaveBeenCalled();
@@ -92,6 +95,12 @@ describe("live settings from the agents server", () => {
   };
   const live = (r: () => Response) => createLiveSource({ cfg, session: SESSION, fetchFn: (async () => r()) as unknown as typeof fetch });
 
+  it("carries the crawl page cap setting, and reads an older reply without it as no setting", async () => {
+    const withCap = await live(() => res(200, { ...reply, settings: { ...reply.settings, crawlPageCap: 25 } })).settings("dev-project");
+    expect(withCap.status === "ok" && withCap.data.crawlPageCap).toBe(25);
+    const older = await live(() => res(200, reply)).settings("dev-project");
+    expect(older.status === "ok" && older.data.crawlPageCap).toBeNull();
+  });
   it("builds the settings view without sample numbers", async () => {
     const r = await live(() => res(200, reply)).settings("dev-project");
     expect(r.status).toBe("ok");
