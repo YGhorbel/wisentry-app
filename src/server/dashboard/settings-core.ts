@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ENGINE_IDS } from "@/lib/dashboard/data";
 import type { Session } from "@/server/agents/session";
 import type { RateLimiter } from "@/server/agents/rate-limit";
 import { readDashboardConfig } from "./config";
@@ -12,7 +13,7 @@ import { logDash } from "./log";
 const Name = z.string().trim().min(1).max(120);
 const Tag = z.string().trim().min(1).max(40);
 const SettingsPatch = z.object({
-  engines: z.array(z.string().max(40)).max(5).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: z.string().max(60).optional(), paused: z.boolean().optional(),
+  engines: z.array(z.string().max(40)).max(ENGINE_IDS.length).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: z.string().max(60).optional(), paused: z.boolean().optional(),
   maxUsdRun: z.number().min(0).max(5).optional(), maxUsdMonth: z.number().min(0).max(100).optional(),
 }).strict();
 const ID = z.string().regex(/^(ent|prm)_[a-z0-9]{20}$/);
