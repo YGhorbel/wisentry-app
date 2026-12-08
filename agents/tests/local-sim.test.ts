@@ -117,6 +117,13 @@ describe("boot check", () => {
     expect(() => createRealInsightDeps({ pool, env: stage({ ...FREE, LOCAL_EMBED_MIN_SIM: "2" }) })).toThrow(/LOCAL_EMBED_MIN_SIM/);
   });
 
+  it("free mode refuses a bad LOCAL_EMBED_MATCH_SIM when the insight wiring is built", () => {
+    for (const bad of ["1.5", "abc"]) {
+      vi.unstubAllEnvs();
+      expect(() => createRealInsightDeps({ pool, env: stage({ ...FREE, LOCAL_EMBED_MATCH_SIM: bad }) })).toThrow(/LOCAL_EMBED_MATCH_SIM/);
+    }
+  });
+
   it("free mode with valid or unset thresholds boots", () => {
     expect(createRealInsightDeps({ pool, env: stage({ ...FREE }) })).toBeDefined();
   });
