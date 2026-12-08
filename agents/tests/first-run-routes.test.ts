@@ -154,7 +154,7 @@ describe("POST /projects/first-run/class", () => {
     const k = await fr.kick("proj-a");
     if (k.status === "started") await k.done;
     fail.on = false;
-    const confirm = createFirstRunClassConfirm({ projects, firstRun: fr, allowed: async () => true, onboardingFinalized: async () => true, clock: () => T, classChange: { projects, inbox: memoryInboxStore(), onboardingActive: async () => false, clock: () => T } });
+    const confirm = createFirstRunClassConfirm({ projects, firstRun: fr, allowed: async () => true, onboardingFinalized: async () => true, clock: () => T, classChange: { projects, inbox: memoryInboxStore(), briefs: { latestVersion: async () => 0 }, onboardingActive: async () => false, clock: () => T } });
     const r = await post(confirm, { retry: true });
     expect(r).toMatchObject({ status: 200, body: { outcome: "started", view: { status: "running", packRef: "b2b@1" } } });
     expect(await projects.classEvents("proj-a")).toHaveLength(1);
