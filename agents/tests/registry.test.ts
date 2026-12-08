@@ -85,7 +85,7 @@ describe("buildRegistry", () => {
   });
   it("lists the four plugins, the visibility targets, the listener sources and the insight tools", () => {
     for (const id of ["gsc", "bing", "ga4", "linkup"]) expect(byId.get(id)?.kind, id).toBe("plugin");
-    for (const id of ["stub", "openai", "anthropic", "gemini", "perplexity", "ai-overview-scrape", "chatgpt-ui-scrape"]) expect(byId.get(id)?.kind, id).toBe("answer_engine");
+    for (const id of ["stub", "openai", "anthropic", "gemini", "perplexity", "gemini-ungrounded", "ai-overview-scrape", "chatgpt-ui-scrape"]) expect(byId.get(id)?.kind, id).toBe("answer_engine");
     for (const id of ["replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news"]) expect(byId.get(id)?.kind, id).toBe("source");
     for (const id of ["searchEvidence", "getSignals", "getBrief"]) expect(byId.get(id)?.kind, id).toBe("agent_tool");
   });

@@ -141,12 +141,25 @@ export const vendorOf = (id: string): string => {
 export const trainsOnPrompts = (id: string): boolean => TRAINING_PROVIDERS.includes(vendorOf(id));
 export const ALLOW_TRAINING_ENV = "FREE_MODE_ALLOW_TRAINING_PROVIDERS";
 
+/** The flag as written, without the environment check. Only `true` counts. */
+export const trainingFlagOn = (env: Env = process.env): boolean => env[ALLOW_TRAINING_ENV]?.trim() === "true";
+
 /**
- * MR1b: a default chain (no MODEL_* override) whose usable members all train on prompts fails at boot unless FREE_MODE_ALLOW_TRAINING_PROVIDERS=true.
- * The message names providers and key variable names only, never values.
+ * Free router brief (2026-11-19): providers that train on prompts are allowed only on a developer machine. The flag set to true anywhere but
+ * DEPLOY_ENV=development is refused (throws), so it can never carry a staging or production run. Names variables only, never values.
+ */
+export function trainingProvidersAllowed(env: Env = process.env): boolean {
+  if (!trainingFlagOn(env)) return false;
+  if (env.DEPLOY_ENV?.trim() !== "development") throw new Error(`${ALLOW_TRAINING_ENV}=true is refused: it is allowed only with DEPLOY_ENV=development. Unset it in this environment.`);
+  return true;
+}
+
+/**
+ * MR1b: a default chain (no MODEL_* override) whose usable members all train on prompts fails at boot unless FREE_MODE_ALLOW_TRAINING_PROVIDERS=true
+ * (and, since the free router brief, DEPLOY_ENV=development). The message names providers and key variable names only, never values.
  */
 function assertNoSilentTraining(env: Env): void {
-  if (env[ALLOW_TRAINING_ENV]?.trim() === "true") return;
+  if (trainingProvidersAllowed(env)) return;
   for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
     if (env[SLOT_SETTING[slot]]?.trim()) continue; // an explicit override is the founder's choice
     const chain = freeChain(slot, env);

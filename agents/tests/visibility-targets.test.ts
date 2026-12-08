@@ -9,9 +9,9 @@ const P = { text: "best vitamin c serum for sensitive skin" };
 const find = (env: Record<string, string>, id: string, fetchFn: typeof fetch) => buildTargets(env, fetchFn).find((t) => t.id === id)!;
 
 describe("manifest", () => {
-  it("lists the stub, four API targets and two blocked scrape targets, with terms and prices", () => {
+  it("lists the stub, five API targets and two blocked scrape targets, with terms and prices", () => {
     const ts = buildTargets({}, vi.fn() as never);
-    expect(ts.map((t) => t.id)).toEqual(["stub", "openai", "anthropic", "gemini", "perplexity", "ai-overview-scrape", "chatgpt-ui-scrape"]);
+    expect(ts.map((t) => t.id)).toEqual(["stub", "openai", "anthropic", "gemini", "perplexity", "gemini-ungrounded", "ai-overview-scrape", "chatgpt-ui-scrape"]);
     expect(ts.find((t) => t.id === "stub")).toMatchObject({ terms: "ok", price: { typicalUsd: 0, worstUsd: 0 } });
     for (const id of ["openai", "anthropic", "perplexity"]) expect(ts.find((t) => t.id === id)).toMatchObject({ terms: "internal_test_only", surface: "api" });
     expect(ts.find((t) => t.id === "gemini")).toMatchObject({ terms: "blocked", surface: "api" }); // H34a: grounding terms forbid caching

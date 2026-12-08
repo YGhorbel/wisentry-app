@@ -6,7 +6,7 @@ import { priceModel, usdOf } from "../src/spend/prices";
 
 const ALL_KEYS = { OPENROUTER_API_KEY: "k", GROQ_API_KEY: "k", GOOGLE_GENERATIVE_AI_API_KEY: "k", HF_TOKEN: "k", OLLAMA_API_KEY: "k" };
 // #164: judge, Verifier, visJudge and strong default chains only hold training vendors, so boot needs the MR1b opt-in (tested below without it).
-const FREE = { MODEL_PROVIDER_MODE: "free", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", ...ALL_KEYS };
+const FREE = { MODEL_PROVIDER_MODE: "free", FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", DEPLOY_ENV: "development", ...ALL_KEYS };
 
 describe("MR1 provider mode", () => {
   it("defaults to bedrock and rejects an unknown value", () => {

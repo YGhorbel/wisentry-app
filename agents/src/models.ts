@@ -3,7 +3,7 @@
  * Ids checked against @mastra/core provider-registry.json on 2026-11-05. Judge must use a different
  * provider than every generator tier (01-architecture.md 6.4).
  */
-import { FREE_CHAINS, assertFreeOnly, freeChain, freePrimary, isFreeMode, type FreeSlot } from "./free-models";
+import { FREE_CHAINS, assertFreeOnly, freeChain, freePrimary, isFreeMode, trainingProvidersAllowed, type FreeSlot } from "./free-models";
 
 export type Tier = "cheap" | "mid" | "strong" | "judge";
 type Env = Record<string, string | undefined>;
@@ -27,6 +27,7 @@ const MODEL_SETTINGS = ["MODEL_CHEAP", "MODEL_MID", "MODEL_STRONG", "MODEL_JUDGE
 
 /** Full AWS (decided 2026-11-11): every model call goes through Amazon Bedrock. A setting that names another provider stops the process at boot, before any call. */
 export function assertBedrockOnly(env: Env = process.env): void {
+  trainingProvidersAllowed(env); // throws when the training opt-in is set outside DEPLOY_ENV=development, in either mode
   // MR1: MODEL_PROVIDER_MODE=free swaps the Bedrock-only rule for the free-model allowlist (free-models.ts). The default stays bedrock.
   if (isFreeMode(env)) return assertFreeOnly(env);
   for (const name of MODEL_SETTINGS) {
