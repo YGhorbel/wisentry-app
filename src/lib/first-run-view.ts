@@ -12,8 +12,11 @@ const PACK_REF_RE = /^(b2c|b2b|b2b2c)@[1-9][0-9]{0,5}$/;
 export const FirstRunViewSchema = z.object({
   status: z.enum(["not_started", "running", "done", "failed"]),
   steps: z.object({ seed: Step.optional(), crawl: Step.optional(), gsc: Step.optional() }).strict().optional(),
-  /** stale: a run that stopped; no_class: no business class yet; class_set: the class is saved but the run did not start (retry). */
-  code: z.enum(["stale", "no_class", "class_set"]).optional(),
+  /**
+   * stale: a run that stopped; no_class: no business class yet; class_set: the class is saved but the run did not start (retry);
+   * consent_required: the owner has not accepted the current terms, so nothing can start until they do (comes before the other two).
+   */
+  code: z.enum(["stale", "no_class", "class_set", "consent_required"]).optional(),
   startedAt: z.string().max(40).optional(),
   finishedAt: z.string().max(40).optional(),
   packRef: z.string().regex(PACK_REF_RE).optional(),

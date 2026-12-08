@@ -45,6 +45,12 @@ describe("first run gateway", () => {
     expect([r.status, await r.json()]).toEqual([200, classSet]);
   });
 
+  it("passes the consent_required code through (terms not accepted, run not started)", async () => {
+    const consent = { status: "not_started", code: "consent_required" };
+    const r = await handleFirstRun(req(), d(async () => Response.json(consent)));
+    expect([r.status, await r.json()]).toEqual([200, consent]);
+  });
+
   it("a pack ref outside the format is a plain 502, never passed on", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const packRef of ["b2b", "enterprise@1", "b2b@1 SECRET", "b2c@0", 7]) {

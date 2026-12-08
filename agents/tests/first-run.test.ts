@@ -154,3 +154,42 @@ describe("first run", () => {
     warn.mockRestore();
   });
 });
+
+// A3: a finalized project whose owner has not accepted the current terms cannot start, so the status says so instead of class_set or no_class.
+describe("first run status: consent", () => {
+  it("a finalized project with a saved class, no run row and no consent reads consent_required, not class_set", async () => {
+    const { d } = deps({ allowed: async () => false });
+    expect(await createFirstRun(d).status(P)).toEqual({ status: "not_started", code: "consent_required" });
+  });
+
+  it("consent_required also comes before no_class", async () => {
+    const { d } = deps({ allowed: async () => false, projects: { businessClass: async () => null } });
+    expect(await createFirstRun(d).status(P)).toEqual({ status: "not_started", code: "consent_required" });
+  });
+
+  it("with consent the codes stay as before: class_set with a class, no_class without", async () => {
+    expect(await createFirstRun(deps().d).status(P)).toEqual({ status: "not_started", code: "class_set" });
+    expect(await createFirstRun(deps({ projects: { businessClass: async () => null } }).d).status(P)).toEqual({ status: "not_started", code: "no_class" });
+  });
+
+  it("before onboarding is finalized the status has no code and consent is not read", async () => {
+    let reads = 0;
+    const { d } = deps({ allowed: async () => { reads++; return false; }, onboardingFinalized: async () => false });
+    expect(await createFirstRun(d).status(P)).toEqual({ status: "not_started" });
+    expect(reads).toBe(0);
+  });
+
+  it("a project that has a run row shows the row; consent is not read", async () => {
+    const { d, calls } = deps();
+    const fr = createFirstRun(d);
+    await kickAndWait(fr);
+    const before = calls.allowed;
+    expect((await fr.status(P)).status).toBe("done");
+    expect(calls.allowed).toBe(before);
+  });
+
+  it("a consent read that fails rejects the status read, so the route answers 503", async () => {
+    const { d } = deps({ allowed: async () => { throw new Error("db down"); } });
+    await expect(createFirstRun(d).status(P)).rejects.toThrow();
+  });
+});

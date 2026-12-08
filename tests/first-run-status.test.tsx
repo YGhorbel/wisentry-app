@@ -204,8 +204,8 @@ describe("FirstRunStatus: confirming the class after onboarding (A3 x C4)", () =
     expect(screen.queryByRole("button", { name: COPY.firstRun.packs.b2b })).toBeNull();
   });
 
-  it("a refusal shows its fixed line and keeps the buttons", async () => {
-    for (const [status, error] of [[409, "onboarding"], [409, "busy"], [409, "daily_limit"], [409, "not_allowed"], [403, "consent_required"]] as const) {
+  it("a refusal shows its fixed line and keeps the buttons (consent refusals switch to the consent view)", async () => {
+    for (const [status, error] of [[409, "onboarding"], [409, "busy"], [409, "daily_limit"]] as const) {
       const { unmount } = render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({ error }, { status })) as unknown as typeof fetch} />);
       await flush();
       await pick(COPY.firstRun.packs.b2c);
@@ -215,11 +215,24 @@ describe("FirstRunStatus: confirming the class after onboarding (A3 x C4)", () =
     }
   });
 
-  it("a 403 that carries the consent version shows the consent line", async () => {
-    render(<FirstRunStatus fetchFn={routes([noClass], () => Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 })) as unknown as typeof fetch} />);
-    await flush();
-    await pick(COPY.firstRun.packs.b2c);
-    expect(screen.getByText(COPY.firstRun.classRefusals.consent_required)).toBeTruthy();
+  it("a pick refused for consent switches to the consent view; a 403 that carries the version is the version the consent step accepts", async () => {
+    const consentFetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => Response.json({ accepted: true, version: "2026-11-16" }));
+    vi.stubGlobal("fetch", consentFetch);
+    try {
+      const fetchFn = routes([noClass, noClass], () => Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 }));
+      render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+      await flush();
+      await pick(COPY.firstRun.packs.b2c);
+      expect(screen.getByText(COPY.firstRun.consentRequired)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: COPY.firstRun.packs.b2c })).toBeNull();
+      await act(async () => { screen.getByRole("button", { name: COPY.firstRun.openTerms }).click(); });
+      await act(async () => { screen.getByRole("button", { name: COPY.consentAccept }).click(); });
+      await flush();
+      // The version came with the 403, so the consent step posts it without reading GET /api/consent first.
+      expect(consentFetch.mock.calls.map(([u, i]) => [u, i?.method])).toEqual([["/api/consent", "POST"]]);
+      expect(JSON.parse(String(consentFetch.mock.calls[0]![1]!.body))).toEqual({ version: "2026-11-16" });
+      expect(screen.getByRole("button", { name: COPY.firstRun.packs.b2c })).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("no_class again, an unknown body, an error or a network failure shows the retry line, never the body", async () => {
@@ -324,8 +337,8 @@ describe("FirstRunStatus: class saved, run not started (class_set)", () => {
     expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
   });
 
-  it("a refusal shows its fixed line and keeps the button", async () => {
-    for (const [status, error] of [[409, "onboarding"], [409, "busy"], [409, "not_allowed"], [403, "consent_required"]] as const) {
+  it("a refusal shows its fixed line and keeps the button (consent refusals: see consent_required below)", async () => {
+    for (const [status, error] of [[409, "onboarding"], [409, "busy"], [409, "daily_limit"]] as const) {
       const { unmount } = render(<FirstRunStatus fetchFn={routes([classSet], () => Response.json({ error }, { status })) as unknown as typeof fetch} />);
       await flush();
       await press(COPY.firstRun.retryRun);
@@ -377,6 +390,80 @@ describe("FirstRunStatus: class saved, run not started (class_set)", () => {
 
   it("class_set copy is plain and short, with no placeholder", () => {
     for (const c of [COPY.firstRun.classSet, COPY.firstRun.retryRun]) {
+      expect(c).not.toMatch(/PLACEHOLDER/);
+      expect(c.length).toBeLessThanOrEqual(80);
+    }
+  });
+});
+
+describe("FirstRunStatus: terms not accepted (consent_required)", () => {
+  const consent = { status: "not_started", code: "consent_required" };
+  const classSet = { status: "not_started", code: "class_set" };
+  // One fake for the panel's fetchFn and the global fetch the consent step (A1) uses.
+  const routes = (gets: unknown[], over: { post?: () => Response; consentPost?: () => Response } = {}) => vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url, init) => {
+    if (url === "/api/consent" && init?.method === "POST") return over.consentPost ? over.consentPost() : Response.json({ accepted: true, version: "2026-11-16" });
+    if (url === "/api/consent") return Response.json({ kind: "privacy", version: "2026-11-16", text: "x", accepted: false });
+    if (url === "/api/projects/first-run/class") return over.post ? over.post() : Response.json({});
+    const next = gets.length > 1 ? gets.shift() : gets[0];
+    return Response.json(next);
+  });
+  const press = async (label: string) => { await act(async () => { screen.getByRole("button", { name: label }).click(); }); await flush(); };
+  const mount = (fn: ReturnType<typeof routes>) => { vi.stubGlobal("fetch", fn); return render(<FirstRunStatus fetchFn={fn as unknown as typeof fetch} />); };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("shows the consent line and a button to the terms, no class or retry buttons, and stops polling", async () => {
+    const fetchFn = routes([consent]);
+    mount(fetchFn);
+    await flush();
+    expect(screen.getByText(COPY.firstRun.consentRequired)).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.openTerms })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+    for (const label of Object.values(COPY.firstRun.packs)) expect(screen.queryByRole("button", { name: label })).toBeNull();
+    expect(screen.queryByText(COPY.firstRun.classRefusals.consent_required)).toBeNull();
+    await tick();
+    await tick();
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
+
+  it("the button opens the existing consent step; accepting posts the current version, then the panel reads the status again", async () => {
+    const fetchFn = routes([consent, classSet]);
+    mount(fetchFn);
+    await flush();
+    await press(COPY.firstRun.openTerms);
+    expect(screen.getByRole("heading", { name: COPY.consentTitle })).toBeTruthy();
+    await press(COPY.consentAccept);
+    await flush();
+    const accept = fetchFn.mock.calls.find(([u, i]) => u === "/api/consent" && i?.method === "POST");
+    expect(JSON.parse(String(accept![1]!.body))).toEqual({ version: "2026-11-16" });
+    expect(screen.getByText(COPY.firstRun.classSet)).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: COPY.consentTitle })).toBeNull();
+  });
+
+  it("a consent post that fails keeps the consent step with its error line and does not read the status again", async () => {
+    const fetchFn = routes([consent], { consentPost: () => Response.json({ error: "x" }, { status: 502 }) });
+    mount(fetchFn);
+    await flush();
+    await press(COPY.firstRun.openTerms);
+    await press(COPY.consentAccept);
+    expect(screen.getByText(COPY.consentFailed)).toBeTruthy();
+    expect(fetchFn.mock.calls.filter(([u]) => u === "/api/projects/first-run").length).toBe(1);
+  });
+
+  it("a retry or a pick refused for consent (403 consent_required or 409 not_allowed) switches to the consent view", async () => {
+    for (const [status, error] of [[403, "consent_required"], [409, "not_allowed"]] as const) {
+      const { unmount } = mount(routes([classSet], { post: () => Response.json({ error }, { status }) }));
+      await flush();
+      await press(COPY.firstRun.retryRun);
+      expect(screen.getByText(COPY.firstRun.consentRequired)).toBeTruthy();
+      expect(screen.getByRole("button", { name: COPY.firstRun.openTerms })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+      unmount();
+    }
+  });
+
+  it("consent copy is plain and short, with no placeholder", () => {
+    for (const c of [COPY.firstRun.consentRequired, COPY.firstRun.openTerms]) {
       expect(c).not.toMatch(/PLACEHOLDER/);
       expect(c.length).toBeLessThanOrEqual(80);
     }

@@ -42,7 +42,7 @@ import { pgRunStore } from "../harness/store-pg";
 import { pgDecisionLogStore } from "../decisions/store-pg";
 import { abandonAfterMsFromEnv, startAbandonSweeper } from "../harness/abandon";
 import { pgProjectStore } from "../projects/store";
-import { CONSENT_VERSION } from "../projects/access";
+import { CONSENT_VERSION, ownerConsented } from "../projects/access";
 import { createFirstRun, pgFirstRunStore } from "../projects/first-run";
 import { createFirstRunRoutes } from "../projects/first-run-routes";
 import { createFirstRunClassConfirm, withFirstRunKick } from "../projects/first-run-class";
@@ -199,10 +199,10 @@ const refreshPrompts: RefreshFn = (i) => refreshPromptResearch({ gsc: pgGscStore
 // The Bing key is read per run through the getter, never at boot; with BING_WEBMASTER_KEY unset a run answers "not_configured" and calls nothing.
 // A3: the first run after onboarding: seed (no suggester, so no model call), crawl and Search Console, once per project. Code only, so it
 // spends nothing in any MODEL_PROVIDER_MODE. Development and compose only: production keeps its config until sign-in is deployed.
-const ownerConsented = async (p: string) => { const owner = await projectStore.owner(p); return !!owner && projectStore.hasConsent(owner, "privacy", CONSENT_VERSION); };
+const firstRunConsented = ownerConsented(projectStore);
 const firstRun = process.env.DEPLOY_ENV === "production" ? undefined : createFirstRun({
   store: pgFirstRunStore(pool),
-  allowed: ownerConsented,
+  allowed: firstRunConsented,
   // A3 x C4: the class the founder confirmed in onboarding picks the pack; a class that cannot be read starts nothing (no default pack).
   classes,
   // The status reads no_class from stored state (finalized, no stored class, no run row), so it survives a restart.
@@ -252,7 +252,7 @@ export const mastra = buildMastra({
   mentions: { routes: createMentionRoutes({ reader: pgMentionReader(pool), internalToken: config.internalToken }) },
   // D3: magic-link sign-in for dev and docker compose. Production keeps its config (Cognito, not deployed), so these routes are not mounted there.
   // A3 x C4: POST /projects/first-run/class lets the founder confirm the class after onboarding, and a no_class first run starts again.
-  firstRun: firstRun ? { routes: createFirstRunRoutes({ firstRun, internalToken: config.internalToken, confirmClass: createFirstRunClassConfirm({ projects: projectStore, firstRun, allowed: ownerConsented, onboardingFinalized, classChange: classChangeDeps, clock: () => new Date() }) }) } : undefined,
+  firstRun: firstRun ? { routes: createFirstRunRoutes({ firstRun, internalToken: config.internalToken, confirmClass: createFirstRunClassConfirm({ projects: projectStore, firstRun, allowed: firstRunConsented, onboardingFinalized, classChange: classChangeDeps, clock: () => new Date() }) }) } : undefined,
   signin: process.env.DEPLOY_ENV === "production" ? undefined : { routes: createSigninRoutes({ store: pgSigninStore(pool), projects: projectStore, internalToken: config.internalToken }) },
   // The daily check exists only with the monitor: without it page_change events are stored but raise no alerts.
   pageWatch: { routes: createPageWatchRoutes({ deps: pageWatchDeps, internalToken: config.internalToken }), ...(monitorDeps ? { workflow: createPageWatchWorkflow(pageWatchDeps, rec) } : {}) },

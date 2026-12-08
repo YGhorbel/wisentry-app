@@ -52,10 +52,15 @@ describe("GET /projects/first-run", () => {
     expect(await call()).toEqual({ status: 200, body: { status: "not_started", code: "class_set" } });
   });
 
-  it("a status read that throws (onboarding or the stored class) answers 503 without detail", async () => {
+  it("returns consent_required, read from stored state, when the owner has not accepted the current terms", async () => {
+    const { call } = setup({ deps: { allowed: async () => false } });
+    expect(await call()).toEqual({ status: 200, body: { status: "not_started", code: "consent_required" } });
+  });
+
+  it("a status read that throws (onboarding, consent or the stored class) answers 503 without detail", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const boom = async () => { throw new Error("db down for jo@acme.io idea"); };
-    for (const deps of [{ onboardingFinalized: boom }, { projects: { businessClass: boom } }] as Partial<FirstRunDeps>[]) {
+    for (const deps of [{ onboardingFinalized: boom }, { allowed: boom }, { projects: { businessClass: boom } }] as Partial<FirstRunDeps>[]) {
       const { call } = setup({ deps });
       expect(await call()).toEqual({ status: 503, body: { error: "Unavailable" } });
     }
