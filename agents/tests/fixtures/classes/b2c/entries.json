@@ -57,6 +57,7 @@
     "openai",
     "anthropic",
     "perplexity",
+    "gemini-ungrounded",
     "searchEvidence",
     "getSignals",
     "getBrief",
