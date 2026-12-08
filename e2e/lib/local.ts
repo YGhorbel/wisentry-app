@@ -18,6 +18,16 @@ export function localUrl(raw: string | undefined, fallback: string): string {
   return url.origin;
 }
 
+/**
+ * The same local server as `origin` (a localUrl result), reached as http://0.0.0.0:<port>, the "Network" address `next start` prints.
+ * Browsers do not treat 0.0.0.0 as localhost, so a page there gets the CSP rules a LAN visitor gets (upgrade-insecure-requests).
+ */
+export function anyAddressOrigin(origin: string): string {
+  const url = new URL(localUrl(origin, origin));
+  url.hostname = "0.0.0.0";
+  return url.origin;
+}
+
 const TEST_ADDRESS = /^[a-z0-9._+-]+@(?:[a-z0-9-]+\.)+test$/;
 
 /** `raw` (an env value), lower-cased, or `founder-<runId>@example.test`, so each run signs in as a new founder with an empty project. */

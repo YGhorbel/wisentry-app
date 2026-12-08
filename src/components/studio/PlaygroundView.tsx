@@ -15,6 +15,7 @@ import { askStudio, replyFor } from "./ask-client";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { ResultBody, ResultPanel, drawable } from "./ResultPanel";
+import { SampleBadge } from "./SampleBadge";
 
 type Pending = { kind: AnswerKind; closest: WidgetId[]; partial?: PartialProps };
 type Props = {
@@ -151,7 +152,10 @@ export function PlaygroundView({ playground, firstQuestion }: Props) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <section className="flex min-w-0 flex-1 flex-col">
-        <h1 className="px-4 pt-2 text-2xl break-words sm:text-3xl">{playground.title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2">
+          <h1 className="min-w-0 text-2xl break-words sm:text-3xl">{playground.title}</h1>
+          {playground.sample ? <SampleBadge /> : null}
+        </div>
         <div className="mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto">
           <ChatThread
             messages={messages}

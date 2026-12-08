@@ -21,12 +21,17 @@ cd e2e && npm i && npx playwright install chromium && npx playwright test
 
 `npx playwright test --project=unit` checks only the helpers (URL and email guards, Mailpit parsing). It needs no stack and no browser.
 
+## Studio hydration check
+
+`npx playwright test --project=studio` opens `/studio/runs` on a production build (compose, or `next build` then `next start`) at localhost and at `http://0.0.0.0:<port>`, and checks that the page leaves `aria-busy`, that no `/_next` asset fails and that plain http gets no `upgrade-insecure-requests`. It needs the fixed dev session (no `AUTH_SESSION_SECRET` on web). Set `E2E_BROWSER_CHANNEL=chrome` to use the installed Google Chrome instead of the Playwright Chromium.
+
 ## Env vars
 
 | Name | Default | Notes |
 | --- | --- | --- |
 | `E2E_BASE_URL` | `http://localhost:3000` | Must be a localhost URL and must match `AUTH_SITE_URL` on web, because the sign-in link is checked against it. |
 | `E2E_MAILPIT_URL` | `http://localhost:8025` | The Mailpit HTTP API. Must be a localhost URL. Read only: the script never deletes mail. |
+| `E2E_BROWSER_CHANNEL` | unset | `chrome` uses the installed Google Chrome. |
 | `E2E_EMAIL` | `founder-<run>@example.test` | Must be on a `.test` domain. By default each run signs in as a new founder. |
 
 The stack itself needs:
