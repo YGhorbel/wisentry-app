@@ -42,20 +42,24 @@ const hasKey = (provider: string, env: Env): boolean => (FREE_KEY_ENV[provider] 
  * Rules the chains obey (tests enforce them):
  * - Only Groq, OpenRouter `:free` and Gemini. Hugging Face and Ollama Cloud have no free plan (#164), so they are in no chain and no free allowlist;
  *   Hugging Face ids stay in PAID_OVERRIDE_ONLY so an explicit MODEL_* override can still name them, priced as paid.
- * - Gemini's free plan trains on prompts and human reviewers may read them, so `google/` is never a first choice and only ever the last link.
+ * - Gemini's free plan trains on prompts and human reviewers may read them, so `google/` is never a first choice, only ever the last links,
+ *   and is dropped from every default chain unless DEPLOY_ENV=development (2026-11-19; a `google/` MODEL_* override is refused there too).
  * - One family per role so judge, Verifier, strong and eval judge stay independent whichever chain member answers. familyOf counts Gemma and
  *   Gemini as separate families although both are Google, so the Verifier (Gemma) and strong (Gemini last link) are only nominally independent.
  * - No model the registry marks deprecated (groq llama-3.1-8b-instant, llama-3.3-70b-versatile, qwen3.6-27b).
  */
 export const FREE_CHAINS: Record<FreeSlot, string[]> = {
   // groq/openai/gpt-oss-20b: verified free (#136; Developer-plan limits shown, free numbers in the console only). lfm-3-1.7b:free: registry id with :free suffix, limits unverified.
-  cheap: ["groq/openai/gpt-oss-20b", "openrouter/liquid/lfm-3-1.7b:free"],
+  // 2026-11-19: cheap carries the onboarding Guide, so gpt-oss-120b and qwen3.8-27b (both live on Groq that day, each with its own per-model limit) come before the tiny lfm.
+  cheap: ["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b", "openrouter/liquid/lfm-3-1.7b:free"],
   // groq/qwen/qwen3.8-27b: verified (#136), but a Preview model ("not for production", #164). gpt-oss-120b (Production, no training) is the fallback (#164).
   mid: ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b"],
-  // openrouter/thinkingmachines/inkling-2-small:free: live (#164), but its free terms grant a perpetual licence to train on prompts.
-  // #164 asked for groq/openai/gpt-oss-120b first here; not done: strong is the read-through and must not share cheap's gpt-oss family (assertFreeChainsIndependent).
-  // google/gemini-3.8-flash: verified free (#136) but last link only (it trains on prompts); public extracted evidence only, never founder idea text.
-  strong: ["openrouter/thinkingmachines/inkling-2-small:free", "google/gemini-3.8-flash"],
+  // 2026-11-19 (founder bug): inkling-2-small:free went paid-only (404) and gemini-3.8-flash returned 503 or hung, so the whole chain was dead.
+  // Strong is the read-through: it must not share a family with cheap, mid, insight or the Verifier, which rules out every live Groq model (gpt-oss, qwen)
+  // and Gemma. ling-3.2-flash (inclusionAI), ernie-5.5-flash-preview (Baidu) and dots-3-note-preview (dots.studio) were live OpenRouter :free endpoints
+  // that day with tools and structured outputs; their data policy is unpublished, so TRAINING_PROVIDERS flags them. All three share OpenRouter's 50 RPD.
+  // Gemini 3.5 Flash (on Google's live models list that day) is the last link, development only; public extracted evidence only, never founder idea text.
+  strong: ["openrouter/inclusionai/ling-3.2-flash:free", "openrouter/baidu/ernie-5.5-flash-preview:free", "openrouter/dots-studio/dots-3-note-preview:free", "google/gemini-3.5-flash"],
   // Injection detector, runs on every page. nemotron-3.5-lightning:free and nemotron-3-ultra-550b-a55b:free: verified (#136). OpenRouter caps free models
   // at 50 requests a day, so this will hit its cap first. TODO(verify #152): a high-limit Groq pick outside the openai-oss and qwen families (none in the registry); #152 found no Groq free-plan numbers (console only).
   judge: ["openrouter/nvidia/nemotron-3.5-lightning:free", "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"],
@@ -70,12 +74,14 @@ export const FREE_CHAINS: Record<FreeSlot, string[]> = {
 
 /**
  * Free models a MODEL_* override may name in free mode (or any live OpenRouter `:free` id). Status per id: groq gpt-oss-120b, gpt-oss-20b, qwen3.8-27b verified (#136);
- * gpt-oss-safeguard-20b verified but 3 RPM; google gemini-3.8-flash, 3.6-flash, 3.5-flash-lite, 2.5-flash-lite verified free (#152; 2.5-pro and 2.5-flash are deprecated and removed), gemma-4-31b-it
- * free (#164: Gemma 4 has a free tier only). Hugging Face and Ollama Cloud are not here: neither has a free plan (#164).
+ * gpt-oss-safeguard-20b verified but 3 RPM; google gemini-3.8-flash, 3.6-flash, 3.5-flash-lite, 2.5-flash-lite verified free (#152), gemma-4-31b-it
+ * free (#164: Gemma 4 has a free tier only). 2026-11-19: gemini-3.7-flash, 3.5-flash and 3.1-flash-lite added from Google's live models list;
+ * 2.5-flash was added too but the live models:check found it dead (DEAD_FREE_IDS), as #152 said; 2.5-pro stays out. Free-plan status of the three added ids is
+ * not re-verified on the pricing page. Hugging Face and Ollama Cloud are not here: neither has a free plan (#164; Hugging Face re-checked 2026-11-19, every router provider is priced).
  */
 export const FREE_ALLOWLIST: Record<string, string[]> = {
   groq: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "openai/gpt-oss-safeguard-20b", "qwen/qwen3.8-27b"],
-  google: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemma-4-31b-it"],
+  google: ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemma-4-31b-it"],
   openrouter: [], // any live `:free` id is accepted (see isAllowedFreeModel); chain members are listed in FREE_CHAINS
 };
 
@@ -87,12 +93,14 @@ export const PAID_OVERRIDE_ONLY: Record<string, string[]> = {
   huggingface: ["meta-llama/Llama-3.1-8B-Instruct", "Qwen/Qwen3.6-27B", "Qwen/Qwen3.5-27B", "deepseek-ai/DeepSeek-V3.2", "google/gemma-4-31B-it"],
 };
 
-/** Ids #164 found no longer served (Ollama tags, OpenRouter endpoints API). Refused even where an OpenRouter `:free` suffix would otherwise pass. */
+/** Ids #164 found no longer served (Ollama tags, OpenRouter endpoints API), plus inkling-2-small:free (paid only, 404) and gemini-2.5-flash (dead in the live models:check), both 2026-11-19. Refused even where an OpenRouter `:free` suffix would otherwise pass. */
 export const DEAD_FREE_IDS = [
   "ollama-cloud/nemotron-3-nano:30b",
   "ollama-cloud/mistral-large-3:675b",
   "openrouter/xingchen-agi/xing4.0-29b-a4b:free",
   "openrouter/liquid/lfm-2.5-2.6b:free",
+  "openrouter/thinkingmachines/inkling-2-small:free",
+  "google/gemini-2.5-flash",
 ];
 
 const splitId = (id: string): { provider: string; model: string } => {
@@ -115,11 +123,15 @@ export function isPaidOverrideModel(id: string): boolean {
 
 const SLOT_SETTING: Record<FreeSlot, string> = { cheap: "MODEL_CHEAP", mid: "MODEL_MID", strong: "MODEL_STRONG", judge: "MODEL_JUDGE", verifier: "MODEL_VERIFIER", evalJudge: "MODEL_EVAL_JUDGE", visJudge: "MODEL_VIS_JUDGE" };
 
-/** The usable chain for a slot: an override is a one-entry chain (no fallback); otherwise the defaults whose provider has a key, in order. */
+/** Gemini (`google/`, not Gemma on OpenRouter) runs only in development: its free plan trains on prompts and humans may read them. */
+const isGemini = (id: string): boolean => providerOfFree(id) === "google";
+const geminiAllowed = (env: Env): boolean => env.DEPLOY_ENV?.trim() === "development";
+
+/** The usable chain for a slot: an override is a one-entry chain (no fallback); otherwise the defaults whose provider has a key, in order, without Gemini outside development. */
 export function freeChain(slot: FreeSlot, env: Env = process.env): string[] {
   const override = env[SLOT_SETTING[slot]]?.trim();
   if (override) return [override];
-  return FREE_CHAINS[slot].filter((id) => hasKey(providerOfFree(id), env));
+  return FREE_CHAINS[slot].filter((id) => hasKey(providerOfFree(id), env) && (geminiAllowed(env) || !isGemini(id)));
 }
 
 /** The head of the chain: what modelFor() returns and what the independence checks look at. With no key at all it is the first default (boot fails separately). */
@@ -129,9 +141,10 @@ export const freePrimary = (slot: FreeSlot, env: Env = process.env): string => f
  * Model vendors whose free terms allow training on prompts (MR1b, widened by #164). Matched on the whole vendor segment (vendorOf), so
  * openrouter/nvidia/... and openrouter/google/gemma... count as well as google/gemini... . Google: the free tier trains and humans may read (Gemma :free on
  * OpenRouter is served by Google AI Studio; training there is not confirmed, flagged to be safe). NVIDIA: trial terms, no production use, may improve
- * its models. Thinking Machines: a perpetual licence to train on prompts. Their key alone must never silently carry a default chain.
+ * its models. Thinking Machines: a perpetual licence to train on prompts. inclusionAI, Baidu and dots.studio (2026-11-19, strong chain): OpenRouter publishes
+ * no data policy for their :free endpoints, so they are flagged until their terms are read. Their key alone must never silently carry a default chain.
  */
-export const TRAINING_PROVIDERS = ["google", "nvidia", "thinkingmachines"];
+export const TRAINING_PROVIDERS = ["google", "nvidia", "thinkingmachines", "inclusionai", "baidu", "dots-studio"];
 
 /** The vendor segment of a router id: `<router>/<vendor>/<model>` gives the vendor; `<router>/<model>` (google/gemini-...) gives the router itself. */
 export const vendorOf = (id: string): string => {
@@ -177,6 +190,7 @@ export function assertFreeOnly(env: Env = process.env): void {
     if (!v) continue;
     if (v.startsWith("openrouter/") && !v.endsWith(":free")) throw new Error(`${name} must be an OpenRouter :free id in free mode (got "${v}")`);
     if (!isAllowedFreeModel(v) && !isPaidOverrideModel(v)) throw new Error(`${name} is not in the free-model allowlist (src/free-models.ts): "${v}"`);
+    if (isGemini(v) && !geminiAllowed(env)) throw new Error(`${name} names a Gemini model ("${v}"), which free mode allows only when DEPLOY_ENV=development`);
   }
   for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
     if (freeChain(slot, env).length === 0) throw new Error(`MODEL_PROVIDER_MODE=free but no free provider key is set for ${slot} (one of: ${[...new Set(FREE_CHAINS[slot].map((m) => FREE_KEY_ENV[providerOfFree(m)].join(" or ")))].join(", ")})`);

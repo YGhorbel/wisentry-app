@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { assertFreeOnly } from "../src/free-models";
 
 const ALL = { OPENROUTER_API_KEY: "k", GROQ_API_KEY: "k", GOOGLE_GENERATIVE_AI_API_KEY: "k" };
-// Every other slot is covered by Groq, so only the strong chain ends up Gemini-only.
+// Every other slot is covered by Groq, so only the strong chain ends up Gemini-only. Gemini runs in development only (2026-11-19).
 const STRONG_GEMINI_ONLY = {
   MODEL_PROVIDER_MODE: "free",
+  DEPLOY_ENV: "development",
   GROQ_API_KEY: "g",
   GOOGLE_GENERATIVE_AI_API_KEY: "secret-gemini-value",
   MODEL_JUDGE: "groq/openai/gpt-oss-20b",
@@ -23,10 +24,10 @@ describe("MR1b training-provider guard", () => {
     expect(msg).toContain("FREE_MODE_ALLOW_TRAINING_PROVIDERS");
     expect(msg).not.toContain("secret-gemini-value");
   });
-  it("#164: OpenRouter no longer clears strong, because Thinking Machines trains on prompts too", () => {
+  it("OpenRouter does not clear strong: its :free strong links are flagged as training vendors too (2026-11-19)", () => {
     let msg = "";
     try { assertFreeOnly({ ...STRONG_GEMINI_ONLY, OPENROUTER_API_KEY: "o" }); } catch (e) { msg = (e as Error).message; }
-    expect(msg).toMatch(/strong chain would run only on thinkingmachines, google/);
+    expect(msg).toMatch(/strong chain would run only on inclusionai, baidu, dots-studio, google/);
   });
   it("#164: passes without the opt-in when every default chain left has a non-training link", () => {
     const env = { MODEL_PROVIDER_MODE: "free", OPENROUTER_API_KEY: "o", GROQ_API_KEY: "g", MODEL_STRONG: "groq/openai/gpt-oss-120b", MODEL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VERIFIER: "groq/openai/gpt-oss-120b", MODEL_VIS_JUDGE: "groq/openai/gpt-oss-20b" };
@@ -37,6 +38,10 @@ describe("MR1b training-provider guard", () => {
   });
   it("rejects other opt-in values", () => {
     expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "1" })).toThrow(/FREE_MODE_ALLOW_TRAINING_PROVIDERS/);
+  });
+  it("without Gemini outside development, a strong chain with no key fails as missing, not as training", () => {
+    const { DEPLOY_ENV: _d, ...prod } = STRONG_GEMINI_ONLY;
+    expect(() => assertFreeOnly(prod)).toThrow(/no free provider key is set for strong/);
   });
   it("passes when MODEL_STRONG is an explicit choice, or with all keys and the opt-in", () => {
     expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, MODEL_STRONG: "google/gemini-3.8-flash" })).not.toThrow();
