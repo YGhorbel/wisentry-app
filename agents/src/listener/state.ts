@@ -41,6 +41,8 @@ export type ListenerDeps = {
   maxRunsPerDay?: number;
   /** C3 (ADR #179): the project's class pack decides which adapters a run may read. Left out (tests, evals) every adapter runs. */
   classes?: RunClassResolver;
+  /** Q5: the project's crawl page cap setting (null: none). It can only lower budget.maxPages; a failed read claims no run. */
+  pageCap?: (projectId: string) => Promise<number | null | undefined>;
   /** Run type the pack is resolved for (default internal_test: every Listener source is internal_test_only today). */
   runType?: RegistryRunType;
 };

@@ -2,6 +2,7 @@ import { registerApiRoute } from "@mastra/core/server";
 import { z } from "zod";
 import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
+import { CrawlPageCap } from "../crawl-cap";
 import type { Brief } from "../brief/schema";
 import { citationRollup, windows } from "./citations";
 import { competitorKey } from "./competitor-key";
@@ -26,6 +27,7 @@ const Timezone = z.string().max(60).refine((tz) => { try { new Intl.DateTimeForm
 const SettingsPatch = z.object({
   engines: z.array(z.string().max(40)).max(ENGINES.length).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: Timezone.optional(), paused: z.boolean().optional(),
   maxUsdRun: z.number().min(0).max(MAX_USD_RUN).optional(), maxUsdMonth: z.number().min(0).max(MAX_USD_MONTH).optional(),
+  crawlPageCap: CrawlPageCap.nullable().optional(), // Q5: null clears the setting
 }).strict();
 const EntityCreate = z.object({ name: Name, domains: z.array(Host).max(10).optional(), aliases: z.array(Alias).max(10).optional(), enabled: z.boolean().optional() }).strict();
 const EntityPatch = z.object({ name: Name.optional(), domains: z.array(Host).max(10).optional(), aliases: z.array(Alias).max(10).optional(), enabled: z.boolean().optional() }).strict();
@@ -234,7 +236,7 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
           if (!isSelectableEngine(e)) return c.json({ error: "target_terms_blocked" }, 400);
         }
         const cur = await deps.store.getSettings(id.projectId);
-        const saved = await deps.store.saveSettings({ ...cur, ...(body.engines ? { engines: [...new Set(body.engines)] } : {}), ...(body.cadence ? { cadence: body.cadence } : {}), ...(body.timezone ? { timezone: body.timezone } : {}), ...(body.paused !== undefined ? { paused: body.paused } : {}), ...(body.maxUsdRun !== undefined ? { maxUsdRun: body.maxUsdRun } : {}), ...(body.maxUsdMonth !== undefined ? { maxUsdMonth: body.maxUsdMonth } : {}) });
+        const saved = await deps.store.saveSettings({ ...cur, ...(body.engines ? { engines: [...new Set(body.engines)] } : {}), ...(body.cadence ? { cadence: body.cadence } : {}), ...(body.timezone ? { timezone: body.timezone } : {}), ...(body.paused !== undefined ? { paused: body.paused } : {}), ...(body.maxUsdRun !== undefined ? { maxUsdRun: body.maxUsdRun } : {}), ...(body.maxUsdMonth !== undefined ? { maxUsdMonth: body.maxUsdMonth } : {}), ...(body.crawlPageCap !== undefined ? { crawlPageCap: body.crawlPageCap } : {}) });
         return c.json({ settings: saved });
       }) as never,
     }),

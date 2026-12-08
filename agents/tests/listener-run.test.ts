@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { emptyBrief } from "../src/brief/schema";
 import { memoryLedgerStore } from "../src/ledger/store";
 import { memoryListenerStore } from "../src/listener/store";
+import { DEFAULT_BUDGET } from "../src/listener/budget";
 import { runListener } from "../src/listener/run";
 import { SourceError } from "../src/listener/sources/types";
 import { replayAdapter } from "../src/listener/sources/replay";
@@ -67,6 +68,26 @@ describe("collect", () => {
   it("an empty Brief gives a cancelled run with reason no_queries and no adapter call", async () => {
     const d = makeDeps({ brief: emptyBrief({ projectId: "x", createdBy: "site" }) }); const spy = vi.spyOn(d.adapter, "search");
     expect(await run(d, pid())).toMatchObject({ status: "cancelled", stopReason: "no_queries" });
+    expect(spy).not.toHaveBeenCalled();
+  });
+  it("the project's crawl cap setting lowers the page budget", async () => {
+    const seen: string[] = [];
+    const d = makeDeps({ pageCap: async (p) => { seen.push(p); return 3; } });
+    const p = pid();
+    expect(await run(d, p)).toMatchObject({ status: "cancelled", stopReason: "budget" });
+    expect(seen).toEqual([p]);
+  });
+  it("a crawl cap setting above the env ceiling never raises it", async () => {
+    const d = makeDeps({ budget: { ...DEFAULT_BUDGET, maxPages: 3 }, pageCap: async () => 150 });
+    expect(await run(d, pid())).toMatchObject({ status: "cancelled", stopReason: "budget" });
+  });
+  it("no crawl cap setting keeps the env page budget", async () => {
+    const d = makeDeps({ pageCap: async () => null });
+    expect((await run(d, pid())).status).toBe("done");
+  });
+  it("a failed crawl cap read starts no run and fetches nothing", async () => {
+    const d = makeDeps({ pageCap: async () => { throw new Error("db down"); } }); const spy = vi.spyOn(d.adapter, "search");
+    await expect(runListener(d.deps, pid())).rejects.toThrow();
     expect(spy).not.toHaveBeenCalled();
   });
   it("the page budget stops the run mid-way with reason budget", async () => {

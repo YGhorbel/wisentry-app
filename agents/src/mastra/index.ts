@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { crawlCapSetting } from "../crawl-cap";
 import { Memory } from "@mastra/memory";
 import { createPool } from "../db";
 import { readAgentsConfig } from "../config";
@@ -190,7 +191,7 @@ const monitorRoutes = monitorDeps
 // SEO crawl and Search Console schedules: off unless SEO_SCHEDULES_ENABLED is 1 or true. Nothing fires until the agents server is deployed.
 const seoSchedules = seoSchedulesEnabled(process.env);
 const projectSiteService = createProjectSiteService({ store: projectStore, latestBriefUrl: async (p) => (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, get config() { return loadGscConfig(process.env, (p) => readFileSync(p, "utf8")); }, transport: fetchTransport });
-const seoCrawlDeps: CrawlTriggerDeps = { store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500 };
+const seoCrawlDeps: CrawlTriggerDeps = { store: pgCrawlStore(pool), leases: pgLeases(pool), crawl: { lookup: dnsLookup, transport: nodeTransport, userAgent: USER_AGENT }, siteUrl: async (p) => (await projectStore.site(p)).siteUrl ?? (await createBriefService(pgBriefStore(pool)).latest(p))?.sourceUrl, pageCap: 50, throttleMs: 500, pageCapSetting: crawlCapSetting(visStore) }; // Q5: the project setting can only lower the 50
 // The key is read per run through the getter, never at boot; with GSC_KEY_FILE unset a run answers "not_configured" and calls nothing.
 const seoGscDeps: GscRunDeps = { get config() { return loadGscConfig(process.env, (p) => readFileSync(p, "utf8")); }, transport: fetchTransport, store: pgGscStore(pool), leases: pgLeases(pool), projectProperty: (p) => projectStore.site(p).then((x) => x.gscProperty) };
 // After a pull (route and schedule) the A6 match runs on it; A13 candidates only when PROMPT_CANDIDATES_AUTO is 1 or true. No model, no network.

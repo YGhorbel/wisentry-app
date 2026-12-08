@@ -30,6 +30,16 @@ function contract(name: string, make: () => Promise<{ store: VisStore; a: string
       expect(saved.engines).toEqual(["chatgpt", "claude"]);
     });
 
+    it("keeps the crawl page cap: none by default, then the saved number, then none again", async () => {
+      const { store, a, b } = await make();
+      expect((await store.getSettings(a)).crawlPageCap).toBeNull();
+      await store.saveSettings({ ...(await store.getSettings(a)), crawlPageCap: 15 });
+      expect((await store.getSettings(a)).crawlPageCap).toBe(15);
+      expect((await store.getSettings(b)).crawlPageCap).toBeNull();
+      await store.saveSettings({ ...(await store.getSettings(a)), crawlPageCap: null });
+      expect((await store.getSettings(a)).crawlPageCap).toBeNull();
+    });
+
     it("keeps one brand per project and updates an entity by its key", async () => {
       const { store, a, b } = await make();
       await store.saveEntity(entity(a, { kind: "brand", name: "Lumen", entityKey: "lumen" }));
