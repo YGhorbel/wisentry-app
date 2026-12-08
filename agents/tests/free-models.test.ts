@@ -174,7 +174,8 @@ describe("free chains from research #164", () => {
     expect(trainsOnPrompts("google/gemini-3.8-flash")).toBe(true);
     expect(trainsOnPrompts("openrouter/google/gemma-4-31b-it:free")).toBe(true);
     // Terms not verified for these OpenRouter :free vendors (data_policy unpublished, 2026-11-19), so they are flagged to be safe.
-    for (const id of FREE_CHAINS.strong) expect(trainsOnPrompts(id), id).toBe(true);
+    // Outside development all of them, ling too; in development ling is exempt while ZDR-routed (tests/zdr-routing.test.ts).
+    for (const id of FREE_CHAINS.strong) expect(trainsOnPrompts(id, {}), id).toBe(true);
     expect(trainsOnPrompts("groq/openai/gpt-oss-20b")).toBe(false);
     expect(trainsOnPrompts("openrouter/liquid/lfm-3-1.7b:free")).toBe(false);
   });
@@ -195,7 +196,8 @@ describe("free chains from research #164", () => {
     expect(() => assertReadthroughIndependent(env)).toThrow(/different family/);
   });
   it("without the MR1b opt-in, a default chain of training vendors only stops boot and names the override", () => {
-    const { FREE_MODE_ALLOW_TRAINING_PROVIDERS: _o, ...noOptIn } = FREE;
+    // Outside development: there ling is still a training link, so strong is the chain that stops boot (in development ling clears it, see zdr-routing.test.ts).
+    const { FREE_MODE_ALLOW_TRAINING_PROVIDERS: _o, DEPLOY_ENV: _d, ...noOptIn } = FREE;
     expect(() => assertFreeOnly(noOptIn)).toThrow(/strong chain .*training on prompts.*MODEL_STRONG.*FREE_MODE_ALLOW_TRAINING_PROVIDERS/);
   });
 });

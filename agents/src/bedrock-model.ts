@@ -4,6 +4,7 @@ import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
 import { FREE_CHAINS, freeChain, isAllowedFreeModel, isFreeMode, isPaidOverrideModel, type FreeSlot } from "./free-models";
 import { createFallbackModel, streamStartMsFromEnv } from "./fallback-model";
+import { withZdrRouting } from "./zdr-routing";
 
 /**
  * `bedrock/<model id>` names a text model on Amazon Bedrock, e.g. `bedrock/amazon.nova-pro-v1:0` (or an inference-profile id such as
@@ -24,10 +25,12 @@ function resolveFree(id: string, env: Env, makeRouter: RouterFactory): MastraMod
   if (!isAllowedFreeModel(id) && !isPaidOverrideModel(id)) throw new Error(`"${id}" is not in the free-model allowlist (src/free-models.ts)`);
   const slot = (Object.keys(FREE_CHAINS) as FreeSlot[]).find((s) => freeChain(s, env)[0] === id && freeChain(s, env).length > 1);
   const chain = slot ? freeChain(slot, env) : [id];
-  if (chain.length === 1) return makeRouter(chain[0]);
+  // A model with a ZDR routing (ling) sends it on every call, as a chain head, a later link or a one-model override.
+  const make = (m: string): MastraModelConfig => withZdrRouting(m, makeRouter(m) as object) as MastraModelConfig;
+  if (chain.length === 1) return make(chain[0]);
   // GUIDE_STREAM_START_TIMEOUT_MS covers every free chain, the Guide's included; a bad value stops the agent being built.
   const streamStartMs = streamStartMsFromEnv(env);
-  return createFallbackModel(chain.map((m) => ({ id: m, model: makeRouter(m) as never })), undefined, { streamStartMs });
+  return createFallbackModel(chain.map((m) => ({ id: m, model: make(m) as never })), undefined, { streamStartMs });
 }
 
 export function resolveModel(id: MastraModelConfig, env: Env = process.env, factory: Factory = createAmazonBedrock, makeRouter: RouterFactory = routerModel): MastraModelConfig {
