@@ -1,3 +1,5 @@
+import { trainingFlagOn } from "../free-models";
+import type { Terms } from "./engines";
 import { hostFrom } from "./names";
 import { TargetError, type AnswerTarget, type AskOpts, type AskResult } from "./targets";
 import type { Citation } from "./types";
@@ -9,7 +11,7 @@ import type { Citation } from "./types";
  */
 const MAX_TEXT = 20_000;
 const MAX_LIST = 50;
-const DEFAULTS: Record<string, { typical: number; worst: number }> = { OPENAI: { typical: 0.02, worst: 0.05 }, ANTHROPIC: { typical: 0.02, worst: 0.05 }, GEMINI: { typical: 0.01, worst: 0.04 }, PERPLEXITY: { typical: 0.01, worst: 0.03 } };
+const DEFAULTS: Record<string, { typical: number; worst: number }> = { OPENAI: { typical: 0.02, worst: 0.05 }, ANTHROPIC: { typical: 0.02, worst: 0.05 }, GEMINI: { typical: 0.01, worst: 0.04 }, PERPLEXITY: { typical: 0.01, worst: 0.03 }, GEMINI_UNGROUNDED: { typical: 0, worst: 0 } };
 
 const num = (v: string | undefined): number | undefined => { const n = Number(v); return v?.trim() && Number.isFinite(n) && n >= 0 ? n : undefined; };
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
@@ -88,15 +90,37 @@ async function postJson(fetchFn: typeof fetch, url: string, headers: Record<stri
   }
 }
 
-type Spec = { key: string; id: string; engineId: string; envKey: string; envModel: string };
+/**
+ * Perplexity's Agent API (POST /v1/agent) replaced Sonar Chat Completions, whose support ended on 2026-09-27 (docs read 2026-11-19).
+ * VIS_MODEL_PERPLEXITY holds an effort level ("fast", "low", or a pinned "fast@<version>"), a legacy Sonar name (mapped to the effort
+ * the migration guide suggests), or a provider/model id, which the docs say needs the web_search tool to search the web.
+ */
+const SONAR_EFFORT: Record<string, string> = { sonar: "fast", "sonar-pro": "fast", "sonar-reasoning-pro": "low", "sonar-deep-research": "high" };
+function perplexityBody(model: string, input: string): Record<string, unknown> {
+  if (model.includes("/")) return { model, input, max_output_tokens: 1200, tools: [{ type: "web_search" }] };
+  return { effort: SONAR_EFFORT[model] ?? model, input, max_output_tokens: 1200 };
+}
+
+/**
+ * H34a (founder approval 2026-11-19): per-provider terms. OpenAI, Anthropic and Perplexity are internal_test_only before launch (terms review
+ * with an advisor first); Gemini is blocked, because the Grounding with Google Search terms forbid caching or analysing grounded results (#170).
+ */
+type Env = Record<string, string | undefined>;
+type Spec = { key: string; id: string; engineId: string; envKey: string; envModel: string; terms: Terms; allowed?: (env: Env) => boolean };
+/**
+ * gemini-ungrounded (brief 2026-11-19): a test engine on the Gemini free tier with no Google Search grounding, so the grounding terms do not apply
+ * and no citations come back. The free tier trains on prompts (#136), so it is configured only with DEPLOY_ENV=development and the training opt-in.
+ */
+const devTrainingOptIn = (env: Env): boolean => env.DEPLOY_ENV?.trim() === "development" && trainingFlagOn(env);
 const SPECS: Spec[] = [
-  { key: "OPENAI", id: "openai", engineId: "chatgpt", envKey: "OPENAI_API_KEY", envModel: "VIS_MODEL_OPENAI" },
-  { key: "ANTHROPIC", id: "anthropic", engineId: "claude", envKey: "ANTHROPIC_API_KEY", envModel: "VIS_MODEL_ANTHROPIC" },
-  { key: "GEMINI", id: "gemini", engineId: "gemini", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI" },
-  { key: "PERPLEXITY", id: "perplexity", engineId: "perplexity", envKey: "PERPLEXITY_API_KEY", envModel: "VIS_MODEL_PERPLEXITY" },
+  { key: "OPENAI", id: "openai", engineId: "chatgpt", envKey: "OPENAI_API_KEY", envModel: "VIS_MODEL_OPENAI", terms: "internal_test_only" },
+  { key: "ANTHROPIC", id: "anthropic", engineId: "claude", envKey: "ANTHROPIC_API_KEY", envModel: "VIS_MODEL_ANTHROPIC", terms: "internal_test_only" },
+  { key: "GEMINI", id: "gemini", engineId: "gemini", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI", terms: "blocked" },
+  { key: "PERPLEXITY", id: "perplexity", engineId: "perplexity", envKey: "PERPLEXITY_API_KEY", envModel: "VIS_MODEL_PERPLEXITY", terms: "internal_test_only" },
+  { key: "GEMINI_UNGROUNDED", id: "gemini-ungrounded", engineId: "gemini-ungrounded", envKey: "GOOGLE_GENERATIVE_AI_API_KEY", envModel: "VIS_MODEL_GEMINI_UNGROUNDED", terms: "internal_test_only", allowed: devTrainingOptIn },
 ];
 
-export function buildApiTargets(env: Record<string, string | undefined>, fetchFn: typeof fetch): AnswerTarget[] {
+export function buildApiTargets(env: Env, fetchFn: typeof fetch): AnswerTarget[] {
   return SPECS.map((s) => {
     const key = env[s.envKey]?.trim() ?? "";
     const model = env[s.envModel]?.trim() ?? "";
@@ -104,7 +128,7 @@ export function buildApiTargets(env: Record<string, string | undefined>, fetchFn
     const worstUsd = Math.max(typicalUsd, num(env[`VIS_WORST_${s.key}_USD`]) ?? DEFAULTS[s.key].worst);
     const call = (prompt: { text: string }, opts: AskOpts): Promise<Omit<AskResult, "costUsd">> => ask[s.key](fetchFn, key, model, prompt.text, opts);
     return {
-      id: s.id, engineId: s.engineId, surface: "api" as const, terms: "needs_review" as const, price: { typicalUsd, worstUsd }, cadence: "weekly" as const, configured: key !== "" && model !== "",
+      id: s.id, engineId: s.engineId, surface: "api" as const, terms: s.terms, price: { typicalUsd, worstUsd }, cadence: "weekly" as const, configured: key !== "" && model !== "" && (s.allowed?.(env) ?? true),
       async ask(prompt, _ctx, opts) {
         const r = await call(prompt, opts);
         return { ...r, text: r.text.trim().slice(0, MAX_TEXT), costUsd: typicalUsd };
@@ -159,12 +183,36 @@ const ask: Record<string, (f: typeof fetch, key: string, model: string, text: st
     const u = rec(j.usageMetadata);
     return { text: out, citations: citationsFrom(cites), sources: [], searchQueries: queries(arr(meta.webSearchQueries)), modelVersion: str(j.modelVersion) || model, inputTokens: int(u.promptTokenCount), outputTokens: int(u.candidatesTokenCount) };
   },
+  async GEMINI_UNGROUNDED(f, key, model, text, o) {
+    // No tools: the model answers from its own weights. Grounding metadata, if any came back, is ignored on purpose.
+    const j = await postJson(f, `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": key }, { contents: [{ role: "user", parts: [{ text }] }], generationConfig: { maxOutputTokens: 1200 } }, o);
+    const cand = rec(arr(j.candidates)[0]);
+    const out = arr(rec(cand.content).parts).map((p) => str(rec(p).text)).join("");
+    const u = rec(j.usageMetadata);
+    return { text: out, citations: [], sources: [], searchQueries: [], modelVersion: str(j.modelVersion) || model, inputTokens: int(u.promptTokenCount), outputTokens: int(u.candidatesTokenCount) };
+  },
   async PERPLEXITY(f, key, model, text, o) {
-    const j = await postJson(f, "https://api.perplexity.ai/chat/completions", { authorization: `Bearer ${key}` }, { model, messages: [{ role: "user", content: text }], max_tokens: 1200 }, o);
-    const out = str(rec(rec(arr(j.choices)[0]).message).content);
-    const titles = new Map(arr(j.search_results).map(rec).map((r) => [str(r.url), str(r.title)] as const));
-    const cites = arr(j.citations).map(str).map((url) => ({ url, title: titles.get(url) || undefined }));
+    const j = await postJson(f, "https://api.perplexity.ai/v1/agent", { authorization: `Bearer ${key}` }, perplexityBody(model, text), o);
+    const qs: unknown[] = [];
+    const results = new Map<number, { url: string; title?: string }>();
+    const annotated: { url: string; title?: string }[] = [];
+    let out = "";
+    for (const item of arr(j.output).map(rec)) {
+      if (item.type === "search_results") {
+        qs.push(...arr(item.queries));
+        for (const r of arr(item.results).map(rec)) if (typeof r.id === "number" && !results.has(r.id)) results.set(r.id, { url: str(r.url), title: str(r.title) || undefined });
+      } else if (item.type === "message") for (const c of arr(item.content).map(rec)) {
+        if (c.type !== "output_text") continue;
+        out += str(c.text);
+        for (const a of arr(c.annotations).map(rec)) if (a.type === "url_citation") annotated.push({ url: str(a.url), title: str(a.title) || undefined });
+      }
+    }
+    // Marker [n] (effort fast) or [web:n] (low and up) points at the search result whose id is n.
+    const marked = [...out.matchAll(/\[(?:web:)?(\d{1,3})\]/g)].flatMap((m) => results.get(Number(m[1])) ?? []);
+    const citations = citationsFrom([...annotated, ...marked]);
+    const citedUrls = new Set(citations.map((c) => c.url));
+    const sources = citationsFrom([...results.values()]).filter((c) => !citedUrls.has(c.url)).map((c) => ({ url: c.url, ...(c.title ? { title: c.title } : {}) }));
     const u = rec(j.usage);
-    return { text: out, citations: citationsFrom(cites), sources: [], searchQueries: [], modelVersion: str(j.model) || model, inputTokens: int(u.prompt_tokens), outputTokens: int(u.completion_tokens) };
+    return { text: out, citations, sources, searchQueries: queries(qs), modelVersion: str(j.model) || model, inputTokens: int(u.input_tokens), outputTokens: int(u.output_tokens) };
   },
 };

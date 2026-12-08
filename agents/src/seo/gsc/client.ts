@@ -36,13 +36,18 @@ const idx = z.object({
 });
 const inspectResponse = z.object({ inspectionResult: z.object({ indexStatusResult: idx.optional() }).default({}) });
 
+/** A non-2xx Search Console answer. The message holds only the status; the body can name the site or the account. */
+export class GscHttpError extends Error {
+  constructor(readonly status: number) { super(`Search Console request failed (status ${status})`); }
+}
+
 async function call(transport: GscTransport, token: string, method: "GET" | "POST", url: string, body?: unknown): Promise<unknown> {
   const res = await transport({
     url, method, body: body === undefined ? undefined : JSON.stringify(body),
     headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
   });
   // Only the status is reported: the body can name the site or the account.
-  if (res.status < 200 || res.status >= 300) throw new Error(`Search Console request failed (status ${res.status})`);
+  if (res.status < 200 || res.status >= 300) throw new GscHttpError(res.status);
   try {
     return JSON.parse(res.body);
   } catch {

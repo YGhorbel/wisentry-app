@@ -3,6 +3,7 @@ import { emptyBrief, missing, type Brief } from "../../src/brief/schema";
 import type { BriefFromSiteResult } from "../../src/brief/workflow";
 import type { RespondHandle } from "../../src/onboarding/agents";
 import { memoryOnboardingStore } from "../../src/onboarding/store";
+import { memoryProjectStore, type ProjectStore } from "../../src/projects/store";
 import { memoryTranscript } from "../../src/onboarding/transcript";
 import type { Ctx, Emit, TurnDeps } from "../../src/onboarding/turn";
 import type { Understood } from "../../src/onboarding/schema";
@@ -22,7 +23,7 @@ export type Fakes = ReturnType<typeof makeDeps>;
 
 /** Fake models: `script` maps a founder message to what `understand` returns; everything else is deterministic. */
 /** `understandCause` sets the error cause when `understandFails` (default "boom", a dead model). `respondErrorChunk`: the reply stream carries only an error part and the text is empty, as Agent.stream does when every model in the chain fails. */
-export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: boolean; understandFails?: boolean; understandCause?: string; respondFails?: boolean; respondErrorChunk?: boolean; guardPolicy?: "conditional" | "always" } = {}) {
+export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: boolean; understandFails?: boolean; understandCause?: string; respondFails?: boolean; respondErrorChunk?: boolean; guardPolicy?: "conditional" | "always"; projects?: ProjectStore } = {}) {
   const briefs = createBriefService(memoryBriefStore());
   const calls = { plain: 0, guarded: 0, respond: 0, infer: 0, site: 0 };
   const understandWith = (kind: "plain" | "guarded") => async (i: { message: string }) => {
@@ -61,6 +62,7 @@ export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: b
       ] } };
     },
     guardPolicy: opts.guardPolicy ?? "conditional",
+    ...(opts.projects ? { projects: opts.projects, clock: () => new Date(Date.UTC(2026, 10, 19, 9)) } : {}),
   };
   return { deps, calls, briefs };
 }
@@ -72,3 +74,10 @@ export function recordingEmit() {
   return { emit, parts, get text() { return text; } };
 }
 export { missing };
+
+/** C4: a project store with the dev project claimed and no class yet, as for a founder who signed up after 0041. */
+export async function classlessProject(projectId = CTX.projectId): Promise<ProjectStore> {
+  const s = memoryProjectStore();
+  await s.claim(projectId, CTX.userId);
+  return s;
+}

@@ -23,6 +23,14 @@ describe("listenerRun workflow", () => {
     const { result } = await fire(d, p);
     expect(result).toMatchObject({ status: "done", calls: 2, inputTokens: 200 });
     expect(result.counts.newPosts).toBe(4);
+    expect(result.embeddings).toBe("on");
+  });
+  it("A5: free mode (no embedder) still finishes, and the result says why there were no embeddings", async () => {
+    const d = makeDeps({ embedder: undefined, embedStatus: "off_free_mode" }); const p = pid();
+    const { result } = await fire(d, p);
+    expect(result).toMatchObject({ status: "done", embeddings: "off_free_mode" });
+    expect(result.counts.embedSkipped).toBe(1);
+    expect(d.embedder.calls).toHaveLength(0);
   });
   it("two sequential fires in the same hour: the second is a duplicate and calls neither adapter nor classifier", async () => {
     const store = memoryListenerStore(), ledger = memoryLedgerStore(); const p = pid();

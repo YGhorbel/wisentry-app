@@ -154,7 +154,7 @@ function readStoredTabs(): string[] {
   }
 }
 
-function AppSidebar() {
+function AppSidebar({ sample }: { sample: boolean }) {
   const pathname = usePathname();
   const { setOpenMobile } = useSidebar();
   const { openTab } = useOpenTabs();
@@ -180,7 +180,7 @@ function AppSidebar() {
               <Image src="/brand/wisentry-symbol-azure.svg" alt="" width={20} height={20} unoptimized className="!size-5" />
               <span className="truncate font-semibold">Wisentry</span>
               <span className="ml-auto group-data-[collapsible=icon]:hidden">
-                <DemoPill />
+                {sample ? <DemoPill /> : null}
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -261,7 +261,7 @@ function AppSidebar() {
               </Avatar>
               <span className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">You</span>
-                <span className="truncate text-xs">Sample session</span>
+                <span className="truncate text-xs">{sample ? "Sample session" : "Live session"}</span>
               </span>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -271,7 +271,7 @@ function AppSidebar() {
   );
 }
 
-function SiteHeader({ title }: { title: string }) {
+function SiteHeader({ title, sample }: { title: string; sample: boolean }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
   const { openTabs, closeTab } = useOpenTabs();
@@ -331,13 +331,14 @@ function SiteHeader({ title }: { title: string }) {
         <div className="flex min-w-0 flex-1 items-center px-3 text-sm font-medium">{title}</div>
       )}
       <div className="ml-auto hidden shrink-0 items-center border-l border-border px-4 text-xs text-muted-foreground sm:flex">
-        Sample data
+        {sample ? "Sample data" : "Live data"}
       </div>
     </header>
   );
 }
 
-export function DashboardShell({ children }: { children: ReactNode }) {
+/** `sample` (default true) shows the SAMPLE labels; the layout passes false only when the board reads live data (A2). */
+export function DashboardShell({ children, sample = true }: { children: ReactNode; sample?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const search = useSearchParams();
@@ -419,13 +420,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               Skip to content
             </a>
             <SidebarProvider className="h-svh! min-h-0!">
-              <AppSidebar />
+              <AppSidebar sample={sample} />
               <SidebarInset
                 id="dashboard-main"
                 tabIndex={-1}
                 className="outline-none md:overflow-clip md:border md:border-border/60 md:rounded-xl"
               >
-                <SiteHeader title={title} />
+                <SiteHeader title={title} sample={sample} />
                 <div className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto">
                   <div className="@container/main flex min-w-0 flex-1 flex-col gap-2">
                     <div className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-1 flex-col gap-4 p-4 md:gap-6 md:p-6">

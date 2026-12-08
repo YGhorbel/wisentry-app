@@ -37,8 +37,8 @@ describe("studio inbox detail labels (UI6-D)", () => {
     expect(screen.getByText(formatRunCost(0.04))).toBeTruthy();
     expect(screen.queryByText("0.04")).toBeNull();
   });
-  it("offers no approve or decline control", async () => {
+  it("offers the open quote's two answers and nothing else", async () => {
     await live();
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Approve", "Decline"]);
   });
 });

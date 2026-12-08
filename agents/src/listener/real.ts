@@ -2,7 +2,7 @@ import type pg from "pg";
 import { createLinkupClient, linkupKeyFromEnv } from "../linkup/client";
 import { pricesFromEnv } from "../linkup/prices";
 import { createBriefService, pgBriefStore } from "../brief/service";
-import { bedrockEmbedder } from "../ledger/embed";
+import { embedderFromEnv } from "../ledger/embed";
 import { pgLedgerStore } from "../ledger/store";
 import { embedModelId, modelFor } from "../models";
 import { spendDepsFrom } from "../spend/config";
@@ -16,6 +16,7 @@ import { g1RunsDir, replayAdapter } from "./sources/replay";
 import type { SourceAdapter } from "./sources/types";
 import type { Clock } from "./freshness";
 import type { ListenerDeps } from "./state";
+import type { RunClassResolver } from "../registry/classes/run-class";
 import { pgListenerStore } from "./store-pg";
 
 export const LINKUP_TYPES = ["forum", "community", "review", "news"] as const;
@@ -38,7 +39,7 @@ export function linkupAdapters(env: Record<string, string | undefined>, clock: C
  * Production-shaped wiring: the replay source (LISTENER_REPLAY_DIR) and, when asked for, the Linkup source types.
  * Returns undefined when neither is configured, so nothing listener-related is registered by accident.
  */
-export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined> }): ListenerDeps | undefined {
+export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined>; classes?: RunClassResolver }): ListenerDeps | undefined {
   const env = opts.env ?? process.env;
   const clock: Clock = () => new Date();
   const dir = g1RunsDir(env);
@@ -54,7 +55,8 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     ledger: pgLedgerStore(opts.pool),
     classify: makeClassify(createClassifierAgent(model), model),
     classifierModel: model,
-    embedder: env.AWS_ACCESS_KEY_ID?.trim() ? bedrockEmbedder(env) : undefined,
+    // A5: free mode builds no Bedrock client and says so; bedrock mode keeps its existing check on AWS_ACCESS_KEY_ID.
+    ...embedderFromEnv(env, { credentials: (e) => !!e.AWS_ACCESS_KEY_ID?.trim() }),
     embedModel: embedModelId(env),
     briefs: createBriefService(pgBriefStore(opts.pool)),
     clock,
@@ -62,5 +64,6 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     price,
     spend: spendDepsFrom(pgSpendStore(opts.pool), env, model, pgInboxStore(opts.pool)), // H21: a cap refusal opens the cap item
     plainQueries: adapters.some((a) => a.id.startsWith("linkup:")),
+    ...(opts.classes ? { classes: opts.classes } : {}), // C3: the server always passes the class resolver
   };
 }

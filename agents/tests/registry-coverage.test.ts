@@ -138,8 +138,8 @@ describe("widgets and reserved tools (H26, #158 D8.1)", () => {
     }
   });
 
-  it("the mirror marks share, visibility and sentiment showable, and 15 at most", () => {
-    expect([...SHOWABLE_WIDGET_IDS]).toEqual(["visibility", "share", "sentiment"]);
+  it("the mirror marks competitor changes, share, visibility and sentiment showable, and 15 at most", () => {
+    expect([...SHOWABLE_WIDGET_IDS]).toEqual(["competitor-changes", "visibility", "share", "sentiment"]);
     expect(SHOWABLE_WIDGET_IDS.length).toBeLessThanOrEqual(15);
   });
 

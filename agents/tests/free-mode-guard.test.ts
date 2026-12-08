@@ -38,7 +38,7 @@ describe("MR1b training-provider guard", () => {
     expect(() => assertFreeOnly(env)).not.toThrow(); // liquid and recursive/cohere do not train (as far as #164 read)
   });
   it("passes with the opt-in set to true", () => {
-    expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true" })).not.toThrow();
+    expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", DEPLOY_ENV: "development" })).not.toThrow();
   });
   it("rejects other opt-in values", () => {
     expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "1" })).toThrow(/FREE_MODE_ALLOW_TRAINING_PROVIDERS/);
@@ -49,7 +49,7 @@ describe("MR1b training-provider guard", () => {
   });
   it("passes when MODEL_STRONG is an explicit choice, or with all keys and the opt-in", () => {
     expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, MODEL_STRONG: "google/gemini-3.8-flash" })).not.toThrow();
-    expect(() => assertFreeOnly({ MODEL_PROVIDER_MODE: "free", ...ALL, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true" })).not.toThrow();
+    expect(() => assertFreeOnly({ MODEL_PROVIDER_MODE: "free", ...ALL, FREE_MODE_ALLOW_TRAINING_PROVIDERS: "true", DEPLOY_ENV: "development" })).not.toThrow();
   });
   it("#164: with all keys and no opt-in, boot stops: strong, judge, Verifier and visJudge hold training vendors only", () => {
     expect(() => assertFreeOnly({ MODEL_PROVIDER_MODE: "free", ...ALL })).toThrow(/FREE_MODE_ALLOW_TRAINING_PROVIDERS/);

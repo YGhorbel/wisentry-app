@@ -4,6 +4,7 @@ import { Button } from "@/components/shadcn/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/shadcn/empty";
 import { Skeleton } from "@/components/shadcn/skeleton";
 import { SAMPLE_PLUGINS, SAMPLE_SCHEDULES } from "@/lib/studio";
+import { SampleBadge } from "./SampleBadge";
 import { PluginRowCard, ScheduleRowCard } from "./StudioRowCards";
 import { useStudioFetch, type StudioKind } from "./useStudioFetch";
 
@@ -71,7 +72,10 @@ export function StudioListPage({ kind, live }: { kind: StudioKind; live?: boolea
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <h1 className="text-3xl sm:text-4xl">{copy.title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-3xl sm:text-4xl">{copy.title}</h1>
+          {live === false ? <SampleBadge /> : null}
+        </div>
         <p className="text-[#4a5878]">{copy.intro}</p>
         {live === false ? <p className="text-sm text-[#4a5878]">Sample data. Real rows load when Studio runs in development.</p> : null}
       </div>

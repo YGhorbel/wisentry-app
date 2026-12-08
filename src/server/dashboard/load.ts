@@ -4,6 +4,7 @@ import type { ModelFilter, RangeDays } from "@/lib/dashboard/data";
 import { createRateLimiter } from "@/server/agents/rate-limit";
 import { cacheLifeFor, callSection, loadWith, settle, type Section, type SectionParams, type SectionResult } from "./load-core";
 import { logDash } from "./log";
+import { pageRequest } from "./page-request";
 import { currentMode, resolveSession, sourceFor } from "./source";
 
 const limiter = createRateLimiter({ max: 120, windowMs: 60_000 });
@@ -26,7 +27,7 @@ export function loadSection<S extends Section>(section: S, p: Partial<SectionPar
   return loadWith(
     {
       mode: currentMode(process.env),
-      getSession: () => resolveSession(process.env),
+      getSession: async () => resolveSession(process.env, await pageRequest()),
       limiter,
       fetchSection: (s, session, q) => settle(currentMode(process.env), () => cachedFetch(s, session.projectId, session.userId, q.range, q.model, q.limit)) as never,
       log: logDash,

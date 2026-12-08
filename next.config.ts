@@ -1,25 +1,11 @@
 import type { NextConfig } from "next";
 import { assertBuildEnv } from "./src/lib/build-env";
+import { buildCsp } from "./src/lib/csp";
 
 assertBuildEnv(process.env);
 
-// Static site, so no per-request nonce: inline scripts (Next bootstrap) need 'unsafe-inline'.
-// Dev is skipped because HMR needs eval. Remote images: sample portraits from cdn.21st.dev.
-// Cloudflare Turnstile (waitlist bot check) loads a script and an iframe from challenges.cloudflare.com.
-const csp = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://cdn.21st.dev",
-  "font-src 'self'",
-  "connect-src 'self'",
-  "frame-src https://challenges.cloudflare.com",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-  "upgrade-insecure-requests",
-].join("; ");
+// Dev is skipped because HMR needs eval. The policy and why upgrade-insecure-requests is https only: src/lib/csp.ts.
+const csp = buildCsp(process.env);
 
 const nextConfig: NextConfig = {
   /* config options here */

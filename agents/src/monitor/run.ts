@@ -1,6 +1,6 @@
 import { logFailure } from "../brief/log";
 import { prepareEmbeddings } from "../insights/cluster";
-import type { Embedder } from "../ledger/embed";
+import { embedStatusOf, type Embedder, type EmbedStatus } from "../ledger/embed";
 import type { LedgerStore } from "../ledger/store";
 import type { Leases } from "../lease";
 import { createBudget, type Budget, type Price, type RunBudget } from "../listener/budget";
@@ -42,6 +42,8 @@ export type MonitorDeps = {
   /** Evidence ids that have a stored vector and belong to no theme yet, oldest first (community posts only). */
   pending(projectId: string, limit: number): Promise<string[]>;
   embedder?: Embedder;
+  /** Why there is no embedder (A5), reported as `embeddings` on the result. */
+  embedStatus?: EmbedStatus;
   /** Names a new theme from its evidence. Absent: new themes stay unnamed. */
   nameTheme?(a: { projectId: string; evidenceIds: string[]; budget: Budget }): Promise<string | undefined>;
   spend?: SpendDeps; price?: Price; thresholds?: Thresholds;
@@ -57,13 +59,18 @@ export type MonitorDeps = {
 /** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow. */
 export type MonitorInput = { projectId: string; trigger: "schedule" | "manual"; wfRunId?: string };
 export type MonitorStatus = "done" | "failed" | "duplicate" | "locked" | "capped" | "refused";
-export type MonitorResult = { runId?: string; status: MonitorStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null };
+export type MonitorResult = { runId?: string; status: MonitorStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null; /** A5: semantic theme matching on or off, and why. */ embeddings: EmbedStatus };
 
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10);
 const bump = (c: Record<string, number>, k: string, n = 1) => { if (n > 0) c[k] = (c[k] ?? 0) + n; };
 const shiftDay = (day: string, back: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10);
 
+/** Every result says whether the run had embeddings (A5): without them only the exact-match rules (visibility, market events) can fire. */
 export async function runMonitor(deps: MonitorDeps, input: MonitorInput): Promise<MonitorResult> {
+  return { ...(await runOnce(deps, input)), embeddings: embedStatusOf(deps) };
+}
+
+async function runOnce(deps: MonitorDeps, input: MonitorInput): Promise<Omit<MonitorResult, "embeddings">> {
   const { projectId } = input;
   const now = deps.clock();
   const day = utcDay(now);

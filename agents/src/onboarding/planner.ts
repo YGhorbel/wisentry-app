@@ -8,7 +8,15 @@ const filled = (b: Brief, f: AskField) => b[f].status !== "missing";
 export const essentialsDone = (b: Brief) => ESSENTIALS.every((f) => filled(b, f));
 const noInput = (b: Brief) => !b.sourceUrl && (["product", "oneLiner", "audience", "problem"] as const).every((f) => b[f].status === "missing");
 
-export function plan(i: { brief: Brief; record: OnboardingRecord; intent: Intent; hasPatch: boolean }): Plan {
+type PlanInput = { brief: Brief; record: OnboardingRecord; intent: Intent; hasPatch: boolean; classPending?: boolean };
+
+/** `classPending` (C4): the project has no business class yet. Then no plan may finish the onboarding: a confirmClass stands in for it. */
+export function plan(i: PlanInput): Plan {
+  const p = planFree(i);
+  return i.classPending && p.action === "finalize" ? { action: "confirmClass", template: true, gate: true } : p;
+}
+
+function planFree(i: PlanInput): Plan {
   const { brief, record, intent } = i;
   const { softTurns, hardTurns } = ONBOARDING_LIMITS;
 
@@ -25,6 +33,7 @@ export function plan(i: { brief: Brief; record: OnboardingRecord; intent: Intent
   const next = ((): Plan => {
     if (record.siteRead && brief.product.status === "observed" && !record.siteConfirmAsked) return { action: "confirmSite" };
     for (const f of ESSENTIALS) if (!filled(brief, f) && !(record.asked[f] > 0)) return { action: "ask", field: f };
+    if (i.classPending && !record.classConfirmAsked && essentialsDone(brief)) return { action: "confirmClass", template: true }; // worded by code: it names the proposal
     if (record.turns >= softTurns && !record.continueOffered) return { action: "offerContinue" };
     for (const f of SHARPEN) if (!filled(brief, f) && !(record.asked[f] > 0)) return { action: "ask", field: f };
     // Nothing left to ask: offer once, then a plain acknowledgement lets the founder through.
@@ -40,6 +49,8 @@ export function recordPlan(r: OnboardingRecord, p: Plan): OnboardingRecord {
   if (p.action === "askLink") out.linkAsked = true;
   if (p.action === "confirmSite") out.siteConfirmAsked = true;
   if (p.action === "offerContinue") out.continueOffered = true;
+  if (p.action === "confirmClass") out.classConfirmAsked = true;
+  if (p.action === "confirmClass" && p.gate) out.classGate = true;
   return out;
 }
 

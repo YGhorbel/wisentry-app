@@ -60,7 +60,7 @@ export function formatTrend(t: MetricTrend): string {
   const delta = p.delta === null ? "delta -" : `delta ${signed(p.delta)}`;
   const flags = p.flags.length ? p.flags.join(",") : "ok";
   const fp = p.promptFingerprint === null ? "fp -" : `fp ${p.promptFingerprint.slice(0, 12)}`;
-  return `  ${p.at.toISOString().slice(0, 10)}  ${t.evalId}  ${t.runEnv}  ${t.metric}  ${num(p.value)}  ${barText(p)}  ${prev}  ${delta}  ${flags}  ${fp}  runs ${t.points.length}`;
+  return `  ${p.at.toISOString().slice(0, 10)}  ${t.evalId}  ${t.runEnv}  ${t.packRef}  ${t.metric}  ${num(p.value)}  ${barText(p)}  ${prev}  ${delta}  ${flags}  ${fp}  runs ${t.points.length}`;
 }
 
 export async function main(argv: string[], env: Record<string, string | undefined>, deps: Deps): Promise<number> {

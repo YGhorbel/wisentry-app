@@ -1,10 +1,10 @@
 import type { Session } from "@/server/agents/session";
 import type { RateLimiter } from "@/server/agents/rate-limit";
 import type { ModelFilter, RangeDays } from "@/lib/dashboard/data";
-import type { AiAccessView, AnswersView, CoreView, PageWatchView, PromptResearchView, DashboardSource, MentionsView, SearchesView, SeoView, SettingsView, SourceMode, SourcesView, Sourced } from "@/lib/dashboard/source/types";
+import type { AiAccessView, AnswersView, CompetitorChangesView, CoreView, ListenerMentionsView, MonitorAlertsView, PageWatchView, PromptResearchView, DashboardSource, MentionsView, SearchesView, SeoView, SettingsView, SourceMode, SourcesView, Sourced } from "@/lib/dashboard/source/types";
 import type { DashLogFields } from "./log";
 
-export interface SectionData { core: CoreView; mentions: MentionsView; answers: AnswersView; sources: SourcesView; searches: SearchesView; seo: SeoView; settings: SettingsView; aiAccess: AiAccessView; promptResearch: PromptResearchView; pageWatches: PageWatchView }
+export interface SectionData { core: CoreView; mentions: MentionsView; answers: AnswersView; sources: SourcesView; searches: SearchesView; seo: SeoView; settings: SettingsView; aiAccess: AiAccessView; promptResearch: PromptResearchView; pageWatches: PageWatchView; competitorChanges: CompetitorChangesView; monitorAlerts: MonitorAlertsView; listenerMentions: ListenerMentionsView }
 export type Section = keyof SectionData;
 export type SectionParams = { range: RangeDays; model: ModelFilter; limit: number };
 export type SectionResult<S extends Section> = Sourced<SectionData[S]>;
@@ -22,6 +22,9 @@ export function callSection<S extends Section>(source: DashboardSource, section:
     : section === "aiAccess" ? source.aiAccess(q)
     : section === "promptResearch" ? source.promptResearch(q)
     : section === "pageWatches" ? source.pageWatches(q)
+    : section === "competitorChanges" ? source.competitorChanges(q)
+    : section === "monitorAlerts" ? source.monitorAlerts(q)
+    : section === "listenerMentions" ? source.listenerMentions(q)
     : source.seo(q);
   return r as Promise<SectionResult<S>>;
 }
@@ -48,7 +51,7 @@ export async function settle<T>(mode: SourceMode, fn: () => Promise<Sourced<T>>)
 
 export type LoadDeps = {
   mode: SourceMode;
-  getSession(): Session;
+  getSession(): Session | Promise<Session>;
   limiter: RateLimiter;
   fetchSection<S extends Section>(section: S, session: Session, p: SectionParams): Promise<SectionResult<S>>;
   log(event: "dash_load", f: DashLogFields): void;
@@ -59,7 +62,7 @@ export type LoadDeps = {
 export async function loadWith<S extends Section>(deps: LoadDeps, section: S, p: SectionParams): Promise<SectionResult<S>> {
   const t0 = deps.now();
   let session: Session;
-  try { session = deps.getSession(); } catch {
+  try { session = await deps.getSession(); } catch {
     deps.log("dash_load", { projectId: "none", section, status: "error", ms: deps.now() - t0, code: "no_session" });
     return { status: "error", mode: deps.mode, code: "unavailable" };
   }

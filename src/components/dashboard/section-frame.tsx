@@ -9,6 +9,7 @@ import {
   parseSectionTab,
   SECTIONS,
   sectionHref,
+  sectionInfo,
   type SectionId,
 } from "@/lib/dashboard/sections";
 import { FilterBar, PageHeader } from "./chrome";
@@ -23,10 +24,16 @@ export function SectionFrame({
   section,
   children,
   showFilterBar = true,
+  prompts = PROMPTS,
+  isSample = true,
 }: {
   section: SectionId;
   children: (ctx: SectionContext) => ReactNode;
   showFilterBar?: boolean;
+  /** Defaults to true so the "Sample data." note is never lost. Live sections pass false. */
+  isSample?: boolean;
+  /** Where the scope bar looks up the prompt's title. Live sections pass their own prompts; the default is the sample list. */
+  prompts?: readonly { id: string; text: string }[];
 }) {
   const def = SECTIONS[section];
   const router = useRouter();
@@ -34,8 +41,8 @@ export function SectionFrame({
   const params = useSearchParams();
   const promptId = params.get("prompt");
   const promptText = useMemo(
-    () => (promptId ? (PROMPTS.find((p) => p.id === promptId)?.text ?? null) : null),
-    [promptId],
+    () => (promptId ? (prompts.find((p) => p.id === promptId)?.text ?? null) : null),
+    [promptId, prompts],
   );
 
   const visibleTabs = def.tabs.filter((t) => !t.promptOnly || promptId);
@@ -70,7 +77,7 @@ export function SectionFrame({
 
   return (
     <>
-      <PageHeader title={def.title} subtitle={def.subtitle} info={def.info}>
+      <PageHeader title={def.title} subtitle={def.subtitle} info={sectionInfo(section, isSample)}>
         {showFilterBar ? <FilterBar /> : null}
       </PageHeader>
 

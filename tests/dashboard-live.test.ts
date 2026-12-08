@@ -47,6 +47,50 @@ describe("live mentions", () => {
   });
 });
 
+describe("live won and lost (#177)", () => {
+  const wonLost = {
+    today: "2026-11-11", lastRunAt: "2026-11-10T07:05:00.000Z", window: { from: "2026-10-13", to: "2026-11-11", days: 30, prevFrom: "2026-09-13" },
+    rows: [
+      { promptId: "p1", promptText: "best serum", engineId: "chatgpt", outcome: "lost", brandNamed: false, brandChange: "stopped", competitorsNamed: ["Halo"], competitorsStarted: ["Halo"], competitorsStopped: [],
+        evidence: { answerId: "ans_1", askedAt: "2026-11-10T07:00:00.000Z", surface: "api", snippet: "Halo is the one to buy.", citations: [{ url: "https://halo.example/a", title: "Halo", domain: "halo.example" }] },
+        previous: { answerId: "ans_0", askedAt: "2026-11-03T07:00:00.000Z" } },
+      { promptId: "p1", promptText: "best serum", engineId: "gemini", outcome: "won", brandNamed: true, brandChange: "first", competitorsNamed: [], competitorsStarted: [], competitorsStopped: [],
+        evidence: { answerId: "ans_g", askedAt: "2026-11-10T07:00:00.000Z", surface: "api", snippet: "Gemini answer.", citations: [] }, previous: null },
+    ],
+    totals: { questions: 2, won: 1, lost: 1, none: 0, brandStarted: 0, brandStopped: 1 },
+  };
+  const route = (wl: () => Response) => (u: string) => (u.includes("/visibility/won-lost") ? wl() : res(200, rollups));
+
+  it("attaches the rows to the Mentions view, without Gemini, fetched next to the rollups", async () => {
+    const { src, urls } = live(route(() => res(200, wonLost)));
+    const r = await src.mentions(q);
+    if (r.status !== "ok") throw new Error("expected ok");
+    expect(urls[0]).toBe("http://agents.local:4111/visibility/rollups?fromDay=2026-10-06");
+    expect(urls).toContain("http://agents.local:4111/visibility/won-lost?range=30");
+    expect(r.data.wonLost?.rows.map((x) => [x.model, x.outcome, x.brandChange])).toEqual([["chatgpt", "lost", "stopped"]]);
+    expect(r.data.wonLost?.rows[0].evidence).toMatchObject({ surface: "api", citations: [{ url: "https://halo.example/a" }] });
+    expect(r.data.wonLost?.totals).toEqual({ questions: 1, won: 0, lost: 1, none: 0, brandStarted: 0, brandStopped: 1 });
+    expect(JSON.stringify(r.data)).not.toContain("Gemini answer");
+  });
+
+  it("leaves the field out when the won-lost read fails, and the rest of Mentions still shows", async () => {
+    for (const bad of [res(500, {}), res(200, { nope: 1 }), res(404, {})]) {
+      const r = await live(route(() => bad)).src.mentions(q);
+      expect(r.status).toBe("ok");
+      if (r.status === "ok") expect(r.data.wonLost).toBeUndefined();
+    }
+  });
+
+  it("asks for one engine with the model filter, and never asks for Gemini", async () => {
+    const one = live(route(() => res(200, { ...wonLost, rows: [], totals: { questions: 0, won: 0, lost: 0, none: 0, brandStarted: 0, brandStopped: 0 } })));
+    await one.src.mentions({ ...q, model: "claude" });
+    expect(one.urls).toContain("http://agents.local:4111/visibility/won-lost?range=30&engine=claude");
+    const gem = live(route(() => res(200, wonLost)));
+    await gem.src.mentions({ ...q, model: "gemini" });
+    expect(gem.urls.some((u) => u.includes("won-lost"))).toBe(false);
+  });
+});
+
 describe("live answers", () => {
   const answers = {
     answers: [
@@ -64,6 +108,18 @@ describe("live answers", () => {
     expect(r.isSample).toBe(false);
     expect(r.data.answers).toEqual([{ id: "a1", promptId: "p1", prompt: "best serum", model: "chatgpt", sentiment: "positive", when: "2026-11-10T07:00:00.000Z", text: "Lumen is great.", citations: [{ title: "Byrdie", domain: "byrdie.com" }] }]);
     expect(urls[0]).toBe("http://agents.local:4111/visibility/answers?fromDay=2026-10-12&limit=25&engine=chatgpt");
+  });
+  it("keeps each citation's URL so the Responses card can link it (H34b)", async () => {
+    const withUrl = { answers: [{ ...answers.answers[0], citations: [{ title: "Byrdie", domain: "byrdie.com", url: "https://byrdie.com/a" }] }] };
+    const r = await live(() => res(200, withUrl)).src.answers({ ...q, limit: 10 });
+    expect(r.status).toBe("ok");
+    if (r.status === "ok") expect(r.data.answers[0].citations).toEqual([{ title: "Byrdie", domain: "byrdie.com", url: "https://byrdie.com/a" }]);
+  });
+  it("carries the model version, so the dev stub's answers can be labelled", async () => {
+    const stub = { ...answers.answers[0], modelVersion: "stub-1" };
+    const r = await live(() => res(200, { answers: [stub] })).src.answers({ ...q, limit: 10 });
+    expect(r.status).toBe("ok");
+    if (r.status === "ok") expect(r.data.answers[0].modelVersion).toBe("stub-1");
   });
   it("is empty when the server has no answers, and an error when it fails", async () => {
     expect(await live(() => res(200, { answers: [] })).src.answers({ ...q, limit: 10 })).toEqual({ status: "empty", mode: "live", reason: "no_runs" });

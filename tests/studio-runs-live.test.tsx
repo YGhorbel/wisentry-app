@@ -118,6 +118,8 @@ describe("runs page, sample and pending (H5)", () => {
     expect(runsLive({ DEPLOY_ENV: "development" })).toBe(false);
     expect(runsLive({ DEPLOY_ENV: "production", ...cfg })).toBe(false);
     expect(runsLive({ ...cfg })).toBe(false);
+    expect(runsLive({ DEPLOY_ENV: "development", AUTH_SESSION_SECRET: "s".repeat(40), AUTH_SITE_URL: "http://localhost:3000", ...cfg })).toBe(true);
+    expect(runsLive({ DEPLOY_ENV: "development", AUTH_SESSION_SECRET: "short", ...cfg })).toBe(false);
   });
 });
 
