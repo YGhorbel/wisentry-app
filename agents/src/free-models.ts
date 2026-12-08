@@ -58,7 +58,7 @@ export const FREE_CHAINS: Record<FreeSlot, string[]> = {
   // Strong is the read-through: it must not share a family with cheap, mid, insight or the Verifier, which rules out every live Groq model (gpt-oss, qwen)
   // and Gemma. ling-3.2-flash (inclusionAI), ernie-5.5-flash-preview (Baidu) and dots-3-note-preview (dots.studio) were live OpenRouter :free endpoints
   // that day with tools and structured outputs; their data policy is unpublished, so TRAINING_PROVIDERS flags them. All three share OpenRouter's 50 RPD.
-  // Gemini 3.5 Flash and 2.5 Flash (on Google's live models list that day) are the last links, development only; public extracted evidence only, never founder idea text.
+  // Gemini 3.5 Flash (on Google's live models list that day) is the last link, development only; public extracted evidence only, never founder idea text.
   strong: ["openrouter/inclusionai/ling-3.2-flash:free", "openrouter/baidu/ernie-5.5-flash-preview:free", "openrouter/dots-studio/dots-3-note-preview:free", "google/gemini-3.5-flash"],
   // Injection detector, runs on every page. nemotron-3.5-lightning:free and nemotron-3-ultra-550b-a55b:free: verified (#136). OpenRouter caps free models
   // at 50 requests a day, so this will hit its cap first. TODO(verify #152): a high-limit Groq pick outside the openai-oss and qwen families (none in the registry); #152 found no Groq free-plan numbers (console only).
