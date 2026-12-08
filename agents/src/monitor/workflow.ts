@@ -2,6 +2,7 @@ import type { Mastra } from "@mastra/core/mastra";
 import { createStep, createWorkflow } from "@mastra/core/workflows";
 import { z } from "zod";
 import { runRecordOptions, type RunRecordDeps } from "../harness/run-record";
+import { EmbedStatusSchema } from "../ledger/embed";
 import { sha256 } from "../listener/post";
 import { runMonitor, WORKFLOW, type MonitorDeps } from "./run";
 
@@ -13,6 +14,7 @@ const Result = z.object({
   stopReason: z.string().optional(),
   counts: z.record(z.string(), z.number()),
   costUsd: z.number().nullable(),
+  embeddings: EmbedStatusSchema,
 });
 
 export function createMonitorWorkflow(deps: MonitorDeps, rec?: RunRecordDeps) {

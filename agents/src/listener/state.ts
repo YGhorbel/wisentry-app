@@ -1,7 +1,7 @@
 import type { Brief } from "../brief/schema";
 import type { RunClassResolver } from "../registry/classes/run-class";
 import type { RegistryRunType } from "../registry/schema";
-import type { Embedder } from "../ledger/embed";
+import type { Embedder, EmbedStatus } from "../ledger/embed";
 import type { LedgerStore } from "../ledger/store";
 import type { SpendDeps } from "../spend/project-budget";
 import type { Budget, Price, RunBudget } from "./budget";
@@ -17,6 +17,8 @@ export type ListenerDeps = {
   classify: Classify;
   classifierModel: string;
   embedder?: Embedder;
+  /** Why there is no embedder (A5), reported as `embeddings` on the run result. */
+  embedStatus?: EmbedStatus;
   embedModel?: string;
   briefs: { latest(projectId: string): Promise<Brief | null> };
   clock: Clock;
