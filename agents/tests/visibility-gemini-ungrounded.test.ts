@@ -20,7 +20,7 @@ describe("gemini-ungrounded target", () => {
     const t = find(DEV, "gemini-ungrounded");
     expect(t).toMatchObject({ engineId: "gemini-ungrounded", surface: "api", terms: "internal_test_only", price: { typicalUsd: 0, worstUsd: 0 } });
     expect(find(DEV, "gemini")).toMatchObject({ engineId: "gemini", terms: "blocked" });
-    expect(findEngine("gemini-ungrounded")).toEqual({ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only" });
+    expect(findEngine("gemini-ungrounded")).toEqual({ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only", webSearch: false });
     expect(findEngine("gemini")?.terms).toBe("blocked");
     expect(isSelectableEngine("gemini-ungrounded")).toBe(true);
   });
