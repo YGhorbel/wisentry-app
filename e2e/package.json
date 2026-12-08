@@ -6,6 +6,7 @@
     "test": "playwright test",
     "test:unit": "playwright test --project=unit",
     "test:alpha": "playwright test --project=alpha",
+    "test:studio": "playwright test --project=studio",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
