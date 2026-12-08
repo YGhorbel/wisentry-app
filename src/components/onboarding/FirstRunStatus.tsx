@@ -21,6 +21,8 @@ type ClassPost = { class: FirstRunPackClass } | { retry: true };
 /** Codes on which polling cannot change the answer: the panel waits for the founder instead. */
 const waitsForFounder = (v: FirstRunView) => v.code === "no_class" || v.code === "class_set" || v.code === "consent_required";
 const CONSENT_VIEW: FirstRunView = { status: "not_started", code: "consent_required" };
+/** A view a retry did not move on: waiting for the founder, or a run that still reads failed (the retry button stays). */
+const notMoved = (v: FirstRunView) => waitsForFounder(v) || v.status === "failed";
 
 const stepText = (s: FirstRunStep | undefined) => {
   if (!s) return COPY.firstRun.working;
@@ -42,6 +44,8 @@ const classOf = (c: Chip): FirstRunPackClass | null => ("action" in c.send && c.
  * On consent_required (the terms are not accepted, or changed since) it stops polling and shows a button that opens the onboarding
  * consent step (A1, ConsentStep); once accepted it reads the status again. A pick or retry refused for consent (403 consent_required,
  * 409 not_allowed) switches to the same view, and a version on the 403 is the one the consent step accepts.
+ * On failed (a step failed, or the run went stale) polling stops as before, and the same retry button posts {retry: true}: the agents
+ * side claims the failed or stale run again under the stored class. A started run is shown and polled; a run still failed keeps the button.
  */
 export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -70,12 +74,12 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
         const r = FirstRunClassResultSchema.safeParse(body);
         const out = r.success ? r.data : null;
         if (out?.outcome === "change_requested") { setChangeRequested(true); line = null; }
-        else if (out && "view" in out && out.outcome !== "no_class" && !waitsForFounder(out.view)) {
+        else if (out && "view" in out && out.outcome !== "no_class" && !notMoved(out.view)) {
           setState({ kind: "view", view: out.view, capped: false });
           setRound((n) => n + 1);
           line = null;
-        } else if (out && "view" in out && waitsForFounder(out.view)) {
-          // Still not started: show the matching state (class buttons or the retry button); the retry line stays.
+        } else if (out && "view" in out && notMoved(out.view)) {
+          // Still not started, or still failed: show the matching state (class buttons or the retry button); the retry line stays.
           setState({ kind: "view", view: out.view, capped: false });
         }
       } else if (res.status === 409 || res.status === 403) {
@@ -181,6 +185,16 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
           ))}
         </ul>
       )}
+      {view.status === "failed" ? (
+        <>
+          <div>
+            <Button type="button" variant="outline" disabled={saving} onClick={() => void postClass({ retry: true })} className="h-auto min-h-11 whitespace-normal px-3 py-1.5">
+              {COPY.firstRun.retryRun}
+            </Button>
+          </div>
+          <p role="status" className="text-muted-foreground empty:hidden">{note}</p>
+        </>
+      ) : null}
       {view.status === "done" || view.status === "failed" ? (
         <Link href="/dashboard" className="inline-flex min-h-11 items-center text-sm font-medium text-azure-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure">
           {COPY.firstRun.board}

@@ -187,6 +187,58 @@ describe("retry a first run whose class is saved (class_set)", () => {
   });
 });
 
+describe("retry a first run that failed or went stale", () => {
+  /** A saved class and a first run whose seed step failed: the row reads failed. */
+  async function failedRun() {
+    const s = await setup();
+    await s.projects.setClass(P, "b2b", T0);
+    const fail = { on: true };
+    s.firstRun = createFirstRun({
+      store: s.store, allowed: async () => s.state.allowed, classes: createRunClassResolver({ projects: s.projects, entries: registry, onboardingActive: async () => false }), clock: () => T0,
+      projects: s.projects, onboardingFinalized: async () => true,
+      seed: async () => { s.calls.seed++; if (fail.on) throw new Error("db down"); return "done"; },
+      crawl: async () => ({ status: "no_site" }), gscProperty: async () => undefined, pullGsc: async () => ({ status: "busy" }),
+    });
+    const confirm = createFirstRunClassConfirm({ ...s.d, firstRun: s.firstRun });
+    const k = await s.firstRun.kick(P);
+    if (k.status === "started") await k.done;
+    expect((await s.firstRun.status(P)).status).toBe("failed");
+    fail.on = false;
+    return { ...s, confirm };
+  }
+
+  it("a retry starts the run again under the stored class, writes no class and files no inbox item", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = await failedRun();
+    const r = await s.confirm(P);
+    expect(r).toMatchObject({ ok: true, outcome: "started", view: { status: "running", packRef: "b2b@1" } });
+    await vi.waitFor(async () => expect((await s.store.get(P))?.status).toBe("done"));
+    expect(s.calls.seed).toBe(2);
+    expect(await s.projects.businessClass(P)).toBe("b2b");
+    expect(await s.projects.classEvents(P)).toHaveLength(1); // only the original setClass
+    expect(await s.inbox.list(P)).toEqual([]);
+    warn.mockRestore();
+  });
+
+  it("a pick of the stored class on a failed run is not a retry: it answers already and starts nothing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = await failedRun();
+    expect(await s.confirm(P, "b2b")).toMatchObject({ ok: true, outcome: "already", view: { status: "failed" } });
+    expect(s.calls.seed).toBe(1);
+    warn.mockRestore();
+  });
+
+  it("without consent a retry of a failed run refuses and claims nothing", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const s = await failedRun();
+    s.state.allowed = false;
+    expect(await s.confirm(P)).toEqual({ ok: false, error: "not_allowed" });
+    expect((await s.store.get(P))?.status).toBe("failed");
+    expect(s.calls.seed).toBe(1);
+    warn.mockRestore();
+  });
+});
+
 describe("an approved class change starts a first run that stopped on no_class", () => {
   it("applies the class, then kicks the first run under the new pack", async () => {
     const s = await stoppedOnNoClass();

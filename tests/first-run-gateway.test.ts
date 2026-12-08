@@ -51,6 +51,15 @@ describe("first run gateway", () => {
     expect([r.status, await r.json()]).toEqual([200, consent]);
   });
 
+  it("passes a failed run and a stale run (failed, code stale) through: the panel offers the retry on both", async () => {
+    const failed = { ...done, status: "failed", steps: { ...done.steps, seed: { state: "failed", code: "error" } }, packRef: "b2b@1" };
+    const stale = { status: "failed", code: "stale", steps: {}, startedAt: "2026-11-19T09:00:00.000Z", packRef: "b2b@1" };
+    for (const v of [failed, stale]) {
+      const r = await handleFirstRun(req(), d(async () => Response.json(v)));
+      expect([r.status, await r.json()]).toEqual([200, v]);
+    }
+  });
+
   it("a pack ref outside the format is a plain 502, never passed on", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     for (const packRef of ["b2b", "enterprise@1", "b2b@1 SECRET", "b2c@0", 7]) {
@@ -127,6 +136,14 @@ describe("first run class gateway (POST /api/projects/first-run/class)", () => {
     expect([r.status, await r.json()]).toEqual([200, { outcome: "started", view }]);
     const [, init] = (fetchFn.mock.calls as unknown as Array<[string, { body: string }]>)[0]!;
     expect(JSON.parse(init.body)).toEqual({ retry: true });
+  });
+
+  it("a retry of a failed run passes the started view, or an already with the view still failed, through as is", async () => {
+    const failed = { status: "failed", code: "stale", steps: {}, startedAt: "2026-11-19T08:00:00.000Z", packRef: "b2b@1" };
+    for (const body of [{ outcome: "started", view }, { outcome: "already", view: failed }]) {
+      const r = await handleFirstRunClass(post({ retry: true }), d(async () => Response.json(body)));
+      expect([r.status, await r.json()]).toEqual([200, body]);
+    }
   });
 
   it("checks the body with zod before any upstream call: unknown class, extra keys, bad JSON or a large body are 400", async () => {
