@@ -24,10 +24,14 @@ describe("MR1b training-provider guard", () => {
     expect(msg).toContain("FREE_MODE_ALLOW_TRAINING_PROVIDERS");
     expect(msg).not.toContain("secret-gemini-value");
   });
-  it("OpenRouter does not clear strong: its :free strong links are flagged as training vendors too (2026-11-19)", () => {
+  it("outside development OpenRouter does not clear strong: its :free strong links are flagged as training vendors too (2026-11-19)", () => {
+    const { DEPLOY_ENV: _d, ...notDev } = STRONG_GEMINI_ONLY;
     let msg = "";
-    try { assertFreeOnly({ ...STRONG_GEMINI_ONLY, OPENROUTER_API_KEY: "o" }); } catch (e) { msg = (e as Error).message; }
-    expect(msg).toMatch(/strong chain would run only on inclusionai, baidu, dots-studio, google/);
+    try { assertFreeOnly({ ...notDev, OPENROUTER_API_KEY: "o" }); } catch (e) { msg = (e as Error).message; }
+    expect(msg).toMatch(/strong chain would run only on inclusionai, baidu, dots-studio, whose/); // google is not in it: Gemini runs in development only
+  });
+  it("in development OpenRouter clears strong: ling is ZDR-routed to Ant Digital, so it is not a training link (2026-11-19)", () => {
+    expect(() => assertFreeOnly({ ...STRONG_GEMINI_ONLY, OPENROUTER_API_KEY: "o" })).not.toThrow();
   });
   it("#164: passes without the opt-in when every default chain left has a non-training link", () => {
     const env = { MODEL_PROVIDER_MODE: "free", OPENROUTER_API_KEY: "o", GROQ_API_KEY: "g", MODEL_STRONG: "groq/openai/gpt-oss-120b", MODEL_JUDGE: "groq/openai/gpt-oss-20b", MODEL_VERIFIER: "groq/openai/gpt-oss-120b", MODEL_VIS_JUDGE: "groq/openai/gpt-oss-20b" };

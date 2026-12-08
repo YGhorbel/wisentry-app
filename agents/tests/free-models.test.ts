@@ -174,7 +174,8 @@ describe("free chains from research #164", () => {
     expect(trainsOnPrompts("google/gemini-3.8-flash")).toBe(true);
     expect(trainsOnPrompts("openrouter/google/gemma-4-31b-it:free")).toBe(true);
     // Terms not verified for these OpenRouter :free vendors (data_policy unpublished, 2026-11-19), so they are flagged to be safe.
-    for (const id of FREE_CHAINS.strong) expect(trainsOnPrompts(id), id).toBe(true);
+    // Outside development all of them, ling too; in development ling is exempt while ZDR-routed (tests/zdr-routing.test.ts).
+    for (const id of FREE_CHAINS.strong) expect(trainsOnPrompts(id, {}), id).toBe(true);
     expect(trainsOnPrompts("groq/openai/gpt-oss-20b")).toBe(false);
     expect(trainsOnPrompts("openrouter/liquid/lfm-3-1.7b:free")).toBe(false);
   });
