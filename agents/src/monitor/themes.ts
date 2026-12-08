@@ -1,7 +1,7 @@
 import { logFailure } from "../brief/log";
 import type { InsightStore } from "../insights/store";
 import { CLUSTER_DEFAULTS, clusterEvidence, minSimFromEnv } from "../insights/cluster";
-import { isLocalSpace, localSimFromEnv } from "../ledger/local-embed";
+import { isLocalSpace, localSimSetting } from "../ledger/local-embed";
 import type { EmbedSpace } from "../ledger/space";
 import { sameSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
@@ -24,7 +24,7 @@ export const MONITOR_DEFAULTS = { matchSim: 0.75, minSize: CLUSTER_DEFAULTS.minS
 
 /** In the local embedder's space the threshold is LOCAL_EMBED_MATCH_SIM (validated, throws on a bad value); otherwise MONITOR_THEME_MATCH_SIM. */
 export function matchSimFromEnv(env: Record<string, string | undefined> = process.env, space?: EmbedSpace): number {
-  if (isLocalSpace(space)) return localSimFromEnv(env).matchSim;
+  if (isLocalSpace(space)) return localSimSetting("matchSim", env);
   const n = Number(env.MONITOR_THEME_MATCH_SIM);
   return env.MONITOR_THEME_MATCH_SIM?.trim() && Number.isFinite(n) && n > 0 && n < 1 ? n : MONITOR_DEFAULTS.matchSim;
 }
@@ -97,7 +97,9 @@ const memberOf = (it: Item, sim: number): MemberRow => ({ evidenceId: it.id, day
  * Matching is against each theme's centre as it was when the call started, so the result does not depend on the order of the ids.
  */
 export async function assignToThemes(deps: ThemeDeps, projectId: string, ids: string[], opts: AssignOpts = {}): Promise<AssignResult> {
-  const o = { matchSim: matchSimFromEnv(process.env, deps.space), clusterMinSim: minSimFromEnv(process.env, deps.space), minSize: MONITOR_DEFAULTS.minSize, maxClusters: MONITOR_DEFAULTS.maxClusters, maxPerRun: MONITOR_DEFAULTS.maxPerRun, ...opts };
+  // An explicit threshold wins: the env setting is read (and validated) only when the caller gives none.
+  const o = { minSize: MONITOR_DEFAULTS.minSize, maxClusters: MONITOR_DEFAULTS.maxClusters, maxPerRun: MONITOR_DEFAULTS.maxPerRun, ...opts,
+    matchSim: opts.matchSim ?? matchSimFromEnv(process.env, deps.space), clusterMinSim: opts.clusterMinSim ?? minSimFromEnv(process.env, deps.space) };
   const res: AssignResult = { assigned: 0, created: 0, extended: 0, alreadyAssigned: 0, noVector: 0, unmatched: 0, deferred: 0, touched: [] };
   const wanted = [...new Set(ids)].sort();
   const done = await deps.themes.assignedIds(projectId, wanted);

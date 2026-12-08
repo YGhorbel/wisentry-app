@@ -8,8 +8,9 @@ import { minSimFromEnv } from "../src/insights/cluster";
 import { createRealInsightDeps } from "../src/insights/real";
 import { FAKE_SPACE } from "../src/ledger/embed";
 import { LOCAL_SIM_DEFAULTS, isLocalSpace, localSimFromEnv, localSpace } from "../src/ledger/local-embed";
+import { newSourceId } from "../src/ledger/schema";
 import { bedrockSpace } from "../src/ledger/space";
-import { memoryLedgerStore } from "../src/ledger/store";
+import { memoryLedgerStore, type LedgerStore } from "../src/ledger/store";
 import { assignToThemes, matchSimFromEnv } from "../src/monitor/themes";
 import { memoryThemeStore } from "../src/monitor/store";
 
@@ -63,6 +64,46 @@ describe("the readers pick the setting of the run's space", () => {
     const deps = { ledger: memoryLedgerStore(), themes: memoryThemeStore() };
     await expect(assignToThemes({ ...deps, space: localSpace() }, "test-sim-p", [])).rejects.toThrow(/LOCAL_EMBED_MATCH_SIM/);
     await expect(assignToThemes({ ...deps, space: FAKE_SPACE }, "test-sim-p", [])).resolves.toMatchObject({ assigned: 0 });
+  });
+});
+
+describe("assignToThemes: an explicit threshold wins over the local env setting", () => {
+  /** A unit vector sum in the local space: e.g. axes [0, 1] gives cosine 0.707 with axis 0 and 0.5 with [0, 2]. */
+  const vecOf = (axes: number[]): number[] => { const v = new Array<number>(localSpace().dims).fill(0); for (const a of axes) v[a] = 1; return v; };
+  async function addItem(ledger: LedgerStore, p: string, i: number, axes: number[]): Promise<string> {
+    const text = `item ${p} ${i}`;
+    const s = await ledger.addSource({ id: newSourceId(), projectId: p, url: `https://forum.example/t/${i}`, sourceType: "fixture", fetchedAt: "2026-11-30T00:00:00Z",
+      publishedAt: "2026-11-01T10:00:00Z", language: "en", text, textHash: `h-${p}-${i}`, threadKey: `${p}-t${i}` });
+    const e = await ledger.addEvidence({ projectId: p, sourceId: s.id, quote: text, kind: "observed", confidence: 0.8, language: "en", publishedAt: "2026-11-01T10:00:00Z" });
+    await ledger.setEmbedding(p, e.id, vecOf(axes), localSpace());
+    return e.id;
+  }
+
+  it("a bad LOCAL_EMBED_MATCH_SIM with opts.matchSim does not throw and the override decides the join", async () => {
+    vi.stubEnv("LOCAL_EMBED_MATCH_SIM", "abc");
+    const p = "test-sim-match";
+    const deps = { ledger: memoryLedgerStore(), themes: memoryThemeStore(), space: localSpace() };
+    const a = await addItem(deps.ledger, p, 1, [0]);
+    await deps.themes.createTheme({ projectId: p, centroid: vecOf([0]), space: localSpace() }, [{ evidenceId: a, day: "2026-11-01", sourceKey: "forum.example", sim: 1 }]);
+    const b = await addItem(deps.ledger, p, 2, [0, 1]); // cosine 0.707 with the centre: below the 0.75 default, above the override
+    await expect(assignToThemes(deps, p, [b], { matchSim: 0.5 })).resolves.toMatchObject({ extended: 1, assigned: 1 });
+  });
+
+  it("a bad LOCAL_EMBED_MIN_SIM with opts.clusterMinSim does not throw and the override decides the cluster", async () => {
+    vi.stubEnv("LOCAL_EMBED_MIN_SIM", "abc");
+    const p = "test-sim-min";
+    const deps = { ledger: memoryLedgerStore(), themes: memoryThemeStore(), space: localSpace() };
+    const ids = [await addItem(deps.ledger, p, 1, [0, 1]), await addItem(deps.ledger, p, 2, [0, 2]), await addItem(deps.ledger, p, 3, [0, 3])]; // pairwise cosine 0.5
+    await expect(assignToThemes(deps, p, ids, { clusterMinSim: 0.4 })).resolves.toMatchObject({ created: 1, assigned: 3 });
+  });
+
+  it("without an override a bad env value still throws", async () => {
+    const deps = { ledger: memoryLedgerStore(), themes: memoryThemeStore(), space: localSpace() };
+    vi.stubEnv("LOCAL_EMBED_MIN_SIM", "abc");
+    await expect(assignToThemes(deps, "test-sim-p", [], { matchSim: 0.5 })).rejects.toThrow(/LOCAL_EMBED_MIN_SIM/);
+    vi.unstubAllEnvs();
+    vi.stubEnv("LOCAL_EMBED_MATCH_SIM", "abc");
+    await expect(assignToThemes(deps, "test-sim-p", [], { clusterMinSim: 0.4 })).rejects.toThrow(/LOCAL_EMBED_MATCH_SIM/);
   });
 });
 

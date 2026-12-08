@@ -56,17 +56,18 @@ export const LOCAL_SIM_DEFAULTS = { matchSim: 0.75, minSim: 0.6 } as const;
 const SIM_SETTINGS = { matchSim: "LOCAL_EMBED_MATCH_SIM", minSim: "LOCAL_EMBED_MIN_SIM" } as const;
 const Sim = z.string().trim().regex(/^\d*\.?\d+$/).transform(Number).pipe(z.number().gt(0).lt(1));
 
-/** Reads both thresholds. Unset or blank means the default; any other value must be a plain number strictly between 0 and 1, or this throws. */
+/** Reads one threshold. Unset or blank means the default; any other value must be a plain number strictly between 0 and 1, or this throws. */
+export function localSimSetting(key: keyof typeof SIM_SETTINGS, env: Record<string, string | undefined> = process.env): number {
+  const name = SIM_SETTINGS[key];
+  const raw = env[name];
+  if (!raw?.trim()) return LOCAL_SIM_DEFAULTS[key];
+  const r = Sim.safeParse(raw);
+  if (!r.success) throw new Error(`${name} must be a number between 0 and 1 (exclusive)`);
+  return r.data;
+}
+/** Reads both thresholds (the boot check): see `localSimSetting`. */
 export function localSimFromEnv(env: Record<string, string | undefined> = process.env): { matchSim: number; minSim: number } {
-  const read = (key: keyof typeof SIM_SETTINGS): number => {
-    const name = SIM_SETTINGS[key];
-    const raw = env[name];
-    if (!raw?.trim()) return LOCAL_SIM_DEFAULTS[key];
-    const r = Sim.safeParse(raw);
-    if (!r.success) throw new Error(`${name} must be a number between 0 and 1 (exclusive)`);
-    return r.data;
-  };
-  return { matchSim: read("matchSim"), minSim: read("minSim") };
+  return { matchSim: localSimSetting("matchSim", env), minSim: localSimSetting("minSim", env) };
 }
 
 /** Root folder of local models (transformers.js `localModelPath`): LOCAL_EMBED_MODEL_DIR, else `.models` under the working directory. */
