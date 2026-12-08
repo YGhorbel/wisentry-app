@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { AppFontScope } from "@/components/app/AppFontScope";
 import { DashboardShell } from "@/components/dashboard/shell";
 import { currentMode } from "@/server/dashboard/source";
 
@@ -19,8 +20,10 @@ async function ShellForSource({ children }: { children: ReactNode }) {
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={null}>
-      <ShellForSource>{children}</ShellForSource>
-    </Suspense>
+    <AppFontScope>
+      <Suspense fallback={null}>
+        <ShellForSource>{children}</ShellForSource>
+      </Suspense>
+    </AppFontScope>
   );
 }
