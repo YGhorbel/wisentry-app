@@ -193,7 +193,7 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
         const rangeDays = q.data.range ?? 30;
         const today = dayOf(now());
         const window = { ...windows(today, rangeDays), to: today, days: rangeDays };
-        // Gemini, blocked and unknown engines are never read for this view.
+        // Gemini, blocked and unknown engines, and engines without web search (gemini-ungrounded), are never read for this view.
         if (q.data.engine && !isWonLostEngine(q.data.engine)) return c.json({ today, lastRunAt: null, window, rows: [], totals: { questions: 0, won: 0, lost: 0, none: 0, brandStarted: 0, brandStopped: 0 } });
         try {
           const [answers, entities, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: window.prevFrom, limit: MAX_ROLLUP_ANSWERS, ...(q.data.engine ? { engineId: q.data.engine } : {}) }), deps.store.listEntities(id.projectId), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
