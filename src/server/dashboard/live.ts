@@ -106,7 +106,7 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
     competitors: r.data.entities.filter((e) => e.kind === "competitor" && e.enabled).map((e) => ({ id: e.id, name: e.name, domain: e.domains[0] ?? "" })),
   };
   const prompts: PromptRow[] = r.data.prompts.map((p) => ({ id: p.id, text: p.text, tags: p.tags, enabled: p.enabled, visibility: 0, mentions: 0, sentiment: 0, position: 0, series: [], byModel: { ...zeroByModel } }));
-  return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))] } };
+  return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))], crawlPageCap: r.data.settings.crawlPageCap ?? null } };
 }
 
 /**

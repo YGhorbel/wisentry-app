@@ -3,7 +3,7 @@ import { STALE_RUN_MS } from "./store-memory";
 import type { VisStore } from "./store";
 import { DEFAULT_SETTINGS, VisError, newVisRunId, type AnswerRow, type DailyCell, type Entity, type MentionRow, type Prompt, type RunStatus, type Settings, type VisRun } from "./types";
 
-const toSettings = (x: any): Settings => ({ projectId: x.project_id, engines: x.engines, cadence: x.cadence, timezone: x.timezone, maxUsdRun: Number(x.max_usd_run), maxUsdMonth: Number(x.max_usd_month), paused: x.paused, seededBriefVersion: x.seeded_brief_version });
+const toSettings = (x: any): Settings => ({ projectId: x.project_id, engines: x.engines, cadence: x.cadence, timezone: x.timezone, maxUsdRun: Number(x.max_usd_run), maxUsdMonth: Number(x.max_usd_month), paused: x.paused, seededBriefVersion: x.seeded_brief_version, crawlPageCap: x.crawl_page_cap ?? null });
 const toEntity = (x: any): Entity => ({ id: x.id, projectId: x.project_id, kind: x.kind, name: x.name, domains: x.domains, aliases: x.aliases, entityKey: x.entity_key, source: x.source, enabled: x.enabled });
 const toPrompt = (x: any): Prompt => ({ id: x.id, projectId: x.project_id, text: x.text, textHash: x.text_hash, tags: x.tags, systemTags: x.system_tags, source: x.source, enabled: x.enabled, ...(x.language ? { language: x.language } : {}), ...(x.country ? { country: x.country } : {}) });
 const toRun = (x: any): VisRun => ({ id: x.id, projectId: x.project_id, runKey: x.run_key, triggeredBy: x.triggered_by, status: x.status, ...(x.stop_reason ? { stopReason: x.stop_reason } : {}), attempt: x.attempt, quote: x.quote ?? undefined, costUsd: x.cost_usd === null ? null : Number(x.cost_usd), counts: x.counts ?? {}, startedAt: x.started_at, ...(x.finished_at ? { finishedAt: x.finished_at } : {}) });
@@ -23,11 +23,11 @@ export function pgVisStore(pool: pg.Pool): VisStore {
     },
     async saveSettings(s) {
       const r = await pool.query(
-        `INSERT INTO app.vis_settings (project_id, engines, cadence, timezone, max_usd_run, max_usd_month, paused, seeded_brief_version, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now())
+        `INSERT INTO app.vis_settings (project_id, engines, cadence, timezone, max_usd_run, max_usd_month, paused, seeded_brief_version, crawl_page_cap, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
          ON CONFLICT (project_id) DO UPDATE SET engines = EXCLUDED.engines, cadence = EXCLUDED.cadence, timezone = EXCLUDED.timezone, max_usd_run = EXCLUDED.max_usd_run,
-           max_usd_month = EXCLUDED.max_usd_month, paused = EXCLUDED.paused, seeded_brief_version = EXCLUDED.seeded_brief_version, updated_at = now() RETURNING *`,
-        [s.projectId, s.engines, s.cadence, s.timezone, s.maxUsdRun, s.maxUsdMonth, s.paused, s.seededBriefVersion],
+           max_usd_month = EXCLUDED.max_usd_month, paused = EXCLUDED.paused, seeded_brief_version = EXCLUDED.seeded_brief_version, crawl_page_cap = EXCLUDED.crawl_page_cap, updated_at = now() RETURNING *`,
+        [s.projectId, s.engines, s.cadence, s.timezone, s.maxUsdRun, s.maxUsdMonth, s.paused, s.seededBriefVersion, s.crawlPageCap],
       );
       return toSettings(r.rows[0]);
     },

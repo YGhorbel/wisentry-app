@@ -75,6 +75,18 @@ describe("visibility routes", () => {
     expect((await store.getSettings("dev-project")).engines).toEqual(["chatgpt", "claude"]);
   });
 
+  it("sets the crawl page cap, resets it with null, and refuses anything but a whole number from 1 to 200", async () => {
+    expect((await call("GET", "/visibility/settings")).body.settings.crawlPageCap).toBeNull();
+    const ok = await call("PATCH", "/visibility/settings", { crawlPageCap: 20 });
+    expect(ok.status).toBe(200);
+    expect(ok.body.settings.crawlPageCap).toBe(20);
+    expect((await call("PATCH", "/visibility/settings", { paused: true })).body.settings.crawlPageCap).toBe(20); // another field leaves it alone
+    for (const bad of [0, -1, 1.5, 201, "20"]) expect((await call("PATCH", "/visibility/settings", { crawlPageCap: bad })).status).toBe(400);
+    expect((await store.getSettings("dev-project")).crawlPageCap).toBe(20);
+    expect((await call("PATCH", "/visibility/settings", { crawlPageCap: null })).body.settings.crawlPageCap).toBeNull();
+    expect((await call("GET", "/visibility/settings", undefined, other)).body.settings.crawlPageCap).toBeNull();
+  });
+
   it("adds, edits and removes a competitor, and refuses to remove the brand", async () => {
     await call("POST", "/visibility/seed", {});
     const made = await call("POST", "/visibility/entities", { name: "Fieldnote", domains: ["fieldnote.example"], aliases: ["Field note"] });

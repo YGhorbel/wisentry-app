@@ -1,6 +1,7 @@
 import { logFailure } from "../brief/log";
 import { buildQueries } from "./query";
 import { fitHash, type FitContext } from "./classifier";
+import { effectivePageCap } from "../crawl-cap";
 import { createBudget, type Budget } from "./budget";
 import { openProjectBudget } from "../spend/project-budget";
 import { classifyAndWrite } from "./classify-write";
@@ -21,6 +22,8 @@ export async function prepareRun(deps: ListenerDeps, projectId: string, wfRunId?
   // C5: a Listener run has no approval to wait on, so it never resumes: it reads the class as it is now (no pack ref), and a class change
   // applies from the next run.
   const rc = deps.classes ? await deps.classes(projectId, deps.runType ?? "internal_test") : undefined;
+  // Q5: the crawl cap setting is read before the claim too (a failed read claims nothing); it only ever lowers the page budget.
+  const maxPages = deps.pageCap ? effectivePageCap(await deps.pageCap(projectId), deps.budget.maxPages) : deps.budget.maxPages;
   const now = deps.clock();
   const maxAge = deps.maxAgeDays ?? DEFAULT_MAX_AGE_DAYS;
   const brief = await deps.briefs.latest(projectId);
@@ -48,7 +51,7 @@ export async function prepareRun(deps: ListenerDeps, projectId: string, wfRunId?
   };
   const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: "listener", runId: `${claim.runId}:${claim.attempt}`, holdUsd: listenerHoldUsd(), ...(wfRunId ? { wfRunId } : {}) }) : undefined;
   const parent = pb?.ok ? (deps.parentBudget ? both(deps.parentBudget, pb.budget) : pb.budget) : deps.parentBudget;
-  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget(deps.budget, deps.price, parent), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed", ...(pb?.ok ? { pb } : {}), ...(rc ? { allowed: rc.allowed } : {}) };
+  const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget({ ...deps.budget, maxPages }, deps.price, parent), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed", ...(pb?.ok ? { pb } : {}), ...(rc ? { allowed: rc.allowed } : {}) };
   if (pb && !pb.ok) { state.stop = pb.reason; bump(state, pb.reason); } // refused by the monthly limit: the run ends cancelled with the reason, nothing is fetched or paid
   if (claim.kind === "resumed") {
     // Jobs finished by the crashed attempt are skipped; their counts come back from the job records so nothing is counted twice or lost.

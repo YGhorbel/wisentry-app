@@ -18,6 +18,8 @@ import type { Clock } from "./freshness";
 import type { ListenerDeps } from "./state";
 import type { RunClassResolver } from "../registry/classes/run-class";
 import { pgListenerStore } from "./store-pg";
+import { crawlCapSetting } from "../crawl-cap";
+import { pgVisStore } from "../visibility/store-pg";
 
 export const LINKUP_TYPES = ["forum", "community", "review", "news"] as const;
 
@@ -64,6 +66,7 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     price,
     spend: spendDepsFrom(pgSpendStore(opts.pool), env, model, pgInboxStore(opts.pool)), // H21: a cap refusal opens the cap item
     plainQueries: adapters.some((a) => a.id.startsWith("linkup:")),
+    pageCap: crawlCapSetting(pgVisStore(opts.pool)), // Q5: the project setting can only lower maxPages
     ...(opts.classes ? { classes: opts.classes } : {}), // C3: the server always passes the class resolver
   };
 }
