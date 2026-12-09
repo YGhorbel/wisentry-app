@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ANSWERS, citationTrend } from "@/lib/dashboard/content";
-import { MODELS, snapshot, type ModelFilter, type RangeDays } from "@/lib/dashboard/data";
+import { MODELS, TEST_ENGINES, snapshot, type ModelFilter, type RangeDays } from "@/lib/dashboard/data";
 import { parseModel, parseRange } from "@/lib/dashboard/source/params";
 import { sampleSource } from "@/lib/dashboard/source/sample";
 import { shareOfVoiceEntries } from "@/lib/dashboard/share-of-voice";
 import { promptVisibilityRows, visibilityTotals } from "@/lib/dashboard/visibility";
+import { ENGINES } from "../agents/src/visibility/engines";
 
 const RANGES: RangeDays[] = [7, 30, 90];
 const MODEL_FILTERS: ModelFilter[] = ["all", ...MODELS.map((m) => m.id)];
@@ -86,6 +87,26 @@ describe("params", () => {
     expect(parseModel("gpt")).toBe("all");
     expect(parseModel(undefined)).toBe("all");
     expect(parseModel(["gemini"])).toBe("gemini");
+  });
+});
+
+describe("MODELS", () => {
+  // The shown models and the test engines together mirror the agents registry. The test engine stays in TEST_ENGINES, out of MODELS,
+  // so it is never a model filter (tests/dashboard-engines.test.ts checks the ids).
+  const pick = (e: { id: string; label: string; terms: string }) => ({ id: e.id, label: e.label, terms: e.terms });
+  const testIds = new Set<string>(TEST_ENGINES.map((e) => e.id));
+
+  it("lists the shown engines with the labels and terms of the agents engine registry, in its order", () => {
+    expect(MODELS.map(pick)).toEqual(ENGINES.filter((e) => !testIds.has(e.id)).map(pick));
+  });
+
+  it("lists the test engines with the labels and terms of the agents engine registry", () => {
+    expect(TEST_ENGINES.map(pick)).toEqual(ENGINES.filter((e) => testIds.has(e.id)).map(pick));
+  });
+
+  it("marks gemini-ungrounded as the internal-only test engine with no web search, outside the shown models", () => {
+    expect(TEST_ENGINES.find((e) => e.id === "gemini-ungrounded")).toEqual({ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only" });
+    expect(MODELS.map((m) => m.id)).not.toContain("gemini-ungrounded");
   });
 });
 

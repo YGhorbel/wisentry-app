@@ -10,19 +10,23 @@ export const BRAND = {
   lastUpdatedAt: "2026-11-09T14:20:00.000Z",
 };
 
+/**
+ * The answer engines the dashboard shows, in the order and with the labels and terms of agents/src/visibility/engines.ts, without the
+ * test engines below (tests/dashboard-source.test.ts keeps them equal).
+ */
 export const MODELS = [
-  { id: "chatgpt", label: "ChatGPT" },
-  { id: "claude", label: "Claude" },
-  { id: "gemini", label: "Gemini" },
-  { id: "perplexity", label: "Perplexity" },
-  { id: "google-ai-overview", label: "AI Overviews" },
+  { id: "chatgpt", label: "ChatGPT", terms: "needs_review" },
+  { id: "claude", label: "Claude", terms: "needs_review" },
+  { id: "gemini", label: "Gemini", terms: "blocked" },
+  { id: "perplexity", label: "Perplexity", terms: "needs_review" },
+  { id: "google-ai-overview", label: "AI Overviews", terms: "blocked" },
 ] as const;
 
 /**
  * Answer engines the agents server knows but the dashboard never shows: internal_test_only test engines. `gemini-ungrounded` has no web
  * search and returns no citations, so it is not a model filter and never feeds won-lost.
  */
-export const TEST_ENGINES = [{ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)" }] as const;
+export const TEST_ENGINES = [{ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)", terms: "internal_test_only" }] as const;
 
 /** Every engine id the agents server accepts (agents/src/visibility/engines.ts; tests/dashboard-engines.test.ts fails on drift). */
 export const ENGINE_IDS: readonly string[] = [...MODELS, ...TEST_ENGINES].map((e) => e.id);

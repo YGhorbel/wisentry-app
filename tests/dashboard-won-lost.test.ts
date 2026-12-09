@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MODELS } from "@/lib/dashboard/data";
+import { MODELS, type ModelFilter } from "@/lib/dashboard/data";
 import { sampleSource } from "@/lib/dashboard/source/sample";
-import { buildWonLost, sampleWonLost, wonLostChanges, type WonLostReplyLike } from "@/lib/dashboard/won-lost";
+import { buildWonLost, isWonLostModel, sampleWonLost, wonLostChanges, type WonLostReplyLike } from "@/lib/dashboard/won-lost";
 
 const row = (promptId: string, engineId: string, over: Partial<WonLostReplyLike["rows"][number]> = {}): WonLostReplyLike["rows"][number] => ({
   promptId, promptText: `question ${promptId}`, engineId, outcome: "lost", brandNamed: false, brandChange: "stopped",
@@ -32,6 +32,14 @@ describe("buildWonLost", () => {
     const reply = { rows: [row("p1", "chatgpt"), row("p2", "claude")], totals: { ...totals, questions: 2, lost: 2, brandStopped: 2 } };
     expect(buildWonLost(reply, "claude").rows.map((r) => r.model)).toEqual(["claude"]);
     expect(buildWonLost(reply, "gemini")).toEqual({ rows: [], totals: { questions: 0, won: 0, lost: 0, none: 0, brandStarted: 0, brandStopped: 0 } });
+  });
+
+  it("never shows gemini-ungrounded, the test engine with no web search, and takes it out of the totals", () => {
+    const v = buildWonLost({ rows: [row("p1", "chatgpt"), row("p2", "gemini-ungrounded")], totals: { ...totals, questions: 2, lost: 2, brandStopped: 2 } }, "all");
+    expect(v.rows.map((r) => r.model)).toEqual(["chatgpt"]);
+    expect(v.totals).toEqual({ questions: 1, won: 0, lost: 1, none: 0, brandStarted: 0, brandStopped: 1 });
+    expect(buildWonLost({ rows: [row("p2", "gemini-ungrounded")], totals }, "gemini-ungrounded" as ModelFilter)).toEqual({ rows: [], totals: { questions: 0, won: 0, lost: 0, none: 0, brandStarted: 0, brandStopped: 0 } });
+    expect(isWonLostModel("gemini-ungrounded")).toBe(false);
   });
 });
 

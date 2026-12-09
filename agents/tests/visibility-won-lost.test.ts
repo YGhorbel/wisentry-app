@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wonLost } from "../src/visibility/won-lost";
+import { isWonLostEngine, wonLost } from "../src/visibility/won-lost";
 import type { AnswerRow, Citation, Entity, MentionRow, Prompt } from "../src/visibility/types";
 
 const P = "proj1";
@@ -105,5 +105,12 @@ describe("wonLost", () => {
     const w = wonLost([ans("X", today, "p1"), ans("Y", today, "p1", { engineId: "claude" })], [], ENTITIES, PROMPTS, { ...opts, engineId: "claude" });
     expect(w.rows.map((x) => x.engineId)).toEqual(["claude"]);
     expect(wonLost([ans("G", today, "p1", { engineId: "gemini" })], [], ENTITIES, PROMPTS, { ...opts, engineId: "gemini" }).rows).toEqual([]);
+  });
+
+  it("leaves out gemini-ungrounded, a filler test engine with no web search, even when asked for it by name", () => {
+    expect(isWonLostEngine("gemini-ungrounded")).toBe(false);
+    const a = [ans("T", today, "p1", { engineId: "gemini-ungrounded" })];
+    expect(wonLost(a, named("T", LUMEN), ENTITIES, PROMPTS, opts)).toEqual({ rows: [], totals: { questions: 0, won: 0, lost: 0, none: 0, brandStarted: 0, brandStopped: 0 } });
+    expect(wonLost(a, named("T", LUMEN), ENTITIES, PROMPTS, { ...opts, engineId: "gemini-ungrounded" }).rows).toEqual([]);
   });
 });
