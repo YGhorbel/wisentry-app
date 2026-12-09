@@ -3,7 +3,8 @@
  * Ids checked against @mastra/core provider-registry.json on 2026-11-05. Judge must use a different
  * provider than every generator tier (01-architecture.md 6.4).
  */
-import { FREE_CHAINS, assertFreeOnly, freeChain, freePrimary, isFreeMode, type FreeSlot } from "./free-models";
+import { FREE_CHAINS, assertFreeOnly, freeChain, freePrimary, isFreeMode, trainingProvidersAllowed, type FreeSlot } from "./free-models";
+import { logFreeChains, maybeCheckOnBoot } from "./models-check";
 
 export type Tier = "cheap" | "mid" | "strong" | "judge";
 type Env = Record<string, string | undefined>;
@@ -27,8 +28,14 @@ const MODEL_SETTINGS = ["MODEL_CHEAP", "MODEL_MID", "MODEL_STRONG", "MODEL_JUDGE
 
 /** Full AWS (decided 2026-11-11): every model call goes through Amazon Bedrock. A setting that names another provider stops the process at boot, before any call. */
 export function assertBedrockOnly(env: Env = process.env): void {
+  trainingProvidersAllowed(env); // throws when the training opt-in is set outside DEPLOY_ENV=development, in either mode
   // MR1: MODEL_PROVIDER_MODE=free swaps the Bedrock-only rule for the free-model allowlist (free-models.ts). The default stays bedrock.
-  if (isFreeMode(env)) return assertFreeOnly(env);
+  if (isFreeMode(env)) {
+    assertFreeOnly(env);
+    // The boot call (index.ts passes no env) logs the chains it will try, ids only, and runs the opt-in liveness check. Tests pass their own env and stay quiet.
+    if (env === process.env) { logFreeChains(env); maybeCheckOnBoot(env); }
+    return;
+  }
   for (const name of MODEL_SETTINGS) {
     const v = env[name]?.trim();
     if (v && !v.startsWith("bedrock/")) throw new Error(`${name} must be a bedrock/<model id>: models run on Amazon Bedrock only (got "${v}")`);

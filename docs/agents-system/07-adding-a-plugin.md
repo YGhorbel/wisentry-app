@@ -118,7 +118,7 @@ The run types follow the terms (`runTypesFor`): ok runs in dev, internal_test an
 - A new row starts as needs_review (or internal_test_only for a test-only source). Never mark your own row ok.
 - `ok` needs a dated terms check and an arch review. **Planned (H24)**: a review lock, a test that pins the ids allowed to hold ok outside the feed manifest, so a self-marked ok fails CI until arch reviews it.
 - The visibility stub engine is ok in code today (checked 2026-11-18, dev runs only). **Planned (H24)**: it becomes internal_test_only.
-- GSC and GA4 are ok since H24: the founder signed them off himself on 2026-11-18, recorded in the row's note (`PLUGIN_TERMS` in `agents/src/registry/index.ts`) as one line pointing to their conditions in [`terms-conditions.md`](terms-conditions.md) (H32b). Bing and Linkup are needs_review ("terms of the provider not yet checked and dated") and stay so until the founder signs off. **Planned (H32)**: research's dated terms check, then the founder's sign-off.
+- GSC and GA4 are ok since H24: the founder signed them off himself on 2026-11-18, recorded in the row's note (`PLUGIN_TERMS` in `agents/src/registry/index.ts`) as one line pointing to their conditions in [`terms-conditions.md`](terms-conditions.md) (H32b). Bing and Linkup are internal_test_only since H34a (founder approval 2026-11-19, pre-launch internal use); OpenAI, Anthropic and Perplexity too, and Gemini is blocked (per-provider `terms` in `SPECS`, `agents/src/visibility/target-api.ts`). None is ok before the advisor review. **Planned (H32)**: research's dated terms check, then the founder's sign-off.
 
 ### Steps for a new plugin
 
@@ -140,6 +140,8 @@ For a new agent tool, source adapter or answer engine, the row comes from where 
 ## 7. Eval history (H10, built)
 
 Migration `agents/migrations/0037_eval_results.sql` creates `app.eval_results`: id bigserial, eval_id, metric, value, bar_min, bar_max, passed, prompt_fingerprint, model_ids, git_sha, run_env (ci_fixture or live) and at, unique on (eval_id, metric, at). It has no project_id, so it is not in the privacy list. Code: `agents/src/evals/history.ts` and `agents/src/evals/import.ts`.
+
+Migration `agents/migrations/0043_eval_pack_ref.sql` (C6 of ADR #179) adds a required pack_ref, the class pack a result ran under (for example `b2b@1`). Old rows were set to `b2c@1` silently. The unique key is now (eval_id, metric, pack_ref, at), and the trend never compares two packs. A new parser must set `packRef`; see [08-adding-a-class.md](08-adding-a-class.md).
 
 - `npm run eval:import` (`agents/scripts/import-evals.ts`) imports `agents/evals/results/` JSON files into the table. It needs DATABASE_URL, runs no model and is idempotent.
 - `npm run eval:trend` (`agents/scripts/eval-trend.ts`) prints the trend and flags bar misses and drops.

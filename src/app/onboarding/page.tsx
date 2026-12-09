@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { OnboardingShell } from "@/components/onboarding/OnboardingShell";
+import { authMode } from "@/server/auth/mode";
 import "@/components/onboarding/onboarding.css";
 
 export const metadata: Metadata = { title: "Onboarding", robots: { index: false, follow: false } };
 
-/** Dev-only until sign-in exists (D3): the gateway uses a fixed dev session and 404s everywhere else. */
+/** Open once a sign-in guards it (D3; `src/proxy.ts` sends visitors without a session to sign in), or in development with the dev session. A 404 otherwise. */
 export default function OnboardingPage() {
-  if (process.env.DEPLOY_ENV !== "development") notFound();
+  if (authMode(process.env) === "none") notFound();
   return (
     <main id="main" className="bg-page">
       <OnboardingShell />

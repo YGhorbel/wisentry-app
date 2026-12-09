@@ -13,7 +13,7 @@ const isoDate = z.iso.datetime();
 const widgetId = z.custom<WidgetId>((v) => typeof v === "string" && (WIDGET_IDS as string[]).includes(v), "unknown widget id");
 
 /** Where a panel item's numbers came from. `kind: "sample"` keeps the SAMPLE label until real data is connected. */
-export const PanelSourceSchema = z.object({ kind: z.enum(["sample", "visibility_runs", "listener", "search_console", "ga4", "bing", "crawl"]), label: z.string().min(1) });
+export const PanelSourceSchema = z.object({ kind: z.enum(["sample", "visibility_runs", "page_watch", "listener", "search_console", "ga4", "bing", "crawl"]), label: z.string().min(1) });
 export type PanelSource = z.infer<typeof PanelSourceSchema>;
 
 /** What the "visualise" tool returns and the right panel shows: one widget, its data, its source and when it was last refreshed. */

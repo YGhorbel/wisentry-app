@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Replies of the three GTM agents routes. Objects are not strict: a field the server adds later (for example
+ * Replies of the GTM agents routes. Objects are not strict: a field the server adds later (for example
  * `removed_only` counts or a new issue kind) is ignored, not an error. Enum-like fields read an unknown value as a safe fallback.
  */
 const robots = z.string().transform((s): "found" | "missing" | "unknown" => (s === "found" || s === "missing" ? s : "unknown"));
@@ -45,3 +45,25 @@ export const PageWatchesReply = z.object({
   })),
 });
 export type PageWatchesReply = z.infer<typeof PageWatchesReply>;
+
+const webUrl = z.string().max(2048).refine((u) => { try { const p = new URL(u).protocol; return p === "https:" || p === "http:"; } catch { return false; } });
+
+/**
+ * GET /page-watches/changes (#177 item 3). Links must be web links (they become hrefs), the reply must be a draft (anything else is
+ * refused, never shown as sent), and lengths are capped at what the server sends. An unknown kind or change type reads as a safe fallback.
+ */
+export const CompetitorChangesReply = z.object({
+  days: z.number().int(),
+  changes: z.array(z.object({
+    eventId: z.string().max(100), watchId: z.string().max(100).nullable(), entityId: z.string().max(100), competitor: z.string().max(200),
+    page: webUrl,
+    kind: z.enum(["pricing", "changelog", "homepage", "integrations", "other"]).catch("other"),
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    summary: z.string().max(240),
+    changeType: z.enum(["price", "new_text"]).catch("new_text"),
+    draft: z.object({ templateKey: z.string().max(60), text: z.string().max(600), status: z.literal("draft") }),
+    sourceUrl: webUrl,
+    evidenceIds: z.array(z.string().max(100)).max(10),
+  })).max(20),
+});
+export type CompetitorChangesReply = z.infer<typeof CompetitorChangesReply>;

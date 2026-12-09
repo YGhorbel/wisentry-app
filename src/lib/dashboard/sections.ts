@@ -114,3 +114,17 @@ export function parseSectionTab(section: SectionId, raw: string | null) {
   if (raw && def.tabs.some((t) => t.value === raw)) return raw;
   return def.defaultTab;
 }
+
+const SAMPLE_NOTE = " Sample data.";
+
+/** A section's info text. Live data drops the trailing "Sample data." note; sample mode keeps it. */
+export function sectionInfo(section: SectionId, isSample: boolean) {
+  const info = SECTIONS[section].info;
+  return !isSample && info.endsWith(SAMPLE_NOTE) ? info.slice(0, -SAMPLE_NOTE.length) : info;
+}
+
+/** The label on a live answer that came from the dev stub, not a real AI engine. Change the wording here. */
+export const TEST_ANSWER_LABEL = "Test answer";
+
+/** The dev stub answers with this model version (agents/src/visibility/target-stub.ts). */
+export const STUB_MODEL_VERSION = "stub-1";

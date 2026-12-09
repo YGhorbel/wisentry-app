@@ -17,6 +17,7 @@ import type { Sourced, SourcesView } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { StackedShareChart, StatCard, UnderlineTabs, stripUrl } from "./citations-parts";
 import { ChartFilters, FilterBar, PageHeader, Panel } from "./chrome";
+import { ExternalLink } from "./engine-answer";
 import { SourcedState } from "./sourced-state";
 
 type ChangeTab = "new_pages" | "dropped_pages" | "new_domains" | "dropped_domains";
@@ -225,7 +226,7 @@ function CitationsBody({ data }: { data: SourcesView }) {
           <ul className="mt-2 flex flex-col">
             {changeRows.map((row) => (
               <li key={row.id} className="border-t border-border/60 py-2 first:border-0">
-                <a href={row.href} target="_blank" rel="noopener noreferrer" className="group flex items-start gap-2">
+                <ExternalLink href={row.href} className="group flex items-start gap-2">
                   {row.tone === "new" ? (
                     <IconPlus className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
                   ) : (
@@ -238,7 +239,7 @@ function CitationsBody({ data }: { data: SourcesView }) {
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">{row.detail}</span>
                   </span>
-                </a>
+                </ExternalLink>
               </li>
             ))}
           </ul>

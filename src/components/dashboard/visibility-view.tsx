@@ -13,12 +13,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { GRADE_STYLES, TAGS, snapshot } from "@/lib/dashboard/data";
+import { BRAND, GRADE_STYLES, TAGS, snapshot } from "@/lib/dashboard/data";
 import { sectionHref } from "@/lib/dashboard/sections";
+import type { MentionsView } from "@/lib/dashboard/source/types";
 import {
   DEFAULT_PROMPT_ORDER,
   PROMPT_ORDER_OPTIONS,
   coercePromptOrder,
+  liveVisibilityTotals,
   orderPrompts,
   promptVisibilityRows,
   visibilityGrade,
@@ -38,20 +40,28 @@ export function VisibilityView({
   embedded = false,
   promptId = null,
   isSample = true,
+  brand,
+  live,
 }: {
   embedded?: boolean;
   /** Defaults to true so the SAMPLE label is never lost. */
   isSample?: boolean;
   promptId?: string | null;
+  /** The brand the info text names. Sample mode defaults to the sample brand; live with no brand uses a neutral sentence. */
+  brand?: string | null;
+  /** Live rows, totals and dates from the server load. Without it the view draws the sample for the chosen filters. */
+  live?: Pick<MentionsView, "promptRows" | "totals" | "snapshot">;
 }) {
   const { model, range } = useDashFilters();
+  const brandName = brand ?? (isSample ? BRAND.name : null);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const order = coercePromptOrder(params.get("order"));
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState("all");
-  const dates = snapshot(range, model).dates;
+  const dates = live ? live.snapshot.dates : snapshot(range, model).dates;
+  const tags = useMemo(() => (live ? [...new Set(live.promptRows.flatMap((row) => row.tags))] : TAGS), [live]);
 
   const setOrder = (next: string) => {
     const sp = new URLSearchParams(params.toString());
@@ -63,14 +73,14 @@ export function VisibilityView({
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const filtered = promptVisibilityRows(range, model)
+    const filtered = (live ? live.promptRows : promptVisibilityRows(range, model))
       .filter((row) => !promptId || row.id === promptId)
       .filter((row) => tag === "all" || row.tags.includes(tag))
       .filter((row) => row.value.toLowerCase().includes(needle));
     return orderPrompts(filtered, order);
-  }, [model, order, promptId, query, range, tag]);
+  }, [live, model, order, promptId, query, range, tag]);
 
-  const totals = useMemo(() => visibilityTotals(range, rows), [range, rows]);
+  const totals = useMemo(() => (live ? liveVisibilityTotals(live, rows) : visibilityTotals(range, rows)), [live, range, rows]);
 
   return (
     <>
@@ -78,7 +88,7 @@ export function VisibilityView({
         <PageHeader
           title="Visibility"
           subtitle="See how LLMs are evaluating prompts related to your brand."
-          info={`Visibility is the share of answers to that prompt that mention Lumen.${isSample ? " Sample data." : ""}`}
+          info={`Visibility is the share of answers to that prompt that mention ${brandName ?? "your brand"}.${isSample ? " Sample data." : ""}`}
         >
           <FilterBar search={query} onSearch={setQuery} placeholder="Search prompts" />
         </PageHeader>
@@ -93,7 +103,7 @@ export function VisibilityView({
           />
         </div>
       )}
-      <VisibilityBar totals={totals} />
+      <VisibilityBar totals={totals} isSample={isSample} />
       {!promptId ? (
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -106,7 +116,7 @@ export function VisibilityView({
           >
             All tags
           </button>
-          {TAGS.map((item) => (
+          {tags.map((item) => (
             <button
               key={item}
               type="button"

@@ -5,6 +5,7 @@ import type { VisStore } from "./store";
 import { TargetError, type AnswerTarget, type AskContext, type RunType } from "./targets";
 import { newAnswerId, type Entity, type Prompt, type Settings } from "./types";
 import { openProjectBudget, type SpendDeps } from "../spend/project-budget";
+import { keepAllowed, type RunClassResolver } from "../registry/classes/run-class";
 
 /**
  * One visibility run: ask every enabled prompt on every engine a project switched on, store the answers, judge them, rebuild the daily counts.
@@ -29,6 +30,8 @@ export type VisRunDeps = {
   spend?: SpendDeps;
   concurrency?: number;
   askTimeoutMs?: number;
+  /** C3 (ADR #179): the project's class pack decides which targets may be asked. Left out (tests, scripts) every resolved target runs. */
+  classes?: RunClassResolver;
 };
 /** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow (runVisibility). */
 export type RunInput = { projectId: string; trigger: "schedule" | "manual"; signal?: AbortSignal; wfRunId?: string };
@@ -54,7 +57,13 @@ export async function planRun(deps: VisRunDeps, projectId: string): Promise<Plan
   const entities = (await deps.store.listEntities(projectId)).filter((e) => e.enabled);
   const brand = entities.find((e) => e.kind === "brand");
   if (!brand) return refuse("no_brand");
-  const { targets, skipped } = deps.resolveTargets(settings.engines, deps.runType);
+  const resolved = deps.resolveTargets(settings.engines, deps.runType);
+  // C3: only the targets the project's class pack allows. A failed class read throws (fail closed, never every engine).
+  // C5: a visibility run plans once and never resumes, so it reads the class as it is now (no pack ref); a change applies from the next run.
+  const rc = deps.classes ? await deps.classes(projectId, deps.runType) : undefined;
+  const pack = rc ? keepAllowed(resolved.targets, (t) => t.id, rc.allowed) : { kept: resolved.targets, dropped: 0 };
+  const targets = pack.kept;
+  const skipped = pack.dropped > 0 ? { ...resolved.skipped, not_in_pack: (resolved.skipped.not_in_pack ?? 0) + pack.dropped } : resolved.skipped;
   if (targets.length === 0) return refuse("no_engines", { brand, skipped });
   const jobs: Job[] = [];
   for (const prompt of prompts) for (const target of targets) {

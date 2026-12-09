@@ -20,11 +20,16 @@ const briefOf = (projectId: string, n: (typeof NICHES)[number], over: Partial<Br
 const suggest = (prompts: string[]): SuggestPrompts => async () => ({ kind: "ok", prompts });
 
 describe("engines", () => {
-  it("lists the five dashboard engines and blocks AI Overviews", () => {
-    expect(ENGINES.map((e) => e.id)).toEqual(["chatgpt", "claude", "gemini", "perplexity", "google-ai-overview"]);
+  it("lists the five dashboard engines plus the gemini-ungrounded test engine, and blocks AI Overviews", () => {
+    expect(ENGINES.map((e) => e.id)).toEqual(["chatgpt", "claude", "gemini", "perplexity", "gemini-ungrounded", "google-ai-overview"]);
     expect(isSelectableEngine("chatgpt")).toBe(true);
     expect(isSelectableEngine("google-ai-overview")).toBe(false);
     expect(isSelectableEngine("nope")).toBe(false);
+  });
+  it("H34a: Gemini is blocked, so a project cannot switch it on; the other three API engines stay selectable", () => {
+    expect(ENGINES.find((e) => e.id === "gemini")?.terms).toBe("blocked");
+    expect(isSelectableEngine("gemini")).toBe(false);
+    for (const id of ["chatgpt", "claude", "perplexity"]) expect(isSelectableEngine(id), id).toBe(true);
   });
 });
 

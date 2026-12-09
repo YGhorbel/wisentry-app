@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { isValidElement, type ReactNode } from "react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { shareOfVoiceEntries, shareSlices } from "@/lib/dashboard/share-of-voice";
 import {
   DEFAULT_PROMPT_ORDER,
@@ -7,9 +9,34 @@ import {
   orderPrompts,
   promptVisibilityRows,
   visibilityGrade,
+  liveVisibilityTotals,
   visibilityTotals,
   type OrderablePrompt,
+  type PromptVisibilityRow,
 } from "@/lib/dashboard/visibility";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push() {}, replace() {} }), usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/components/dashboard/shell", () => ({ useDashFilters: () => ({ model: "all", range: 30 }) }));
+vi.mock("@/components/dashboard/chrome", async (orig) => ({
+  ...(await orig<object>()),
+  FilterBar: () => null,
+  PageHeader: ({ info }: { info?: ReactNode }) => <p data-testid="header-info">{info}</p>,
+}));
+// Tooltip text is not in the DOM until hover: render it inline.
+vi.mock("@/components/shadcn/tooltip", () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ render }: { render?: unknown }) => (isValidElement(render) ? render : null),
+  TooltipContent: ({ children }: { children: ReactNode }) => <span data-testid="tip">{children}</span>,
+}));
+
+import { VisibilityBar } from "@/components/dashboard/visibility-bar";
+import { VisibilityView } from "@/components/dashboard/visibility-view";
+
+beforeAll(() => {
+  class Observer { observe() {} unobserve() {} disconnect() {} }
+  window.ResizeObserver = Observer as unknown as typeof ResizeObserver;
+});
+afterEach(cleanup);
 
 const prompt = (value: string, overrides: Partial<OrderablePrompt> = {}): OrderablePrompt => ({
   value,
@@ -88,5 +115,71 @@ describe("visibility rows", () => {
     expect(visibilityGrade(80)).toBe("good");
     expect(visibilityGrade(60)).toBe("fair");
     expect(visibilityGrade(20)).toBe("poor");
+  });
+});
+
+describe("live visibility totals", () => {
+  const row = (id: string, mentions: number, values: number[]): PromptVisibilityRow => ({
+    id, value: id, tags: [], position: 1, mentions, brandMentionPct: values.at(-1) ?? 0, competitorMentionPct: 0, averageWeightedMentions: 0,
+    series: [{ id: "b", name: "B", color: "#000", isBrand: true, values }],
+  });
+  const rows = [row("p1", 3, [10, 20]), row("p2", 1, [50, 60])];
+  const view = {
+    promptRows: rows,
+    totals: { pct: 33, prompts: 2, runs: 400, citations: 0, series: [{ date: "d1", value: 20 }, { date: "d2", value: 33 }] },
+    snapshot: { dates: ["d1", "d2"] },
+  };
+
+  it("keeps the source's totals when every row is shown", () => {
+    expect(liveVisibilityTotals(view, [...rows].reverse())).toBe(view.totals);
+  });
+
+  it("rolls a filtered set up from the live rows, mention-weighted", () => {
+    const t = liveVisibilityTotals(view, [rows[1]]);
+    expect(t.prompts).toBe(1);
+    expect(t.runs).toBe(100); // a quarter of the mentions, a quarter of the runs
+    expect(t.series).toEqual([{ date: "d1", value: 50 }, { date: "d2", value: 60 }]);
+    expect(t.pct).toBe(60);
+  });
+
+  it("is empty when no row is shown", () => {
+    const t = liveVisibilityTotals(view, []);
+    expect(t.runs).toBe(0);
+    expect(t.prompts).toBe(0);
+  });
+});
+
+describe("visibility header names the current brand", () => {
+  const info = () => screen.getByTestId("header-info").textContent ?? "";
+
+  it("names the live brand from the prop, with no sample wording", () => {
+    render(<VisibilityView isSample={false} brand="Quokka Labs" />);
+    expect(info()).toBe("Visibility is the share of answers to that prompt that mention Quokka Labs.");
+  });
+
+  it("uses a neutral sentence when live data has no brand", () => {
+    render(<VisibilityView isSample={false} brand={null} />);
+    expect(info()).toBe("Visibility is the share of answers to that prompt that mention your brand.");
+  });
+
+  it("keeps the sample brand and the Sample data note in sample mode", () => {
+    render(<VisibilityView />);
+    expect(info()).toBe("Visibility is the share of answers to that prompt that mention Lumen. Sample data.");
+  });
+});
+
+describe("visibility bar tooltip", () => {
+  const totals = { pct: 41, prompts: 2, runs: 10, citations: 0, series: [] };
+  const tip = () => screen.getByTestId("tip").textContent ?? "";
+
+  it("drops the Sample data note with live data", () => {
+    render(<VisibilityBar totals={totals} isSample={false} />);
+    expect(tip()).toContain("across the 2 prompts shown");
+    expect(tip()).not.toContain("Sample data");
+  });
+
+  it("keeps the Sample data note by default", () => {
+    render(<VisibilityBar totals={totals} />);
+    expect(tip()).toContain("Sample data.");
   });
 });

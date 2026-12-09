@@ -8,7 +8,16 @@ import { cn } from "@/lib/utils";
 import { Spark } from "./chrome";
 
 /** Elmo's visibility bar: one colored strip with the headline rate, a trend and run totals. */
-export function VisibilityBar({ totals, className }: { totals: VisibilityTotals; className?: string }) {
+export function VisibilityBar({
+  totals,
+  className,
+  isSample = true,
+}: {
+  totals: VisibilityTotals;
+  className?: string;
+  /** Defaults to true so the "Sample data." note is never lost. */
+  isSample?: boolean;
+}) {
   const style = GRADE_STYLES[visibilityGrade(totals.pct)];
   const showTrend = totals.series.length > 7;
 
@@ -43,7 +52,7 @@ export function VisibilityBar({ totals, className }: { totals: VisibilityTotals;
           />
           <TooltipContent side="bottom" className="max-w-xs text-sm">
             Share of AI answers that mention your brand, across the {totals.prompts} prompt
-            {totals.prompts === 1 ? "" : "s"} shown and the selected filters. Sample data.
+            {totals.prompts === 1 ? "" : "s"} shown and the selected filters.{isSample ? " Sample data." : null}
           </TooltipContent>
         </Tooltip>
       </div>

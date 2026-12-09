@@ -10,7 +10,7 @@ import {
   type WidgetId,
 } from "@/lib/dashboard/widget-registry";
 
-/** H29 (AF6, ADR #158 D8.3): the All tab shows the 7 question groups as tiles, plus a search over all 33 widgets. */
+/** H29 (AF6, ADR #158 D8.3): the All tab shows the 7 question groups as tiles, plus a search over all 34 widgets. */
 
 const SIZE_LABEL = /min \d+×\d+/;
 
@@ -83,9 +83,9 @@ describe("widget library groups (H29)", () => {
     }
   });
 
-  it("finds every one of the 33 widgets by title from the All tab", () => {
+  it("finds every one of the 34 widgets by title from the All tab", () => {
     renderLibrary();
-    expect(WIDGET_IDS).toHaveLength(33);
+    expect(WIDGET_IDS).toHaveLength(34);
     const search = screen.getByRole("textbox", { name: "Search widgets" });
     for (const id of WIDGET_IDS) {
       fireEvent.change(search, { target: { value: WIDGET_REGISTRY[id].title } });
@@ -94,7 +94,7 @@ describe("widget library groups (H29)", () => {
     }
   });
 
-  it("searches all 33 widgets even from inside a group", () => {
+  it("searches all 34 widgets even from inside a group", () => {
     renderLibrary();
     fireEvent.click(tile(WIDGET_GROUPS[0].label));
     const outside = widgetsInGroup("google")[0]!;

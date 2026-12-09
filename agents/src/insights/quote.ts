@@ -1,4 +1,6 @@
 import type { Price, RunBudget } from "../listener/budget";
+import { insightModel } from "../models";
+import { insightPriceDefault } from "./price-defaults";
 import type { InsightMode } from "./schema";
 
 /**
@@ -31,8 +33,9 @@ export function capsFromEnv(env: Record<string, string | undefined> = process.en
       },
     };
   };
+  // INSIGHT_PRICE_* (both set) override the writer model's default price (price-defaults.ts); a model with no default keeps no price.
   const pin = num(env.INSIGHT_PRICE_IN_PER_MTOK), pout = num(env.INSIGHT_PRICE_OUT_PER_MTOK);
-  return { caps, price: pin !== undefined && pout !== undefined ? { inPerMTok: pin, outPerMTok: pout } : undefined };
+  return { caps, price: pin !== undefined && pout !== undefined ? { inPerMTok: pin, outPerMTok: pout } : insightPriceDefault(insightModel(env)) };
 }
 
 export type InsightQuote = {

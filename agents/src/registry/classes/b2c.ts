@@ -1,0 +1,41 @@
+import { DEFAULT_OBJECTIVE, OBJECTIVES } from "../../onboarding/schema";
+import { WIDGETS_DATA } from "../widgets-data";
+import { QUOTE_ABOVE_USD_DEFAULT, WORKFLOW_IDS, type ClassPack } from "./schema";
+
+/**
+ * The registry ids (not widgets) a v1 pack may call: every entry of today's registry whose terms are not blocked. Listed by hand so any
+ * widening shows in a PR diff; the golden test (tests/fixtures/classes/) fails when this list and the registry drift apart.
+ * Left out on purpose: `ai-overview-scrape`, `chatgpt-ui-scrape` and `gemini` (terms blocked; gemini since H34a, #170). Feeds: none in the manifest yet; a cleared feed is
+ * added here by its `feed:<id>` once someone decides which classes may read it.
+ */
+export const V1_ENTRIES = [
+  "gsc", "bing", "ga4", "linkup",
+  "replay", "linkup:forum", "linkup:community", "linkup:review", "linkup:news",
+  "stub", "openai", "anthropic", "perplexity", "gemini-ungrounded",
+  "searchEvidence", "getSignals", "getBrief", "studio.visualise",
+] as const;
+
+/** The Studio chips every v1 pack shows: the three showable widgets (`STUDIO_SHOWABLE` in Next), whose intent ids equal the widget ids. */
+export const V1_CHIPS = ["visibility", "share", "sentiment"] as const;
+
+/** What every v1 pack shares: no people data, the founder caps ($1 a day, $5 a month), all objectives and workflows, every quote suspends. */
+export const V1_RULES = {
+  data: { peopleData: { on: false } },
+  caps: { dayProjectUsd: 1, monthProjectUsd: 5 },
+  plan: { objectives: [...OBJECTIVES], defaultObjective: DEFAULT_OBJECTIVE, workflows: [...WORKFLOW_IDS] },
+  approvals: { quoteAboveUsd: QUOTE_ABOVE_USD_DEFAULT, newSource: "founder", classChange: "founder" },
+} as const satisfies Pick<ClassPack, "data" | "caps" | "plan" | "approvals">;
+
+/**
+ * b2c, version 1: today's behaviour, so the silent backfill of existing projects to b2c (Q13) changes nothing. It shows every widget.
+ * Traits: consumer app, e-commerce and local (Q3 order).
+ */
+export const B2C_PACK: ClassPack = {
+  id: "b2c",
+  version: 1,
+  traits: ["consumer_app", "e_commerce", "local"],
+  entries: { allow: [...V1_ENTRIES] },
+  widgets: { show: WIDGETS_DATA.map((w) => w.id), chips: [...V1_CHIPS] },
+  ...V1_RULES,
+  labels: { audienceNoun: "customers" },
+};

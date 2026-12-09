@@ -57,9 +57,9 @@ describe("MCP is off (H23)", () => {
   it("the registry still refuses an mcp_server entry that is switched on", () => {
     const mcp: RegistryEntry = {
       id: "some-mcp", kind: "mcp_server", name: "Some MCP", description: "an MCP server", risk: ["read_public"], terms: "needs_review",
-      envNames: [], hosts: [], access: "read", runTypes: ["internal_test"], enabled: () => true,
+      envNames: [], hosts: [], access: "read", runTypes: ["internal_test"], classes: "all", enabled: () => true,
     };
     expect(() => assertRegistry([mcp], {})).toThrow(/mcp_server switched on/);
-    expect(() => assertRegistry([{ ...mcp, enabled: () => false }], {})).not.toThrow();
+    expect(() => assertRegistry([{ ...mcp, enabled: () => false }], {}, [])).not.toThrow();
   });
 });

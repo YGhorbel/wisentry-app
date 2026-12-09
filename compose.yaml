@@ -38,13 +38,24 @@ services:
     # The default profile is the Bedrock-only role (docs/runbook-aws.md, "Agents service: Bedrock access"); set AWS_PROFILE=default to use your own.
     volumes:
       - ${HOME}/.aws:/home/node/.aws:ro
+      # Search Console key (founder decision, #205): put it at ~/.config/wisentry/gsc-key.json. Compose cannot make a single-file bind optional,
+      # so the folder is mounted and created empty when missing; with no key file in it the GSC connector reports "not configured".
+      - type: bind
+        source: ${HOME}/.config/wisentry
+        target: /run/secrets/wisentry
+        read_only: true
+        bind:
+          create_host_path: true
     environment:
+      DEPLOY_ENV: development # set here, not in agents/.env (#205)
+      INSIGHTS_ENABLED: "1" # development only: mounts the inbox, insight and monitor routes; nothing runs a model at boot
+      GSC_KEY_FILE: /run/secrets/wisentry/gsc-key.json
       AWS_PROFILE: ${AWS_PROFILE:-wisentry-bedrock}
       AWS_REGION: ${AWS_REGION:-us-east-1}
       DATABASE_URL: postgresql://wisentry:${POSTGRES_PASSWORD}@db:5432/wisentry
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN:?set MASTRA_INTERNAL_TOKEN in .env}
-      LINKUP_API_KEY: ${LINKUP_API_KEY:-} # live Listener source, off unless LISTENER_SOURCES=linkup
-      LISTENER_SOURCES: ${LISTENER_SOURCES:-}
+      LINKUP_API_KEY: ${LINKUP_API_KEY:-} # live Listener source; with no key Linkup stays off (one warning line)
+      LISTENER_SOURCES: ${LISTENER_SOURCES:-linkup} # A6: the board's Listener card reads these posts; set LISTENER_SOURCES= to turn Linkup off
       LISTENER_MAX_USD: ${LISTENER_MAX_USD:-}
       FETCHER_URL: http://fetcher:4200
       PROFILE_STAGES: ${PROFILE_STAGES:-} # development latency profiling only (agents/src/profile.ts)
@@ -96,10 +107,16 @@ services:
     environment:
       DEPLOY_ENV: development
       DEV_PROJECT_ID: ${DEV_PROJECT_ID:-} # throwaway project id for UI checks; empty means the shared dev project
+      DASHBOARD_SOURCE: live # /dashboard reads the signed-in founder's project (A2); signed out, it redirects to /signin
       AGENTS_URL: http://agents:4111
       MASTRA_INTERNAL_TOKEN: ${MASTRA_INTERNAL_TOKEN}
+      # Magic-link sign-in (D3): set AUTH_SESSION_SECRET (32+ chars) to turn it on; empty keeps the fixed dev session. Links land in Mailpit (http://localhost:8025).
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-}
+      AUTH_SITE_URL: http://localhost:3000
+      MAILPIT_URL: http://mailpit:8025
     depends_on:
       agents: { condition: service_healthy }
+      mailpit: { condition: service_started }
     ports:
       - "127.0.0.1:3000:3000"
 

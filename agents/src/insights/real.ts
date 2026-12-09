@@ -16,6 +16,7 @@ import { createQuoteMiner } from "./quotes";
 import { pgInsightStore } from "./store-pg";
 import { createInsightTools } from "./tools";
 import type { InsightWorkflowDeps } from "./workflows";
+import type { RunClassResolver } from "../registry/classes/run-class";
 
 export { hasAwsCredentials };
 
@@ -24,7 +25,7 @@ export { hasAwsCredentials };
  * registered by accident (Mastra's own REST routes would start a run for any project id: findings 21 and 58, ownership waits for D3).
  * Fails at boot if the Verifier's judge shares a model family with the claim writers.
  */
-export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined> }): InsightWorkflowDeps | undefined {
+export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string, string | undefined>; classes?: RunClassResolver }): InsightWorkflowDeps | undefined {
   const env = opts.env ?? process.env;
   if (env.INSIGHTS_ENABLED?.trim() !== "1") return undefined;
   assertVerifierIndependent(env);
@@ -45,5 +46,6 @@ export function createRealInsightDeps(opts: { pool: pg.Pool; env?: Record<string
     clock: () => new Date(), caps, price,
     spend: spendDepsFrom(pgSpendStore(opts.pool), env, insightModel(env), pgInboxStore(opts.pool)), // H21: a cap refusal opens the cap item
     inbox: pgInboxStore(opts.pool),
+    ...(opts.classes ? { classes: opts.classes } : {}), // C3: the server always passes the class resolver
   };
 }

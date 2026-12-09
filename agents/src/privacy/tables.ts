@@ -9,13 +9,14 @@ export const PROJECT_TABLES = [
   "vis_mentions", "vis_daily", "vis_answers", "vis_runs", "vis_prompts", "vis_entities", "vis_settings", "project_leases",
   "listener_signals", "listener_posts", "listener_jobs", "listener_runs", "classifier_cache",
   "claims", "evidence", "ledger_sources",
-  "briefs", "onboardings", "inbox_items",
+  "first_runs", "briefs", "onboardings", "inbox_items",
   "crawl_ai_access", "crawl_issues", "crawl_pages", "crawl_runs",
   "bing_links", "bing_sitemaps", "bing_rows", "bing_pulls",
   "gsc_prompt_matches", "gsc_inspections", "gsc_sitemaps", "gsc_rows", "gsc_pulls",
   "ai_referral_pulls", "ai_referral_daily", "ai_crawler_daily",
   "run_steps", "runs",
   "spend_events", "spend_holds", "project_limits",
+  "project_class_events",
 ] as const;
 /** Large vector columns left out of an export. */
 export const EXPORT_SKIP_COLUMNS = ["embedding", "embedding_768", "centroid", "centroid_768"] as const;

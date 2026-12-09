@@ -15,7 +15,13 @@ import { searchEvidenceFor, type InsightReadDeps } from "./search";
 export const MAX_TOOL_K = 20;
 export const MAX_TOOL_SIGNALS = 50;
 
+/** C3: the insight tools the run's class pack allows, as a Set under this request-context key. Set only by runMode; unset means all. */
+export const CLASS_TOOLS_KEY = "insightClassTools";
+export const INSIGHT_TOOL_IDS = ["searchEvidence", "getSignals", "getBrief"] as const;
+
 type Ctx = { get(key: string): unknown } | undefined;
+/** True when the run's pack set is present and does not hold this tool: the model asked for a tool activeTools already hid. */
+const outsidePack = (rc: Ctx, id: string): boolean => { const v = rc?.get(CLASS_TOOLS_KEY); return v instanceof Set && !v.has(id); };
 export function projectFrom(rc: Ctx): string | undefined {
   const v = rc?.get(LEDGER_PROJECT_KEY);
   return typeof v === "string" && v.trim() !== "" ? v : undefined;
@@ -51,6 +57,7 @@ export function createInsightTools(deps: InsightReadDeps) {
       if (!projectId) return { error: "no_project" };
       const meter = meterFrom(context?.requestContext);
       if (!meter) return { error: "no_run" }; // only code that starts a run sets the meter: a bare request context is not enough
+      if (outsidePack(context?.requestContext, "searchEvidence")) return { error: "not_in_pack" };
       const r = await searchEvidenceFor({ ...deps, budget: meter.budget }, projectId, input);
       return { items: r.items, semantic: r.semantic, withheld: r.withheld, ...(r.note ? { note: r.note } : {}) };
     },
@@ -71,6 +78,7 @@ export function createInsightTools(deps: InsightReadDeps) {
       const projectId = projectFrom(context?.requestContext);
       if (!projectId) return { error: "no_project" };
       if (!meterFrom(context?.requestContext)) return { error: "no_run" };
+      if (outsidePack(context?.requestContext, "getSignals")) return { error: "not_in_pack" };
       const rows = await deps.listener.signals(projectId, { labels: input.labels, fitOnly: input.fitOnly, limit: input.limit });
       return { items: rows.map((s) => ({ postId: s.postId, label: s.label, intentStrength: s.intentStrength, fit: s.fit, ...(s.evidenceId ? { evidenceId: s.evidenceId } : {}) })) };
     },
@@ -85,6 +93,7 @@ export function createInsightTools(deps: InsightReadDeps) {
       const projectId = projectFrom(context?.requestContext);
       if (!projectId) return { error: "no_project" };
       if (!meterFrom(context?.requestContext)) return { error: "no_run" };
+      if (outsidePack(context?.requestContext, "getBrief")) return { error: "not_in_pack" };
       const b = await deps.briefs.latest(projectId);
       return b ? { brief: briefBlock(b) } : { error: "no_brief" };
     },

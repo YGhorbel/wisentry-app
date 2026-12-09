@@ -1,4 +1,6 @@
 import type { Brief } from "../brief/schema";
+import type { RunClassResolver } from "../registry/classes/run-class";
+import type { RegistryRunType } from "../registry/schema";
 import type { Embedder, EmbedStatus } from "../ledger/embed";
 import type { LedgerStore } from "../ledger/store";
 import type { SpendDeps } from "../spend/project-budget";
@@ -37,6 +39,10 @@ export type ListenerDeps = {
   leaseMs?: number;
   /** Most runs started for one project in a UTC day (a cheap brake; every new hour bucket is a new run). */
   maxRunsPerDay?: number;
+  /** C3 (ADR #179): the project's class pack decides which adapters a run may read. Left out (tests, evals) every adapter runs. */
+  classes?: RunClassResolver;
+  /** Run type the pack is resolved for (default internal_test: every Listener source is internal_test_only today). */
+  runType?: RegistryRunType;
 };
 
 /** Everything one run needs between steps. Counts hold numbers only; post text never lives here. */
@@ -62,6 +68,8 @@ export type RunState = {
   resumed: boolean;
   /** Canonical urls seen this run per adapter (for the unique-hit count). Not persisted. */
   seen?: Set<string>;
+  /** Registry ids the project's class pack allows (C3). Left out, no class filter. Ids only. */
+  allowed?: ReadonlySet<string>;
 };
 export const DEFAULT_LEASE_MS = 15 * 60_000;
 export const DEFAULT_MAX_RUNS_PER_DAY = 24;

@@ -117,6 +117,8 @@ The Converse API (used by `@ai-sdk/amazon-bedrock`) is authorised by these two a
 
 ### Local (Docker Compose)
 
+To run the whole alpha path locally in free mode, with no AWS and no Bedrock, see [`docs/runbook-alpha-local.md`](runbook-alpha-local.md).
+
 1. **AWS console (optional, recommended):** IAM → Roles → Create role → "AWS account", this account, MFA not required (a container cannot type a code). Name `wisentry-agents-bedrock-local`, inline policy above.
 2. **PC:** add to `~/.aws/config`:
    ```
