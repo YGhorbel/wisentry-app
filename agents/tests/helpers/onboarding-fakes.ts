@@ -22,12 +22,13 @@ export const siteBrief = (projectId = CTX.projectId): Brief => {
 export type Fakes = ReturnType<typeof makeDeps>;
 
 /** Fake models: `script` maps a founder message to what `understand` returns; everything else is deterministic. */
-export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: boolean; understandFails?: boolean; respondFails?: boolean; guardPolicy?: "conditional" | "always"; projects?: ProjectStore } = {}) {
+/** `understandCause` sets the error cause when `understandFails` (default "boom", a dead model). `respondErrorChunk`: the reply stream carries only an error part and the text is empty, as Agent.stream does when every model in the chain fails. */
+export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: boolean; understandFails?: boolean; understandCause?: string; respondFails?: boolean; respondErrorChunk?: boolean; guardPolicy?: "conditional" | "always"; projects?: ProjectStore } = {}) {
   const briefs = createBriefService(memoryBriefStore());
   const calls = { plain: 0, guarded: 0, respond: 0, infer: 0, site: 0 };
   const understandWith = (kind: "plain" | "guarded") => async (i: { message: string }) => {
     calls[kind]++;
-    if (opts.understandFails) return { kind: "error" as const, cause: "boom", usage: { inputTokens: 0, outputTokens: 0 } };
+    if (opts.understandFails) return { kind: "error" as const, cause: opts.understandCause ?? "boom", usage: { inputTokens: 0, outputTokens: 0 } };
     return { kind: "ok" as const, value: opts.script?.[i.message] ?? { intent: "answer" as const }, usage: { inputTokens: 40, outputTokens: 10 } };
   };
   const deps: TurnDeps = {
@@ -45,6 +46,10 @@ export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: b
     respond: async (i): Promise<RespondHandle> => {
       calls.respond++;
       if (opts.respondFails) throw new Error("model down");
+      if (opts.respondErrorChunk) {
+        const error = Object.assign(new Error("No endpoints found"), { statusCode: 404 });
+        return { textStream: (async function* () {})(), fullStream: new ReadableStream({ start(c) { c.enqueue({ type: "error", runId: "r", from: "AGENT", payload: { error } }); c.close(); } }), text: Promise.resolve(""), usage: Promise.resolve({ inputTokens: 0, outputTokens: 0 }) };
+      }
       const text = `Guide says (${i.context.match(/Ask exactly this[^"]*"([^"]*)"/)?.[1] ?? i.context.slice(0, 30)})`;
       return { textStream: (async function* () { yield text.slice(0, 5); yield text.slice(5); })(), fullStream: new ReadableStream({ start(c) { for (const part of [text.slice(0, 5), text.slice(5)]) c.enqueue({ type: "text-delta", runId: "r", from: "AGENT", payload: { id: "t", text: part } }); c.close(); } }), text: Promise.resolve(text), usage: Promise.resolve({ inputTokens: 60, outputTokens: 15 }) };
     },
