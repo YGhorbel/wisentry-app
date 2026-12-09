@@ -9,6 +9,7 @@ import { Composer } from "./Composer";
 import { PlaygroundView } from "./PlaygroundView";
 import { ProjectPluginsTray } from "./ProjectPluginsTray";
 import { PromptChips } from "./PromptChips";
+import { SampleBadge } from "./SampleBadge";
 
 /**
  * Studio home. Sending opens a new in-memory playground that asks the v0 ask route (H28); the question is kept in state only.
@@ -46,7 +47,10 @@ export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
           </Link>
         ))}
       </nav>
-      <p className="text-sm text-[#4a5878]">Sample data. Connect real data in Plugins.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <SampleBadge />
+        <p className="text-sm text-[#4a5878]">Sample data. Connect real data in Plugins.</p>
+      </div>
     </div>
   );
 }

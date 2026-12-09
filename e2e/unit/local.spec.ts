@@ -1,7 +1,18 @@
 import { expect, test } from "@playwright/test";
-import { localUrl, testEmail } from "../lib/local";
+import { anyAddressOrigin, localUrl, testEmail } from "../lib/local";
 
 // The guards that keep this script on the founder's own machine: these tests need no browser and no running stack.
+
+test.describe("anyAddressOrigin", () => {
+  test("keeps the scheme and port and swaps the local host for 0.0.0.0", () => {
+    expect(anyAddressOrigin("http://localhost:3000")).toBe("http://0.0.0.0:3000");
+    expect(anyAddressOrigin("http://127.0.0.1:3100")).toBe("http://0.0.0.0:3100");
+  });
+
+  test("refuses a host that is not local", () => {
+    expect(() => anyAddressOrigin("https://wisentry.us")).toThrow(/local/);
+  });
+});
 
 test.describe("localUrl", () => {
   test("uses the fallback when the variable is unset or blank", () => {

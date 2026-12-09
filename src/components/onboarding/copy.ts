@@ -9,6 +9,7 @@ export const COPY = {
   thinking: "The Guide is writing…",
   error: "The Guide could not answer. Try again.",
   retry: "Try again",
+  aiBusy: "The AI is busy right now. Try again in a minute.",
   consentTitle: "Before the Guide starts",
   consentPlaceholder: "[PLACEHOLDER: consent wording, founder to approve]",
   consentBody: "The Guide needs your agreement before it starts work on your project. It keeps what you tell it so it can build your Brief.",

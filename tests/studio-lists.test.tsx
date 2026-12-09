@@ -29,7 +29,8 @@ describe("studio lists (UI2)", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(SAMPLE_PLUGINS.rows.length);
     expect(screen.getAllByText("Configured")).toHaveLength(1);
     expect(screen.getAllByText("Not configured")).toHaveLength(3);
-    expect(screen.getByText(/Sample data/)).toBeTruthy();
+    expect(screen.getByText("Sample data")).toBeTruthy();
+    expect(screen.getByText(/^Sample data\. Real rows load/)).toBeTruthy();
   });
 
   it("shows seven sample schedules, off rows say Not scheduled", () => {
