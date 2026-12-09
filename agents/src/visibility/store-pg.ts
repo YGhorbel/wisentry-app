@@ -24,7 +24,7 @@ export function pgVisStore(pool: pg.Pool): VisStore {
     async saveSettings(s) {
       const r = await pool.query(
         `INSERT INTO app.vis_settings (project_id, engines, cadence, timezone, max_usd_run, max_usd_month, paused, seeded_brief_version, crawl_page_cap, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8, now())
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, now())
          ON CONFLICT (project_id) DO UPDATE SET engines = EXCLUDED.engines, cadence = EXCLUDED.cadence, timezone = EXCLUDED.timezone, max_usd_run = EXCLUDED.max_usd_run,
            max_usd_month = EXCLUDED.max_usd_month, paused = EXCLUDED.paused, seeded_brief_version = EXCLUDED.seeded_brief_version, crawl_page_cap = EXCLUDED.crawl_page_cap, updated_at = now() RETURNING *`,
         [s.projectId, s.engines, s.cadence, s.timezone, s.maxUsdRun, s.maxUsdMonth, s.paused, s.seededBriefVersion, s.crawlPageCap],

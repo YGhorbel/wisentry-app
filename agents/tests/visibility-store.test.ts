@@ -242,3 +242,32 @@ describe.skipIf(!pool)("postgres visibility store (needs DATABASE_URL and the mi
     await pool!.end();
   });
 });
+
+// Runs without a database: a fake pool that checks the bind count the way Postgres does and stores the row that the
+// INSERT column list and VALUES list describe, so CI catches a column that has no placeholder.
+describe("postgres visibility store SQL (no database)", () => {
+  const fakePool = () => {
+    const rows = new Map<string, Record<string, unknown>>();
+    const query = async (sql: string, params: unknown[] = []) => {
+      const used = new Set([...sql.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])));
+      if (used.size !== params.length) throw new Error(`bind message supplies ${params.length} parameters, but prepared statement requires ${used.size}`);
+      if (/^\s*SELECT \* FROM app\.vis_settings/.test(sql)) return { rows: rows.has(params[0] as string) ? [rows.get(params[0] as string)] : [] };
+      const ins = /INSERT INTO app\.vis_settings \(([^)]*)\)\s*VALUES \(([\s\S]*?)\)\s*ON CONFLICT/.exec(sql);
+      if (!ins) throw new Error("unexpected query in fake pool");
+      const cols = ins[1].split(",").map((c) => c.trim());
+      const vals = ins[2].split(",").map((v) => v.trim());
+      if (cols.length !== vals.length) throw new Error(`INSERT has more target columns than expressions (${cols.length} vs ${vals.length})`);
+      const row = Object.fromEntries(cols.map((c, i) => [c, /^\$\d+$/.test(vals[i]) ? params[Number(vals[i].slice(1)) - 1] : vals[i]]));
+      rows.set(row.project_id as string, row);
+      return { rows: [row] };
+    };
+    return { query } as unknown as pg.Pool;
+  };
+
+  it("saves the crawl page cap into its column", async () => {
+    const store = pgVisStore(fakePool());
+    const saved = await store.saveSettings({ ...DEFAULT_SETTINGS("p1"), crawlPageCap: 15 });
+    expect(saved.crawlPageCap).toBe(15);
+    expect((await store.getSettings("p1")).crawlPageCap).toBe(15);
+  });
+});
