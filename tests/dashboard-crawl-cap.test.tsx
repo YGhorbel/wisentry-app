@@ -48,6 +48,16 @@ describe("crawl page cap setting", () => {
     }
     expect(save).not.toHaveBeenCalled();
   });
+  it("refuses letters (the number field then reads empty) instead of clearing the setting", async () => {
+    const save = vi.fn(async () => ({ ok: true as const }));
+    render(<CrawlCapSetting value={30} save={save} />);
+    // jsdom drops non-numeric text from a number input without flagging it, so set the browser's badInput state by hand.
+    Object.defineProperty(input(), "validity", { configurable: true, value: { ...input().validity, badInput: true } });
+    fireEvent.change(input(), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("alert").textContent).toContain(`1 to ${CRAWL_PAGE_CAP_MAX}`);
+    expect(save).not.toHaveBeenCalled();
+  });
   it("says so when the save fails", async () => {
     render(<CrawlCapSetting value={null} save={async () => ({ ok: false as const })} />);
     fireEvent.change(input(), { target: { value: "10" } });

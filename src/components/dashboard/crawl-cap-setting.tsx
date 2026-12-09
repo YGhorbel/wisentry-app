@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { CRAWL_PAGE_CAP_MAX, CrawlPageCap } from "@/lib/dashboard/crawl-cap";
 import { Panel } from "./chrome";
 
@@ -16,8 +16,12 @@ export function CrawlCapSetting({ value, save }: Props) {
   const id = useId();
   const [text, setText] = useState(value === null ? "" : String(value));
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "invalid" | "failed">("idle");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   async function onSave() {
+    // A number field reads "" when it holds text that is not a number (letters, a lone "e"), and React may not even fire
+    // onChange for it. Without this check Save would treat that as "empty" and clear the setting.
+    if (inputRef.current?.validity.badInput) { setStatus("invalid"); return; }
     const trimmed = text.trim();
     const parsed = trimmed === "" ? null : CrawlPageCap.safeParse(Number(trimmed));
     if (parsed && !parsed.success) { setStatus("invalid"); return; }
@@ -33,6 +37,7 @@ export function CrawlCapSetting({ value, save }: Props) {
         <label htmlFor={id} className="text-sm">Crawl page cap</label>
         <div className="flex items-center gap-2 text-sm">
           <input
+            ref={inputRef}
             id={id}
             type="number"
             inputMode="numeric"
