@@ -86,6 +86,11 @@ describe("the normalised ad record", () => {
     expect(normaliseRecord({ ...raw, sourceUrl: "https://www.facebook.com/ads/archive/render_ad/?id=1&access_token=abc" })).toEqual({ ok: false, drop: "bad_shape" });
   });
 
+  it("drops an empty or malformed source URL instead of throwing", () => {
+    expect(normaliseRecord({ ...raw, sourceUrl: "" })).toEqual({ ok: false, drop: "bad_shape" });
+    expect(normaliseRecord({ ...raw, sourceUrl: "not a url" })).toEqual({ ok: false, drop: "bad_shape" });
+  });
+
   it("the schema is strict and requires runDays to match the dates", () => {
     const record = { ...raw, region: ["DE"], runDays: 10 };
     expect(AdRecordSchema.safeParse(record).success).toBe(true);

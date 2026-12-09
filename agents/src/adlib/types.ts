@@ -58,7 +58,9 @@ export function cleanAdText(v: unknown): string | null {
 }
 
 const SECRET_PARAM = /(^|_)(access_?token|token|key|signature|sig)$/i;
+// zod 4 still runs a refine after `z.url()` fails, so the refine must not throw on a malformed value.
 const safeUrl = z.url().refine((u) => {
+  if (!URL.canParse(u)) return false;
   const url = new URL(u);
   return url.protocol === "https:" && !url.username && !url.password && ![...url.searchParams.keys()].some((k) => SECRET_PARAM.test(k));
 }, "an https link that carries no token");
