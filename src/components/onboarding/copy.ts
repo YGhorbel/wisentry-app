@@ -46,6 +46,8 @@ export const COPY = {
     // class_set: the class is saved but the run did not start (a missing project or a database error); the button retries under that class.
     classSet: "Your business class is saved, but your first run did not start.",
     retryRun: "Start my first run",
+    // failed or stale: the button claims the run again under the stored class (A3 re-run, #224); label approved by the founder in #205.
+    runAgain: "Run it again",
     // consent_required: the terms are not accepted (or changed since); the button opens the consent step.
     consentRequired: "Your first run starts once you accept the terms.",
     openTerms: "Review the terms",

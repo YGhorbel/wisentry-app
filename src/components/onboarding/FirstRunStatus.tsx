@@ -45,7 +45,8 @@ const classOf = (c: Chip): FirstRunPackClass | null => ("action" in c.send && c.
  * consent step (A1, ConsentStep); once accepted it reads the status again. A pick or retry refused for consent (403 consent_required,
  * 409 not_allowed) switches to the same view, and a version on the 403 is the one the consent step accepts.
  * On failed (a step failed, or the run went stale) polling stops as before, and the same retry button posts {retry: true}: the agents
- * side claims the failed or stale run again under the stored class. A started run is shown and polled; a run still failed keeps the button.
+ * side claims the failed or stale run again under the stored class. That button says "Run it again" (#205); it is disabled while the
+ * retry is saving and is not shown while the new run is in progress. A started run is shown and polled; a run still failed keeps the button.
  */
 export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [state, setState] = useState<State>({ kind: "loading" });
@@ -188,8 +189,8 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
       {view.status === "failed" ? (
         <>
           <div>
-            <Button type="button" variant="outline" disabled={saving} onClick={() => void postClass({ retry: true })} className="h-auto min-h-11 whitespace-normal px-3 py-1.5">
-              {COPY.firstRun.retryRun}
+            <Button type="button" variant="outline" disabled={saving} aria-busy={saving || undefined} onClick={() => void postClass({ retry: true })} className="h-auto min-h-11 whitespace-normal px-3 py-1.5">
+              {COPY.firstRun.runAgain}
             </Button>
           </div>
           <p role="status" className="text-muted-foreground empty:hidden">{note}</p>
