@@ -17,7 +17,7 @@ vi.mock("@aws-sdk/credential-providers", () => ({
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { embedderFromEnv, type Embedder } from "../src/ledger/embed";
+import { embedderFromEnv, FAKE_SPACE, withSpace, type Embedder } from "../src/ledger/embed";
 import { localSpace } from "../src/ledger/local-embed";
 import { bedrockSpace } from "../src/ledger/space";
 import { preflight } from "../src/insights/preflight";
@@ -94,7 +94,7 @@ describe("A5: the eval preflight in free mode returns filter-only before any cre
 });
 
 describe("A5: embedderFromEnv decides free mode before its injected checks run", () => {
-  const fake: Embedder = vi.fn(async (texts: string[]) => texts.map(() => [0.1]));
+  const fake: Embedder = withSpace(vi.fn(async (texts: string[]) => texts.map(() => [0.1])), FAKE_SPACE);
 
   // An empty model root: a model a developer downloaded into .models never changes what this test sees.
   const NO_MODEL = mkdtempSync(join(tmpdir(), "wisentry-preflight-none-"));
@@ -121,7 +121,7 @@ describe("A5: embedderFromEnv decides free mode before its injected checks run",
     const env = { ...AWS };
     const make = vi.fn(() => fake);
     const c = embedderFromEnv(env, { credentials: () => true, make });
-    expect(c).toEqual({ embedder: fake, embedStatus: "on" });
+    expect(c).toEqual({ embedder: fake, embedStatus: "on", embedSpace: FAKE_SPACE });
     expect(make).toHaveBeenCalledTimes(1);
     expect(make).toHaveBeenCalledWith(env);
     expect(fake).not.toHaveBeenCalled();
