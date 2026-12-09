@@ -108,10 +108,11 @@ describe("onboardingTurn", () => {
     expect(JSON.stringify(saved)).toContain("[email]");
   });
 
-  it("when the model is down the Guide asks from templates and Continue still works", async () => {
+  it("when the model is down the Guide says the AI is busy (not a template question) and Continue still works", async () => {
     const { deps } = makeDeps({ understandFails: true, respondFails: true });
     const r = await runTurn(deps, CTX, { message: "A sleep tracker" });
-    expect(r.reply).toMatch(/What are you building|What do you want/);
+    expect(r.busy).toBe(true); // 2026-11-19: was the template; tests/onboarding-busy.test.ts covers the busy state
+    expect(r.reply).not.toMatch(/What are you building|What do you want/);
     expect(r.record.fallbacks).toBeGreaterThan(0);
     expect((await runTurn(deps, CTX, { continue: true })).plan.action).toBe("askLink");
   });

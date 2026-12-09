@@ -28,6 +28,8 @@ export function OnboardingShell() {
   const [chips, setChips] = useState<Chip[]>([]);
   const [steps, setSteps] = useState<SiteStep[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // No model answered the last turn (data-guide-busy): the thread says so and a retry is offered. Cleared by the next send.
+  const [aiBusy, setAiBusy] = useState(false);
   const lastSent = useRef<Sent | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const urlTracked = useRef(false);
@@ -44,6 +46,7 @@ export function OnboardingShell() {
       else if (part.type === "data-chips") setChips(parseChips(part.data));
       else if (part.type === "data-site-progress") setSteps(parseSteps(part.data));
       else if (part.type === "data-onboarding-done") track("first_report_started");
+      else if (part.type === "data-guide-busy") setAiBusy(true);
     },
     onFinish: () => setSteps([]),
     onError: () => setSteps([]),
@@ -70,6 +73,7 @@ export function OnboardingShell() {
   const send = useCallback((s: Sent) => {
     lastSent.current = s;
     setChips([]);
+    setAiBusy(false);
     void sendMessage({ text: s.text }, { body: s.body });
   }, [sendMessage]);
 
@@ -140,6 +144,11 @@ export function OnboardingShell() {
           <div role="alert" className="flex items-center gap-3 text-sm text-danger">
             <span>{COPY.error}</span>
             <Button type="button" variant="outline" size="sm" onClick={retry}>{COPY.retry}</Button>
+          </div>
+        ) : aiBusy ? (
+          <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+            <span>{COPY.aiBusy}</span>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>{COPY.retry}</Button>
           </div>
         ) : null}
         <ChipRow chips={chips} disabled={busy} onPick={onChip} />
