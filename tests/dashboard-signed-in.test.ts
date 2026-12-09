@@ -104,3 +104,15 @@ describe("compose web service (A2)", () => {
     expect(web).toMatch(/^\s+DASHBOARD_SOURCE: live\b/m);
   });
 });
+
+describe("compose agents service (bug report 2026-11-19, item 2)", () => {
+  // Without INSIGHTS_ENABLED=1 the inbox routes do not mount, GET /inbox gets Mastra HTML and the web gateway answers 502.
+  const compose = readFileSync(new URL("../compose.yaml", import.meta.url), "utf8");
+  const agents = compose.slice(compose.indexOf("\n  agents:"), compose.indexOf("\n  fetcher:"));
+  it("turns the insight modes on, so /inbox mounts without an agents env file entry", () => {
+    expect(agents).toMatch(/^\s+INSIGHTS_ENABLED: "1"/m);
+  });
+  it("runs agents in development", () => {
+    expect(agents).toMatch(/^\s+DEPLOY_ENV: development\b/m);
+  });
+});
