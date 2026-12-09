@@ -34,6 +34,6 @@ describe("harness coverage", () => {
       for (const id of findUnharnessed(src)) missing.push(`${f.slice(SRC.length + 1)}: ${id}`);
     }
     expect(missing).toEqual([]);
-    expect(total).toBe(11);
+    expect(total).toBe(12); // 12 since the report became the reportRun workflow (report/workflow.ts, H18)
   });
 });

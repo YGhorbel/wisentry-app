@@ -20,7 +20,7 @@ export type Trait = (typeof TRAITS)[number];
 
 /** Every workflow id in src, in the order a run plan lists them. tests/registry-classes.test.ts fails when a createWorkflow id is missing. */
 export const WORKFLOW_IDS = [
-  "onboardingTurn", "briefFromSite", "listenerRun", "insightSegments", "insightObjections", "insightExplore",
+  "onboardingTurn", "briefFromSite", "listenerRun", "insightSegments", "insightObjections", "insightExplore", "reportRun",
   "visibilityRun", "seoCrawlRun", "gscPullRun", "bingPullRun", "pageWatchRun", "monitorRun",
 ] as const;
 export type WorkflowId = (typeof WORKFLOW_IDS)[number];
