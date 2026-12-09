@@ -1,5 +1,6 @@
 import { logFailure } from "../brief/log";
 import { newSourceId } from "../ledger/schema";
+import { linkupEstimate } from "../linkup/prices";
 import { isViral, matchesNegative, simhash64 } from "./dedup";
 import { gate, postedAt } from "./freshness";
 import { detectLanguage, normalisePostText } from "./normalise";
@@ -23,7 +24,7 @@ const sleepFree = (): Promise<void> => Promise.resolve();
 
 /** A paid adapter's dollars are quoted by its own `pay` hook before every HTTP call (search, fetch, pro retry); the page cap counts calls for all adapters. */
 const payHook = (st: RunState, a: SourceAdapter): CallOpts["pay"] =>
-  a.paid ? (usd: number) => { if (!st.budget.quote("paid", { usd })) { st.stop = "budget"; return false; } st.budget.spend("paid", { usd }); return true; } : undefined;
+  a.paid ? (usd: number, op: string) => { const e = linkupEstimate(usd, op); if (!st.budget.quote("paid", e)) { st.stop = "budget"; return false; } st.budget.spend("paid", e); return true; } : undefined; // tagged: the Linkup day caps count it (#192 Q5)
 
 async function fetchWithRetry(a: SourceAdapter, url: string, spend: () => boolean, opts: CallOpts): Promise<FetchedPage> {
   try {
