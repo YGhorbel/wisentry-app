@@ -31,7 +31,7 @@ function scan(srcs: Record<string, string>): Found {
       const id = /^\s*\{[\s\S]{0,200}?\bid:\s*"([^"]+)"/.exec(text.slice(m.index + m[0].length))?.[1];
       out.push({ id: id ?? `${file}:computed`, kind: "agent_tool" });
     }
-    for (const m of text.matchAll(/\):\s*SourceAdapter\s*\{/g)) {
+    for (const m of text.matchAll(/\):\s*(?:SourceAdapter|AdLibraryAdapter)\s*\{/g)) {
       const body = text.slice(m.index, m.index + 3000);
       const literal = /\bid:\s*"([^"]+)"/.exec(body)?.[1];
       const ids = literal ? [literal] : COMPUTED_SOURCE_IDS[file] ?? [`${file}:computed`];
@@ -68,7 +68,8 @@ describe("every tool and adapter in the code is in the registry", () => {
 
   it("finds the tools and adapters that exist today", () => {
     const ids = new Set(found.map((f) => f.id));
-    for (const id of ["searchEvidence", "getSignals", "getBrief", "replay", "linkup:forum", "openai", "stub", "chatgpt-ui-scrape", "gsc"]) expect(ids.has(id), id).toBe(true);
+    for (const id of ["searchEvidence", "getSignals", "getBrief", "replay", "linkup:forum", "openai", "stub", "chatgpt-ui-scrape", "gsc",
+      "adlib:google", "adlib:meta", "adlib:microsoft"]) expect(ids.has(id), id).toBe(true);
   });
 
   it("each createTool id, source adapter, answer engine and plugin has an entry of the right kind", () => {
@@ -93,6 +94,9 @@ describe("every tool and adapter in the code is in the registry", () => {
     });
     it("a planted source adapter", () => {
       expect(plant("planted/source.ts", `export function fooAdapter(): SourceAdapter {\n  return { id: "foo", paid: false, pageSize: 1 } as never;\n}`)).toEqual(["source foo"]);
+    });
+    it("a planted ad-library adapter", () => {
+      expect(plant("planted/adlib.ts", `export function createFooAdLibrary(): AdLibraryAdapter {\n  return { id: "adlib:foo", library: "foo", paid: false } as never;\n}`)).toEqual(["source adlib:foo"]);
     });
     it("a planted answer engine target", () => {
       expect(plant("planted/engine.ts", `const SPECS = [{ key: "NEW", id: "newengine", engineId: "newengine", envKey: "K", envModel: "M" }];`)).toEqual(["answer_engine newengine"]);

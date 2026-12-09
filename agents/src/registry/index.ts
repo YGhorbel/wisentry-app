@@ -9,6 +9,7 @@ import { g1RunsDir } from "../listener/sources/replay";
 import { listPlugins, PLUGIN_IDS, type PluginId } from "../studio/lists";
 import { findEngine } from "../visibility/engines";
 import { buildTargets, type AnswerTarget } from "../visibility/targets";
+import { adLibraryEntries } from "./adlib";
 import { RegistryEntrySchema, runTypesFor, safeEnabled, type Env, type RegistryEntry, type RegistryTerms, type Risk } from "./schema";
 import { assertClassPacks, peopleDataRefusal } from "./classes/assert";
 import { packList } from "./classes";
@@ -82,7 +83,8 @@ function sources(feeds: FeedEntry[]): RegistryEntry[] {
     risk: ["read_public", "read_untrusted_text"], terms: termsOf[f.termsStatus], ...(f.termsCheckedOn ? { termsCheckedOn: f.termsCheckedOn } : {}),
     // "all": a feed still reaches a class only through that pack's allow list.
     envNames: [], hosts: [new URL(f.url).hostname.toLowerCase().replace(/^www\./, "")], classes: "all", enabled: () => feedRefusal(f) === undefined }));
-  return [replay, ...linkup, ...feedEntries];
+  const adlib = adLibraryEntries().map((e) => entry({ kind: "source", ...e }));
+  return [replay, ...linkup, ...feedEntries, ...adlib];
 }
 
 // ---- Answer engines (visibility/targets.ts) ----
