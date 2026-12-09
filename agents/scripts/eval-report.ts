@@ -38,7 +38,7 @@ import { createContradictionAgent, createPairLabeller } from "../src/report/cont
 import { gatherVerified, toCheckClaims } from "../src/report/gather";
 import { createReadThrough, createReadThroughAgent } from "../src/report/readthrough";
 import { brandNamesOf, shippedClaims } from "../src/report/sections";
-import { REPORT_BUDGET } from "../src/report/real";
+import { REPORT_BUDGET } from "../src/report/workflow";
 import { runReport } from "../src/report/run";
 import { memoryReportStore } from "../src/report/store";
 import { createReportAgent, createSectionWriter } from "../src/report/writer";

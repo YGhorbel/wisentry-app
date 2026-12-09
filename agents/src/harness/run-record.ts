@@ -23,7 +23,13 @@ export type RunRecordDeps = {
    * onboarding run before the class is confirmed), writes the row without it. */
   packRef?: (projectId: string, runKind: string) => Promise<string | undefined>;
 };
-export type RunRecordConfig = { runKind: string; /** used when neither the request context nor the input names a trigger */ trigger?: RunTrigger };
+export type RunRecordConfig = {
+  runKind: string; /** used when neither the request context nor the input names a trigger */ trigger?: RunTrigger;
+  /** The run's own id (the report id) from its input, written as app.runs.module_run_id so the H19 sweep also frees a hold keyed by it. */
+  moduleRunIdOf?: (input: Record<string, unknown>) => string | undefined;
+  /** false: Mastra never restarts the run at boot (WorkflowOptions.autoRestartActiveRuns, types.d.ts:455), for a run that must not spend twice. */
+  autoRestartActiveRuns?: false;
+};
 
 /** The request-context key a caller sets to name the trigger (a RUN_TRIGGERS value; anything else is ignored). */
 export const RUN_TRIGGER_KEY = "wisentry.run_trigger";
@@ -92,16 +98,19 @@ export function runRecordOptions(deps: RunRecordDeps | undefined, cfg: RunRecord
   const now = () => (deps?.clock ?? (() => new Date()))();
   const fallback = cfg.trigger ?? "schedule";
   return {
+    ...(cfg.autoRestartActiveRuns === false ? { autoRestartActiveRuns: false as const } : {}),
     onStart: async (info: WorkflowStartCallbackInfo): Promise<void> => {
       if (!deps) return;
       const input = initData(info.getInitData);
       const projectId = projectIdOf(input);
       if (!projectId) { logFailure(STEP, Object.assign(new Error("no project id"), { code: "no_project" })); return; }
-      let ref: string | undefined;
+      let ref: string | undefined, moduleRunId: string | undefined;
+      try { moduleRunId = input && cfg.moduleRunIdOf?.(input); } catch { moduleRunId = undefined; }
       if (deps.packRef) await safely(async () => { ref = await deps.packRef!(projectId, cfg.runKind); });
       await safely(() => deps.store.start({
         runId: info.runId, projectId, workflowId: info.workflowId, runKind: cfg.runKind, trigger: triggerOf(info.requestContext, input, fallback), startedAt: now(),
         ...(ref && PACK_REF_RE.test(ref) ? { packRef: ref } : {}), // a malformed ref never costs the row
+        ...(moduleRunId ? { moduleRunId } : {}),
       }));
       const read = deps.tracker && snapshotReader(info.mastra, info.workflowId, info.runId);
       if (read) deps.tracker!.track({ projectId, runId: info.runId, read });

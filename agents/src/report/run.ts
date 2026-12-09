@@ -22,8 +22,8 @@ import type { SourceAdapter } from "../listener/sources/types";
  * The report run (R01, 02 5.6): gather verified claims, gap-fill thin sections (capped), write the sections that have data in parallel, the executive
  * insight from what shipped, the contradiction pass, the gaps list, then one read-through. Every section is saved the moment it finishes, so a reader
  * sees it appear; a failed section is named and the report still finishes `done`. Only an unexpected throw outside a section fails the report.
- * (Mastra's `.parallel` is not used: the independent writers run through Promise.all inside this one function, each saving its own section; the run
- * is started by a route and read back from the store, so Studio visibility adds nothing and a bespoke workflow API would be unverified surface.)
+ * The independent writers run through Promise.all inside this one function, each saving its own section (Mastra's `.parallel` is not used). The run
+ * itself is started as the one-step `reportRun` workflow (report/workflow.ts, H18), so it has an app.runs row and its spend is tagged to that run.
  */
 export type ReportDeps = {
   reports: ReportStore; insights: InsightStore; ledger: LedgerStore;

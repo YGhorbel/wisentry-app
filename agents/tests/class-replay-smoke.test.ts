@@ -27,6 +27,7 @@ const V1_PLAN = {
   defaultObjective: "audience discovery",
   workflows: [
     "onboardingTurn", "briefFromSite", "listenerRun", "insightSegments", "insightObjections", "insightExplore",
+    "reportRun", // since the report became a workflow (report/workflow.ts, H18)
     "visibilityRun", "seoCrawlRun", "gscPullRun", "bingPullRun", "pageWatchRun", "monitorRun",
   ],
 };

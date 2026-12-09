@@ -1,4 +1,5 @@
 import type { MonitorWorkflow } from "../monitor/workflow";
+import type { ReportWorkflow } from "../report/workflow";
 import type { SeoWorkflows } from "../seo/workflow";
 import type { PageWatchWorkflow } from "../pagewatch/workflow";
 import { Mastra } from "@mastra/core/mastra";
@@ -46,8 +47,8 @@ export type MastraDeps = {
   insights?: { workflows: InsightWorkflows; agents?: Record<string, Agent> };
   /** AI visibility settings, entities and prompts (V2-b). Routes only; the run workflow arrives in V2-c. */
   visibility?: { routes: ApiRoute[]; workflow?: VisibilityWorkflow };
-  /** Evidence report routes (brick 7). Present only when REPORTS_ENABLED=1. */
-  reports?: { routes: ApiRoute[] };
+  /** Evidence report routes and the reportRun workflow they start (brick 7, H18). Present only when REPORTS_ENABLED=1. */
+  reports?: { routes: ApiRoute[]; workflow?: ReportWorkflow };
   /** Monitoring and alerts (step J). Present only where the insight modes are on. */
   monitor?: { routes: ApiRoute[]; workflow: MonitorWorkflow };
   /** GET /monitor/mentions: the Listener's newest posts for the board (A6). A read of stored rows, so it needs no model and no insights. */
@@ -72,7 +73,7 @@ const MCP_PATHS = ["/api/mcp", "/api/mcp/*", "/api/stored/mcp-clients", "/api/st
 export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, mentions, seo, traffic, pageWatch, studio, signin, firstRun }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(monitor ? { monitorRun: monitor.workflow } : {}), ...(pageWatch?.workflow ? { pageWatchRun: pageWatch.workflow } : {}), ...(seo?.workflows ?? {}), ...(insights?.workflows ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(reports?.workflow ? { reportRun: reports.workflow } : {}),...(monitor ? { monitorRun: monitor.workflow } : {}), ...(pageWatch?.workflow ? { pageWatchRun: pageWatch.workflow } : {}), ...(seo?.workflows ?? {}), ...(insights?.workflows ?? {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
