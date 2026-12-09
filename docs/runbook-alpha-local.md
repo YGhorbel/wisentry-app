@@ -60,11 +60,10 @@ Values live in two gitignored files that you fill in yourself. This runbook name
 
 Compose already sets these on **web**, so do not set them yourself: `DEPLOY_ENV=development`, `DASHBOARD_SOURCE=live`, `AGENTS_URL=http://agents:4111`, `AUTH_SITE_URL=http://localhost:3000` and `MAILPIT_URL=http://mailpit:8025`. `AUTH_MAIL_FROM` is optional; its default is `Wisentry <signin@wisentry.local>`.
 
-**Agents env file** (`agents/` folder). Compose loads it into the agents container with `env_file`. Entries under `environment:` in `compose.yaml` win over it, even when empty, so put the names below in this file only:
+**Agents env file** (`agents/` folder). Compose loads it into the agents container with `env_file`. Entries under `environment:` in `compose.yaml` win over it, even when empty, so put the names below in this file only. Compose already sets `DEPLOY_ENV=development` and `INSIGHTS_ENABLED=1` on **agents** (the inbox routes mount only with that switch, else web answers 502 on `/inbox`), so do not set them here:
 
 | Name | Needed | Rule |
 | --- | --- | --- |
-| `DEPLOY_ENV` | yes | `development`. Compose does not set it for agents. It turns on project auto-create and the dev-only Studio routes (`agents/src/mastra/index.ts`, `agents/src/studio/routes.ts`) |
 | `MODEL_PROVIDER_MODE` | yes | `free`. The default is `bedrock`, and Bedrock is blocked |
 | `GROQ_API_KEY` | yes | Free plan |
 | `OPENROUTER_API_KEY` | yes | Free plan, `:free` models only |
@@ -72,7 +71,7 @@ Compose already sets these on **web**, so do not set them yourself: `DEPLOY_ENV=
 | `FREE_MODE_ALLOW_TRAINING_PROVIDERS` | see below | `true`, or set the four overrides below instead |
 | `MODEL_STRONG`, `MODEL_JUDGE`, `MODEL_VERIFIER`, `MODEL_VIS_JUDGE` | see below | Free-allowlisted ids you choose, instead of the flag above |
 | `MODEL_CHEAP`, `MODEL_MID`, `MODEL_EVAL_JUDGE`, `MODEL_INSIGHT` | no | Optional overrides |
-| `INSIGHTS_ENABLED`, `SEO_SCHEDULES_ENABLED`, `REPORTS_ENABLED` | no | Feature switches; off unless set to `1` (`SEO_SCHEDULES_ENABLED` also takes `true`) |
+| `SEO_SCHEDULES_ENABLED`, `REPORTS_ENABLED` | no | Feature switches; off unless set to `1` (`SEO_SCHEDULES_ENABLED` also takes `true`) |
 | `VIS_RUN_TYPE` | no | Leave unset: engine runs use the dev stub. `internal_test` makes paid engine calls and needs a founder approval |
 | `GSC_KEY_FILE` | no | Search Console key. Compose has no mount for it today (A4 is not built) |
 
