@@ -4,10 +4,11 @@
  * Links must be http(s). Claim and fact text are data shown as text, never markup or instructions.
  */
 import { z } from "zod";
+import { VERDICTS } from "./claim-labels";
 
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const HttpUrl = z.string().max(2000).regex(/^https?:\/\//i);
-const Label = z.enum(["supported", "contradicted", "unverified"]);
+const Label = z.enum(VERDICTS);
 const Cause = z.enum(["no_facts", "not_checked", "unclear", "bad_verdict", "error", "budget"]);
 const Surface = z.enum(["api", "scraped"]);
 const count = z.number().int().min(0).max(10_000);
