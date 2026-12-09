@@ -15,6 +15,12 @@ export const V1_ENTRIES = [
   "searchEvidence", "getSignals", "getBrief", "studio.visualise",
 ] as const;
 
+/**
+ * Queue 6 (founder decision 2026-11-19): the ad-library sources, b2c only so the backfill stays a no-op. They are off in every env until a
+ * live transport is wired (`ADLIB_LIVE_WIRED`). b2b and b2b2c do not get them: widening those packs is a reviewed founder call.
+ */
+export const ADLIB_ENTRIES = ["adlib:google", "adlib:meta", "adlib:microsoft"] as const;
+
 /** The Studio chips every v1 pack shows: the three showable widgets (`STUDIO_SHOWABLE` in Next), whose intent ids equal the widget ids. */
 export const V1_CHIPS = ["visibility", "share", "sentiment"] as const;
 
@@ -34,7 +40,7 @@ export const B2C_PACK: ClassPack = {
   id: "b2c",
   version: 1,
   traits: ["consumer_app", "e_commerce", "local"],
-  entries: { allow: [...V1_ENTRIES] },
+  entries: { allow: [...V1_ENTRIES, ...ADLIB_ENTRIES] },
   widgets: { show: WIDGETS_DATA.map((w) => w.id), chips: [...V1_CHIPS] },
   ...V1_RULES,
   labels: { audienceNoun: "customers" },
