@@ -51,3 +51,10 @@ export function assertNoBedrockInFreeMode(ids: readonly string[], env: Env = pro
   const bedrock = ids.find(isBedrockId);
   if (bedrock) throw new Error(`MODEL_PROVIDER_MODE=free: eval refuses Bedrock model "${bedrock}"; set a free model or leave free mode`);
 }
+
+/** The start of every live eval script: refuse Bedrock in free mode, then return the provenance to stamp and the line to print. */
+export function startEvalRun(ids: readonly string[], env: Env = process.env): { provenance: EvalProvenance; line: string } {
+  assertNoBedrockInFreeMode(ids, env);
+  const provenance = evalProvenance(ids);
+  return { provenance, line: provenanceLine(provenance) };
+}

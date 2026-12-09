@@ -8,6 +8,7 @@ import {
   FREE_EVAL_LABEL,
   isFreeEvalModel,
   provenanceLine,
+  startEvalRun,
   withProvenance,
 } from "../src/evals/free-label";
 
@@ -101,5 +102,19 @@ describe("assertNoBedrockInFreeMode", () => {
   });
   it("does nothing in Bedrock mode", () => {
     expect(() => assertNoBedrockInFreeMode([BEDROCK], {})).not.toThrow();
+  });
+});
+
+describe("startEvalRun", () => {
+  it("returns the labelled provenance and print line for a free run", () => {
+    const r = startEvalRun([GROQ, GROQ], FREE);
+    expect(r.provenance).toEqual({ models: [{ id: GROQ, free: true }], free: true, label: FREE_EVAL_LABEL });
+    expect(r.line).toBe(`[${FREE_EVAL_LABEL}] models: ${GROQ} (free)`);
+  });
+  it("refuses Bedrock in free mode before building anything", () => {
+    expect(() => startEvalRun([GROQ, BEDROCK], FREE)).toThrow(/refuses Bedrock model/);
+  });
+  it("gives an unlabelled line for a Bedrock run outside free mode", () => {
+    expect(startEvalRun([BEDROCK], {}).line).toBe(`models: ${BEDROCK}`);
   });
 });
