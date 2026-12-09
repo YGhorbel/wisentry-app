@@ -22,6 +22,10 @@ export const CAP_RUN_KIND = "spend_cap";
  * the overall cap is the founder's setting and is not raised from a project. Ids and numbers only.
  */
 export function capInboxItem(reason: CapReason, now: Date): CapItem {
+  // #192 Q5: a Linkup day cap has its own day item (`cap-linkup-day-YYYY-MM-DD`), wait only: no raise lifts a Linkup cap.
+  if (reason === "linkup_day_cap" || reason === "linkup_total_day_cap") {
+    return { gate: "day_cap", runId: `cap-linkup-day-${dayOf(now)}`, detail: { reason }, resume: { kind: "limit", actions: ["wait"] } };
+  }
   if (reason === "day_cap" || reason === "total_day_cap") {
     return {
       gate: "day_cap", runId: `cap-day-${dayOf(now)}`,
