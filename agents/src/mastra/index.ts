@@ -32,6 +32,8 @@ import { createGapListRoute } from "../visibility/gap-list-route";
 import { pgLedgerStore } from "../ledger/store";
 import { pgVisStore } from "../visibility/store-pg";
 import { createRealReportRoutes } from "../report/real";
+import { pgReportStore } from "../report/store";
+import { startStaleReportSweeper } from "../report/sweep";
 import type { Mastra } from "@mastra/core/mastra";
 import { buildMastra } from "./factory";
 import { installModelCallProfiler } from "../profile";
@@ -157,7 +159,7 @@ visibilityRoutes.push(createClaimsRoute({ store: visStore, briefs: createBriefSe
 visibilityRoutes.push(createGapListRoute({ store: visStore, briefs: createBriefService(pgBriefStore(pool)), internalToken: config.internalToken }));
 if (process.env.DEPLOY_ENV !== "production") visibilityRoutes.push(createVisibilityRunRoute({ run: visRunDeps, internalToken: config.internalToken }));
 
-const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken }); // undefined unless REPORTS_ENABLED=1
+const reportRoutes = createRealReportRoutes({ pool, internalToken: config.internalToken, rec }); // undefined unless REPORTS_ENABLED=1
 
 // The approval inbox routes (P10): answers continue a suspended run from its stored snapshot, so a restart in between loses nothing.
 // C4: the inbox is mounted also with the insight modes off, since a class change (POST /projects/class) waits for its approval there.
@@ -226,7 +228,7 @@ export const mastra = buildMastra({
     agents: studioUser ? { onboardingUnderstand: onboardingAgents.understandPlain, onboardingRespond: onboardingAgents.respond, onboardingInfer: onboardingAgents.infer } : {},
   },
   visibility: { routes: visibilityRoutes, workflow: createVisibilityWorkflow(visRunDeps, rec) },
-  reports: reportRoutes ? { routes: reportRoutes } : undefined,
+  reports: reportRoutes,
   listener: listenerDeps ? { workflow: createListenerWorkflow(listenerDeps, rec) } : undefined,
   insights: insightDeps
     ? {
@@ -262,4 +264,7 @@ startSweeper(storage); // traces older than 30 days are dropped daily, the first
 startSweeper(runStepsPrunable(runStore)); // H3: run_steps rows older than RUN_STEPS_RETENTION_DAYS (30), on the same daily pattern
 // H19: runs whose process died (no progress for RUN_ABANDON_AFTER_MINUTES) become `abandoned` and free their hold; at boot, then every 5 minutes.
 startAbandonSweeper({ runs: runStore, spend: pgSpendStore(pool), clock: () => new Date(), afterMs: abandonAfterMs });
+// H18: app.reports rows left `running` by a dead process end `failed` on the same threshold, and their hold (keyed by the report id) is freed.
+// It runs even with REPORTS_ENABLED off, so a report left over from a boot with reports on still gets closed.
+startStaleReportSweeper({ reports: pgReportStore(pool), spend: pgSpendStore(pool), clock: () => new Date(), afterMs: abandonAfterMs });
 mastraRef = mastra;
