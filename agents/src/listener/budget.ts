@@ -3,7 +3,8 @@ export type RunBudget = { maxModelCalls: number; maxInputTokens: number; maxOutp
 export const DEFAULT_BUDGET: RunBudget = { maxModelCalls: 200, maxInputTokens: 300_000, maxOutputTokens: 120_000, maxPages: 100, maxPaidCalls: 150, maxEmbedTexts: 300, maxUsd: 0.5 };
 export type Price = { inPerMTok: number; outPerMTok: number };
 export type SpendKind = "model" | "page" | "paid" | "embed";
-export type Estimate = { inputTokens?: number; outputTokens?: number; n?: number; /** dollars of a paid call */ usd?: number; /** the model that made the call, so the monthly layer can price it (P07) */ modelId?: string };
+export type Estimate = { inputTokens?: number; outputTokens?: number; n?: number; /** dollars of a paid call */ usd?: number; /** the model that made the call, so the monthly layer can price it (P07) */ modelId?: string;
+  /** A paid call to Linkup: counted by the Linkup day caps as well (#192 Q5). Set with linkupEstimate. */ vendor?: "linkup" };
 export type Spent = { modelCalls: number; paidCalls: number; paidUsd: number; pages: number; embedTexts: number; inputTokens: number; outputTokens: number };
 
 const EPS = 1e-9; // dollar sums of fractions of a cent must not fail a ceiling by float noise

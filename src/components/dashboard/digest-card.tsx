@@ -5,25 +5,34 @@ import { NoEvidenceCard } from "@/components/studio/AnswerStates";
 import { buttonVariants } from "@/components/shadcn/button";
 import type { MonitorAlertList } from "@/lib/dashboard/monitor";
 import { SAMPLE_MONITOR_AS_OF, sampleMonitorAlerts, shortDay, weeklyDigest } from "@/lib/dashboard/monitor-view";
-import type { Sourced } from "@/lib/dashboard/source/types";
+import type { MonitorAlertsView, Sourced } from "@/lib/dashboard/source/types";
 import { ChangeEvidence } from "./change-evidence";
 import { SourcedState } from "./sourced-state";
 
 type Props = {
-  /** Defaults to the sample alerts. `undefined` is not loading here: pass a value or use the default. */
-  value?: Sourced<MonitorAlertList>;
-  /** The last day of the 7-day window. Defaults to the sample day. */
+  /** Defaults to the sample alerts. `undefined` is not loading here: pass a value or use the default. Live alerts (A6) carry the server's `today`. */
+  value?: Sourced<MonitorAlertList | MonitorAlertsView>;
+  /** The last day of the 7-day window. Defaults to the live `today`, else the sample day. */
   refDay?: string;
 };
 
+const PENDING = { no_data: { title: "No data yet", hint: "Changes show up here once monitoring has run for your project." } };
+const WATCHES = { label: "Manage watches", href: "/dashboard/settings/competitors" };
+
 /** "This week: N changes", from the monitor alerts. One card on top of the board. Reading only. */
-export function DigestCard({ value, refDay = SAMPLE_MONITOR_AS_OF }: Props) {
+export function DigestCard({ value, refDay }: Props) {
   const source = value ?? sampleMonitorAlerts();
   return (
     <section aria-labelledby="digest-heading" className="min-w-0 max-w-full rounded-xl border border-slate-200 bg-white p-4">
-      <SourcedState value={source}>
+      {source.status !== "ok" ? (
+        <h2 id="digest-heading" className="text-base font-semibold">
+          This week
+        </h2>
+      ) : null}
+      <SourcedState value={source} emptyTitles={PENDING} emptyActions={{ no_data: WATCHES }}>
         {(data) => {
-          const digest = weeklyDigest(data.alerts, refDay);
+          const liveToday = (data as Partial<MonitorAlertsView>).today;
+          const digest = weeklyDigest(data.alerts, refDay ?? liveToday ?? SAMPLE_MONITOR_AS_OF);
           return (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">

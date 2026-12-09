@@ -141,4 +141,83 @@ describe("studio gateway", () => {
       spy.mockRestore();
     });
   });
+
+  describe("AI claims (#177)", () => {
+    const claims = {
+      today: "2026-11-11", window: { from: "2026-10-13", to: "2026-11-11", days: 30 }, checked: false,
+      counts: { supported: 0, contradicted: 0, unverified: 1 },
+      claims: [{
+        promptText: "best serum", engineId: "chatgpt", day: "2026-11-10", surface: "api", claim: "Lumen ships to Germany", label: "unverified", cause: "not_checked",
+        facts: [{ text: "Countries: Germany", origin: "founder" }], citations: [{ url: "https://byrdie.com/a", title: "Byrdie", domain: "byrdie.com" }],
+      }],
+    };
+    const up = (body: unknown) => vi.fn(async () => Response.json(body));
+    const d = (f: unknown) => ({ env: dev, config, fetchFn: f as typeof fetch, limiter: noLimit });
+    const c = (m = "GET", url = "http://web/api/studio/claims") => req(m, url);
+    it("forwards GET /visibility/claims with the gateway's identity and no query", async () => {
+      const f = up(claims);
+      const r = await handleStudio(c("GET", "http://web/api/studio/claims?range=90&project=evil"), ["claims"], d(f));
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual(claims);
+      const call = (f.mock.calls as unknown as Array<[string, { method: string; headers: Record<string, string> }]>)[0]!;
+      expect(call[0]).toBe("http://agents/visibility/claims");
+      expect(call[1].headers["x-wisentry-project"]).toBe("dev-project");
+    });
+    it("refuses writes and is dev only", async () => {
+      const f = up(claims);
+      for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect((await handleStudio(c(m), ["claims"], d(f))).status).toBe(404);
+      expect((await handleStudio(c(), ["claims"], { env: { DEPLOY_ENV: "production" }, config })).status).toBe(404);
+      expect(f).not.toHaveBeenCalled();
+    });
+    it("returns 502 on a stray field or an unsafe link, and logs no claim text", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const row = claims.claims[0]!;
+      const bad = [{ ...claims, email: "founder@example.com" }, { ...claims, claims: [{ ...row, citations: [{ ...row.citations[0], url: "javascript:x" }] }] }];
+      for (const b of bad) expect((await handleStudio(c(), ["claims"], d(up(b)))).status).toBe(502);
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/founder|Lumen|Germany/);
+      spy.mockRestore();
+    });
+  });
+
+  describe("AI sources and gaps (#177 item 5)", () => {
+    const gaps = {
+      today: "2026-11-11", window: { from: "2026-10-13", to: "2026-11-11", days: 30 },
+      answers: 1, questions: 1, gapQuestions: 1, ownedDomains: ["lumen.example"], counts: { owned: 0, earned: 0, competitor: 1 },
+      sources: [{ domain: "glow.example", label: "competitor", citations: 1, questions: 1, urls: [{ url: "https://glow.example/x", title: "Glow", count: 1 }] }],
+      gaps: [{
+        promptText: "best serum", tags: [], answers: 1, gapAnswers: 1, lastDay: "2026-11-10", engines: [{ engineId: "chatgpt", surface: "api" }], competitors: ["Glow"],
+        sources: [{ domain: "glow.example", label: "competitor", count: 1, urls: [{ url: "https://glow.example/x", title: "Glow" }] }],
+      }],
+    };
+    const up = (body: unknown) => vi.fn(async () => Response.json(body));
+    const d = (f: unknown) => ({ env: dev, config, fetchFn: f as typeof fetch, limiter: noLimit });
+    const g = (m = "GET", url = "http://web/api/studio/gaps") => req(m, url);
+    it("forwards GET /visibility/gap-list with the gateway's identity and no query", async () => {
+      const f = up(gaps);
+      const r = await handleStudio(g("GET", "http://web/api/studio/gaps?range=90&project=evil"), ["gaps"], d(f));
+      expect(r.status).toBe(200);
+      expect(await r.json()).toEqual(gaps);
+      const call = (f.mock.calls as unknown as Array<[string, { method: string; headers: Record<string, string> }]>)[0]!;
+      expect(call[0]).toBe("http://agents/visibility/gap-list");
+      expect(call[1].headers["x-wisentry-project"]).toBe("dev-project");
+    });
+    it("refuses writes and is dev only", async () => {
+      const f = up(gaps);
+      for (const m of ["POST", "PUT", "PATCH", "DELETE"]) expect((await handleStudio(g(m), ["gaps"], d(f))).status).toBe(404);
+      expect((await handleStudio(g(), ["gaps"], { env: { DEPLOY_ENV: "production" }, config })).status).toBe(404);
+      expect(f).not.toHaveBeenCalled();
+    });
+    it("returns 502 on a stray field, an id or an unsafe link, and logs no prompt text", async () => {
+      const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+      const row = gaps.gaps[0]!;
+      const bad = [
+        { ...gaps, email: "founder@example.com" },
+        { ...gaps, gaps: [{ ...row, promptId: "prm_x" }] },
+        { ...gaps, gaps: [{ ...row, sources: [{ ...row.sources[0], urls: [{ url: "javascript:x", title: "Glow" }] }] }] },
+      ];
+      for (const b of bad) expect((await handleStudio(g(), ["gaps"], d(up(b)))).status).toBe(502);
+      expect(JSON.stringify(spy.mock.calls)).not.toMatch(/founder|best serum|Glow/);
+      spy.mockRestore();
+    });
+  });
 });

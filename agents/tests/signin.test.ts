@@ -6,7 +6,8 @@ import { createHonoServer } from "@mastra/deployer/server";
 import { buildMastra } from "../src/mastra/factory";
 import { mockModel } from "./helpers/mock-model";
 import { createAccessMiddleware } from "../src/projects/access";
-import { memoryProjectStore } from "../src/projects/store";
+import { deleteProjectData } from "../src/privacy/delete";
+import { memoryProjectStore, pgProjectStore, type ProjectStore } from "../src/projects/store";
 import { createSigninRoutes, LINK_TTL_MS, MAX_OPEN_LINKS } from "../src/signin/routes";
 import { memorySigninStore, pgSigninStore, type SigninStore } from "../src/signin/store";
 
@@ -84,6 +85,16 @@ describe.skipIf(!pool)("postgres sign-in store (needs DATABASE_URL and the migra
       expect(await store.spend(next, new Date(after.getTime() + 1000))).toBe(email);
     });
   });
+  it("a session stops being active once its project is deleted (D3b)", async () => {
+    const email = `del-${rid()}@example.test`; emails.push(email);
+    const store = pgSigninStore(pool!), projects = pgProjectStore(pool!);
+    const userId = await store.userFor(email, `u_${(rid() + rid() + rid()).slice(0, 22).padEnd(22, "x")}`);
+    await projects.claim(`proj-${userId}`, userId);
+    const call = caller(createSigninRoutes({ store, projects, internalToken: token }) as unknown as Route[]);
+    expect((await call("/auth/session", { userId })).body).toEqual({ active: true });
+    await deleteProjectData(pool!, `proj-${userId}`);
+    expect((await call("/auth/session", { userId })).body).toEqual({ active: false });
+  });
   afterAll(async () => {
     await pool!.query("DELETE FROM app.login_tokens WHERE email = ANY($1)", [emails]);
     await pool!.query("DELETE FROM app.users WHERE email = ANY($1)", [emails]);
@@ -92,16 +103,16 @@ describe.skipIf(!pool)("postgres sign-in store (needs DATABASE_URL and the migra
 });
 
 type Route = { path: string; method: string; handler: (c: unknown) => Promise<Response> };
-function mk(start = new Date("2026-11-19T10:00:00Z")) {
-  const store = memorySigninStore(), projects = memoryProjectStore();
+const caller = (routes: Route[]) => async (path: string, body: unknown, auth: string | null = `Bearer ${token}`) => {
+  const r = routes.find((x) => x.path === path)!;
+  const h = new Headers(auth ? { authorization: auth } : {});
+  const res = await r.handler({ req: { header: (n: string) => h.get(n) ?? undefined, json: async () => body }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+};
+function mk(start = new Date("2026-11-19T10:00:00Z"), projects: ProjectStore = memoryProjectStore()) {
+  const store = memorySigninStore();
   let now = start;
-  const routes = createSigninRoutes({ store, projects, internalToken: token, now: () => now }) as unknown as Route[];
-  const call = async (path: string, body: unknown, auth: string | null = `Bearer ${token}`) => {
-    const r = routes.find((x) => x.path === path)!;
-    const h = new Headers(auth ? { authorization: auth } : {});
-    const res = await r.handler({ req: { header: (n: string) => h.get(n) ?? undefined, json: async () => body }, json: (b: unknown, s = 200) => Response.json(b, { status: s }) });
-    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
-  };
+  const call = caller(createSigninRoutes({ store, projects, internalToken: token, now: () => now }) as unknown as Route[]);
   return { store, projects, call, advance: (ms: number) => { now = new Date(now.getTime() + ms); } };
 }
 
@@ -157,6 +168,28 @@ describe("sign-in routes", () => {
     for (let i = 0; i < MAX_OPEN_LINKS; i++) expect((await call("/auth/link", { email: "founder@example.test" })).status).toBe(200);
     expect((await call("/auth/link", { email: "founder@example.test" })).status).toBe(429);
     expect((await call("/auth/link", { email: "other@example.test" })).status).toBe(200);
+  });
+  it("/auth/session: a signed-in founder stays active until their project is deleted, then is refused (D3b)", async () => {
+    const deleted = new Set<string>(), base = memoryProjectStore();
+    const projects: ProjectStore = { ...base, owner: async (p) => (deleted.has(p) ? undefined : base.owner(p)) };
+    const { call } = mk(undefined, projects);
+    const { userId, projectId } = (await call("/auth/redeem", { token: (await call("/auth/link", { email: "founder@example.test" })).body.token })).body as { userId: string; projectId: string };
+    expect(await call("/auth/session", { userId })).toEqual({ status: 200, body: { active: true } });
+    deleted.add(projectId);
+    expect(await call("/auth/session", { userId })).toEqual({ status: 200, body: { active: false } });
+  });
+  it("/auth/session: an unknown user is not active, even when a project carries their id", async () => {
+    const { call, projects } = mk();
+    const ghost = "u_GGGGGGGGGGGGGGGGGGGGGG";
+    expect(await call("/auth/session", { userId: ghost })).toEqual({ status: 200, body: { active: false } });
+    await projects.claim(`proj-${ghost}`, ghost);
+    expect(await call("/auth/session", { userId: ghost })).toEqual({ status: 200, body: { active: false } });
+  });
+  it("/auth/session is for the gateway only and takes exactly one sign-in user id", async () => {
+    const { call } = mk();
+    expect((await call("/auth/session", { userId: "u_AAAAAAAAAAAAAAAAAAAAAA" }, null)).status).toBe(403);
+    expect((await call("/auth/session", { userId: "u_AAAAAAAAAAAAAAAAAAAAAA" }, "Bearer wrong")).status).toBe(403);
+    for (const body of [{}, { userId: "dev-user" }, { userId: "u_short" }, { userId: "u_AAAAAAAAAAAAAAAAAAAAAA", extra: 1 }, null]) expect((await call("/auth/session", body)).status).toBe(400);
   });
   it("two founders get two projects, and one cannot reach the other's", async () => {
     const { call, projects } = mk();

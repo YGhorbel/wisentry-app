@@ -5,12 +5,17 @@ import { newAnswerId, newEntityId, newPromptId, type Entity } from "../types";
 import { promptHash } from "../seed";
 import { expectedPositions, type EvalRow, type Pred } from "./score";
 import { effectiveLabels, type SetRow } from "./set";
+import { evalProvenance, type EvalProvenance } from "../../evals/free-label";
 
 /**
  * Runs a mention judge over the labelled set through the real pipeline (clean, pre-pass, judge, quote and position by code),
  * one answer at a time, and returns one EvalRow per answer × tracked entity. Nothing leaves memory: no database, no text in the result.
  */
-export type EvalRun = { rows: EvalRow[]; latenciesMs: number[]; causes: Record<string, number>; judgeCalls: number; inputTokens: number; outputTokens: number };
+export type EvalRun = {
+  rows: EvalRow[]; latenciesMs: number[]; causes: Record<string, number>; judgeCalls: number; inputTokens: number; outputTokens: number;
+  /** The judge models that answered, and whether any is free (#205: a free run carries FREE_EVAL_LABEL). */
+  models: string[]; provenance: EvalProvenance;
+};
 
 const pct = (xs: number[], q: number): number | null => {
   if (xs.length === 0) return null;
@@ -20,7 +25,7 @@ const pct = (xs: number[], q: number): number | null => {
 export const percentile = pct;
 
 export async function evaluateSet(set: SetRow[], judge: MentionJudge, opts: { limit?: number; onProgress?: (done: number, total: number) => void } = {}): Promise<EvalRun> {
-  const out: EvalRun = { rows: [], latenciesMs: [], causes: {}, judgeCalls: 0, inputTokens: 0, outputTokens: 0 };
+  const out: EvalRun = { rows: [], latenciesMs: [], causes: {}, judgeCalls: 0, inputTokens: 0, outputTokens: 0, models: [], provenance: evalProvenance([]) };
   const rows = set.slice(0, opts.limit ?? set.length);
   for (const [n, row] of rows.entries()) {
     const store = memoryVisStore();
@@ -44,6 +49,7 @@ export async function evaluateSet(set: SetRow[], judge: MentionJudge, opts: { li
       else {
         out.inputTokens += outcome.usage.inputTokens;
         out.outputTokens += outcome.usage.outputTokens;
+        if (!out.models.includes(outcome.model)) out.models.push(outcome.model);
       }
       seen = { input, outcome };
       return outcome;
@@ -76,5 +82,5 @@ export async function evaluateSet(set: SetRow[], judge: MentionJudge, opts: { li
     }
     opts.onProgress?.(n + 1, rows.length);
   }
-  return out;
+  return { ...out, provenance: evalProvenance(out.models) };
 }

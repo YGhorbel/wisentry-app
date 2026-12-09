@@ -33,13 +33,15 @@ async function world() {
   const before = mk("ans_aaaaaaaaaaaaaaaaaaaa", "chatgpt", "2026-11-03", "Lumen is a good pick.");
   const now = mk("ans_bbbbbbbbbbbbbbbbbbbb", "chatgpt", "2026-11-10", "Halo is the one to buy.");
   const gem = mk("ans_cccccccccccccccccccc", "gemini", "2026-11-10", "Gemini answer.");
-  for (const a of [before, now, gem]) await store.insertAnswer(a);
+  const test = { ...mk("ans_dddddddddddddddddddd", "gemini-ungrounded", "2026-11-10", "Test engine answer."), citations: [] };
+  for (const a of [before, now, gem, test]) await store.insertAnswer(a);
   await store.writeMentions([
     { projectId: "dev-project", answerId: before.id, entityId: brand.id, judgeVersion: "j1", verdict: "positive", mentioned: true, judgeKind: "llm", judgeModel: "m" },
     { projectId: "dev-project", answerId: now.id, entityId: rival.id, judgeVersion: "j1", verdict: "positive", mentioned: true, judgeKind: "llm", judgeModel: "m" },
     { projectId: "dev-project", answerId: gem.id, entityId: brand.id, judgeVersion: "j1", verdict: "positive", mentioned: true, judgeKind: "llm", judgeModel: "m" },
+    { projectId: "dev-project", answerId: test.id, entityId: brand.id, judgeVersion: "j1", verdict: "positive", mentioned: true, judgeKind: "llm", judgeModel: "m" },
   ]);
-  for (const a of [before, now, gem]) await store.markJudged("dev-project", a.id, "judged", "j1");
+  for (const a of [before, now, gem, test]) await store.markJudged("dev-project", a.id, "judged", "j1");
   return { prompt, before, now };
 }
 
@@ -65,6 +67,14 @@ describe("GET /visibility/won-lost", () => {
     expect(g.status).toBe(200);
     expect(g.body.rows).toEqual([]);
     expect((await get("http://agents/visibility/won-lost?engine=claude")).body.rows).toEqual([]);
+  });
+
+  it("never returns gemini-ungrounded test-engine answers, even when asked for that engine", async () => {
+    await world();
+    expect(JSON.stringify((await get("http://agents/visibility/won-lost?range=7")).body)).not.toContain("Test engine answer");
+    const t = await get("http://agents/visibility/won-lost?range=7&engine=gemini-ungrounded");
+    expect(t.status).toBe(200);
+    expect(t.body.rows).toEqual([]);
   });
 
   it("never shows another project's rows", async () => {

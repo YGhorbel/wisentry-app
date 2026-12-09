@@ -18,10 +18,15 @@ const ALL_COLUMNS: Record<string, string[]> = {
   runs: [...TEXT_COLUMNS.runs!, "quote_usd", "ceiling_usd", "attempt", "started_at", "finished_at"],
   run_steps: [...TEXT_COLUMNS.run_steps!, "attempt", "started_at", "ended_at"],
 };
-/** Columns later migrations add: 0038 (H19) adds the progress time the abandon sweep reads, a timestamp and no text. */
+/**
+ * Columns later migrations add: 0038 (H19) adds the progress time the abandon sweep reads, a timestamp and no text; 0041 (C2 of #179) adds
+ * pack_ref, the class and pack version a run ran under (an id like `b2b@1`, held to that pattern by a CHECK).
+ */
 const sql0038 = readFileSync(new URL("../migrations/0038_runs_heartbeat.sql", import.meta.url), "utf8");
-const LATER_COLUMNS: Record<string, string[]> = { runs: ["heartbeat_at"], run_steps: [] };
+const LATER_COLUMNS: Record<string, string[]> = { runs: ["heartbeat_at", "pack_ref"], run_steps: [] };
+const LATER_TEXT_COLUMNS: Record<string, string[]> = { runs: ["pack_ref"], run_steps: [] };
 const LIVE_COLUMNS = (t: string) => [...ALL_COLUMNS[t]!, ...LATER_COLUMNS[t]!];
+const LIVE_TEXT_COLUMNS = (t: string) => [...TEXT_COLUMNS[t]!, ...LATER_TEXT_COLUMNS[t]!];
 const columnsOf = (table: string) => {
   const body = sql.match(new RegExp(`CREATE TABLE IF NOT EXISTS app\\.${table} \\(([\\s\\S]*?)\\n\\);`))?.[1] ?? "";
   return body.split("\n").map((l) => l.trim().match(/^([a-z_]+)\s+([a-z]+)/)).filter((m): m is RegExpMatchArray => !!m && m[1] !== "primary")
@@ -65,7 +70,7 @@ describe.skipIf(!pool)("run tables in Postgres (needs DATABASE_URL and the migra
     for (const t of ["runs", "run_steps"]) {
       const rows = r.rows.filter((x) => x.table_name === t);
       expect(rows.map((x) => x.column_name).sort()).toEqual(LIVE_COLUMNS(t).sort());
-      expect(rows.filter((x) => /text|char|json/.test(x.data_type)).map((x) => x.column_name).sort()).toEqual([...TEXT_COLUMNS[t]!].sort());
+      expect(rows.filter((x) => /text|char|json/.test(x.data_type)).map((x) => x.column_name).sort()).toEqual(LIVE_TEXT_COLUMNS(t).sort());
     }
   });
   it("spend_events.wf_run_id is nullable text and indexed; run_costs has the D1 columns", async () => {

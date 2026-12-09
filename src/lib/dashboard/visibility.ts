@@ -182,22 +182,51 @@ export type VisibilityTotals = {
 
 const ENABLED_MENTIONS = PROMPTS.filter((prompt) => prompt.enabled).reduce((sum, prompt) => sum + prompt.mentions, 0);
 
-/** Headline rollup of the visible prompts, mention-weighted. */
-export function visibilityTotals(range: RangeDays, rows: PromptVisibilityRow[]): VisibilityTotals {
-  const { dates, totalRuns } = snapshot(range, "all");
-  const weight = rows.reduce((sum, row) => sum + row.mentions, 0);
-  const share = ENABLED_MENTIONS === 0 ? 0 : weight / ENABLED_MENTIONS;
-  const series = dates.map((date, index) => {
+const mentionsOf = (rows: PromptVisibilityRow[]) => rows.reduce((sum, row) => sum + row.mentions, 0);
+
+/** The brand's line across the rows, weighted by each row's mentions. */
+function weightedSeries(dates: string[], rows: PromptVisibilityRow[]) {
+  const weight = mentionsOf(rows);
+  return dates.map((date, index) => {
     if (weight === 0) return { date, value: 0 };
     let acc = 0;
     for (const row of rows) acc += (row.series.find((item) => item.isBrand)?.values[index] ?? 0) * row.mentions;
     return { date, value: Math.round((acc / weight) * 10) / 10 };
   });
+}
+
+/** Headline rollup of the visible prompts, mention-weighted. */
+export function visibilityTotals(range: RangeDays, rows: PromptVisibilityRow[]): VisibilityTotals {
+  const { dates, totalRuns } = snapshot(range, "all");
+  const share = ENABLED_MENTIONS === 0 ? 0 : mentionsOf(rows) / ENABLED_MENTIONS;
+  const series = weightedSeries(dates, rows);
   return {
     pct: Math.round(series[series.length - 1]?.value ?? 0),
     prompts: rows.length,
     runs: Math.round(totalRuns * share),
     citations: Math.round(totalCitationCount() * share),
+    series,
+  };
+}
+
+/**
+ * The same rollup over live rows. With every row shown it is the source's own totals; a filtered set
+ * (search, tag, one prompt) is weighted by its share of the live mentions, never by the sample numbers.
+ */
+export function liveVisibilityTotals(
+  view: { promptRows: PromptVisibilityRow[]; totals: VisibilityTotals; snapshot: { dates: string[] } },
+  rows: PromptVisibilityRow[],
+): VisibilityTotals {
+  const shown = new Set(rows.map((row) => row.id));
+  if (view.promptRows.length === shown.size && view.promptRows.every((row) => shown.has(row.id))) return view.totals;
+  const all = mentionsOf(view.promptRows);
+  const share = all === 0 ? 0 : mentionsOf(rows) / all;
+  const series = weightedSeries(view.snapshot.dates, rows);
+  return {
+    pct: Math.round(series[series.length - 1]?.value ?? 0),
+    prompts: rows.length,
+    runs: Math.round(view.totals.runs * share),
+    citations: Math.round(view.totals.citations * share),
     series,
   };
 }

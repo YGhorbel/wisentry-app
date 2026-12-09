@@ -76,6 +76,26 @@ describe("company enrichment is charged to the monthly record", () => {
     expect((await enrichCompany(month.deps, q, { name: "Acme", domain: "acme.com" })).counts).toEqual({ monthly_cap: 1 });
   });
 
+  it("at the Linkup day cap nothing is sent, and the stop is counted under the Linkup reason", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const r = rig();
+    r.deps.spend = { ...r.deps.spend!, linkupCaps: { dayProjectUsd: 1, dayTotalUsd: 10 } };
+    const p = pid();
+    await r.store.append({ projectId: p, runKind: "listener", runId: "old", kind: "paid", vendor: "linkup", inputTokens: 0, outputTokens: 0, usd: 1, at: NOW });
+    expect(await enrichCompany(r.deps, p, { name: "Acme", domain: "acme.com" })).toMatchObject({ status: "budget", counts: { linkup_day_cap: 1 } });
+    expect(r.calls).toHaveLength(0);
+    expect(r.extract).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+  it("tags its Linkup dollars, so the Linkup caps count them", async () => {
+    const r = rig();
+    const p = pid();
+    await enrichCompany(r.deps, p, { name: "Acme", domain: "acme.com" });
+    const paid = (await r.store.events(p)).filter((e) => e.kind === "paid");
+    expect(paid.length).toBeGreaterThan(0);
+    expect(paid.every((e) => e.vendor === "linkup")).toBe(true);
+  });
+
   it("without a spend record it behaves as before", async () => {
     const r = rig(undefined, false);
     const out = await enrichCompany(r.deps, pid(), { name: "Acme", domain: "acme.com" });

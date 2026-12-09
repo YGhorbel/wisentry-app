@@ -21,6 +21,17 @@ describe("monitor gateway", () => {
     expect(calls[0]![1].headers["x-wisentry-user"]).toBe("dev-user");
     expect(calls[0]![1].headers["x-wisentry-project"]).toBe("dev-project");
   });
+  it("forwards the Listener mentions read, with a checked limit only", async () => {
+    const fetchFn = ok(); const d = { env: dev, config, fetchFn, limiter: noLimit };
+    expect((await handleMonitor(req("GET", "http://web/api/monitor/mentions?limit=20&x=1"), ["mentions"], d)).status).toBe(200);
+    expect((await handleMonitor(req("GET", "http://web/api/monitor/mentions"), ["mentions"], d)).status).toBe(200);
+    const calls = fetchFn.mock.calls as unknown as Array<[string, { method: string }]>;
+    expect(calls.map((c) => c[0])).toEqual(["http://agents/monitor/mentions?limit=20", "http://agents/monitor/mentions"]);
+    expect(calls[0]![1].method).toBe("GET");
+    expect((await handleMonitor(req("GET", "http://web/api/monitor/mentions?limit=-1"), ["mentions"], d)).status).toBe(400);
+    expect((await handleMonitor(req("POST", "http://web/api/monitor/mentions"), ["mentions"], d)).status).toBe(404);
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
   it("only valid shapes pass", async () => {
     const fetchFn = ok(); const d = { env: dev, config, fetchFn, limiter: noLimit };
     expect((await handleMonitor(req("GET", "http://web/api/monitor/alerts?status=x"), ["alerts"], d)).status).toBe(400);

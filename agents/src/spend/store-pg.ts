@@ -1,5 +1,5 @@
 import type pg from "pg";
-import type { SpendEvent, SpendStore } from "./store";
+import { linkupGrantOf, type HoldInput, type SpendEvent, type SpendStore } from "./store";
 
 type Range = { from: string; to: string };
 const monthRange = (m: string): Range => { const [y, mo] = m.split("-").map(Number) as [number, number]; return { from: new Date(Date.UTC(y, mo - 1, 1)).toISOString(), to: new Date(Date.UTC(y, mo, 1)).toISOString() }; };
@@ -13,15 +13,26 @@ const spentIn = async (db: Q, r: Range, projectId?: string): Promise<number> => 
   return Number(res.rows[0].s);
 };
 
+/** #192 Q5: today's Linkup dollars (spend_events.vendor) plus the Linkup grants of live holds, for one project or all. */
+const linkupDay = async (db: Q, a: HoldInput, r: Range, project: boolean): Promise<number> => {
+  const ev = project
+    ? await db.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2 AND vendor = 'linkup' AND project_id = $3", [r.from, r.to, a.projectId])
+    : await db.query("SELECT coalesce(sum(usd),0) AS s FROM app.spend_events WHERE at >= $1 AND at < $2 AND vendor = 'linkup'", [r.from, r.to]);
+  const hd = project
+    ? await db.query("SELECT coalesce(sum(linkup_usd),0) AS s FROM app.spend_holds WHERE expires_at > $1 AND project_id = $2", [a.now, a.projectId])
+    : await db.query("SELECT coalesce(sum(linkup_usd),0) AS s FROM app.spend_holds WHERE expires_at > $1", [a.now]);
+  return Number(ev.rows[0].s) + Number(hd.rows[0].s);
+};
+
 export function pgSpendStore(pool: pg.Pool): SpendStore {
   return {
     async append(e) {
-      await pool.query("INSERT INTO app.spend_events (project_id, run_kind, run_id, kind, model_id, input_tokens, output_tokens, usd, at, wf_run_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-        [e.projectId, e.runKind, e.runId, e.kind, e.modelId ?? null, Math.round(e.inputTokens), Math.round(e.outputTokens), e.usd, e.at, e.wfRunId ?? null]);
+      await pool.query("INSERT INTO app.spend_events (project_id, run_kind, run_id, kind, model_id, input_tokens, output_tokens, usd, at, wf_run_id, vendor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        [e.projectId, e.runKind, e.runId, e.kind, e.modelId ?? null, Math.round(e.inputTokens), Math.round(e.outputTokens), e.usd, e.at, e.wfRunId ?? null, e.vendor ?? null]);
     },
     async events(projectId) {
       const r = await pool.query("SELECT * FROM app.spend_events WHERE project_id = $1 ORDER BY id", [projectId]);
-      return r.rows.map((x: any): SpendEvent => ({ projectId: x.project_id, runKind: x.run_kind, runId: x.run_id, kind: x.kind, ...(x.model_id ? { modelId: x.model_id } : {}), inputTokens: x.input_tokens, outputTokens: x.output_tokens, usd: Number(x.usd), at: x.at, ...(x.wf_run_id ? { wfRunId: x.wf_run_id } : {}) }));
+      return r.rows.map((x: any): SpendEvent => ({ projectId: x.project_id, runKind: x.run_kind, runId: x.run_id, kind: x.kind, ...(x.model_id ? { modelId: x.model_id } : {}), inputTokens: x.input_tokens, outputTokens: x.output_tokens, usd: Number(x.usd), at: x.at, ...(x.wf_run_id ? { wfRunId: x.wf_run_id } : {}), ...(x.vendor === "linkup" ? { vendor: "linkup" as const } : {}) }));
     },
     monthSpend: (p, month) => spentIn(pool, monthRange(month), p),
     totalSpend: (month) => spentIn(pool, monthRange(month)),
@@ -68,9 +79,11 @@ export function pgSpendStore(pool: pg.Pool): SpendStore {
         for (const [r, project, cap, reason] of checks) {
           if ((await room(r, project)) + a.usd > cap + 1e-9) { await c.query("ROLLBACK"); return { ok: false, reason } as const; }
         }
-        await c.query("INSERT INTO app.spend_holds (run_id, project_id, usd, expires_at) VALUES ($1,$2,$3,$4)", [a.runId, a.projectId, a.usd, new Date(a.now.getTime() + a.ttlMs)]);
+        // #192 Q5: the Linkup grant, read under the same lock, so two runs cannot both take the last Linkup dollars. It never refuses the hold.
+        const linkup = a.linkup ? linkupGrantOf(a.usd, a.linkup.projectDayCapUsd - (await linkupDay(c, a, day, true)), a.linkup.totalDayCapUsd - (await linkupDay(c, a, day, false))) : undefined;
+        await c.query("INSERT INTO app.spend_holds (run_id, project_id, usd, linkup_usd, expires_at) VALUES ($1,$2,$3,$4,$5)", [a.runId, a.projectId, a.usd, linkup?.usd ?? 0, new Date(a.now.getTime() + a.ttlMs)]);
         await c.query("COMMIT");
-        return { ok: true } as const;
+        return linkup ? { ok: true, linkup } as const : { ok: true } as const;
       } catch (e) { await c.query("ROLLBACK").catch(() => {}); throw e; } finally { c.release(); }
     },
     async release(runId) { await pool.query("DELETE FROM app.spend_holds WHERE run_id = $1", [runId]); },

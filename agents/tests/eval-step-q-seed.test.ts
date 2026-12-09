@@ -1,7 +1,7 @@
 // H10: the history seed read from the step-q report JSON. Files only: no model, no network, no database.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EvalResultInputSchema, computePassed, trend } from "../src/evals/history";
+import { EvalResultInputSchema, computePassed, labelFor, trend } from "../src/evals/history";
 import { parseStepQReport } from "../src/evals/step-q-seed";
 
 const real = JSON.parse(readFileSync(new URL("../evals/results/step-q-report.json", import.meta.url), "utf8"));
@@ -24,7 +24,7 @@ describe("parseStepQReport", () => {
     });
     for (const r of results) {
       expect(() => EvalResultInputSchema.parse(r)).not.toThrow();
-      expect(r).toMatchObject({ evalId: "step-q-report", runEnv: "live", gitSha: null, promptFingerprint: FP });
+      expect(r).toMatchObject({ evalId: "step-q-report", runEnv: "live", packRef: "b2c@1", gitSha: null, promptFingerprint: FP });
       expect(r.at.toISOString()).toBe("2026-11-16T00:00:00.000Z");
       expect(r.modelIds).toEqual([
         "moonshotai.kimi-k2.5",
@@ -33,6 +33,12 @@ describe("parseStepQReport", () => {
         "qwen",
       ]);
     }
+  });
+
+  it("records the pack the report names, and b2c v1 when it names none (C6 of ADR #179)", () => {
+    expect(real.packRef).toBeUndefined();
+    expect(parseStepQReport({ ...real, packRef: "b2b@1" }).results.every((r) => r.packRef === "b2b@1")).toBe(true);
+    expect(() => parseStepQReport({ ...real, packRef: "b2b" })).toThrow();
   });
 
   it("keeps no text of the note in the results", () => {
@@ -71,7 +77,7 @@ describe("parseStepQReport", () => {
   });
 
   it("gives a trend that flags only the sample below the 300 sentences asked", () => {
-    const rows = parseStepQReport(real).results.map((r, i) => ({ ...r, passed: computePassed(r), id: i + 1 }));
+    const rows = parseStepQReport(real).results.map((r, i) => ({ ...r, passed: computePassed(r), ...labelFor(r.modelIds), id: i + 1 }));
     const flagged = trend(rows).filter((t) => t.latest.flags.length).map((t) => [t.metric, t.latest.flags]);
     expect(flagged).toEqual([["report.sentencesJudged", ["bar_miss"]]]);
   });

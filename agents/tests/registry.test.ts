@@ -5,7 +5,7 @@ import { assertRegistry, buildRegistry, loadRegistry } from "../src/registry";
 
 const base = (over: Partial<RegistryEntry> = {}): RegistryEntry => ({
   id: "x", kind: "plugin", name: "X", description: "x", risk: ["read_public"], terms: "needs_review",
-  envNames: [], hosts: [], access: "read", runTypes: ["internal_test"], enabled: () => false, ...over,
+  envNames: [], hosts: [], access: "read", runTypes: ["internal_test"], classes: "all", enabled: () => false, ...over,
 });
 const noFile = () => { throw new Error("no file"); };
 const PRELAUNCH = "pre-launch internal use, founder approval 2026-11-19; terms review with advisor before launch";
@@ -46,33 +46,33 @@ describe("registry schema (D2)", () => {
 
 describe("boot assert", () => {
   it("passes a clean list", () => {
-    expect(() => assertRegistry([base()], {})).not.toThrow();
+    expect(() => assertRegistry([base()], {}, [])).not.toThrow();
   });
   it("refuses write_external and code_exec", () => {
-    expect(() => assertRegistry([base({ risk: ["write_external"] })], {})).toThrow(/write_external/);
-    expect(() => assertRegistry([base({ risk: ["read_public", "code_exec"] })], {})).toThrow(/code_exec/);
+    expect(() => assertRegistry([base({ risk: ["write_external"] })], {}, [])).toThrow(/write_external/);
+    expect(() => assertRegistry([base({ risk: ["read_public", "code_exec"] })], {}, [])).toThrow(/code_exec/);
   });
   it("refuses a banned host and its subdomains", () => {
-    expect(() => assertRegistry([base({ hosts: ["reddit.com"] })], {})).toThrow(/banned/);
-    expect(() => assertRegistry([base({ hosts: ["old.reddit.com"] })], {})).toThrow(/banned/);
-    expect(() => assertRegistry([base({ hosts: ["api.x.com"] })], {})).toThrow(/banned/);
+    expect(() => assertRegistry([base({ hosts: ["reddit.com"] })], {}, [])).toThrow(/banned/);
+    expect(() => assertRegistry([base({ hosts: ["old.reddit.com"] })], {}, [])).toThrow(/banned/);
+    expect(() => assertRegistry([base({ hosts: ["api.x.com"] })], {}, [])).toThrow(/banned/);
   });
   it("refuses ok terms without the date of the terms check", () => {
-    expect(() => assertRegistry([base({ terms: "ok" })], {})).toThrow(/termsCheckedOn/);
-    expect(() => assertRegistry([base({ terms: "ok", termsCheckedOn: "18/11/2026" })], {})).toThrow();
-    expect(() => assertRegistry([base({ terms: "ok", termsCheckedOn: "2026-11-18" })], {})).not.toThrow();
+    expect(() => assertRegistry([base({ terms: "ok" })], {}, [])).toThrow(/termsCheckedOn/);
+    expect(() => assertRegistry([base({ terms: "ok", termsCheckedOn: "18/11/2026" })], {}, [])).toThrow();
+    expect(() => assertRegistry([base({ terms: "ok", termsCheckedOn: "2026-11-18" })], {}, [])).not.toThrow();
   });
   it("refuses an MCP server that is switched on, and keeps one that is only listed", () => {
-    expect(() => assertRegistry([base({ kind: "mcp_server", enabled: () => true })], {})).toThrow(/mcp_server/);
+    expect(() => assertRegistry([base({ kind: "mcp_server", enabled: () => true })], {}, [])).toThrow(/mcp_server/);
     expect(() => assertRegistry([base({ kind: "mcp_server", enabled: (env) => env.SOME_MCP === "1" })], { SOME_MCP: "1" })).toThrow(/mcp_server/);
-    expect(() => assertRegistry([base({ kind: "mcp_server" })], {})).not.toThrow();
+    expect(() => assertRegistry([base({ kind: "mcp_server" })], {}, [])).not.toThrow();
   });
   it("runs at server boot, next to assertBedrockOnly", () => {
     const boot = readFileSync(new URL("../src/mastra/index.ts", import.meta.url), "utf8");
-    expect(boot).toMatch(/^loadRegistry\(\);/m);
+    expect(boot).toMatch(/^const registryEntries = loadRegistry\(\);/m); // C3: the checked entries feed the class resolver
   });
   it("refuses two entries with the same id", () => {
-    expect(() => assertRegistry([base(), base()], {})).toThrow(/twice/);
+    expect(() => assertRegistry([base(), base()], {}, [])).toThrow(/twice/);
   });
 });
 

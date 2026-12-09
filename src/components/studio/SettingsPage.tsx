@@ -7,6 +7,7 @@ import {
   DECISION_LOG_LIMIT, DECISION_SOURCE_LABEL, DecisionLogSchema, MEMORY_KIND_LABEL, SAMPLE_MEMORY, SAMPLE_USAGE, WatchCountSchema, decisionText,
   type DecisionRow,
 } from "@/lib/studio";
+import { ClassSettings } from "./ClassSettings";
 import { SampleBadge } from "./SampleBadge";
 import { SpendUsage } from "./SpendUsage";
 
@@ -187,6 +188,7 @@ export function SettingsPage() {
       </div>
       <MemorySection />
       <UsageSection />
+      <ClassSettings />
       <NotificationsSection />
     </div>
   );

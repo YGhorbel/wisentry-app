@@ -11,6 +11,7 @@
 
 ## Type
 - Display: Space Grotesk (headings). Body: Inter. Mono: JetBrains Mono. Load via next/font.
+- App (Studio, My board, onboarding, sign-in): Geist for UI and headings, Geist Mono for mono. Loaded via next/font on the app layouts only (`src/app/app-fonts.ts`). The landing and content pages keep the fonts above.
 - Scale: xs12 sm14 base16 lg18 xl20 2xl24 3xl32 4xl44 5xl60 6xl80 (px).
 
 ## Shape and space

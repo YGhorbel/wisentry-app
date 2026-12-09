@@ -161,6 +161,17 @@ describe("evaluateSet", () => {
     expect(withPassage.length).toBeGreaterThan(0);
     expect(withPassage.every((r) => typeof r.pred!.first === "string")).toBe(true);
   });
+  it("records the judge models it ran on and labels a free-model run (#205)", async () => {
+    const as = (model: string): MentionJudge => async (input, o) => ({ ...(await oracle(input, o)), model } as never);
+    const free = await evaluateSet(set.slice(0, 2), as("groq/openai/gpt-oss-20b"));
+    expect(free.models).toEqual(["groq/openai/gpt-oss-20b"]);
+    expect(free.provenance).toEqual({ models: [{ id: "groq/openai/gpt-oss-20b", free: true }], free: true, label: "free model, not comparable to Bedrock" });
+    const bedrock = await evaluateSet(set.slice(0, 2), as("bedrock/amazon.nova-lite-v1:0"));
+    expect(bedrock.provenance).toMatchObject({ free: false, label: null });
+    const down = await evaluateSet(set.slice(0, 1), async () => ({ kind: "unavailable", cause: "unreachable" }));
+    expect(down.models).toEqual([]);
+    expect(down.provenance).toEqual({ models: [], free: false, label: null });
+  });
   it("percentile picks nearest-rank values and handles empty input", () => {
     expect(percentile([5, 1, 3, 2, 4], 0.5)).toBe(3);
     expect(percentile([5, 1, 3, 2, 4], 0.95)).toBe(5);

@@ -6,6 +6,7 @@ export const SettingsReply = z.object({
   settings: z.object({
     engines: z.array(z.string()), cadence: z.enum(["daily", "weekly"]), timezone: z.string(), paused: z.boolean(),
     maxUsdRun: z.number(), maxUsdMonth: z.number(), seededBriefVersion: z.number().nullable(),
+    crawlPageCap: z.number().int().nullable().optional(), // Q5; an older agents server leaves it out
   }),
   entities: z.array(z.object({ id: z.string(), kind: z.enum(["brand", "competitor"]), name: z.string(), domains: z.array(z.string()), aliases: z.array(z.string()), entityKey: z.string(), source: Origin, enabled: z.boolean() })),
   prompts: z.array(z.object({ id: z.string(), text: z.string(), tags: z.array(z.string()), systemTags: z.array(z.string()), source: Origin, enabled: z.boolean() })),
@@ -30,6 +31,8 @@ export const RollupsReply = z.object({
 export const AnswersReply = z.object({
   answers: z.array(z.object({
     id: z.string(), promptId: z.string(), promptText: z.string(), engineId: z.string(), askedAt: z.string(), text: z.string(),
+    /** "stub-1" marks the dev stub. Optional so an older agents server still parses. */
+    modelVersion: z.string().max(80).optional(),
     // `url` is optional so an older agents server still parses; the card links it only when it is http or https (H34b).
     citations: z.array(z.object({ title: z.string(), domain: z.string(), url: z.string().optional() })),
     brandVerdict: z.enum(["positive", "neutral", "negative", "mixed", "other_meaning", "other_company", "no_info"]).nullable(),

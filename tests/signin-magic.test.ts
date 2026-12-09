@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { SignJWT } from "jose";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestSession } from "@/server/agents/request-session";
 import { getCurrentUser, unauthenticated } from "@/server/auth/current-user";
 import { handleMagic, safeNext } from "@/server/auth/magic";
@@ -178,18 +178,55 @@ describe("POST /api/auth/verify", () => {
 
 describe("the request session under magic-link sign-in", () => {
   const withCookie = async (method = "GET", origin?: string, userId = USER) => new Request("http://localhost:3000/api/studio/x", { method, headers: { cookie: `${SESSION_COOKIE}=${await signSession(userId, SECRET)}`, ...(origin ? { origin } : {}) } });
+  // The agents server answers POST /auth/session; a user in `gone` has had their project deleted (D3b).
+  const senv = { ...env, AGENTS_URL: agents.baseUrl, MASTRA_INTERNAL_TOKEN: agents.token };
+  const gone = new Set<string>();
+  const active = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => Response.json({ active: !gone.has(JSON.parse(String(init?.body)).userId) }));
+  beforeEach(() => { gone.clear(); active.mockClear(); vi.stubGlobal("fetch", active); });
+  afterEach(() => vi.unstubAllGlobals());
   it("is the signed-in founder and their project, never the dev session", async () => {
-    expect(await requestSession(await withCookie(), env)).toEqual({ userId: USER, projectId: `proj-${USER}` });
-    expect(await getCurrentUser(await withCookie(), env)).toEqual({ userId: USER, projectId: `proj-${USER}` });
-    expect(await requestSession(new Request("http://localhost:3000/api/studio/x"), env)).toBeNull();
-    expect(await requestSession(await withCookie("POST", "http://localhost:3000"), env)).not.toBeNull();
-    expect(await requestSession(await withCookie("POST", "https://evil.example"), env)).toBeNull();
-    expect(await requestSession(await withCookie("POST"), env)).toBeNull();
+    expect(await requestSession(await withCookie(), senv)).toEqual({ userId: USER, projectId: `proj-${USER}` });
+    expect(await getCurrentUser(await withCookie(), senv)).toEqual({ userId: USER, projectId: `proj-${USER}` });
+    expect(await requestSession(new Request("http://localhost:3000/api/studio/x"), senv)).toBeNull();
+    expect(await requestSession(await withCookie("POST", "http://localhost:3000"), senv)).not.toBeNull();
+    expect(await requestSession(await withCookie("POST", "https://evil.example"), senv)).toBeNull();
+    expect(await requestSession(await withCookie("POST"), senv)).toBeNull();
   });
   it("two founders get two projects", async () => {
     const other = "u_BBBBBBBBBBBBBBBBBBBBBB";
-    const a = await requestSession(await withCookie(), env), b = await requestSession(await withCookie("GET", undefined, other), env);
+    const a = await requestSession(await withCookie(), senv), b = await requestSession(await withCookie("GET", undefined, other), senv);
     expect(a?.projectId).not.toBe(b?.projectId);
+  });
+  it("stops on the next request once the founder's project is deleted, though the cookie has not expired (D3b)", async () => {
+    const cookie = await withCookie();
+    expect(await requestSession(cookie.clone(), senv)).not.toBeNull();
+    gone.add(USER);
+    expect(await requestSession(cookie.clone(), senv)).toBeNull();
+    expect(await getCurrentUser(cookie.clone(), senv)).toBeNull();
+  });
+  it("asks the agents server with the internal token and only the user id, on every request", async () => {
+    await requestSession(await withCookie(), senv); await requestSession(await withCookie(), senv);
+    expect(active).toHaveBeenCalledTimes(2);
+    const [url, init] = active.mock.calls[0]!;
+    expect(String(url)).toBe("http://agents:4111/auth/session");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${agents.token}`);
+    expect(JSON.parse(String(init?.body))).toEqual({ userId: USER });
+  });
+  it("fails closed: no agents config, an error, a refusal or an odd answer is no session", async () => {
+    const answers: Array<() => Promise<Response>> = [
+      async () => Response.json({ error: "x" }, { status: 503 }), async () => Response.json({ active: true }, { status: 403 }),
+      async () => { throw new Error("down"); }, async () => new Response("not json"), async () => Response.json({ active: "yes" }), async () => Response.json({}),
+    ];
+    for (const a of answers) { vi.stubGlobal("fetch", vi.fn(a)); expect(await requestSession(await withCookie(), senv)).toBeNull(); }
+    vi.stubGlobal("fetch", active);
+    expect(await requestSession(await withCookie(), env)).toBeNull(); // AGENTS_URL unset
+    expect(active).not.toHaveBeenCalled();
+  });
+  it("the dev session and a missing cookie never ask the agents server", async () => {
+    expect(await requestSession(new Request("http://localhost:3000/x"), { DEPLOY_ENV: "development", AGENTS_URL: agents.baseUrl, MASTRA_INTERNAL_TOKEN: agents.token })).toEqual({ userId: "dev-user", projectId: "dev-project" });
+    expect(await requestSession(new Request("http://localhost:3000/x"), senv)).toBeNull();
+    expect(active).not.toHaveBeenCalled();
   });
   it("no session is 401 once sign-in is configured, and stays 404 otherwise", async () => {
     const r = unauthenticated(env);

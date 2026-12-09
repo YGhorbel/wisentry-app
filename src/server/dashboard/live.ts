@@ -8,6 +8,7 @@ import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/das
 import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
 import { buildSeo, seoAsOf } from "@/lib/dashboard/source/seo-compute";
 import { liveGtm } from "./live-gtm";
+import { liveMonitor } from "./live-monitor";
 import { SeoReply } from "./seo-schema";
 import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply, WonLostReply } from "./visibility-schema";
 
@@ -105,7 +106,7 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
     competitors: r.data.entities.filter((e) => e.kind === "competitor" && e.enabled).map((e) => ({ id: e.id, name: e.name, domain: e.domains[0] ?? "" })),
   };
   const prompts: PromptRow[] = r.data.prompts.map((p) => ({ id: p.id, text: p.text, tags: p.tags, enabled: p.enabled, visibility: 0, mentions: 0, sentiment: 0, position: 0, series: [], byModel: { ...zeroByModel } }));
-  return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))] } };
+  return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))], crawlPageCap: r.data.settings.crawlPageCap ?? null } };
 }
 
 /**
@@ -159,7 +160,7 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       const known = new Set<string>(MODELS.map((m) => m.id));
       const answers = r.data.answers.flatMap((a) =>
         known.has(a.engineId) && (a.brandVerdict === "positive" || a.brandVerdict === "neutral" || a.brandVerdict === "negative" || a.brandVerdict === "mixed")
-          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations }]
+          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations, ...(a.modelVersion ? { modelVersion: a.modelVersion } : {}) }]
           : [],
       );
       return { status: "ok", mode: "live", isSample: false, asOf: answers[0]?.when ?? (deps.now ?? (() => new Date()))().toISOString(), data: { answers } };
@@ -193,5 +194,6 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       return { status: "ok", mode: "live", isSample: false, asOf: seoAsOf(r.data), data: buildSeo(r.data) };
     },
     ...liveGtm(deps),
+    ...liveMonitor(deps),
   };
 }

@@ -9,6 +9,7 @@ import { Input } from "@/components/shadcn/input";
 import { Progress, ProgressLabel } from "@/components/shadcn/progress";
 import { cn } from "@/lib/utils";
 import { COPY, LIST_FIELDS, MAIN_FIELDS, MORE_FIELDS } from "./copy";
+import { FirstRunStatus } from "./FirstRunStatus";
 import type { FieldStatus, PanelField, PanelState } from "./types";
 
 const ICON: Record<FieldStatus, typeof Check> = { confirmed: Check, observed: Eye, inferred: Sparkles, missing: CircleDashed };
@@ -115,6 +116,7 @@ export function BriefPanel({ panel, onEdit }: { panel: PanelState; onEdit: (fiel
         <div role="status" className="rounded-lg bg-secondary p-3 text-sm">
           <p className="font-semibold text-foreground">{COPY.doneTitle}</p>
           <p className="text-muted-foreground">{COPY.doneBody(panel.version)}</p>
+          <FirstRunStatus />
         </div>
       ) : null}
       <Progress value={panel.filled} max={panel.total} getAriaValueText={() => COPY.progress(panel.filled, panel.total)}>

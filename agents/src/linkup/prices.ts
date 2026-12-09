@@ -10,6 +10,12 @@ export const DEFAULT_PRICES: Record<LinkupOp, number> = {
   fetch_standard: 0.001, fetch_standard_js: 0.005, fetch_pro: 0.005, fetch_pro_js: 0.01,
 };
 
+/** True for an op the Linkup client prices and pays for. */
+export const isLinkupOp = (op: string): op is LinkupOp => Object.hasOwn(DEFAULT_PRICES, op);
+
+/** The estimate a pay hook quotes and spends for one paid call: tagged `linkup` for a Linkup op, so the Linkup day caps count it (#192 Q5). */
+export const linkupEstimate = (usd: number, op: string): { usd: number; vendor?: "linkup" } => (isLinkupOp(op) ? { usd, vendor: "linkup" } : { usd });
+
 /** `LINKUP_PRICE_<OP>` (upper case, e.g. LINKUP_PRICE_FETCH_PRO_JS) overrides a default when it is a finite number >= 0. */
 export function pricesFromEnv(env: Record<string, string | undefined> = process.env): Record<LinkupOp, number> {
   const out = { ...DEFAULT_PRICES };

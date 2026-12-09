@@ -5,7 +5,8 @@ import { unauthenticated } from "../auth/current-user";
 import { requestSession } from "./request-session";
 
 /**
- * Gateway for the monitor (step J). Only these shapes pass: GET /monitor/themes, GET /monitor/alerts[?status=&limit=], POST /monitor/run (a manual run).
+ * Gateway for the monitor (step J). Only these shapes pass: GET /monitor/themes, GET /monitor/alerts[?status=&limit=],
+ * GET /monitor/mentions[?limit=] (the Listener's newest posts, A6), POST /monitor/run (a manual run).
  * Like the inbox gateway it checks the (development) session, validates, rate-limits and sets identity itself.
  */
 const STATUSES = ["routed", "counted", "suppressed"] as const;
@@ -25,6 +26,10 @@ export async function handleMonitor(request: Request, segs: string[], d: Monitor
     if (limit !== null && !/^\d{1,3}$/.test(limit)) return json({ error: "Invalid request" }, 400);
     const qs = [status ? `status=${status}` : "", limit ? `limit=${limit}` : ""].filter(Boolean).join("&");
     path = `/monitor/alerts${qs ? `?${qs}` : ""}`; method = "GET";
+  } else if (segs.length === 1 && segs[0] === "mentions" && request.method === "GET") {
+    const limit = new URL(request.url).searchParams.get("limit");
+    if (limit !== null && !/^\d{1,3}$/.test(limit)) return json({ error: "Invalid request" }, 400);
+    path = `/monitor/mentions${limit ? `?limit=${limit}` : ""}`; method = "GET";
   } else if (segs.length === 1 && segs[0] === "run" && request.method === "POST") { path = "/monitor/run"; method = "POST"; }
   else return json({ error: "Not found" }, 404);
   if (!d.config) return json({ error: "Agents server is not configured" }, 503);

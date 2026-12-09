@@ -1,11 +1,22 @@
 import { registerApiRoute } from "@mastra/core/server";
 import { logFailure } from "../brief/log";
 import { hasValidToken, resolveTrustedIdentity, resolveTrustedUser } from "../auth";
+import { SIGNIN_USER_ID } from "../signin/store";
 import type { ProjectStore } from "./store";
 
 /** The privacy terms version a founder must accept before a run starts. The text itself is a placeholder until the founder writes it. */
 export const CONSENT_VERSION = "2026-11-16";
 export const CONSENT_TEXT = "[PLACEHOLDER: privacy terms]";
+
+/**
+ * The project's owner accepted the current terms (and has not withdrawn): the same store read as the START_ROUTES gate below, keyed by the
+ * owner, whom the gate has already matched to the caller. Read-only. A consent for an older version reads as missing. The first run uses it
+ * for the kick, the class confirm and its status read.
+ */
+export const ownerConsented = (store: Pick<ProjectStore, "owner" | "hasConsent">) => async (projectId: string): Promise<boolean> => {
+  const owner = await store.owner(projectId);
+  return !!owner && store.hasConsent(owner, "privacy", CONSENT_VERSION);
+};
 
 /** Routes that start work and so need consent. Everything else (reads, consent, data requests) works without it. */
 export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
@@ -21,6 +32,8 @@ export const START_ROUTES: Array<{ method: string; path: RegExp }> = [
   { method: "POST", path: /^\/seo\/prompt-candidates$/ }, // writes disabled candidate prompts for the project, under a lease
   { method: "POST", path: /^\/seo\/crawl$/ }, // a lease and live requests to the project's own site
   { method: "PUT", path: /^\/projects\/site$/ }, // writes the site settings; a property is checked against Google
+  { method: "POST", path: /^\/projects\/class$/ }, // C4: opens a class change approval
+  { method: "POST", path: /^\/projects\/first-run\/class$/ }, // A3 x C4: sets the class (or, on {retry: true}, keeps it) and starts the first run
   { method: "POST", path: /^\/inbox\/[^/]+\/decide$/ }, // approving resumes a paid run
 ];
 
@@ -66,7 +79,8 @@ export function createAccessMiddleware(deps: AccessDeps) {
     const id = resolveTrustedIdentity(auth, c.req.header("x-wisentry-user"), c.req.header("x-wisentry-project"), deps.internalToken);
     if (!id) return next();
     let owner = await deps.store.owner(id.projectId);
-    if (!owner && deps.autoCreate) owner = await deps.store.claim(id.projectId, id.userId);
+    // A magic-link user's project is made only by sign-in (/auth/redeem): an old session of a deleted founder must not bring it back (D3b).
+    if (!owner && deps.autoCreate && !SIGNIN_USER_ID.test(id.userId)) owner = await deps.store.claim(id.projectId, id.userId);
     if (owner !== id.userId) return c.json({ error: "Not found" }, 404);
     if (START_ROUTES.some((r) => r.method === c.req.method && r.path.test(path)) && !(await deps.store.hasConsent(id.userId, "privacy", CONSENT_VERSION))) return c.json({ error: "consent_required", version: CONSENT_VERSION }, 403);
     return next();
@@ -83,7 +97,8 @@ export function createProjectRoutes(deps: Pick<AccessDeps, "store" | "internalTo
     if (!user) return c.json({ error: "Forbidden" }, 403);
     const projectId = `proj-${user}`;
     if (projectId.length > 64) return c.json({ error: "Invalid request" }, 400); // a project id must fit the identity header rule
-    const owner = await deps.store.claim(projectId, user);
+    // Sign-in (/auth/redeem) makes a magic-link user's project; here it is only found, so a deleted founder cannot bring it back (D3b).
+    const owner = SIGNIN_USER_ID.test(user) ? await deps.store.owner(projectId) : await deps.store.claim(projectId, user);
     return owner === user ? c.json({ projectId }) : c.json({ error: "Not found" }, 404);
   } })];
 }

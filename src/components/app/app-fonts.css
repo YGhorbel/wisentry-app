@@ -1,0 +1,14 @@
+/* App routes use Geist and Geist Mono (docs/design-brief.md). Only the app layouts load this file and set the class,
+   so the landing and content pages keep Space Grotesk, Inter and JetBrains Mono. Remapping the tokens here moves every
+   `font-sans`, `font-mono`, `font-display` and heading rule inside the scope with no component changes. */
+.app-fonts {
+  --font-sans: var(--font-app-sans), system-ui, sans-serif;
+  --font-display: var(--font-app-sans), system-ui, sans-serif;
+  --font-mono: var(--font-app-mono), ui-monospace, monospace;
+  font-family: var(--font-sans);
+}
+
+/* The wrapper adds no box, so the shells lay out exactly as before. */
+.app-font-scope {
+  display: contents;
+}

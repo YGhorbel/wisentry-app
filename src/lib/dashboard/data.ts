@@ -23,6 +23,15 @@ export const MODELS = [
   { id: "google-ai-overview", label: "AI Overviews", terms: "blocked" },
 ] as const;
 
+/**
+ * Answer engines the agents server knows but the dashboard never shows: internal_test_only test engines. `gemini-ungrounded` has no web
+ * search and returns no citations, so it is not a model filter and never feeds won-lost.
+ */
+export const TEST_ENGINES = [{ id: "gemini-ungrounded", label: "Gemini (test engine, no web search)" }] as const;
+
+/** Every engine id the agents server accepts (agents/src/visibility/engines.ts; tests/dashboard-engines.test.ts fails on drift). */
+export const ENGINE_IDS: readonly string[] = [...MODELS, ...TEST_ENGINES].map((e) => e.id);
+
 export type ModelId = (typeof MODELS)[number]["id"];
 export type ModelFilter = "all" | ModelId;
 export type RangeDays = 7 | 30 | 90;

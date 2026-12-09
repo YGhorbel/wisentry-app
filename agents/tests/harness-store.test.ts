@@ -33,6 +33,14 @@ function contract(name: string, make: () => RunStore & RunSweepStore & RunStepsP
       expect(await s.start(r)).toEqual({ created: true });
       expect(await s.get(p, r.runId)).toEqual({ ...r, status: "running", attempt: 1, counts: {} });
     });
+    it("C3: start keeps the class pack ref and reads it back; a row without one has none", async () => {
+      const s = make(), p = fresh(), r = start(p, { packRef: "b2b@1" }), bare = start(p);
+      await s.start(r); await s.start(bare);
+      expect(await s.get(p, r.runId)).toEqual({ ...r, status: "running", attempt: 1, counts: {} });
+      expect((await s.get(p, bare.runId))?.packRef).toBeUndefined();
+      await expect(s.start(start(p, { packRef: "B2B idea text" }))).rejects.toThrow();
+      await expect(s.start(start(p, { packRef: "b2x@1" }))).rejects.toThrow();
+    });
     it("a second start of the same run id changes nothing and says so", async () => {
       const s = make(), p = fresh(), r = start(p);
       await s.start(r);

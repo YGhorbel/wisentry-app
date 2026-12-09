@@ -21,7 +21,13 @@ export type InboxItem = {
   createdAt: string;
   expiresAt: string;
   decidedAt?: string;
+  /** Who answered (#177 item 4), never a raw user id: the person reading, someone else on the project, or Wisentry itself (expired, replaced). */
+  decidedBy?: InboxDecidedBy;
+  /** Open quotes only, the gate where approving starts paid work. Null means not known and is never shown as $0. */
+  cost?: InboxCost;
 };
+export type InboxDecidedBy = "you" | "someone_else" | "wisentry";
+export type InboxCost = { estimateUsd: number | null; dayLeftUsd: number | null };
 export type InboxList = { items: InboxItem[] };
 export type InboxDecision = { status: "approved" | "declined" };
 
@@ -34,6 +40,6 @@ const WAIT_LABEL: Partial<Record<InboxGate, string>> = { day_cap: "Wait until to
 export const inboxActionLabel = (gate: InboxGate, action: InboxAction): string => (action === "wait" ? WAIT_LABEL[gate] : undefined) ?? INBOX_ACTION_LABEL[action];
 
 /** Readable names for the detail keys the three producers write. An unknown key is shown as it is. */
-export const INBOX_DETAIL_LABEL: Record<string, string> = { calls: "Model calls", usd: "Estimated cost", mode: "Mode", rule: "Rule", before: "Before", after: "After", reason: "Reason", raiseUsd: "Amount to add" };
+export const INBOX_DETAIL_LABEL: Record<string, string> = { calls: "Model calls", usd: "Estimated cost", costUsd: "Estimated cost", mode: "Mode", rule: "Rule", before: "Before", after: "After", reason: "Reason", raiseUsd: "Amount to add" };
 /** Detail keys whose number is dollars. */
-export const INBOX_DETAIL_MONEY: readonly string[] = ["usd", "raiseUsd"];
+export const INBOX_DETAIL_MONEY: readonly string[] = ["usd", "costUsd", "raiseUsd"];

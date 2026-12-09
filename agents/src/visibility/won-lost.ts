@@ -24,14 +24,15 @@ export type WonLostTotals = { questions: number; won: number; lost: number; none
 export type WonLost = { rows: WonLostRow[]; totals: WonLostTotals };
 
 /**
- * Gemini is blocked by the pre-launch provider terms. engines.ts still lists it as needs_review (another branch changes that file),
- * so it is excluded here as well; blocked and unknown engines are excluded through engines.ts. gemini-ungrounded is a filler test engine with
- * no web search (PR #230 QA): its answers say nothing about what changed this week, so it is excluded too.
+ * Gemini is blocked by the pre-launch provider terms; it is named here as well, so it stays out even if engines.ts relaxes its terms.
+ * Blocked and unknown engines are excluded through engines.ts, and so is any engine without web search (`webSearch: false`, today the
+ * internal_test_only `gemini-ungrounded` test engine): it returns no citations, so it never feeds won-lost (PR #230 open item). It is named
+ * here too, so it stays out even if its webSearch flag is dropped.
  */
 const EXCLUDED_ENGINES = new Set(["gemini", "gemini-ungrounded"]);
 export const isWonLostEngine = (id: string): boolean => {
   const e = findEngine(id);
-  return !!e && e.terms !== "blocked" && !EXCLUDED_ENGINES.has(id);
+  return !!e && e.terms !== "blocked" && e.webSearch !== false && !EXCLUDED_ENGINES.has(id);
 };
 
 const SNIPPET_MAX = 280;

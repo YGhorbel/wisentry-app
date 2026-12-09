@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONSENT_VERSION, START_ROUTES, createAccessMiddleware, createConsentRoutes } from "../src/projects/access";
+import { CONSENT_VERSION, START_ROUTES, createAccessMiddleware, createConsentRoutes, ownerConsented } from "../src/projects/access";
 import { memoryProjectStore } from "../src/projects/store";
 
 const token = "t".repeat(32);
@@ -41,6 +41,14 @@ describe("project ownership", () => {
     const { mw, store } = mk({ autoCreate: false });
     expect(await call(mw, "GET", "/reports/rpt_x", "alice", "proj-a")).toMatchObject({ reached: false, status: 404 });
     expect(await store.owner("proj-a")).toBeUndefined();
+  });
+  it("never creates a project for a magic-link user id: only /auth/redeem does, so a deleted founder's old session finds nothing (D3b)", async () => {
+    const { mw, store } = mk();
+    const U = "u_AAAAAAAAAAAAAAAAAAAAAA";
+    expect(await call(mw, "GET", "/onboarding/state", U, `proj-${U}`)).toMatchObject({ reached: false, status: 404 });
+    expect(await store.owner(`proj-${U}`)).toBeUndefined();
+    await store.claim(`proj-${U}`, U); // what redeem does
+    expect((await call(mw, "GET", "/onboarding/state", U, `proj-${U}`)).reached).toBe(true);
   });
   it("a request without the internal token is left to the route's own 403", async () => {
     const { mw } = mk();
@@ -149,6 +157,13 @@ describe("POST /projects/ensure (sign-up creates the founder's project)", () => 
     expect((await call(store, SUB, "Bearer wrong")).status).toBe(403);
     expect((await call(store, "u".repeat(62))).status).toBe(400); // proj- plus the id would not fit the 64-character identity rule
   });
+  it("does not create a project for a magic-link user id (sign-in redeem does), so a deleted founder cannot bring theirs back (D3b)", async () => {
+    const store = memoryProjectStore(), U = "u_AAAAAAAAAAAAAAAAAAAAAA";
+    expect(await call(store, U)).toMatchObject({ status: 404 });
+    expect(await store.owner(`proj-${U}`)).toBeUndefined();
+    await store.claim(`proj-${U}`, U);
+    expect(await call(store, U)).toEqual({ status: 200, body: { projectId: `proj-${U}` } });
+  });
   it("the middleware lets it through without consent or a project header, and production owns only what sign-up created", async () => {
     const { store } = mk({ autoCreate: false });
     expect((await call(store, SUB)).status).toBe(200);
@@ -163,5 +178,30 @@ describe("POST /projects/ensure (sign-up creates the founder's project)", () => 
     let reads = false;
     await r({ req: { url: "http://agents/reports/rpt_x", method: "GET", header: (n) => h2.get(n) ?? undefined }, json: (b, s = 200) => Response.json(b, { status: s }) }, async () => { reads = true; });
     expect(reads).toBe(true);
+  });
+});
+
+// The consent check the first run uses (kick, class confirm and the status read): the same store read as the START_ROUTES gate, for the project's owner.
+describe("ownerConsented", () => {
+  const P = "proj-u1";
+  it("is true only when the owner accepted the current version and has not withdrawn", async () => {
+    const store = memoryProjectStore();
+    const consented = ownerConsented(store);
+    expect(await consented(P)).toBe(false); // no owner
+    await store.claim(P, "u1");
+    expect(await consented(P)).toBe(false); // no consent
+    await store.grantConsent("u1", "privacy", "2020-01-01", new Date());
+    expect(await consented(P)).toBe(false); // an older version reads as missing
+    await store.grantConsent("u1", "privacy", CONSENT_VERSION, new Date());
+    expect(await consented(P)).toBe(true);
+    await store.withdrawConsent("u1", "privacy", new Date());
+    expect(await consented(P)).toBe(false);
+  });
+
+  it("another user's consent does not count for the project", async () => {
+    const store = memoryProjectStore();
+    await store.claim(P, "u1");
+    await store.grantConsent("u2", "privacy", CONSENT_VERSION, new Date());
+    expect(await ownerConsented(store)(P)).toBe(false);
   });
 });

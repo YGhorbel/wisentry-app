@@ -14,7 +14,8 @@ import { ChipRow } from "./ChipRow";
 import { Composer } from "./Composer";
 import { COPY } from "./copy";
 import { SiteProgress } from "./SiteProgress";
-import { parseChips, parseHistory, parsePanel, parseSteps, type Chip, type PanelState, type SiteStep } from "./types";
+import { ConsentStep } from "./ConsentStep";
+import { consentRequired, parseChips, parseHistory, parsePanel, parseSteps, type Chip, type PanelState, type SiteStep } from "./types";
 
 const EMPTY: PanelState = { fields: [], filled: 0, total: 6, essentialsDone: false, version: 0, finalized: false };
 const URL_LIKE = /\bhttps?:\/\/\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?/i;
@@ -27,6 +28,8 @@ export function OnboardingShell() {
   const [chips, setChips] = useState<Chip[]>([]);
   const [steps, setSteps] = useState<SiteStep[]>([]);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // No model answered the last turn (data-guide-busy): the thread says so and a retry is offered. Cleared by the next send.
+  const [aiBusy, setAiBusy] = useState(false);
   const lastSent = useRef<Sent | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const urlTracked = useRef(false);
@@ -43,6 +46,7 @@ export function OnboardingShell() {
       else if (part.type === "data-chips") setChips(parseChips(part.data));
       else if (part.type === "data-site-progress") setSteps(parseSteps(part.data));
       else if (part.type === "data-onboarding-done") track("first_report_started");
+      else if (part.type === "data-guide-busy") setAiBusy(true);
     },
     onFinish: () => setSteps([]),
     onError: () => setSteps([]),
@@ -69,6 +73,7 @@ export function OnboardingShell() {
   const send = useCallback((s: Sent) => {
     lastSent.current = s;
     setChips([]);
+    setAiBusy(false);
     void sendMessage({ text: s.text }, { body: s.body });
   }, [sendMessage]);
 
@@ -108,6 +113,8 @@ export function OnboardingShell() {
     setMessages((cur) => { const i = cur.map((m) => m.role).lastIndexOf("user"); return i >= 0 ? cur.slice(0, i) : cur; });
     send(lastSent.current);
   };
+  // A new founder's first turn is refused until they accept the terms: show the consent step instead of the generic error, then resend that turn.
+  const consentVersion = consentRequired(error);
   const panelNode = <BriefPanel panel={panel} onEdit={onEdit} />;
 
   return (
@@ -133,10 +140,15 @@ export function OnboardingShell() {
         </header>
         <ChatThread messages={bubbles} busy={busy} />
         <SiteProgress steps={steps} />
-        {error ? (
+        {consentVersion !== null ? <ConsentStep version={consentVersion} onAccepted={retry} /> : error ? (
           <div role="alert" className="flex items-center gap-3 text-sm text-danger">
             <span>{COPY.error}</span>
             <Button type="button" variant="outline" size="sm" onClick={retry}>{COPY.retry}</Button>
+          </div>
+        ) : aiBusy ? (
+          <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+            <span>{COPY.aiBusy}</span>
+            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>{COPY.retry}</Button>
           </div>
         ) : null}
         <ChipRow chips={chips} disabled={busy} onPick={onChip} />

@@ -20,10 +20,14 @@ export const TurnBody = z.union([
   z.object({ continue: z.literal(true) }).strict(),
   z.object({ edit: z.object({ field: Field, value: z.union([text, list]) }).strict() }).strict(),
   z.object({ action: z.enum(["confirm_site", "reject_site", "skip"]) }).strict(),
+  // C4: the founder confirms the project's business class from the Guide's chips. The agents server stores it; the model never sets it.
+  z.object({ action: z.literal("confirm_class"), class: z.enum(["b2c", "b2b", "b2b2c"]) }).strict(),
 ]);
 export const EditBody = z.object({ edit: z.object({ field: Field, value: z.union([text, list]) }).strict() }).strict();
 
 const MAX_BODY_BYTES = 8 * 1024;
+/** The agents server's refusal when the founder has not accepted the terms. A fixed code and a version, no user text, so it can be passed on. */
+const ConsentRequired = z.object({ error: z.literal("consent_required"), version: z.string().regex(/^[\w.-]{1,40}$/).optional().catch(undefined) });
 const json = (body: unknown, status: number) => Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
 export type OnboardingGatewayDeps = {
@@ -69,6 +73,11 @@ async function forward(path: string, method: "GET" | "POST", request: Request, d
   try {
     const res = await (d.fetchFn ?? fetch)(`${d.config.baseUrl}${path}`, { method, headers: upstreamHeaders(d.config, session, body !== undefined), body: body === undefined ? undefined : JSON.stringify(body), signal: ctrl.signal });
     if (res.status === 409) return json({ error: "A turn is already running" }, 409);
+    if (res.status === 403) {
+      clearTimeout(timer);
+      const c = ConsentRequired.safeParse(await res.json().catch(() => null));
+      if (c.success) return json({ error: "consent_required", ...(c.data.version ? { version: c.data.version } : {}) }, 403);
+    }
     if (!res.ok || !res.body) { console.error("onboarding gateway: upstream", res.status); return json({ error: "The Guide could not answer. Try again." }, 502); }
     // Stream the body through unchanged. Only content-type and the AI SDK stream marker are passed along.
     const headers = new Headers({ "cache-control": "no-store", "x-accel-buffering": "no" });

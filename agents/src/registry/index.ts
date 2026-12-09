@@ -10,9 +10,13 @@ import { listPlugins, PLUGIN_IDS, type PluginId } from "../studio/lists";
 import { findEngine } from "../visibility/engines";
 import { buildTargets, type AnswerTarget } from "../visibility/targets";
 import { RegistryEntrySchema, runTypesFor, safeEnabled, type Env, type RegistryEntry, type RegistryTerms, type Risk } from "./schema";
+import { assertClassPacks, peopleDataRefusal } from "./classes/assert";
+import { packList } from "./classes";
+import type { ClassPack } from "./classes/schema";
 import { visualiseToolEntry, widgetEntries, widgetRefusal } from "./widgets";
 
 export { RegistryEntrySchema, safeEnabled, type RegistryEntry } from "./schema";
+export { BACKFILL_CLASS, CLASS_PACKS, classOrNull, entriesFor, packList } from "./classes";
 
 /**
  * H6 (ADR D2): the registry is built from what exists, not typed twice. Live facts (terms, price, configured or not) come from the feed
@@ -58,7 +62,7 @@ function plugins(readFile: (path: string) => string): RegistryEntry[] {
   const rows = listPlugins({}, readFile);
   return PLUGIN_IDS.map((id) => {
     const row = rows.find((r) => r.id === id)!;
-    return entry({ id, kind: "plugin", name: row.name, description: row.description, ...PLUGIN_META[id], ...(PLUGIN_TERMS[id] ?? UNCHECKED),
+    return entry({ id, kind: "plugin", name: row.name, description: row.description, ...PLUGIN_META[id], ...(PLUGIN_TERMS[id] ?? UNCHECKED), classes: "all",
       enabled: (env) => listPlugins(env, readFile).find((r) => r.id === id)?.status === "configured" });
   });
 }
@@ -66,17 +70,18 @@ function plugins(readFile: (path: string) => string): RegistryEntry[] {
 // ---- Listener sources (listener/sources) and feeds (feeds/manifest.ts) ----
 function sources(feeds: FeedEntry[]): RegistryEntry[] {
   const replay = entry({ id: "replay", kind: "source", name: "Replay of recorded runs", description: "Reads posts saved by earlier internal runs from local files.",
-    risk: ["read_untrusted_text"], terms: "internal_test_only", envNames: ["LISTENER_REPLAY_DIR"], hosts: [],
+    risk: ["read_untrusted_text"], terms: "internal_test_only", envNames: ["LISTENER_REPLAY_DIR"], hosts: [], classes: "all",
     enabled: (env) => !!env.LISTENER_REPLAY_DIR?.trim() && !!g1RunsDir(env) });
   const linkup = LINKUP_TYPES.map((type) => entry({ id: `linkup:${type}`, kind: "source", name: `Linkup ${type} search`,
     description: `Linkup search and fetch over the ${type} domains of the committed allow-list.`,
     risk: ["read_public", "read_untrusted_text", "paid_call"], terms: "internal_test_only", envNames: ["LINKUP_API_KEY", "LISTENER_SOURCES", "LISTENER_DOMAINS_FILE"],
-    hosts: LINKUP_HOSTS, price: LINKUP_PRICE, freshness: "14d window", note: "per-site terms and rule R5 stay open for every allow-list entry",
+    hosts: LINKUP_HOSTS, price: LINKUP_PRICE, freshness: "14d window", classes: "all", note: "per-site terms and rule R5 stay open for every allow-list entry",
     enabled: (env) => linkupWanted(env) && !!linkupKeyFromEnv(env) }));
   const termsOf = { cleared: "ok", pending: "needs_review", blocked: "blocked" } as const;
   const feedEntries = feeds.map((f) => entry({ id: `feed:${f.id}`, kind: "source", name: f.id, description: f.note?.slice(0, 1000) || "RSS or Atom feed.",
     risk: ["read_public", "read_untrusted_text"], terms: termsOf[f.termsStatus], ...(f.termsCheckedOn ? { termsCheckedOn: f.termsCheckedOn } : {}),
-    envNames: [], hosts: [new URL(f.url).hostname.toLowerCase().replace(/^www\./, "")], enabled: () => feedRefusal(f) === undefined }));
+    // "all": a feed still reaches a class only through that pack's allow list.
+    envNames: [], hosts: [new URL(f.url).hostname.toLowerCase().replace(/^www\./, "")], classes: "all", enabled: () => feedRefusal(f) === undefined }));
   return [replay, ...linkup, ...feedEntries];
 }
 
@@ -110,7 +115,7 @@ function engines(): RegistryEntry[] {
     const label = findEngine(t.engineId)?.label ?? t.engineId;
     return [entry({ id: t.id, kind: "answer_engine", name: name ?? `${label} (${t.surface === "api" ? "official API" : "scraped"})`,
       description: description ?? `Asks ${label} the project's prompts and reads the answer and its citations.`, terms: t.terms, ...meta,
-      price: t.price, freshness: t.cadence, runTypes: [...runsOf(t, meta.risk)], enabled: isOn(t.id) })];
+      price: t.price, freshness: t.cadence, classes: "all", runTypes: [...runsOf(t, meta.risk)], enabled: isOn(t.id) })];
   });
 }
 
@@ -124,7 +129,7 @@ function agentTools(): RegistryEntry[] {
   // Built only to read each tool's id and description: the tools are never executed here, so the stores are not needed.
   const tools = createInsightTools({} as InsightReadDeps);
   return (Object.keys(TOOL_META) as (keyof InsightTools)[]).map((k) => entry({ id: tools[k].id, kind: "agent_tool", name: tools[k].id,
-    description: tools[k].description.slice(0, 1000), terms: "ok", termsCheckedOn: "2026-11-18", envNames: [], hosts: [], ...TOOL_META[k],
+    description: tools[k].description.slice(0, 1000), terms: "ok", termsCheckedOn: "2026-11-18", envNames: [], hosts: [], classes: "all", ...TOOL_META[k],
     note: "reads this project's own store; no outside service (checked when H6 was built)", enabled: () => true }));
 }
 
@@ -140,9 +145,10 @@ export function buildRegistry(opts: Opts = {}): RegistryEntry[] {
 /**
  * Refuses the list at boot, as `assertBedrockOnly` does: a bad entry is a deploy mistake. Throws on the first problem, naming the entry id
  * only (never an env value). Refused: a shape error, a repeated id, write_external or code_exec, a banned host, ok terms without the date
- * of the check, an MCP server that is switched on, and a widget the mirror does not hold (a showable one first, H26).
+ * of the check, an MCP server that is switched on, a widget the mirror does not hold (a showable one first, H26), and any entry with
+ * read_people_data while brick 11 is blocked. Then the class packs (C1 of ADR #179, `classes/assert.ts`); pass `[]` to check entries only.
  */
-export function assertRegistry(entries: RegistryEntry[], env: Env = process.env): RegistryEntry[] {
+export function assertRegistry(entries: RegistryEntry[], env: Env = process.env, packs: ClassPack[] = packList()): RegistryEntry[] {
   const seen = new Set<string>();
   for (const e of entries) {
     const parsed = RegistryEntrySchema.safeParse(e);
@@ -155,7 +161,10 @@ export function assertRegistry(entries: RegistryEntry[], env: Env = process.env)
     if (e.kind === "mcp_server" && safeEnabled(e.enabled)(env)) throw new Error(`registry entry "${e.id}" is an mcp_server switched on: MCP servers are listed for review only`);
     const widget = widgetRefusal(e);
     if (widget) throw new Error(widget);
+    const people = peopleDataRefusal(e);
+    if (people) throw new Error(people);
   }
+  assertClassPacks(entries, packs);
   return entries;
 }
 
