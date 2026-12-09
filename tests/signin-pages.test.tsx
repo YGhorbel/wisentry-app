@@ -13,8 +13,8 @@ const TOKEN = "A".repeat(43);
 afterEach(() => { cleanup(); query = new URLSearchParams(); window.history.replaceState(null, "", "/"); });
 
 describe("sign-in pages (D3)", () => {
-  it("are noindex and send no referrer, with one h1 each", () => {
-    for (const m of [signinMeta, verifyMeta]) { expect(m.robots).toEqual({ index: false, follow: false }); expect(m.referrer).toBe("no-referrer"); }
+  it("are noindex and send a referrer to our own site only (so the forms keep their Origin, A9), with one h1 each", () => {
+    for (const m of [signinMeta, verifyMeta]) { expect(m.robots).toEqual({ index: false, follow: false }); expect(m.referrer).toBe("same-origin"); }
     const { unmount } = render(<SigninPage />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     unmount();
