@@ -1,4 +1,4 @@
-// A3 re-run: a failed first run (or one that went stale) stops polling and offers the same retry button as class_set,
+// A3 re-run: a failed first run (or one that went stale) stops polling and offers a "Run it again" button (label approved in #205),
 // which posts {retry: true}. Fakes only: fetch is a stub, no network.
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +32,7 @@ describe("FirstRunStatus: a failed or stale run can be started again", () => {
     expect(screen.getByText(COPY.firstRun.failed)).toBeTruthy();
     expect(screen.getByText(COPY.firstRun.codes.crawl_error)).toBeTruthy();
     expect(screen.getByRole("link", { name: COPY.firstRun.board }).getAttribute("href")).toBe("/dashboard");
-    expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.runAgain })).toBeTruthy();
     await tick();
     await tick();
     expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -42,31 +42,31 @@ describe("FirstRunStatus: a failed or stale run can be started again", () => {
     render(<FirstRunStatus fetchFn={routes([stale], () => Response.json({})) as unknown as typeof fetch} />);
     await flush();
     expect(screen.getByText(COPY.firstRun.failed)).toBeTruthy();
-    expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+    expect(screen.getByRole("button", { name: COPY.firstRun.runAgain })).toBeTruthy();
   });
 
   it("the retry posts {retry: true} with no class, shows the started run, polls again until done, and the button goes", async () => {
     const fetchFn = routes([failed, started, done], () => Response.json({ outcome: "started", view: started }));
     render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
     await flush();
-    await press(COPY.firstRun.retryRun);
+    await press(COPY.firstRun.runAgain);
     const [post] = posts(fetchFn);
     expect(JSON.parse(String(post![1]!.body))).toEqual({ retry: true });
     expect(screen.getByText(COPY.firstRun.running)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.runAgain })).toBeNull();
     await tick();
     await tick();
     expect(screen.getByText(COPY.firstRun.done)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.runAgain })).toBeNull();
   });
 
   it("a retry answered already with a run still failed keeps the button, shows the retry line and does not poll", async () => {
     const fetchFn = routes([failed], () => Response.json({ outcome: "already", view: failed }));
     render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
     await flush();
-    await press(COPY.firstRun.retryRun);
+    await press(COPY.firstRun.runAgain);
     expect(screen.getByText(COPY.firstRun.classRetry)).toBeTruthy();
-    expect((screen.getByRole("button", { name: COPY.firstRun.retryRun }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole("button", { name: COPY.firstRun.runAgain }) as HTMLButtonElement).disabled).toBe(false);
     const n = gets(fetchFn).length;
     await tick();
     expect(gets(fetchFn).length).toBe(n);
@@ -80,10 +80,10 @@ describe("FirstRunStatus: a failed or stale run can be started again", () => {
     ] as const) {
       const { container, unmount } = render(<FirstRunStatus fetchFn={routes([failed], post) as unknown as typeof fetch} />);
       await flush();
-      await press(COPY.firstRun.retryRun);
+      await press(COPY.firstRun.runAgain);
       expect(screen.getByText(line)).toBeTruthy();
       expect(container.querySelector("img")).toBeNull();
-      expect(screen.getByRole("button", { name: COPY.firstRun.retryRun })).toBeTruthy();
+      expect(screen.getByRole("button", { name: COPY.firstRun.runAgain })).toBeTruthy();
       unmount();
     }
   });
@@ -91,9 +91,9 @@ describe("FirstRunStatus: a failed or stale run can be started again", () => {
   it("a retry refused for consent switches to the way to the terms", async () => {
     render(<FirstRunStatus fetchFn={routes([failed], () => Response.json({ error: "not_allowed" }, { status: 409 })) as unknown as typeof fetch} />);
     await flush();
-    await press(COPY.firstRun.retryRun);
+    await press(COPY.firstRun.runAgain);
     expect(screen.getByText(COPY.firstRun.consentRequired)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.runAgain })).toBeNull();
   });
 
   it("the button is disabled while the retry is saving, so one press sends one POST", async () => {
@@ -101,17 +101,51 @@ describe("FirstRunStatus: a failed or stale run can be started again", () => {
     const fetchFn = routes([failed], () => new Promise<Response>((r) => { release = r; }));
     render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
     await flush();
-    await press(COPY.firstRun.retryRun);
-    expect((screen.getByRole("button", { name: COPY.firstRun.retryRun }) as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => { screen.getByRole("button", { name: COPY.firstRun.retryRun }).click(); });
+    await press(COPY.firstRun.runAgain);
+    expect((screen.getByRole("button", { name: COPY.firstRun.runAgain }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { screen.getByRole("button", { name: COPY.firstRun.runAgain }).click(); });
     expect(posts(fetchFn).length).toBe(1);
     await act(async () => { release(Response.json({ outcome: "already", view: failed })); });
     await flush();
   });
 
+  it("the failed-run button says the approved label, Run it again (#205); class_set keeps its own start label", () => {
+    expect(COPY.firstRun.runAgain).toBe("Run it again");
+    expect(COPY.firstRun.retryRun).toBe("Start my first run");
+  });
+
+  it("a failed run shows Run it again, not the class_set start label", async () => {
+    render(<FirstRunStatus fetchFn={routes([failed], () => Response.json({})) as unknown as typeof fetch} />);
+    await flush();
+    expect(screen.getByRole("button", { name: "Run it again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+  });
+
+  it("no enabled Run it again while the new run is in progress; it comes back, enabled, once that run fails", async () => {
+    let release: (r: Response) => void = () => {};
+    const fetchFn = routes([failed, started, failed], () => new Promise<Response>((r) => { release = r; }));
+    render(<FirstRunStatus fetchFn={fetchFn as unknown as typeof fetch} />);
+    await flush();
+    await press(COPY.firstRun.runAgain);
+    const button = screen.getByRole("button", { name: COPY.firstRun.runAgain }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    await act(async () => { release(Response.json({ outcome: "started", view: started })); });
+    await flush();
+    expect(screen.getByText(COPY.firstRun.running)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.runAgain })).toBeNull();
+    await tick();
+    await tick();
+    expect(screen.getByText(COPY.firstRun.failed)).toBeTruthy();
+    const again = screen.getByRole("button", { name: COPY.firstRun.runAgain }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
+    expect(again.getAttribute("aria-busy")).toBeNull();
+    expect(posts(fetchFn).length).toBe(1);
+  });
+
   it("a done run shows no retry button", async () => {
     render(<FirstRunStatus fetchFn={routes([done], () => Response.json({})) as unknown as typeof fetch} />);
     await flush();
-    expect(screen.queryByRole("button", { name: COPY.firstRun.retryRun })).toBeNull();
+    expect(screen.queryByRole("button", { name: COPY.firstRun.runAgain })).toBeNull();
   });
 });
