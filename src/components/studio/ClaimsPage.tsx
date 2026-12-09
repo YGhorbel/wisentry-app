@@ -1,29 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Badge } from "@/components/shadcn/badge";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/shadcn/button";
 import { Skeleton } from "@/components/shadcn/skeleton";
+import { aiClaimLabels } from "@/lib/studio/claim-labels";
 import { ClaimsCheckSchema, SAMPLE_CLAIMS, claimLabel, engineName, factOriginLabel, viaLabel, type ClaimRow, type ClaimsCheck } from "@/lib/studio/claims";
+import { ClaimLabelLegend, EvidenceTypeLabel, VerdictLabel } from "./ClaimLabel";
 import { SampleBadge } from "./SampleBadge";
 
 const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
 const note = "text-sm text-[#4a5878]";
 const link = "break-words text-[#0a4fc4] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]";
 const REL = "noopener noreferrer nofollow";
-const BADGE: Record<ClaimRow["label"], string> = {
-  supported: "border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]",
-  contradicted: "border-[#b42318] bg-white text-[#b42318]",
-  unverified: "border-[#d9e6fa] bg-white text-[#4a5878]",
-};
-
+/** P5 (#182): an AI-claim row carries both labels, Observed (a quote from a stored answer) and the check's verdict; the reason stays in words. */
 function Claim({ row }: { row: ClaimRow }) {
+  const labels = aiClaimLabels(row);
   return (
     <li className={card}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 break-words font-medium text-[#07122b]">{row.claim}</p>
-        <Badge variant="outline" className={BADGE[row.label]}>{claimLabel(row)}</Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <EvidenceTypeLabel type={labels.evidence} />
+          <VerdictLabel verdict={labels.verdict} />
+        </div>
       </div>
+      <p className={note}>{claimLabel(row)}</p>
       <p className={note}>
         {engineName(row.engineId)} {viaLabel(row.surface)}
         {" · "}
@@ -79,7 +80,12 @@ function Claims({ data }: { data: ClaimsCheck }) {
       <Summary data={data} />
       {data.checked ? null : <p className={note}>No checker is connected yet, so claims are listed with the closest facts for you to compare.</p>}
       <ul className="m-0 flex list-none flex-col gap-3 p-0">
-        {data.claims.map((row, i) => <Claim key={i} row={row} />)}
+        {data.claims.map((row, i) => (
+          <Fragment key={i}>
+            <Claim row={row} />
+            {i === 0 ? <li className="-mt-1 px-1"><ClaimLabelLegend verdicts /></li> : null}
+          </Fragment>
+        ))}
       </ul>
     </>
   );

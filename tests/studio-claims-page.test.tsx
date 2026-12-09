@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { metadata } from "@/app/studio/claims/page";
 import { ClaimsPage } from "@/components/studio/ClaimsPage";
 import { claimsLive } from "@/components/studio/ClaimsLoader";
+import { VERDICT_LABEL } from "@/lib/studio/claim-labels";
 import { SAMPLE_CLAIMS } from "@/lib/studio/claims";
 
 const row = {
@@ -78,6 +79,23 @@ describe("AI claims page (#177)", () => {
     render(<ClaimsPage live />);
     expect(await screen.findByText("AI claims are not available right now. Try again.")).toBeTruthy();
     expect(screen.queryByText(row.claim)).toBeNull();
+  });
+
+  it("labels every AI-claim row with both axes: Observed evidence and the check's verdict, as words (P5, #182)", async () => {
+    render(<ClaimsPage />);
+    SAMPLE_CLAIMS.claims.forEach((c) => {
+      const li = within(screen.getByText(c.claim).closest("li")!);
+      expect(li.getByText("Observed").closest("[data-evidence]")?.getAttribute("data-evidence")).toBe("observed");
+      expect(li.getByText(VERDICT_LABEL[c.label]).closest("[data-verdict]")?.getAttribute("data-verdict")).toBe(c.label);
+    });
+    expect(screen.getAllByText("What these labels mean")).toHaveLength(1);
+    cleanup();
+    stub(() => reply(body));
+    render(<ClaimsPage live />);
+    const li = within((await screen.findByText(row.claim)).closest("li")!);
+    expect(li.getByText("Observed")).toBeTruthy();
+    expect(li.getByText("Unverified")).toBeTruthy();
+    expect(li.getByText("Not checked yet")).toBeTruthy();
   });
 
   it("does not claim to be unique", () => {
