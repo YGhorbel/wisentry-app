@@ -1,7 +1,7 @@
 // H10: the history seed read from the step-q report JSON. Files only: no model, no network, no database.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { EvalResultInputSchema, computePassed, trend } from "../src/evals/history";
+import { EvalResultInputSchema, computePassed, labelFor, trend } from "../src/evals/history";
 import { parseStepQReport } from "../src/evals/step-q-seed";
 
 const real = JSON.parse(readFileSync(new URL("../evals/results/step-q-report.json", import.meta.url), "utf8"));
@@ -77,7 +77,7 @@ describe("parseStepQReport", () => {
   });
 
   it("gives a trend that flags only the sample below the 300 sentences asked", () => {
-    const rows = parseStepQReport(real).results.map((r, i) => ({ ...r, passed: computePassed(r), id: i + 1 }));
+    const rows = parseStepQReport(real).results.map((r, i) => ({ ...r, passed: computePassed(r), ...labelFor(r.modelIds), id: i + 1 }));
     const flagged = trend(rows).filter((t) => t.latest.flags.length).map((t) => [t.metric, t.latest.flags]);
     expect(flagged).toEqual([["report.sentencesJudged", ["bar_miss"]]]);
   });
