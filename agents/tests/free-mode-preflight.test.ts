@@ -14,7 +14,12 @@ vi.mock("@aws-sdk/credential-providers", () => ({
   fromNodeProviderChain: () => { seen.chains++; return async () => ({ accessKeyId: "stub", secretAccessKey: "stub" }); },
 }));
 
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { embedderFromEnv, type Embedder } from "../src/ledger/embed";
+import { localSpace } from "../src/ledger/local-embed";
+import { bedrockSpace } from "../src/ledger/space";
 import { preflight } from "../src/insights/preflight";
 
 const BEDROCK = ["bedrock/amazon.nova-lite-v1:0"];
@@ -91,17 +96,23 @@ describe("A5: the eval preflight in free mode returns filter-only before any cre
 describe("A5: embedderFromEnv decides free mode before its injected checks run", () => {
   const fake: Embedder = vi.fn(async (texts: string[]) => texts.map(() => [0.1]));
 
+  // An empty model root: a model a developer downloaded into .models never changes what this test sees.
+  const NO_MODEL = mkdtempSync(join(tmpdir(), "wisentry-preflight-none-"));
+
   it("free mode: neither the credentials check nor the factory is called, even with AWS credentials set", () => {
-    const credentials = vi.fn(() => true), make = vi.fn(() => fake);
-    expect(embedderFromEnv({ ...FREE, ...AWS }, { credentials, make })).toEqual({ embedStatus: "off_free_mode" });
+    const credentials = vi.fn(() => true), make = vi.fn(() => fake), local = vi.fn(() => fake);
+    // With no local model the run is off for that reason, and still names the space free mode writes (the local one) so readers filter by it.
+    expect(embedderFromEnv({ ...FREE, ...AWS, LOCAL_EMBED_MODEL_DIR: NO_MODEL }, { credentials, make, local }))
+      .toEqual({ embedStatus: "off_no_local_model", embedSpace: localSpace() });
     expect(credentials).not.toHaveBeenCalled();
     expect(make).not.toHaveBeenCalled();
+    expect(local).not.toHaveBeenCalled();
   });
 
   it("bedrock mode, credentials check says no: off_no_credentials and the factory is not called", () => {
     const env = { ...AWS };
     const credentials = vi.fn(() => false), make = vi.fn(() => fake);
-    expect(embedderFromEnv(env, { credentials, make })).toEqual({ embedStatus: "off_no_credentials" });
+    expect(embedderFromEnv(env, { credentials, make })).toEqual({ embedStatus: "off_no_credentials", embedSpace: bedrockSpace(env) });
     expect(credentials).toHaveBeenCalledWith(env);
     expect(make).not.toHaveBeenCalled();
   });
