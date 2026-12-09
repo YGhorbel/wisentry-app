@@ -4,7 +4,7 @@ import { memoryLedgerStore } from "../src/ledger/store";
 import { memoryListenerStore } from "../src/listener/store";
 import { DEFAULT_BUDGET } from "../src/listener/budget";
 import { runListener } from "../src/listener/run";
-import { SourceError } from "../src/listener/sources/types";
+import { BudgetRefused, SourceError, type CallOpts, type SourceAdapter } from "../src/listener/sources/types";
 import { replayAdapter } from "../src/listener/sources/replay";
 import { FETCHED_AT, FIXTURES, budgetBrief, fakeClassify, makeDeps, rid } from "./helpers/listener-fakes";
 
@@ -294,6 +294,35 @@ describe("the monthly money limit (P07)", () => {
     d.deps.spend = { store: broken, clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50, dayProjectUsd: 1, dayTotalUsd: 10 } };
     expect(await run(d, pid())).toMatchObject({ status: "cancelled", stopReason: "day_cap" });
     warn.mockRestore();
+  });
+  // #192 Q5: a paid replay adapter that quotes like the Linkup adapter (search_standard, then fetch_standard) and refuses like it.
+  const linkupLike = (): SourceAdapter => {
+    const r = replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT });
+    const paid = (usd: number, op: string, o: CallOpts) => { if (!o.pay?.(usd, op)) throw new BudgetRefused(); };
+    return { ...r, paid: true, search: async (q, page, o) => { paid(0.005, "search_standard", o); return r.search(q, page, o); }, fetch: async (u, o) => { paid(0.001, "fetch_standard", o); return r.fetch(u, o); } };
+  };
+  it("#192 Q5: a project at its Linkup day cap ends cancelled with linkup_day_cap and opens a wait-only Linkup item", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const { memoryInboxStore } = await import("../src/inbox/store");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = memorySpendStore(); const inbox = memoryInboxStore(); const p = pid();
+    await store.append({ projectId: p, runKind: "enrich", runId: "old", kind: "paid", vendor: "linkup", inputTokens: 0, outputTokens: 0, usd: 1, at: new Date() });
+    const d = makeDeps({ adapter: linkupLike() }); const fetchSpy = vi.spyOn(d.adapter, "fetch");
+    d.deps.spend = { store, clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50 }, linkupCaps: { dayProjectUsd: 1, dayTotalUsd: 10 }, inbox };
+    expect(await run(d, p)).toMatchObject({ status: "cancelled", stopReason: "linkup_day_cap" });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect((await inbox.list(p)).map((i) => [i.gate, i.runId.startsWith("cap-linkup-day-"), i.resume.actions])).toEqual([["day_cap", true, ["wait"]]]);
+    warn.mockRestore();
+  });
+  it("#192 Q5: a paid listener run tags its Linkup dollars", async () => {
+    const { memorySpendStore } = await import("../src/spend/store");
+    const store = memorySpendStore(); const p = pid();
+    const d = makeDeps({ adapter: linkupLike() });
+    d.deps.spend = { store, clock: () => new Date(), caps: { projectUsd: 5, totalUsd: 50 }, linkupCaps: { dayProjectUsd: 1, dayTotalUsd: 10 } };
+    expect((await run(d, p)).status).toBe("done");
+    const paid = (await store.events(p)).filter((e) => e.kind === "paid");
+    expect(paid.length).toBeGreaterThan(0);
+    expect(paid.every((e) => e.vendor === "linkup")).toBe(true);
   });
   it("a run inside the limit finishes as before and releases its hold", async () => {
     const { memorySpendStore } = await import("../src/spend/store");

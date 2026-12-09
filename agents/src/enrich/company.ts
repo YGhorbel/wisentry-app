@@ -3,6 +3,7 @@ import { newSourceId } from "../ledger/schema";
 import type { LedgerStore } from "../ledger/store";
 import { BudgetRefused, type LinkupClient } from "../linkup/client";
 import { fetchMarkdown } from "../linkup/fetch-page";
+import { linkupEstimate } from "../linkup/prices";
 import { linkupQuery } from "../linkup/query-guard";
 import type { Brief } from "../brief/schema";
 import { admitEvidence } from "../ledger/admit";
@@ -74,13 +75,15 @@ export const enrichHoldUsd = (env: Record<string, string | undefined> = process.
  */
 export async function enrichCompany(deps: EnrichDeps, projectId: string, company: { name: string; domain?: string }): Promise<EnrichResult> {
   if (!deps.spend) return enrichInner(deps, projectId, company);
-  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd(), ...(deps.wfRunId ? { wfRunId: deps.wfRunId } : {}) });
+  const pb = await openProjectBudget(deps.spend, { projectId, runKind: "enrich", runId: `enrich:${crypto.randomUUID()}`, holdUsd: enrichHoldUsd(), linkup: true, ...(deps.wfRunId ? { wfRunId: deps.wfRunId } : {}) });
   if (!pb.ok) {
     console.warn(JSON.stringify({ level: "warn", step: "enrich.capped", reason: pb.reason })); // ids and rule names only
     return { status: "budget", facts: [], counts: { [pb.reason]: 1 } }; // H21b: day_cap, total_day_cap, monthly_cap or total_cap
   }
   try {
-    return await enrichInner({ ...deps, budget: bothBudgets(deps.budget, pb.budget) }, projectId, company);
+    const r = await enrichInner({ ...deps, budget: bothBudgets(deps.budget, pb.budget) }, projectId, company);
+    const why = r.status === "budget" ? pb.stopReason() : undefined; // #192 Q5: name the cap that stopped it (a Linkup day cap, say)
+    return why ? { ...r, counts: { ...r.counts, [why]: (r.counts[why] ?? 0) + 1 } } : r;
   } finally {
     await pb.close();
   }
@@ -90,7 +93,7 @@ async function enrichInner(deps: EnrichDeps, projectId: string, company: { name:
   const counts: Record<string, number> = {};
   const c = (k: string, n = 1): void => { counts[k] = (counts[k] ?? 0) + n; };
   const done = (status: EnrichStatus, facts: EnrichFact[] = []): EnrichResult => ({ status, facts, counts });
-  const pay: Pay = (usd) => { if (!deps.budget.quote("paid", { usd })) return false; deps.budget.spend("paid", { usd }); return true; };
+  const pay: Pay = (usd, op) => { const e = linkupEstimate(usd, op); if (!deps.budget.quote("paid", e)) return false; deps.budget.spend("paid", e); return true; }; // tagged, so the Linkup day caps count it
   const now = deps.clock();
   const fresh = (at: string): boolean => now.getTime() - Date.parse(at) < CACHE_DAYS * DAY_MS;
   const competitors = queryable(deps.domains, "competitor");

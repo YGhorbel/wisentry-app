@@ -49,7 +49,7 @@ export async function prepareRun(deps: ListenerDeps, projectId: string, wfRunId?
     audience: brief && usable(brief.audience.status) ? brief.audience.value : undefined,
     keywords: brief && usable(brief.keywords.status) && Array.isArray(brief.keywords.value) ? brief.keywords.value : [],
   };
-  const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: "listener", runId: `${claim.runId}:${claim.attempt}`, holdUsd: listenerHoldUsd(), ...(wfRunId ? { wfRunId } : {}) }) : undefined;
+  const pb = deps.spend ? await openProjectBudget(deps.spend, { projectId, runKind: "listener", runId: `${claim.runId}:${claim.attempt}`, holdUsd: listenerHoldUsd(), linkup: true, ...(wfRunId ? { wfRunId } : {}) }) : undefined;
   const parent = pb?.ok ? (deps.parentBudget ? both(deps.parentBudget, pb.budget) : pb.budget) : deps.parentBudget;
   const state: RunState = { runId: claim.runId, projectId, now, windowFrom, windowTo: now, queries, negatives, fit, budget: createBudget({ ...deps.budget, maxPages }, deps.price, parent), counts: {}, attempt: claim.attempt, resumed: claim.kind === "resumed", ...(pb?.ok ? { pb } : {}), ...(rc ? { allowed: rc.allowed } : {}) };
   if (pb && !pb.ok) { state.stop = pb.reason; bump(state, pb.reason); } // refused by the monthly limit: the run ends cancelled with the reason, nothing is fetched or paid

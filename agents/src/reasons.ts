@@ -98,6 +98,9 @@ const CORE: Reason[] = [
   // Added for the per-day spend caps (H20, ADR #158 D3), UTC day
   r("day_cap", "stop", "Day cap", "today's spend for the project would pass its day cap"),
   r("total_day_cap", "stop", "Overall day cap", "today's spend across all projects would pass the overall day cap"),
+  // Added for the Linkup day caps (founder decision 2026-11-19, #192 Q5): Linkup dollars only, UTC day, never raised from a project
+  r("linkup_day_cap", "stop", "Linkup day cap", "today's Linkup spend for the project would pass its Linkup day cap"),
+  r("linkup_total_day_cap", "stop", "Overall Linkup day cap", "today's Linkup spend across all projects would pass the overall Linkup day cap"),
   // Added for class packs (C3 of ADR #179)
   r("not_in_pack", "refusal", "Not in the class pack", "the project's business class pack does not allow this source, engine or tool"),
   // Added for the class UI (C5 of ADR #179)
