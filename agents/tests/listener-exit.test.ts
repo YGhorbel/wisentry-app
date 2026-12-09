@@ -70,7 +70,7 @@ describe("Listener exit check on four synthetic niche Briefs (replay, no network
       expect(days[0].inputTokens).toBeGreaterThan(0);
 
       // every evidence quote is a real span of its stored source
-      const hits = await ledger.nearest(p, (await d.embedder(["x"], "query"))[0], 50);
+      const hits = await ledger.nearest(p, (await d.embedder(["x"], "query"))[0]!, 50, d.embedder.space);
       const ev = await ledger.getEvidence(p, hits.map((h) => h.id));
       const srcs = await ledger.getSources(p, [...ev.values()].map((e) => e.sourceId));
       for (const e of ev.values()) expect(srcs.get(e.sourceId)!.text.slice(e.spanStart, e.spanEnd)).toBe(e.quote);
@@ -86,7 +86,7 @@ describe("Listener exit check on four synthetic niche Briefs (replay, no network
     const handleAdapter = replayAdapter({ dir: new URL("../fixtures/listener/", import.meta.url).pathname, fetchedAt: FETCHED_AT });
     const d = makeDeps({ store, ledger, adapter: handleAdapter, brief: budgetBrief(p) });
     await fire(d, p);
-    const hits = await ledger.nearest(p, (await d.embedder(["x"], "query"))[0], 50);
+    const hits = await ledger.nearest(p, (await d.embedder(["x"], "query"))[0]!, 50, d.embedder.space);
     for (const e of (await ledger.getEvidence(p, hits.map((h) => h.id))).values()) expect(e.quote).not.toMatch(/\bu\/(?!\[user\])\w+/);
     expect(PostSchema.safeParse({ author: "x" }).success).toBe(false);
   });

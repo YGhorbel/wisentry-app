@@ -4,7 +4,7 @@ import { pricesFromEnv } from "../linkup/prices";
 import { createBriefService, pgBriefStore } from "../brief/service";
 import { embedderFromEnv } from "../ledger/embed";
 import { pgLedgerStore } from "../ledger/store";
-import { embedModelId, modelFor } from "../models";
+import { modelFor } from "../models";
 import { spendDepsFrom } from "../spend/config";
 import { pgInboxStore } from "../inbox/store";
 import { pgSpendStore } from "../spend/store-pg";
@@ -58,8 +58,8 @@ export function createRealListenerDeps(opts: { pool: pg.Pool; env?: Record<strin
     classify: makeClassify(createClassifierAgent(model), model),
     classifierModel: model,
     // A5: free mode builds no Bedrock client and says so; bedrock mode keeps its existing check on AWS_ACCESS_KEY_ID.
+    // The vectors' model, version and size travel on the embedder (embedder.space) and are stored with each vector.
     ...embedderFromEnv(env, { credentials: (e) => !!e.AWS_ACCESS_KEY_ID?.trim() }),
-    embedModel: embedModelId(env),
     briefs: createBriefService(pgBriefStore(opts.pool)),
     clock,
     budget,

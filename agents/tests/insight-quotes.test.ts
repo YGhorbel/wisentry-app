@@ -19,7 +19,7 @@ async function setup(reply: (prompt: string) => string, opts: { caps?: Partial<t
   const p = `test-insight-${rid()}`;
   const ledger = memoryLedgerStore();
   const rows = await seedLedger(ledger, p, TEXTS.map((text, i) => ({ text, threadKey: opts.threads?.[i] ?? `thread-${i}` })));
-  await embedPending(ledger, bagOfWordsEmbedder(), { projectId: p, model: "m" });
+  await embedPending(ledger, bagOfWordsEmbedder(), { projectId: p });
   const m = typeof reply === "function" ? scriptedModel(reply) : (reply as never);
   const agent = createQuoteMiner(m.model, ledger.knownIds.bind(ledger));
   const budget = createBudget({ ...DEFAULT_BUDGET, ...opts.caps });

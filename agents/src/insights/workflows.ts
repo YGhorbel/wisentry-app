@@ -6,6 +6,7 @@ import type { Brief } from "../brief/schema";
 import { logFailure } from "../brief/log";
 import { EmbedStatusSchema, embedStatusOf, type Embedder, type EmbedStatus } from "../ledger/embed";
 import type { Judge } from "../ledger/judge";
+import type { EmbedSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
 import { createBudget, type Budget, type Price } from "../listener/budget";
 import type { ListenerStore } from "../listener/store";
@@ -38,6 +39,8 @@ export type InsightWorkflowDeps = {
   embedder?: Embedder;
   /** Why there is no embedder (A5), reported as `embeddings` on the result. */
   embedStatus?: EmbedStatus;
+  /** The space the mode embeds in, also when there is no embedder (the monitor themes vectors already stored in it). */
+  embedSpace?: EmbedSpace;
   insights: InsightStore;
   agents: InsightAgents;
   labeller: Agent;

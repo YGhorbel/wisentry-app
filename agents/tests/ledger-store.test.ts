@@ -1,6 +1,7 @@
 import pg from "pg";
 import { afterAll, describe, expect, it } from "vitest";
 import { EMBED_DIM } from "../src/models";
+import { FAKE_SPACE } from "../src/ledger/embed";
 import { memoryLedgerStore, pgLedgerStore, type LedgerStore } from "../src/ledger/store";
 import { newClaimId, newEvidenceId, newSourceId, type SourceDoc } from "../src/ledger/schema";
 
@@ -76,14 +77,14 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       const e2 = await store.addEvidence({ projectId: a, sourceId: s.id, quote: "gamma delta", kind: "observed", confidence: 1 });
       const pending = (await store.pendingEmbeddings(1000)).filter((p) => p.projectId === a).map((p) => p.id);
       expect(pending).toEqual(expect.arrayContaining([e1.id, e2.id]));
-      await expect(store.setEmbedding(a, e1.id, [0.1, 0.2], "m")).rejects.toThrow(/dimension/);
-      await store.setEmbedding(a, e1.id, vec(1), "m");
-      await store.setEmbedding(a, e2.id, vec(3), "m");
+      await expect(store.setEmbedding(a, e1.id, [0.1, 0.2], FAKE_SPACE)).rejects.toThrow(/dimension/);
+      await store.setEmbedding(a, e1.id, vec(1), FAKE_SPACE);
+      await store.setEmbedding(a, e2.id, vec(3), FAKE_SPACE);
       expect((await store.pendingEmbeddings(1000)).some((p) => p.id === e1.id)).toBe(false);
-      const near = await store.nearest(a, vec(1), 2);
+      const near = await store.nearest(a, vec(1), 2, FAKE_SPACE);
       expect(near.map((n) => n.id)).toEqual([e1.id, e2.id]);
       expect(near[0].score).toBeGreaterThan(near[1].score);
-      expect(await store.nearest(b, vec(1), 2)).toEqual([]);
+      expect(await store.nearest(b, vec(1), 2, FAKE_SPACE)).toEqual([]);
     });
 
     it("still returns k neighbours when another project has many closer vectors", async () => {
@@ -91,14 +92,14 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       const sb = await store.addSource(source(b, { text: Array.from({ length: 80 }, (_, i) => `noise${i}`).join(" ") }));
       for (let i = 0; i < 80; i++) {
         const ev = await store.addEvidence({ projectId: b, sourceId: sb.id, quote: `noise${i}`, kind: "observed", confidence: 1 });
-        await store.setEmbedding(b, ev.id, vec(1 + i * 1e-4), "m"); // all nearly identical to the query
+        await store.setEmbedding(b, ev.id, vec(1 + i * 1e-4), FAKE_SPACE); // all nearly identical to the query
       }
       const sa = await store.addSource(source(a, { text: "far one far two" }));
       const f1 = await store.addEvidence({ projectId: a, sourceId: sa.id, quote: "far one", kind: "observed", confidence: 1 });
       const f2 = await store.addEvidence({ projectId: a, sourceId: sa.id, quote: "far two", kind: "observed", confidence: 1 });
-      await store.setEmbedding(a, f1.id, vec(40), "m");
-      await store.setEmbedding(a, f2.id, vec(50), "m");
-      const near = await store.nearest(a, vec(1), 2);
+      await store.setEmbedding(a, f1.id, vec(40), FAKE_SPACE);
+      await store.setEmbedding(a, f2.id, vec(50), FAKE_SPACE);
+      const near = await store.nearest(a, vec(1), 2, FAKE_SPACE);
       expect(near.map((n) => n.id).sort()).toEqual([f1.id, f2.id].sort());
     }, 60_000);
 
@@ -152,13 +153,13 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       const near = await store.addEvidence({ projectId: a, sourceId: sa.id, quote: "near one", kind: "observed", confidence: 1, language: "en" });
       const far = await store.addEvidence({ projectId: a, sourceId: sa.id, quote: "far one", kind: "observed", confidence: 1, language: "en" });
       const other = await store.addEvidence({ projectId: b, sourceId: sb.id, quote: "near one", kind: "observed", confidence: 1, language: "en" });
-      await store.setEmbedding(a, near.id, vec(1), "m");
-      await store.setEmbedding(a, far.id, vec(40), "m");
-      await store.setEmbedding(b, other.id, vec(1), "m");
-      const r = await store.searchEvidence(a, { vector: vec(1), k: 5 });
+      await store.setEmbedding(a, near.id, vec(1), FAKE_SPACE);
+      await store.setEmbedding(a, far.id, vec(40), FAKE_SPACE);
+      await store.setEmbedding(b, other.id, vec(1), FAKE_SPACE);
+      const r = await store.searchEvidence(a, { vector: vec(1), space: FAKE_SPACE, k: 5 });
       expect(r.map((x) => x.id)).toEqual([near.id, far.id]);
       expect(r[0].score).toBeGreaterThan(r[1].score!);
-      expect((await store.searchEvidence(a, { vector: vec(1), k: 5, language: "de" }))).toEqual([]);
+      expect((await store.searchEvidence(a, { vector: vec(1), space: FAKE_SPACE, k: 5, language: "de" }))).toEqual([]);
     });
 
     it("nearestToEvidence excludes the row itself and other projects, and an unembedded id has no neighbours", async () => {
@@ -167,9 +168,9 @@ function contract(name: string, make: () => Promise<{ store: LedgerStore; a: str
       const sb = await store.addSource(source(b, { text: "alpha beta gamma delta", textHash: `h-${b}-n` }));
       const e = (p: string, s: string, quote: string) => store.addEvidence({ projectId: p, sourceId: s, quote, kind: "observed", confidence: 1 });
       const x = await e(a, sa.id, "alpha"), y = await e(a, sa.id, "beta"), z = await e(a, sa.id, "gamma"), o = await e(b, sb.id, "alpha");
-      await store.setEmbedding(a, x.id, vec(1), "m");
-      await store.setEmbedding(a, y.id, vec(1.001), "m");
-      await store.setEmbedding(b, o.id, vec(1), "m");
+      await store.setEmbedding(a, x.id, vec(1), FAKE_SPACE);
+      await store.setEmbedding(a, y.id, vec(1.001), FAKE_SPACE);
+      await store.setEmbedding(b, o.id, vec(1), FAKE_SPACE);
       const n = await store.nearestToEvidence(a, x.id, 5);
       expect(n.map((r) => r.id)).toEqual([y.id]);
       expect(await store.nearestToEvidence(a, z.id, 5)).toEqual([]); // not embedded

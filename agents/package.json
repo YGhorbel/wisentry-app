@@ -32,6 +32,8 @@
     "check:expected": "tsx scripts/check-expected.ts",
     "smoke:brief": "tsx scripts/smoke-brief.ts",
     "check:embedder": "tsx scripts/check-embedder.ts",
+    "embedder:download": "tsx scripts/download-embedder.ts",
+    "smoke:embedder": "tsx scripts/smoke-local-embedder.ts",
     "models:check": "tsx scripts/models-check.ts",
     "eval:verifier": "tsx scripts/eval-verifier.ts",
     "eval:listener": "tsx scripts/eval-listener.ts",
@@ -46,6 +48,7 @@
   "dependencies": {
     "@ai-sdk/amazon-bedrock": "5.0.133",
     "@aws-sdk/credential-providers": "3.1153.0",
+    "@huggingface/transformers": "4.3.2",
     "@mastra/ai-sdk": "1.11.3",
     "@mastra/core": "1.83.0",
     "@mastra/evals": "1.10.11",

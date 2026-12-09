@@ -1,6 +1,5 @@
 import { embedPending, type Embedder } from "../ledger/embed";
 import type { LedgerStore } from "../ledger/store";
-import { embedModelId } from "../models";
 import type { Budget } from "../listener/budget";
 
 /**
@@ -54,13 +53,13 @@ export type PrepareResult = { embedded: number; skipped: boolean; reason?: "no_e
  */
 export async function prepareEmbeddings(deps: EmbedDeps, projectId: string): Promise<PrepareResult> {
   const remaining = deps.budget.caps.maxEmbedTexts - deps.budget.spent().embedTexts;
-  const pending = await deps.ledger.pendingEmbeddings(1000, projectId);
+  const pending = await deps.ledger.pendingEmbeddings(1000, projectId, deps.embedder?.space); // in the embedder's own space: rows of another space are re-embedded
   if (pending.length === 0) return { embedded: 0, skipped: false };
   if (!deps.embedder) return { embedded: 0, skipped: true, reason: "no_embedder" };
   const n = Math.min(pending.length, Math.max(0, remaining));
   if (n === 0 || !deps.budget.quote("embed", { n })) return { embedded: 0, skipped: true, reason: "budget" };
   try {
-    const r = await embedPending(deps.ledger, deps.embedder, { projectId, limit: n, model: embedModelId() });
+    const r = await embedPending(deps.ledger, deps.embedder, { projectId, limit: n });
     return { embedded: r.embedded, skipped: false };
   } finally {
     deps.budget.spend("embed", { n }); // an upper bound when a batch fails halfway

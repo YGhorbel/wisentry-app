@@ -19,4 +19,4 @@ export const PROJECT_TABLES = [
   "project_class_events",
 ] as const;
 /** Large vector columns left out of an export. */
-export const EXPORT_SKIP_COLUMNS = ["embedding", "centroid"] as const;
+export const EXPORT_SKIP_COLUMNS = ["embedding", "embedding_768", "centroid", "centroid_768"] as const;

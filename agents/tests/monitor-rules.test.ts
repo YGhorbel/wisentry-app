@@ -8,6 +8,7 @@ import { memoryThemeStore, type ThemeStore } from "../src/monitor/store";
 import { pgThemeStore } from "../src/monitor/store-pg";
 import { THRESHOLDS, thresholdsFromEnv } from "../src/monitor/thresholds";
 import { EMBED_DIM } from "../src/models";
+import { FAKE_SPACE } from "../src/ledger/embed";
 
 const T = { ...THRESHOLDS };
 const TODAY = "2026-11-20";
@@ -89,7 +90,7 @@ function obsContract(name: string, make: () => Promise<{ themes: ThemeStore; obs
     it("a rebuild replaces a theme's rows, is safe to run twice, and keeps projects apart", async () => {
       const { themes, obs, project, evidenceIds } = await make();
       const v = new Array<number>(EMBED_DIM).fill(0); v[1] = 1;
-      const id = await themes.createTheme({ projectId: project, centroid: v }, evidenceIds.map((e, i) => ({ evidenceId: e, day: `2026-11-0${1 + (i % 2)}`, sourceKey: i % 2 ? "b.example" : "a.example", sim: 0.9 })));
+      const id = await themes.createTheme({ projectId: project, centroid: v, space: FAKE_SPACE }, evidenceIds.map((e, i) => ({ evidenceId: e, day: `2026-11-0${1 + (i % 2)}`, sourceKey: i % 2 ? "b.example" : "a.example", sim: 0.9 })));
       const first = await rebuildObservations({ themes, obs }, project, id);
       const second = await rebuildObservations({ themes, obs }, project, id);
       expect(second).toEqual(first);
@@ -102,7 +103,7 @@ function obsContract(name: string, make: () => Promise<{ themes: ThemeStore; obs
     it("a rebuild under another project's id finds no members and writes nothing for the real theme", async () => {
       const { themes, obs, project, evidenceIds } = await make();
       const v = new Array<number>(EMBED_DIM).fill(0); v[1] = 1;
-      const id = await themes.createTheme({ projectId: project, centroid: v }, [{ evidenceId: evidenceIds[0]!, day: "2026-11-01", sourceKey: "a", sim: 1 }]);
+      const id = await themes.createTheme({ projectId: project, centroid: v, space: FAKE_SPACE }, [{ evidenceId: evidenceIds[0]!, day: "2026-11-01", sourceKey: "a", sim: 1 }]);
       const other = `other-${rid()}`;
       expect(await themes.getMembers(other, id)).toEqual([]);
       expect(await obs.list(other, id)).toEqual([]);

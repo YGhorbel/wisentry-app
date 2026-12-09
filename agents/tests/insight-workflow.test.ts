@@ -29,7 +29,7 @@ async function world(opts: Opts = {}) {
   const texts = opts.texts ?? [...RENT, ...CATS, NOISE];
   const rows = await seedLedger(ledger, p, texts.map((text, i) => ({ text, publishedAt: `2026-10-${String(10 + i).padStart(2, "0")}T00:00:00Z` })));
   const embedder = opts.embedder === false ? undefined : bagOfWordsEmbedder();
-  if (embedder) await embedPending(ledger, embedder, { projectId: p, model: "m" });
+  if (embedder) await embedPending(ledger, embedder, { projectId: p });
   const modeModel = scriptedModel((pr) => {
     const type = pr.includes("Task: find objections") ? "objection" : "segment";
     const blocks = pr.split('<theme id="').slice(1).filter((b) => !b.startsWith("none"));

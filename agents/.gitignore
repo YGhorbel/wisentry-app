@@ -1,5 +1,7 @@
 node_modules
 .mastra
+# Local embedder weights (npm run embedder:download): downloaded, never committed.
+.models
 .env
 .env.*
 !.env.example

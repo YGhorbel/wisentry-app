@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyBrief, type Brief } from "../src/brief/schema";
 import { memoryLedgerStore } from "../src/ledger/store";
+import { FAKE_SPACE, withSpace } from "../src/ledger/embed";
 import { createBudget, DEFAULT_BUDGET } from "../src/listener/budget";
 import { memoryListenerStore } from "../src/listener/store";
 import { newPostId } from "../src/listener/post";
@@ -89,7 +90,7 @@ describe("insight read tools", () => {
   it("a semantic query embeds once as a query and ranks by meaning", async () => {
     const { a, ledger, embedder, tools } = await setup();
     const rows = await seedLedger(ledger, a, [{ text: "splitting rent with roommates is painful" }, { text: "my cat food bowl tracker broke" }]);
-    for (const r of rows) await ledger.setEmbedding(a, r.id, (await embedder!([r.quote], "document"))[0], "m");
+    for (const r of rows) await ledger.setEmbedding(a, r.id, (await embedder!([r.quote], "document"))[0]!, embedder!.space);
     const r = await run(tools.searchEvidence, { query: "roommates rent", k: 5 }, ctxFor(a));
     expect(r.semantic).toBe(true);
     expect(r.items[0].id).toBe(rows[0].id);
@@ -105,7 +106,7 @@ describe("insight read tools", () => {
   it("an embedder failure falls back to filters and says so", async () => {
     const { a, ledger, deps } = await setup();
     await seedLedger(ledger, a, [{ text: "some stored text" }]);
-    const bad = createInsightTools({ ...deps, embedder: async () => { throw new Error("boom"); } });
+    const bad = createInsightTools({ ...deps, embedder: withSpace(async () => { throw new Error("boom"); }, FAKE_SPACE) });
     expect(await run(bad.searchEvidence, { query: "stored", k: 5 }, ctxFor(a))).toMatchObject({ semantic: false, note: "embed_failed" });
   });
   it("an injected quote is withheld and a literal tag cannot close a block", async () => {

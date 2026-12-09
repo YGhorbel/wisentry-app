@@ -48,7 +48,9 @@ export async function searchEvidenceFor(deps: InsightReadDeps, projectId: string
       }
     }
   }
-  const hits = await deps.ledger.searchEvidence(projectId, { vector, k: q.k, language: q.language, from: q.from, to: q.to, kinds: q.kinds });
+  // The query vector's space goes with it: the store compares it only with rows stored by the same embedder.
+  const space = vector ? deps.embedder?.space : undefined;
+  const hits = await deps.ledger.searchEvidence(projectId, { vector, space, k: q.k, language: q.language, from: q.from, to: q.to, kinds: q.kinds });
   const rows = await deps.ledger.getEvidence(projectId, hits.map((h) => h.id));
   const items: EvidenceItem[] = [];
   let withheld = 0;

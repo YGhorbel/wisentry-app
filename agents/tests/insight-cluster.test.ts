@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { embedPending } from "../src/ledger/embed";
+import { embedPending, FAKE_SPACE, withSpace } from "../src/ledger/embed";
 import { memoryLedgerStore } from "../src/ledger/store";
 import { createBudget, DEFAULT_BUDGET } from "../src/listener/budget";
 import { clusterEvidence, prepareEmbeddings } from "../src/insights/cluster";
@@ -13,7 +13,7 @@ async function world(texts: string[]) {
   const p = `test-insight-${rid()}`;
   const ledger = memoryLedgerStore();
   const rows = await seedLedger(ledger, p, texts.map((text) => ({ text })));
-  await embedPending(ledger, bagOfWordsEmbedder(), { projectId: p, model: "m" });
+  await embedPending(ledger, bagOfWordsEmbedder(), { projectId: p });
   return { p, ledger, ids: rows.map((r) => r.id) };
 }
 
@@ -48,7 +48,7 @@ describe("clusterEvidence (I01)", () => {
     const a = await world([...RENT]);
     const bId = `test-insight-${rid()}`;
     const rowsB = await seedLedger(a.ledger, bId, RENT.map((text) => ({ text })));
-    await embedPending(a.ledger, bagOfWordsEmbedder(), { projectId: bId, model: "m" });
+    await embedPending(a.ledger, bagOfWordsEmbedder(), { projectId: bId });
     const r = await clusterEvidence(a.ledger, a.p, [...a.ids, ...rowsB.map((x) => x.id)]);
     expect(r.clusters.flat().some((id) => rowsB.some((x) => x.id === id))).toBe(false);
     expect(r.unclustered).toBe(3);
@@ -93,6 +93,6 @@ describe("prepareEmbeddings", () => {
     const p = `test-insight-${rid()}`;
     const ledger = memoryLedgerStore();
     await seedLedger(ledger, p, RENT.map((text) => ({ text })));
-    await expect(prepareEmbeddings({ ledger, embedder: async () => { throw new Error("down"); }, budget: createBudget({ ...DEFAULT_BUDGET }) }, p)).rejects.toThrow(/embedding batch failed/);
+    await expect(prepareEmbeddings({ ledger, embedder: withSpace(async () => { throw new Error("down"); }, FAKE_SPACE), budget: createBudget({ ...DEFAULT_BUDGET }) }, p)).rejects.toThrow(/embedding batch failed/);
   });
 });
