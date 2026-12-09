@@ -15,7 +15,7 @@ vi.mock("@aws-sdk/credential-providers", () => ({
 }));
 
 import { embedderFromEnv, type Embedder } from "../src/ledger/embed";
-import { preflight } from "../src/insights/preflight";
+import { preflight, requireModelKeys } from "../src/insights/preflight";
 
 const BEDROCK = ["bedrock/amazon.nova-lite-v1:0"];
 const FREE_MODEL = ["groq/openai/gpt-oss-20b"];
@@ -25,7 +25,7 @@ const NONE = { clients: 0, embeds: 0, chains: 0 };
 
 afterEach(() => { seen.clients = 0; seen.embeds = 0; seen.chains = 0; });
 
-describe("A5: the eval preflight in free mode returns filter-only before any credential lookup, client or probe", () => {
+describe("A5 + #205: the eval preflight in free mode runs free models filter-only and refuses Bedrock, before any credential lookup, client or probe", () => {
   const FREE_NOTE = /^MODEL_PROVIDER_MODE=free: filter-only run/;
 
   it("control, bedrock mode: the counters see the check, the chain, the client and the probe, so the free-mode checks below can fail", async () => {
@@ -42,9 +42,9 @@ describe("A5: the eval preflight in free mode returns filter-only before any cre
     expect(seen.chains).toBe(2); // one for the credential check, one for the client
   });
 
-  it("free mode, working AWS credentials injected: filter-only, and the credential check is never called", async () => {
+  it("free mode, working AWS credentials injected: filter-only on free models, and the credential check is never called", async () => {
     const make = vi.fn(), usable = vi.fn(async () => true);
-    const r = await preflight({ ...FREE, ...AWS }, BEDROCK, make, usable);
+    const r = await preflight({ ...FREE, ...AWS }, FREE_MODEL, make, usable);
     expect(r).toEqual({ mode: "filter-only", note: expect.stringMatching(FREE_NOTE) });
     expect(r.embedder).toBeUndefined();
     expect(usable).not.toHaveBeenCalled();
@@ -53,22 +53,22 @@ describe("A5: the eval preflight in free mode returns filter-only before any cre
   });
 
   it("free mode, default check and default embedder with AWS credentials set: filter-only, no chain, no client, no probe", async () => {
-    const r = await preflight({ ...FREE, ...AWS }, BEDROCK);
+    const r = await preflight({ ...FREE, ...AWS }, FREE_MODEL);
     expect(r).toEqual({ mode: "filter-only", note: expect.stringMatching(FREE_NOTE) });
     expect(seen).toEqual(NONE);
   });
 
   it("free mode, AWS credentials the chain cannot resolve: the same filter-only result, and the check is never called", async () => {
     const make = vi.fn(), usable = vi.fn(async () => false);
-    const r = await preflight({ ...FREE, ...AWS }, BEDROCK, make, usable);
+    const r = await preflight({ ...FREE, ...AWS }, FREE_MODEL, make, usable);
     expect(r).toEqual({ mode: "filter-only", note: expect.stringMatching(FREE_NOTE) });
     expect(usable).not.toHaveBeenCalled();
     expect(make).not.toHaveBeenCalled();
     expect(seen).toEqual(NONE);
   });
 
-  it("free mode, no AWS credentials, with or without a Bedrock model id: the same filter-only result", async () => {
-    for (const models of [[], BEDROCK]) {
+  it("free mode, no AWS credentials, with or without a free model id: the same filter-only result", async () => {
+    for (const models of [[], FREE_MODEL, [...FREE_MODEL, "openrouter/recursive/flint-v1.0:free"]]) {
       const make = vi.fn(), usable = vi.fn();
       const r = await preflight({ ...FREE }, models, make, usable);
       expect(r).toEqual({ mode: "filter-only", note: expect.stringMatching(FREE_NOTE) });
@@ -78,12 +78,25 @@ describe("A5: the eval preflight in free mode returns filter-only before any cre
     expect(seen).toEqual(NONE);
   });
 
-  it("refused (kept): a free-provider model id stops the eval before credentials are looked at", async () => {
+  it("refused: a Bedrock model id stops a free-mode eval before credentials are looked at, alone or mixed with free ids", async () => {
     const make = vi.fn(), usable = vi.fn(async () => true);
-    await expect(preflight({ ...FREE, ...AWS }, FREE_MODEL, make, usable)).rejects.toThrow(/^Models run on Amazon Bedrock only: "groq\/openai\/gpt-oss-20b"/);
-    await expect(preflight({ ...FREE }, [...BEDROCK, ...FREE_MODEL], make, usable)).rejects.toThrow(/^Models run on Amazon Bedrock only/);
+    await expect(preflight({ ...FREE, ...AWS }, BEDROCK, make, usable)).rejects.toThrow(/^MODEL_PROVIDER_MODE=free: eval refuses Bedrock model "bedrock\/amazon\.nova-lite-v1:0"/);
+    await expect(preflight({ ...FREE }, [...FREE_MODEL, ...BEDROCK], make, usable)).rejects.toThrow(/refuses Bedrock model/);
     expect(make).not.toHaveBeenCalled();
     expect(usable).not.toHaveBeenCalled();
+    expect(seen).toEqual(NONE);
+  });
+
+  it("refused: a paid or unlisted id is not a free model, so a free-mode eval will not run on it", async () => {
+    for (const id of ["openrouter/anthropic/claude-x", "huggingface/moonshotai/Kimi-K2", "moonshotai.kimi-k2.5"]) {
+      await expect(preflight({ ...FREE }, [id])).rejects.toThrow(/^MODEL_PROVIDER_MODE=free: eval needs free models/);
+    }
+    expect(seen).toEqual(NONE);
+  });
+
+  it("requireModelKeys in free mode: free ids pass with no AWS credentials, Bedrock ids are refused", () => {
+    expect(() => requireModelKeys(FREE_MODEL, { ...FREE })).not.toThrow();
+    expect(() => requireModelKeys(BEDROCK, { ...FREE, ...AWS })).toThrow(/refuses Bedrock model/);
     expect(seen).toEqual(NONE);
   });
 });
