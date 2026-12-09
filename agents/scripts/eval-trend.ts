@@ -1,4 +1,4 @@
-// Print the eval history trend (H10, ADR #158 D4): per series (eval id, metric, run env) the latest run, its bar, the previous run
+// Print the eval history trend (H10, ADR #158 D4): per series (eval id, metric, run env, pack, free or Bedrock) the latest run, its bar, the previous run
 // and the flags `bar_miss` and `drop`. It only prints and never writes:
 //   [DATABASE_URL=...] npm run eval:trend -- [--eval <id>] [--metric <area.name>] [--env ci_fixture|live] [--tolerance <n>]
 // With DATABASE_URL it reads app.eval_results (fill it with `npm run eval:import`). Without it, it reads evals/results/*.json into
@@ -8,6 +8,7 @@ import { parseArgs } from "node:util";
 import pg from "pg";
 import { EVAL_ID_RE, METRIC_RE, RUN_ENVS, memoryEvalResultStore, pgEvalResultStore, trend, type EvalResultStore, type ListOptions, type MetricTrend, type RunEnv } from "../src/evals/history";
 import { importEvalResults, readResultFiles } from "../src/evals/import";
+import { FREE_EVAL_LABEL } from "../src/evals/free-label";
 
 const USAGE = "usage: eval:trend [--eval <id>] [--metric <area.name>] [--env ci_fixture|live] [--tolerance <n>=0]";
 
@@ -54,13 +55,16 @@ function barText(p: MetricTrend["latest"]): string {
   return "bar none";
 }
 
+/** Free series (#205) print FREE_EVAL_LABEL after the date; a free series without it throws rather than print bare numbers. */
 export function formatTrend(t: MetricTrend): string {
   const p = t.latest;
+  if (t.freeModel !== (t.label === FREE_EVAL_LABEL) || t.points.some((x) => x.label !== t.label)) throw new Error("eval-trend: free-model label missing (#205)");
+  const tag = t.label === null ? "" : `  [${t.label}]`;
   const prev = p.previous === null ? "prev -" : `prev ${num(p.previous)}`;
   const delta = p.delta === null ? "delta -" : `delta ${signed(p.delta)}`;
   const flags = p.flags.length ? p.flags.join(",") : "ok";
   const fp = p.promptFingerprint === null ? "fp -" : `fp ${p.promptFingerprint.slice(0, 12)}`;
-  return `  ${p.at.toISOString().slice(0, 10)}  ${t.evalId}  ${t.runEnv}  ${t.packRef}  ${t.metric}  ${num(p.value)}  ${barText(p)}  ${prev}  ${delta}  ${flags}  ${fp}  runs ${t.points.length}`;
+  return `  ${p.at.toISOString().slice(0, 10)}${tag}  ${t.evalId}  ${t.runEnv}  ${t.packRef}  ${t.metric}  ${num(p.value)}  ${barText(p)}  ${prev}  ${delta}  ${flags}  ${fp}  runs ${t.points.length}`;
 }
 
 export async function main(argv: string[], env: Record<string, string | undefined>, deps: Deps): Promise<number> {

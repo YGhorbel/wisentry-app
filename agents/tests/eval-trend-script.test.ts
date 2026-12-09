@@ -1,7 +1,7 @@
 // H10: the eval-trend CLI with injected deps. It only prints. Memory store only: no database, no model, no network.
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { main } from "../scripts/eval-trend";
+import { formatTrend, main } from "../scripts/eval-trend";
 import { memoryEvalResultStore, recordEvalResult, type EvalResultStore } from "../src/evals/history";
 import { importEvalResults, readResultFiles } from "../src/evals/import";
 
@@ -64,6 +64,24 @@ describe("eval-trend main", () => {
     const r = run([], { DATABASE_URL: "postgresql://x" }, store);
     expect(await r.code).toBe(0);
     expect(r.out.find((l) => l.startsWith("  "))).toMatch(/ci_fixture  b2c@1  evals\.mockVerdictPassed  3  bar none .* ok  fp -  runs 1$/);
+  });
+
+  it("prints the free-model label on a free series, apart from the Bedrock series (#205)", async () => {
+    const store = memoryEvalResultStore();
+    const base = { evalId: "gate", metric: "evals.mockVerdictPassed", value: 3, barMin: null, barMax: null, promptFingerprint: null, gitSha: null, runEnv: "live", packRef: "b2c@1", at: new Date("2026-11-18T00:00:00Z") } as const;
+    await recordEvalResult(store, { ...base, modelIds: ["bedrock/amazon.nova-lite-v1:0"] });
+    await recordEvalResult(store, { ...base, packRef: "b2b@1", modelIds: ["groq/openai/gpt-oss-20b"] });
+    const r = run([], { DATABASE_URL: "postgresql://x" }, store);
+    expect(await r.code).toBe(0);
+    const lines = r.out.filter((l) => l.startsWith("  "));
+    expect(lines).toHaveLength(2);
+    expect(lines.filter((l) => l.includes("[free model, not comparable to Bedrock]"))).toEqual([expect.stringContaining("b2b@1")]);
+  });
+
+  it("formatTrend refuses a free series that lost its label (#205)", () => {
+    const p = { at: new Date("2026-11-18T00:00:00Z"), value: 1, barMin: null, barMax: null, passed: true, previous: null, delta: null, flags: [], modelIds: ["groq/openai/gpt-oss-20b"], promptFingerprint: null, label: null };
+    const t = { evalId: "gate", metric: "a.b", runEnv: "live", packRef: "b2c@1", freeModel: true, label: null, direction: null, points: [p], latest: p } as const;
+    expect(() => formatTrend(t as never)).toThrow(/label/);
   });
 
   it("says so when there is nothing to show", async () => {
