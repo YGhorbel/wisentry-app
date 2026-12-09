@@ -19,7 +19,6 @@ export type ListenerDeps = {
   embedder?: Embedder;
   /** Why there is no embedder (A5), reported as `embeddings` on the run result. */
   embedStatus?: EmbedStatus;
-  embedModel?: string;
   briefs: { latest(projectId: string): Promise<Brief | null> };
   clock: Clock;
   budget: RunBudget;

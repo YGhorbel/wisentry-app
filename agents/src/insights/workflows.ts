@@ -193,7 +193,7 @@ function themedWorkflow(mode: Exclude<InsightMode, "explore">, deps: InsightWork
           if (prep.reason) why = prep.reason;
         } catch (e) { logFailure(`insights.${mode}.embed`, e); bump(st, "embedFailed"); }
         if (!ready) { bump(st, "clusteringSkipped"); st.gaps.push({ reason: `clustering_skipped_${why}` }); return; }
-        const { clusters, unclustered } = await clusterEvidence(deps.ledger, st.projectId, st.candidates, { maxClusters: st.caps.maxClusters, minSim: deps.minSim ?? minSimFromEnv() });
+        const { clusters, unclustered } = await clusterEvidence(deps.ledger, st.projectId, st.candidates, { maxClusters: st.caps.maxClusters, minSim: deps.minSim ?? minSimFromEnv(process.env, deps.embedder?.space ?? deps.embedSpace) });
         st.counts.unclustered = unclustered;
         if (clusters.length === 0) { bump(st, "clusteringSkipped"); st.gaps.push({ reason: "clustering_skipped_no_clusters" }); return; }
         for (const cluster of clusters) {

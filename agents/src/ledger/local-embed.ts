@@ -2,7 +2,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { Embedder } from "./embed";
-import { checkVector, parseSpace, type EmbedSpace } from "./space";
+import { checkVector, parseSpace, sameSpace, type EmbedSpace } from "./space";
 
 /**
  * The local embedder for free mode: Snowflake arctic-embed-m-v2.0, int8 ONNX, 768 dims, run in process by transformers.js (onnxruntime-node).
@@ -44,6 +44,31 @@ export type LocalManifest = z.infer<typeof LocalManifestSchema>;
 
 /** The space the local embedder writes. The version pins the weights (dtype and revision), so a model update is a new space. */
 export const localSpace = (): EmbedSpace => ({ model: ARCTIC.repo, version: `${ARCTIC.dtype}@${ARCTIC.revision.slice(0, 12)}`, dims: ARCTIC.dims });
+/** True for vectors of the local embedder (any other space keeps the Bedrock-calibrated settings). */
+export const isLocalSpace = (s: EmbedSpace | undefined): boolean => !!s && sameSpace(s, localSpace());
+
+/**
+ * The local embedder's similarity thresholds: `matchSim` (a new item joins a monitor theme, LOCAL_EMBED_MATCH_SIM) and `minSim` (two items are
+ * neighbours when clustering, LOCAL_EMBED_MIN_SIM). The defaults copy the Cohere Embed v4 values (monitor 0.75, clusterer 0.60): they are NOT
+ * measured for arctic-embed-m-v2.0. Calibrate them on its vectors before relying on themes or clusters in free mode.
+ */
+export const LOCAL_SIM_DEFAULTS = { matchSim: 0.75, minSim: 0.6 } as const;
+const SIM_SETTINGS = { matchSim: "LOCAL_EMBED_MATCH_SIM", minSim: "LOCAL_EMBED_MIN_SIM" } as const;
+const Sim = z.string().trim().regex(/^\d*\.?\d+$/).transform(Number).pipe(z.number().gt(0).lt(1));
+
+/** Reads one threshold. Unset or blank means the default; any other value must be a plain number strictly between 0 and 1, or this throws. */
+export function localSimSetting(key: keyof typeof SIM_SETTINGS, env: Record<string, string | undefined> = process.env): number {
+  const name = SIM_SETTINGS[key];
+  const raw = env[name];
+  if (!raw?.trim()) return LOCAL_SIM_DEFAULTS[key];
+  const r = Sim.safeParse(raw);
+  if (!r.success) throw new Error(`${name} must be a number between 0 and 1 (exclusive)`);
+  return r.data;
+}
+/** Reads both thresholds (the boot check): see `localSimSetting`. */
+export function localSimFromEnv(env: Record<string, string | undefined> = process.env): { matchSim: number; minSim: number } {
+  return { matchSim: localSimSetting("matchSim", env), minSim: localSimSetting("minSim", env) };
+}
 
 /** Root folder of local models (transformers.js `localModelPath`): LOCAL_EMBED_MODEL_DIR, else `.models` under the working directory. */
 export const localModelRoot = (env: Record<string, string | undefined> = process.env): string =>
