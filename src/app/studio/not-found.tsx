@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { NoEvidenceCard } from "@/components/studio/AnswerStates";
+import { NoEvidenceCard } from "@/components/app/states";
 
 export const metadata: Metadata = { title: "Not found", robots: { index: false, follow: false } };
 

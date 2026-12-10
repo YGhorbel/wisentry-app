@@ -8,7 +8,7 @@ import {
   type DecisionRow,
 } from "@/lib/studio";
 import { ClassSettings } from "./ClassSettings";
-import { SampleBadge } from "./SampleBadge";
+import { SampleBadge } from "@/components/app/states";
 import { SpendUsage } from "./SpendUsage";
 
 const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-[#d9e6fa] bg-white p-4";

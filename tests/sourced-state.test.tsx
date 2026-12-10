@@ -66,7 +66,7 @@ describe("SourcedState", () => {
     expect(screen.getByRole("link").getAttribute("href")).toBe("/dashboard/settings/brand");
   });
 
-  it("offers Retry for unavailable and bad_data", () => {
+  it("offers Try again for unavailable and bad_data", () => {
     const onRetry = vi.fn();
     for (const code of ["unavailable", "bad_data"] as const) {
       const { unmount } = render(
@@ -74,16 +74,16 @@ describe("SourcedState", () => {
           {list}
         </SourcedState>,
       );
-      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
       unmount();
     }
     expect(onRetry).toHaveBeenCalledTimes(2);
   });
 
-  it("rate_limited says try again in a minute and has no Retry", () => {
+  it("rate_limited says try again in a minute and has no retry button", () => {
     render(<SourcedState value={{ status: "error", mode: "live", code: "rate_limited" }}>{list}</SourcedState>);
     expect(screen.getByText(/Try again in a minute/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("never uses red and adds no heading level one", () => {
@@ -117,13 +117,13 @@ describe("StateSkeleton", () => {
 });
 
 describe("dashboard error.tsx and loading.tsx", () => {
-  it("error boundary shows an icon, hides the message, calls retry, has no h1", () => {
+  it("error boundary shows an icon, hides the message, calls retry, has one h1", () => {
     const retry = vi.fn();
     const { container } = render(<DashboardError error={new Error("boom secret@x.com")} retry={retry} />);
     expect(screen.queryByText(/secret@x\.com/)).toBeNull();
     expect(container.querySelector("svg")).toBeTruthy();
-    expect(container.querySelector("h1")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(container.querySelectorAll("h1")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
   });
 

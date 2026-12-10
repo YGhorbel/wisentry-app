@@ -1,6 +1,6 @@
 "use client";
 
-import { NoEvidenceCard } from "@/components/studio/AnswerStates";
+import { NoEvidenceCard } from "@/components/app/states";
 import { BRAND } from "@/lib/dashboard/data";
 import type { Sourced } from "@/lib/dashboard/source/types";
 import { sampleWonLost, type WonLostRowView, type WonLostView } from "@/lib/dashboard/won-lost";

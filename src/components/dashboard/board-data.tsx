@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { NoEvidenceCard } from "@/components/studio/AnswerStates";
+import { NoEvidenceCard } from "@/components/app/states";
 import type { BoardData, Sourced } from "@/lib/dashboard/source/types";
 import type { WidgetId } from "@/lib/dashboard/widget-registry";
 import { SourcedState } from "./sourced-state";

@@ -67,7 +67,7 @@ describe("studio inbox page (UI6)", () => {
     stub(f);
     render(<InboxPage live />);
     expect(await screen.findByText("This list is unavailable right now")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Nothing waiting")).toBeTruthy();
     expect(f).toHaveBeenCalledTimes(2);
   });

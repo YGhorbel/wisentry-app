@@ -10,7 +10,7 @@ import { CompetitorChangesDataSchema } from "@/lib/studio/competitor-changes";
 import { Suggestions } from "./AnswerStates";
 import type { AskedPart } from "./ask-client";
 import { PinControl } from "./PinControl";
-import { SampleBadge } from "./SampleBadge";
+import { SampleBadge } from "@/components/app/states";
 import { CompetitorChangesList } from "./CompetitorChangesList";
 import { WhatChanged } from "./WhatChanged";
 
