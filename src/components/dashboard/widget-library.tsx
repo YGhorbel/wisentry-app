@@ -1,6 +1,6 @@
 "use client";
 
-import { IconArrowLeft, IconPlus, IconSearch } from "@tabler/icons-react";
+import { ArrowLeftIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -132,7 +132,7 @@ function WidgetList({
                       </Button>
                     ) : (
                       <Button type="button" size="sm" className="gap-1" onClick={() => onAdd(id)}>
-                        <IconPlus className="size-3.5" />
+                        <PlusIcon className="size-3.5" aria-hidden="true" />
                         Add
                       </Button>
                     )}
@@ -242,7 +242,7 @@ export function WidgetLibrary({
       <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1">
           <Button ref={backRef} type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={leaveGroup}>
-            <IconArrowLeft className="size-4" />
+            <ArrowLeftIcon className="size-4" aria-hidden="true" />
             Back to groups
           </Button>
           <h3 className="text-sm font-medium break-words">{openGroup.label}</h3>
@@ -267,7 +267,7 @@ export function WidgetLibrary({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
           <div className="relative">
-            <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}

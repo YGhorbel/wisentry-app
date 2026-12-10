@@ -1,6 +1,6 @@
 "use client";
 
-import { IconArrowsMove, IconGripVertical, IconX } from "@tabler/icons-react";
+import { GripVerticalIcon, MoveIcon, XIcon } from "lucide-react";
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -92,7 +92,7 @@ function MoveResizeMenu({
         }
         onKeyDown={onKeyDown}
       >
-        <IconArrowsMove aria-hidden />
+        <MoveIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
         {MOVE_ACTIONS.map(item)}
@@ -140,7 +140,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
             aria-describedby={keyboard ? hintId : undefined}
             onKeyDown={onHandleKey}
           >
-            <IconGripVertical className="size-4" aria-hidden />
+            <GripVerticalIcon className="size-4" aria-hidden />
             {keyboard ? (
               <span id={hintId} className="sr-only">
                 Arrow keys move, Shift plus arrow keys resize, Escape cancels
@@ -190,7 +190,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
             aria-label={`Remove ${meta.title}`}
             onClick={onRemove}
           >
-            <IconX />
+            <XIcon aria-hidden="true" />
           </Button>
         ) : null}
       </div>

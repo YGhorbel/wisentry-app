@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLayoutGrid, IconPlus, IconRefresh, IconSettings } from "@tabler/icons-react";
+import { LayoutGridIcon, PlusIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardGrid } from "@/components/dashboard/board-grid";
 import { WidgetLibrary } from "@/components/dashboard/widget-library";
@@ -169,7 +169,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
             className="gap-1.5"
             onClick={() => setLibraryOpen(true)}
           >
-            <IconPlus className="size-4" />
+            <PlusIcon className="size-4" aria-hidden="true" />
             Add widget
           </Button>
           {editing ? (
@@ -183,7 +183,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
                 aria-controls="board-reset-choices"
                 onClick={() => setResetOpen((open) => !open)}
               >
-                <IconRefresh className="size-4" />
+                <RefreshCwIcon className="size-4" aria-hidden="true" />
                 Reset
               </Button>
               {resetOpen ? (
@@ -215,7 +215,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
               className="gap-1.5"
               onClick={() => setEditing(true)}
             >
-              <IconSettings className="size-4" />
+              <SettingsIcon className="size-4" aria-hidden="true" />
               Edit layout
             </Button>
           )}
@@ -238,7 +238,7 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
             <EmptyDescription>Add widgets from the library to build your dashboard.</EmptyDescription>
           </EmptyHeader>
           <Button type="button" className="gap-1.5" onClick={() => setLibraryOpen(true)}>
-            <IconLayoutGrid className="size-4" />
+            <LayoutGridIcon className="size-4" aria-hidden="true" />
             Open library
           </Button>
         </Empty>

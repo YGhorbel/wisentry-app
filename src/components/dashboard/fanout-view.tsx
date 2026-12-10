@@ -1,6 +1,6 @@
 "use client";
 
-import { IconChevronDown, IconChevronRight, IconInfoCircle, IconSearch } from "@tabler/icons-react";
+import { ChevronDownIcon, ChevronRightIcon, InfoIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Card,
@@ -69,7 +69,7 @@ function InfoTip({ children }: { children: ReactNode }) {
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="cursor-help" />}>
-        <IconInfoCircle className="size-3.5 text-muted-foreground/60" />
+        <InfoIcon className="size-3.5 text-muted-foreground/60" aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent className="max-w-xs text-sm font-normal">{children}</TooltipContent>
     </Tooltip>
@@ -248,7 +248,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
             <CardDescription>The web searches each prompt triggers.</CardDescription>
           </div>
           <div className="relative w-full shrink-0 sm:w-64">
-            <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -282,7 +282,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
                   aria-expanded={isOpen}
                 >
                   <span className="text-muted-foreground">
-                    {isOpen ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}
+                    {isOpen ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
                   </span>
                   <span className="min-w-0">
                     <span className="line-clamp-2 text-sm font-medium sm:line-clamp-1" title={p.text}>
@@ -366,7 +366,7 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
                   aria-expanded={isOpen}
                 >
                   <span className="text-muted-foreground">
-                    {isOpen ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}
+                    {isOpen ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
                   </span>
                   <span className="min-w-0 truncate text-sm" title={q.query}>
                     {q.query}

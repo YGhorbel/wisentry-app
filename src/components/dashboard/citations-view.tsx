@@ -1,6 +1,6 @@
 "use client";
 
-import { IconAlertTriangle, IconChevronDown, IconExternalLink, IconPlus, IconArrowDownRight } from "@tabler/icons-react";
+import { ArrowDownRightIcon, ChevronDownIcon, ExternalLinkIcon, PlusIcon, TriangleAlertIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { type ChartConfig } from "@/components/shadcn/chart";
@@ -228,14 +228,14 @@ function CitationsBody({ data }: { data: SourcesView }) {
               <li key={row.id} className="border-t border-border/60 py-2 first:border-0">
                 <ExternalLink href={row.href} className="group flex items-start gap-2">
                   {row.tone === "new" ? (
-                    <IconPlus className="mt-0.5 size-3.5 shrink-0 text-emerald-600" />
+                    <PlusIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
                   ) : (
-                    <IconArrowDownRight className="mt-0.5 size-3.5 shrink-0 text-red-600" />
+                    <ArrowDownRightIcon className="mt-0.5 size-3.5 shrink-0 text-red-600" aria-hidden="true" />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="inline-flex items-center gap-1 text-sm font-medium group-hover:underline">
                       <span className="truncate">{row.label}</span>
-                      <IconExternalLink className="size-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                      <ExternalLinkIcon className="size-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
                     </span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">{row.detail}</span>
                   </span>
@@ -249,7 +249,7 @@ function CitationsBody({ data }: { data: SourcesView }) {
           <ul className="flex flex-col">
             {data.contentGaps.map((prompt) => (
               <li key={prompt.id} className="flex items-start gap-2 border-t border-border/60 py-2 first:border-0">
-                <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
+                <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{prompt.value}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">
@@ -429,7 +429,7 @@ function CitationsBody({ data }: { data: SourcesView }) {
                     onClick={() => setExpandedSub(open ? null : sub.name)}
                     className="flex min-w-0 items-center gap-1.5 text-left"
                   >
-                    <IconChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", !open && "-rotate-90")} />
+                    <ChevronDownIcon className={cn("size-3.5 text-muted-foreground transition-transform", !open && "-rotate-90")} aria-hidden="true" />
                     <span className="truncate text-sm font-medium">{sub.name}</span>
                     {sub.allNew ? (
                       <Badge className="border-0 bg-emerald-100 text-emerald-700 shadow-none">NEW</Badge>

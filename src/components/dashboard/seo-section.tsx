@@ -1,6 +1,6 @@
 "use client";
 
-import { IconArrowDownRight, IconArrowUpRight } from "@tabler/icons-react";
+import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/shadcn/badge";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
@@ -51,7 +51,7 @@ const deviceConfig = {
 
 function Delta({ value, invert = false }: { value: number; invert?: boolean }) {
   const up = invert ? value < 0 : value > 0;
-  const Icon = up ? IconArrowUpRight : IconArrowDownRight;
+  const Icon = up ? ArrowUpRightIcon : ArrowDownRightIcon;
   const label =
     Math.abs(value) >= 1
       ? value.toLocaleString(undefined, { maximumFractionDigits: 1 })

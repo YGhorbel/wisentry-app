@@ -1,6 +1,6 @@
 "use client";
 
-import { IconInfoCircle } from "@tabler/icons-react";
+import { InfoIcon } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { GRADE_STYLES } from "@/lib/dashboard/data";
 import { visibilityGrade, type VisibilityTotals } from "@/lib/dashboard/visibility";
@@ -48,7 +48,7 @@ export function VisibilityBar({
         ) : null}
         <Tooltip>
           <TooltipTrigger
-            render={<IconInfoCircle className={cn("size-3.5 shrink-0 cursor-help", style.text)} aria-label="About visibility" />}
+            render={<InfoIcon className={cn("size-3.5 shrink-0 cursor-help", style.text)} aria-label="About visibility" />}
           />
           <TooltipContent side="bottom" className="max-w-xs text-sm">
             Share of AI answers that mention your brand, across the {totals.prompts} prompt

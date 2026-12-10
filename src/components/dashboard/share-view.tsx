@@ -1,6 +1,6 @@
 "use client";
 
-import { IconInfoCircle } from "@tabler/icons-react";
+import { InfoIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
@@ -24,7 +24,7 @@ function ColHead({ label, tip, right }: { label: string; tip: string; right?: bo
     <span className={right ? "inline-flex items-center justify-end gap-1" : "inline-flex items-center gap-1"}>
       {label}
       <Tooltip>
-        <TooltipTrigger render={<IconInfoCircle className="size-3 cursor-help" aria-label={`About ${label}`} />} />
+        <TooltipTrigger render={<InfoIcon className="size-3 cursor-help" aria-label={`About ${label}`} />} />
         <TooltipContent className="max-w-xs text-sm font-normal">{tip}</TooltipContent>
       </Tooltip>
     </span>

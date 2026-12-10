@@ -1,7 +1,6 @@
 "use client";
 
-import { IconArrowDown, IconArrowDownRight, IconArrowUp, IconArrowUpRight, IconInfoCircle } from "@tabler/icons-react";
-import { Clock, Search } from "lucide-react";
+import { ArrowDownIcon, ArrowDownRightIcon, ArrowUpIcon, ArrowUpRightIcon, Clock, InfoIcon, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
@@ -448,7 +447,7 @@ export function ModelGrid({
     }
   };
   const descending = bestFirst !== lowerIsBetter(metric);
-  const Arrow = descending ? IconArrowDown : IconArrowUp;
+  const Arrow = descending ? ArrowDownIcon : ArrowUpIcon;
   return (
     <div className="min-h-0 min-w-0">
       <table className="w-full table-fixed text-sm">
@@ -547,7 +546,7 @@ export function HeadlineCards({
         const grade = meta.grade(card.value, brandRank(companies, metric));
         const style = GRADE_STYLES[grade];
         const improved = lowerIsBetter(metric) ? card.change < 0 : card.change > 0;
-        const Icon = improved ? IconArrowUpRight : IconArrowDownRight;
+        const Icon = improved ? ArrowUpRightIcon : ArrowDownRightIcon;
         return (
           <Link
             key={metric}
@@ -566,7 +565,7 @@ export function HeadlineCards({
                       aria-label={`About ${meta.label}`}
                       className={cn("shrink-0 opacity-60 hover:opacity-100", style.text)}
                     >
-                      <IconInfoCircle className="size-3.5" />
+                      <InfoIcon className="size-3.5" aria-hidden="true" />
                     </TooltipTrigger>
                     <TooltipContent className="max-w-60">{meta.info}</TooltipContent>
                   </Tooltip>
