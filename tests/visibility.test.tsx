@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { isValidElement, type ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { shareOfVoiceEntries, shareSlices } from "@/lib/dashboard/share-of-voice";
@@ -170,16 +170,21 @@ describe("visibility header names the current brand", () => {
 
 describe("visibility bar tooltip", () => {
   const totals = { pct: 41, prompts: 2, runs: 10, citations: 0, series: [] };
-  const tip = () => screen.getByTestId("tip").textContent ?? "";
+  // The bar's info is a B8 toggletip since B9: open it, then read its text.
+  const tip = async () => {
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "About visibility" })));
+    return (await screen.findByText(/across the 2 prompts shown/)).textContent ?? "";
+  };
 
-  it("drops the Sample data note with live data", () => {
+  it("drops the Sample data note with live data", async () => {
     render(<VisibilityBar totals={totals} isSample={false} />);
-    expect(tip()).toContain("across the 2 prompts shown");
-    expect(tip()).not.toContain("Sample data");
+    const text = await tip();
+    expect(text).toContain("across the 2 prompts shown");
+    expect(text).not.toContain("Sample data");
   });
 
-  it("keeps the Sample data note by default", () => {
+  it("keeps the Sample data note by default", async () => {
     render(<VisibilityBar totals={totals} />);
-    expect(tip()).toContain("Sample data.");
+    expect(await tip()).toContain("Sample data.");
   });
 });

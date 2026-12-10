@@ -1,13 +1,12 @@
 "use client";
 
-import { InfoIcon } from "lucide-react";
 import { useMemo } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { companyColor } from "@/lib/dashboard/data";
 import { shareOfVoiceEntries, shareSlices } from "@/lib/dashboard/share-of-voice";
 import type { MentionsView } from "@/lib/dashboard/source/types";
 import { FilterBar, Mark, PageHeader, Panel, TrendChart } from "./chrome";
+import { InfoToggletip } from "./info-toggletip";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
 
@@ -23,10 +22,9 @@ function ColHead({ label, tip, right }: { label: string; tip: string; right?: bo
   return (
     <span className={right ? "inline-flex items-center justify-end gap-1" : "inline-flex items-center gap-1"}>
       {label}
-      <Tooltip>
-        <TooltipTrigger render={<InfoIcon className="size-3 cursor-help" aria-label={`About ${label}`} />} />
-        <TooltipContent className="max-w-xs text-sm font-normal">{tip}</TooltipContent>
-      </Tooltip>
+      <InfoToggletip label={label} className="-my-3 md:-my-2">
+        {tip}
+      </InfoToggletip>
     </span>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDownIcon, ChevronRightIcon, InfoIcon, SearchIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Card,
@@ -11,7 +11,6 @@ import {
 } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import type {
   FanoutPromptView,
   FanoutTopQueryView,
@@ -21,6 +20,7 @@ import type {
 } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { FilterBar, PageHeader } from "./chrome";
+import { InfoToggletip } from "./info-toggletip";
 import { SourcedState } from "./sourced-state";
 
 type FanoutVariation = FanoutPromptView["variations"][number];
@@ -65,14 +65,12 @@ function promptKeywords(prompt: string) {
   );
 }
 
-function InfoTip({ children }: { children: ReactNode }) {
+/** The B8 toggletip, pulled in tight so it does not grow the card row it sits in. */
+function InfoTip({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="cursor-help" />}>
-        <InfoIcon className="size-3.5 text-muted-foreground/60" aria-hidden="true" />
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs text-sm font-normal">{children}</TooltipContent>
-    </Tooltip>
+    <InfoToggletip label={label} className="-my-3 md:-my-2">
+      {children}
+    </InfoToggletip>
   );
 }
 
@@ -82,7 +80,7 @@ function StatCard({ label, value, tip }: { label: string; value: ReactNode; tip:
       <CardContent className="max-sm:px-4">
         <div className="flex items-center gap-1 text-xs text-muted-foreground sm:text-sm">
           {label}
-          <InfoTip>{tip}</InfoTip>
+          <InfoTip label={label}>{tip}</InfoTip>
         </div>
         <div className="mt-1.5 text-2xl font-bold tabular-nums sm:text-3xl">{value}</div>
       </CardContent>
@@ -240,7 +238,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
           <div>
             <CardTitle className="flex items-center gap-1.5 text-base">
               Prompts
-              <InfoTip>
+              <InfoTip label="Prompts">
                 Each prompt&apos;s fan-out: how many searches it generates (Queries) and how many per run that searched
                 (Avg/Prompt Run). Expand a prompt to see the searches, with your prompt&apos;s keywords bolded.
               </InfoTip>
@@ -336,7 +334,7 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-1.5 text-base">
           Top Queries
-          <InfoTip>
+          <InfoTip label="Top Queries">
             The searches with the widest reach — sort by how many distinct prompts triggered them, or how many prompt
             runs issued them. Expand a query to see the prompts behind it.
           </InfoTip>
@@ -428,7 +426,7 @@ function QueryWords({ terms, wordChanges }: { terms: SearchesView["terms"]; word
             <div>
               <CardTitle className="flex items-center gap-1.5 text-base">
                 Word Changes
-                <InfoTip>{WORD_TAB_HELP[tab]}</InfoTip>
+                <InfoTip label="Word Changes">{WORD_TAB_HELP[tab]}</InfoTip>
               </CardTitle>
               <CardDescription>How engines rewrite your prompt wording.</CardDescription>
             </div>

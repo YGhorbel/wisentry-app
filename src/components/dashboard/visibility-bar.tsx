@@ -1,11 +1,10 @@
 "use client";
 
-import { InfoIcon } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { GRADE_STYLES } from "@/lib/dashboard/data";
 import { visibilityGrade, type VisibilityTotals } from "@/lib/dashboard/visibility";
 import { cn } from "@/lib/utils";
 import { Spark } from "./chrome";
+import { InfoToggletip } from "./info-toggletip";
 
 /** Elmo's visibility bar: one colored strip with the headline rate, a trend and run totals. */
 export function VisibilityBar({
@@ -46,15 +45,10 @@ export function VisibilityBar({
             <Spark data={totals.series} stroke={style.stroke} fill={style.fill} />
           </div>
         ) : null}
-        <Tooltip>
-          <TooltipTrigger
-            render={<InfoIcon className={cn("size-3.5 shrink-0 cursor-help", style.text)} aria-label="About visibility" />}
-          />
-          <TooltipContent side="bottom" className="max-w-xs text-sm">
-            Share of AI answers that mention your brand, across the {totals.prompts} prompt
-            {totals.prompts === 1 ? "" : "s"} shown and the selected filters.{isSample ? " Sample data." : null}
-          </TooltipContent>
-        </Tooltip>
+        <InfoToggletip label="visibility" className={cn("-my-3 md:-my-2", style.text)}>
+          Share of AI answers that mention your brand, across the {totals.prompts} prompt
+          {totals.prompts === 1 ? "" : "s"} shown and the selected filters.{isSample ? " Sample data." : null}
+        </InfoToggletip>
       </div>
       <div className={cn("flex items-center gap-x-3 text-xs whitespace-nowrap @md/vis:text-sm", style.text)}>
         <span>

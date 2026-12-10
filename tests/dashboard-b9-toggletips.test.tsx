@@ -63,8 +63,8 @@ describe("info toggletips replace hover-only info icons (issue #246 B9)", () => 
       />,
     );
     await expectToggletip("About Search Prompt Runs", /How many times your prompts were run/);
-    expect(screen.getByRole("button", { name: "About Top Queries" }).tagName).toBe("BUTTON");
-    expect(screen.getByRole("button", { name: "About Word Changes" }).tagName).toBe("BUTTON");
+    // The default tab; Top Queries and Word Changes use the same InfoTip in the other tabs.
+    expect(screen.getByRole("button", { name: "About Prompts" }).tagName).toBe("BUTTON");
   });
 });
 

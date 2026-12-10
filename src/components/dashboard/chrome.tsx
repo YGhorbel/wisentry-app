@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDownIcon, ArrowDownRightIcon, ArrowUpIcon, ArrowUpRightIcon, Clock, InfoIcon, Search } from "lucide-react";
+import { ArrowDownIcon, ArrowDownRightIcon, ArrowUpIcon, ArrowUpRightIcon, Clock, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
@@ -20,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import {
   GRADE_STYLES,
   METRIC_META,
@@ -548,27 +547,28 @@ export function HeadlineCards({
         const improved = lowerIsBetter(metric) ? card.change < 0 : card.change > 0;
         const Icon = improved ? ArrowUpRightIcon : ArrowDownRightIcon;
         return (
-          <Link
+          // The label is a stretched link (its ::after covers the card), so the info button sits beside it, not inside it.
+          <div
             key={metric}
-            href={meta.href}
-            aria-label={`${meta.label}: view details`}
-            className="group min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="group min-w-0 rounded-xl has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
           >
             <Card className={cn("relative gap-0 overflow-hidden py-0 shadow-none transition-shadow group-hover:shadow-md", style.card)}>
               <CardContent className={cn(compact ? "px-2 pt-2 pb-2" : "px-4 pt-4 sm:px-5")}>
                 <div className="flex items-center justify-between gap-1">
-                  <span className={cn("truncate font-semibold", compact ? "text-xs" : "text-sm", style.text)}>
+                  <Link
+                    href={meta.href}
+                    aria-label={`${meta.label}: view details`}
+                    className={cn(
+                      "truncate font-semibold outline-none after:absolute after:inset-0 after:z-[1]",
+                      compact ? "text-xs" : "text-sm",
+                      style.text,
+                    )}
+                  >
                     {meta.label}
-                  </span>
-                  <Tooltip>
-                    <TooltipTrigger
-                      aria-label={`About ${meta.label}`}
-                      className={cn("shrink-0 opacity-60 hover:opacity-100", style.text)}
-                    >
-                      <InfoIcon className="size-3.5" aria-hidden="true" />
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-60">{meta.info}</TooltipContent>
-                  </Tooltip>
+                  </Link>
+                  <InfoToggletip label={meta.label} className={cn("relative z-10 -my-3 -mr-2 md:-my-2", style.text)}>
+                    {meta.info}
+                  </InfoToggletip>
                 </div>
                 <div className={cn("mt-0.5 flex items-baseline gap-1.5", compact ? "h-7" : "h-10")}>
                   <span
@@ -582,7 +582,7 @@ export function HeadlineCards({
                   </span>
                   {Math.abs(card.change) >= 0.005 ? (
                     <span className={cn("inline-flex items-center font-medium", compact ? "text-xs" : "text-sm", style.text)}>
-                      <Icon className={compact ? "size-3.5" : "size-4"} />
+                      <Icon className={compact ? "size-3.5" : "size-4"} aria-hidden="true" />
                       {meta.formatChange(card.change)}
                     </span>
                   ) : null}
@@ -594,7 +594,7 @@ export function HeadlineCards({
                 </div>
               ) : null}
             </Card>
-          </Link>
+          </div>
         );
       })}
     </div>
