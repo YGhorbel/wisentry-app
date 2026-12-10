@@ -87,4 +87,9 @@ describe("the app stylesheets keep layout only", () => {
   it("studio drops its own reduced-motion rule for the app-wide one", () => {
     expect(read("src/components/studio/studio.css")).not.toMatch(/prefers-reduced-motion/);
   });
+
+  it("onboarding drops its own reduced-motion rule for the app-wide one (B6)", () => {
+    expect(read("src/components/onboarding/onboarding.css")).not.toMatch(/prefers-reduced-motion/);
+    expect(read("src/components/app/app-theme.css")).toMatch(/prefers-reduced-motion: reduce/);
+  });
 });
