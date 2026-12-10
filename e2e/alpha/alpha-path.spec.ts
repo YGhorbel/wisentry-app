@@ -20,6 +20,7 @@ const FALLBACK_ANSWER = "Night-shift nurses who want better sleep between shifts
 const STUDIO_QUESTION = "Which competitors do AI answers name next to us, and where does that come from?";
 const CLASS_CHIP = /\((B2C|B2B|B2B2C)\)$/;
 const GUIDE_FAILED = "The Guide could not answer. Try again.";
+const CONSENT_TITLE = "Before the Guide starts"; // COPY.consentTitle, the h2 that names the consent region
 
 test.describe.configure({ mode: "serial" });
 
@@ -33,14 +34,23 @@ test.afterAll(async () => {
   await page?.context().close();
 });
 
-/** Runs one Guide turn: `act` sends it, then this waits for a new Guide bubble and for the thread to stop being busy. */
+/**
+ * Runs one Guide turn: `act` sends it, then this waits for a new Guide bubble and for the thread to stop being busy. A new founder's
+ * first turn is refused with consent_required (A1): the consent step shows instead, "I agree" accepts it and the app resends the turn.
+ */
 async function guideTurn(act: () => Promise<void>): Promise<void> {
   const replies = page.locator("[data-role=assistant]");
   const failed = page.getByText(GUIDE_FAILED);
+  const consent = page.getByRole("region", { name: CONSENT_TITLE });
   const before = await replies.count();
   await act();
-  await expect(replies.nth(before).or(failed).first()).toBeVisible({ timeout: GUIDE_MS });
-  await expect(failed, "the Guide turn failed (a 502 from the gateway, for example consent_required before A1)").toHaveCount(0);
+  await expect(replies.nth(before).or(failed).or(consent).first()).toBeVisible({ timeout: GUIDE_MS });
+  if (await consent.isVisible()) {
+    await consent.getByRole("button", { name: "I agree", exact: true }).click();
+    await expect(consent, "the consent was not saved").toHaveCount(0, { timeout: 30_000 });
+    await expect(replies.nth(before).or(failed).first()).toBeVisible({ timeout: GUIDE_MS });
+  }
+  await expect(failed, "the Guide turn failed (a 502 from the gateway, or a turn that ended canceled)").toHaveCount(0);
   await expect(page.getByRole("log", { name: "Conversation" })).not.toHaveAttribute("aria-busy", "true", { timeout: GUIDE_MS });
 }
 
