@@ -15,13 +15,13 @@ import { useInbox, type DecideOutcome } from "./useInbox";
 type Decide = (id: string, action: InboxAction) => Promise<DecideOutcome>;
 const NOT_SAVED: Record<Exclude<DecideOutcome, "saved">, string> = { failed: "Your answer was not saved. Try again.", already: "This was already answered. Showing the latest." };
 
-const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
-const badge = "w-fit border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]";
+const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-(--app-divider) bg-white p-4";
+const badge = "w-fit border-(--app-divider) bg-(--app-sidebar) text-(--app-heading)";
 const STATUS: Record<InboxItem["status"], string> = { open: "Waiting", approved: "Approved", declined: "Declined", expired: "Expired", cancelled: "Cancelled" };
 /** Fixed UTC format so server and client render the same text. */
 const day = (iso: string) => iso.slice(0, 10);
 const list = "m-0 flex list-none flex-col gap-3 p-0";
-const meta = "m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-[#4a5878]";
+const meta = "m-0 flex flex-wrap gap-x-4 gap-y-1 text-sm text-(--app-text-muted)";
 /** The quote's own dollar keys, hidden when the card shows its cost line so the estimate is not shown twice. */
 const COST_KEYS = new Set(["usd", "costUsd"]);
 const planId = (item: InboxItem, action: InboxAction) => `${item.id}-${action}-plan`;
@@ -49,7 +49,7 @@ function Answer({ item, onDecide }: { item: InboxItem; onDecide: Decide }) {
         ))}
       </div>
       {note ? (
-        <p role="alert" className="text-sm text-[#4a5878]">
+        <p role="alert" className="text-sm text-(--app-text-muted)">
           {note}
         </p>
       ) : null}
@@ -62,7 +62,7 @@ function Plan({ item }: { item: InboxItem }) {
   if (item.status !== "open") {
     const taken = actionTaken(item);
     const plan = taken ? actionPlan(item, taken) : null;
-    return plan ? <p className="text-sm text-[#4a5878]">{`What ran: ${planSentence(plan)}`}</p> : null;
+    return plan ? <p className="text-sm text-(--app-text-muted)">{`What ran: ${planSentence(plan)}`}</p> : null;
   }
   const lines = item.actions.flatMap((a) => {
     const p = actionPlan(item, a);
@@ -70,7 +70,7 @@ function Plan({ item }: { item: InboxItem }) {
   });
   if (lines.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1 text-sm text-[#4a5878]">
+    <div className="flex flex-col gap-1 text-sm text-(--app-text-muted)">
       {lines.map(({ a, text }) => (
         <p key={a} id={planId(item, a)} className="m-0 min-w-0 break-words">
           {text}
@@ -101,7 +101,7 @@ function Row({ item, onDecide }: { item: InboxItem; onDecide?: Decide }) {
   return (
     <li className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 break-words font-medium text-[#07122b]">{INBOX_GATE_LABEL[item.gate]}</p>
+        <p className="min-w-0 break-words font-medium text-(--app-text)">{INBOX_GATE_LABEL[item.gate]}</p>
         <Badge variant="outline" className={badge}>
           {STATUS[item.status]}
         </Badge>
@@ -119,11 +119,11 @@ function Row({ item, onDecide }: { item: InboxItem; onDecide?: Decide }) {
       {item.status === "open" && item.cost ? <Cost cost={item.cost} /> : null}
       <Plan item={item} />
       {item.status === "open" ? (
-        <p className="text-xs text-[#4a5878]">
+        <p className="text-xs text-(--app-text-muted)">
           Created <time dateTime={item.createdAt}>{day(item.createdAt)}</time>, expires <time dateTime={item.expiresAt}>{day(item.expiresAt)}</time>
         </p>
       ) : (
-        <p className="text-xs text-[#4a5878]">
+        <p className="text-xs text-(--app-text-muted)">
           {decidedLine(item)}
           {item.decidedAt ? (
             <>
@@ -146,7 +146,7 @@ function Group({ group, onDecide }: { group: InboxGroup; onDecide?: Decide }) {
   return (
     <li className={card}>
       <details className="min-w-0">
-        <summary className="min-h-11 cursor-pointer py-2 font-medium text-[#07122b] sm:min-h-8 sm:py-1">{`${group.items.length} waiting: ${INBOX_GATE_LABEL[group.gate]}`}</summary>
+        <summary className="min-h-11 cursor-pointer py-2 font-medium text-(--app-text) sm:min-h-8 sm:py-1">{`${group.items.length} waiting: ${INBOX_GATE_LABEL[group.gate]}`}</summary>
         <ul className={`${list} mt-3`}>
           {group.items.map((item) => (
             <Row key={item.id} item={item} onDecide={onDecide} />
@@ -174,7 +174,7 @@ function Items({ items, onDecide }: { items: InboxItem[]; onDecide?: Decide }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-[#4a5878]">Nothing is waiting on you.</p>
+          <p className="text-sm text-(--app-text-muted)">Nothing is waiting on you.</p>
         )}
       </section>
       {decided.length > 0 ? (
@@ -205,8 +205,8 @@ export function InboxPage({ live }: { live?: boolean }) {
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl sm:text-4xl">Inbox</h1>
-        <p className="text-[#4a5878]">What Wisentry is waiting on you for.</p>
-        {live === false ? <p className="text-sm text-[#4a5878]">Sample data. Real items load when Studio runs in development.</p> : null}
+        <p className="text-(--app-text-muted)">What Wisentry is waiting on you for.</p>
+        {live === false ? <p className="text-sm text-(--app-text-muted)">Sample data. Real items load when Studio runs in development.</p> : null}
       </div>
       <SourcedState
         value={shown}

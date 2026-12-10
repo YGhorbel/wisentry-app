@@ -6,22 +6,22 @@ import { engineName, viaLabel } from "@/lib/studio/claims";
 import { GapListSchema, SAMPLE_GAPS, sourceLabelCopy, type GapList, type GapRow, type SourceLabel, type SourceRow } from "@/lib/studio/gaps";
 import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 
-const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
-const note = "text-sm text-[#4a5878]";
-const h2 = "text-xl font-medium text-[#07122b]";
-const link = "break-words text-[#0a4fc4] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]";
+const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-(--app-divider) bg-white p-4";
+const note = "text-sm text-(--app-text-muted)";
+const h2 = "text-xl font-medium text-(--app-text)";
+const link = "break-words text-(--app-link) underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)";
 const REL = "noopener noreferrer nofollow";
 const BADGE: Record<SourceLabel, string> = {
-  owned: "border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]",
-  earned: "border-[#d9e6fa] bg-white text-[#4a5878]",
-  competitor: "border-[#b42318] bg-white text-[#b42318]",
+  owned: "border-(--app-divider) bg-(--app-sidebar) text-(--app-heading)",
+  earned: "border-(--app-divider) bg-white text-(--app-text-muted)",
+  competitor: "border-(--app-danger) bg-white text-(--app-danger)",
 };
 
 function Source({ row }: { row: SourceRow }) {
   return (
     <li className={card}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 break-words font-medium text-[#07122b]">{row.domain}</p>
+        <p className="min-w-0 break-words font-medium text-(--app-text)">{row.domain}</p>
         <Badge variant="outline" className={BADGE[row.label]}>{sourceLabelCopy(row.label)}</Badge>
       </div>
       <p className={note}>
@@ -31,7 +31,7 @@ function Source({ row }: { row: SourceRow }) {
         <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
           {row.urls.map((u, i) => (
             <li key={i} className="min-w-0">
-              <a href={u.url} target="_blank" rel={REL} className={link}>{u.title}</a> <span className="text-[#4a5878]">({u.count})</span>
+              <a href={u.url} target="_blank" rel={REL} className={link}>{u.title}</a> <span className="text-(--app-text-muted)">({u.count})</span>
             </li>
           ))}
         </ul>
@@ -43,10 +43,10 @@ function Source({ row }: { row: SourceRow }) {
 function Gap({ row }: { row: GapRow }) {
   return (
     <li className={card}>
-      <p className="min-w-0 break-words font-medium text-[#07122b]">{row.promptText}</p>
+      <p className="min-w-0 break-words font-medium text-(--app-text)">{row.promptText}</p>
       {row.tags.length > 0 ? (
         <div className="flex flex-wrap gap-1">
-          {row.tags.map((t, i) => <Badge key={i} variant="outline" className="border-[#d9e6fa] bg-white text-[#4a5878]">{t}</Badge>)}
+          {row.tags.map((t, i) => <Badge key={i} variant="outline" className="border-(--app-divider) bg-white text-(--app-text-muted)">{t}</Badge>)}
         </div>
       ) : null}
       <p className={note}>
@@ -55,14 +55,14 @@ function Gap({ row }: { row: GapRow }) {
         <time dateTime={row.lastDay}>{row.lastDay}</time>
       </p>
       <p className={note}>{row.engines.map((e) => `${engineName(e.engineId)} ${viaLabel(e.surface)}`).join(", ")}</p>
-      {row.competitors.length > 0 ? <p className="break-words text-sm text-[#07122b]">Competitors shown: {row.competitors.join(", ")}</p> : null}
+      {row.competitors.length > 0 ? <p className="break-words text-sm text-(--app-text)">Competitors shown: {row.competitors.join(", ")}</p> : null}
       {row.sources.length > 0 ? (
         <div className="flex flex-col gap-1">
-          <p className="text-sm font-medium text-[#07122b]">Cited in these answers</p>
+          <p className="text-sm font-medium text-(--app-text)">Cited in these answers</p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
             {row.sources.map((s) => (
               <li key={s.domain} className="min-w-0 break-words">
-                <span className="text-[#07122b]">{s.domain}</span> <span className="text-[#4a5878]">({sourceLabelCopy(s.label)}, {s.count})</span>
+                <span className="text-(--app-text)">{s.domain}</span> <span className="text-(--app-text-muted)">({sourceLabelCopy(s.label)}, {s.count})</span>
                 {s.urls.map((u, i) => (
                   <span key={i}>
                     {" "}
@@ -170,7 +170,7 @@ export function GapsPage({ live = false, pending = false }: { live?: boolean; pe
           <h1 className="text-3xl sm:text-4xl">AI sources and gaps</h1>
           {sample ? <SampleBadge /> : null}
         </div>
-        <p className="text-[#4a5878]">Which sites AI engines cite for your questions, and where a competitor shows up without you.</p>
+        <p className="text-(--app-text-muted)">Which sites AI engines cite for your questions, and where a competitor shows up without you.</p>
         {sample ? <p className={note}>Sample data. These sources are examples, not answers about your brand. Real sources load when Studio runs in development.</p> : null}
       </div>
       {pending ? <Skeletons /> : live ? <Live /> : <Lists data={SAMPLE_GAPS} />}

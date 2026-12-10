@@ -10,7 +10,7 @@ import { SourcedState } from "./sourced-state";
 const OUTCOME: Record<WonLostRowView["outcome"], { label: string; className: string }> = {
   won: { label: "Won", className: "bg-emerald-100 text-emerald-700" },
   lost: { label: "Lost", className: "bg-rose-100 text-rose-700" },
-  none: { label: "Nobody named", className: "bg-[#eef5ff] text-[#4a5878]" },
+  none: { label: "Nobody named", className: "bg-(--app-sidebar) text-(--app-text-muted)" },
 };
 
 const list = (names: string[]) => names.join(", ");
@@ -41,7 +41,7 @@ export function WonLostWidget({ value }: { value?: Sourced<WonLostView> }) {
             <NoEvidenceCard title="No judged answers yet" hint="A question shows here after an engine answer to it is judged." />
           ) : (
             <>
-              <p className="text-xs text-[#4a5878]">
+              <p className="text-xs text-(--app-text-muted)">
                 {totals.won} won · {totals.lost} lost · {totals.none} with nobody named, of {totals.questions}
               </p>
               <ul aria-label="Won and lost questions" className="flex min-h-0 flex-col gap-3">
@@ -53,12 +53,12 @@ export function WonLostWidget({ value }: { value?: Sourced<WonLostView> }) {
                       </span>
                       <span className="min-w-0 break-words font-medium">{r.prompt}</span>
                     </span>
-                    <span className="break-words text-[#4a5878]">{changeLine(r)}</span>
-                    <span className="flex flex-wrap items-center gap-2 text-xs text-[#4a5878]">
+                    <span className="break-words text-(--app-text-muted)">{changeLine(r)}</span>
+                    <span className="flex flex-wrap items-center gap-2 text-xs text-(--app-text-muted)">
                       <EngineLabel model={r.model} />
                       <time dateTime={r.evidence.when} className="font-mono">{r.evidence.when.slice(0, 10)}</time>
                     </span>
-                    <blockquote className="break-words border-l-2 border-[#d9e6fa] pl-2 text-xs">{r.evidence.snippet}</blockquote>
+                    <blockquote className="break-words border-l-2 border-(--app-divider) pl-2 text-xs">{r.evidence.snippet}</blockquote>
                     <CitationList citations={r.evidence.citations} className="mt-1" />
                   </li>
                 ))}

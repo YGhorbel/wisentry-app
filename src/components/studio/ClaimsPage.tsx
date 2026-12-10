@@ -6,9 +6,9 @@ import { ClaimsCheckSchema, SAMPLE_CLAIMS, claimLabel, engineName, factOriginLab
 import { ClaimLabelLegend, EvidenceTypeLabel, VerdictLabel } from "./ClaimLabel";
 import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 
-const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
-const note = "text-sm text-[#4a5878]";
-const link = "break-words text-[#0a4fc4] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]";
+const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-(--app-divider) bg-white p-4";
+const note = "text-sm text-(--app-text-muted)";
+const link = "break-words text-(--app-link) underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)";
 const REL = "noopener noreferrer nofollow";
 /** P5 (#182): an AI-claim row carries both labels, Observed (a quote from a stored answer) and the check's verdict; the reason stays in words. */
 function Claim({ row }: { row: ClaimRow }) {
@@ -16,7 +16,7 @@ function Claim({ row }: { row: ClaimRow }) {
   return (
     <li className={card}>
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <p className="min-w-0 break-words font-medium text-[#07122b]">{row.claim}</p>
+        <p className="min-w-0 break-words font-medium text-(--app-text)">{row.claim}</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <EvidenceTypeLabel type={labels.evidence} />
           <VerdictLabel verdict={labels.verdict} />
@@ -31,15 +31,15 @@ function Claim({ row }: { row: ClaimRow }) {
       {row.promptText ? <p className={`${note} break-words`}>Prompt: {row.promptText}</p> : null}
       {row.facts.length > 0 ? (
         <div className="flex flex-col gap-1">
-          <p className="text-sm font-medium text-[#07122b]">{row.label === "unverified" ? "Closest facts" : "Your facts"}</p>
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-[#07122b]">
+          <p className="text-sm font-medium text-(--app-text)">{row.label === "unverified" ? "Closest facts" : "Your facts"}</p>
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-(--app-text)">
             {row.facts.map((f, i) => (
               <li key={i} className="break-words">
                 <span>{f.text}</span>{" "}
                 {f.url ? (
                   <a href={f.url} target="_blank" rel={REL} className={link}>({factOriginLabel(f.origin)})</a>
                 ) : (
-                  <span className="text-[#4a5878]">({factOriginLabel(f.origin)})</span>
+                  <span className="text-(--app-text-muted)">({factOriginLabel(f.origin)})</span>
                 )}
               </li>
             ))}
@@ -48,11 +48,11 @@ function Claim({ row }: { row: ClaimRow }) {
       ) : null}
       {row.citations.length > 0 ? (
         <div className="flex flex-col gap-1">
-          <p className="text-sm font-medium text-[#07122b]">Cited by the engine</p>
+          <p className="text-sm font-medium text-(--app-text)">Cited by the engine</p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
             {row.citations.map((c, i) => (
               <li key={i} className="min-w-0">
-                <a href={c.url} target="_blank" rel={REL} className={link}>{c.title}</a> <span className="text-[#4a5878]">{c.domain}</span>
+                <a href={c.url} target="_blank" rel={REL} className={link}>{c.title}</a> <span className="text-(--app-text-muted)">{c.domain}</span>
               </li>
             ))}
           </ul>
@@ -144,7 +144,7 @@ export function ClaimsPage({ live = false, pending = false }: { live?: boolean; 
           <h1 className="text-3xl sm:text-4xl">AI claims</h1>
           {sample ? <SampleBadge /> : null}
         </div>
-        <p className="text-[#4a5878]">What AI engines say about your brand, checked against the facts you confirmed and your own pages.</p>
+        <p className="text-(--app-text-muted)">What AI engines say about your brand, checked against the facts you confirmed and your own pages.</p>
         {sample ? <p className={note}>Sample data. These claims are examples, not answers about your brand. Real claims load when Studio runs in development.</p> : null}
       </div>
       {pending ? <Skeletons /> : live ? <Live /> : <Claims data={SAMPLE_CLAIMS} />}

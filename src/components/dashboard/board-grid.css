@@ -20,8 +20,8 @@
 }
 
 .board-grid .react-grid-item.react-grid-placeholder {
-  background: color-mix(in oklab, var(--color-azure, #0a6cff) 18%, transparent);
-  border: 1px dashed color-mix(in oklab, var(--color-azure, #0a6cff) 55%, transparent);
+  background: color-mix(in oklab, var(--app-primary) 18%, transparent);
+  border: 1px dashed color-mix(in oklab, var(--app-primary) 55%, transparent);
   border-radius: 0.75rem;
   opacity: 1;
 }

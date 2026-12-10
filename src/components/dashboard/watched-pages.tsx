@@ -87,15 +87,15 @@ export function WatchedPages({ value = SAMPLE_VALUE, names = SAMPLE_ENTITY_NAMES
             <WatchAddDialog competitors={competitors} count={count} add={actions.add} />
           </div>
         ) : (
-          <p className="mb-3 text-sm text-[#4a5878]">
+          <p className="mb-3 text-sm text-(--app-text-muted)">
             {value.mode === "sample" ? "Sample pages are read-only." : "Adding and removing pages is not available here."}
           </p>
         )}
-        {removeError ? <p role="alert" className="mb-3 text-sm text-[#1b2540]">{removeError}</p> : null}
+        {removeError ? <p role="alert" className="mb-3 text-sm text-(--app-text)">{removeError}</p> : null}
         <SourcedState value={value}>
           {(data) => (
             <>
-              <p className="text-sm text-[#4a5878]">
+              <p className="text-sm text-(--app-text-muted)">
                 {data.watches.length} of {writable ? WATCH_CAP : WATCH_CAP_PLACEHOLDER} pages watched.
               </p>
               <ul className="mt-3 flex flex-col gap-3">
@@ -127,7 +127,7 @@ export function WatchedPages({ value = SAMPLE_VALUE, names = SAMPLE_ENTITY_NAMES
                           target="_blank"
                           rel="noopener noreferrer"
                           title={w.url}
-                          className="inline-flex min-h-11 min-w-0 items-center gap-1 break-all text-[#0a6cff] hover:underline"
+                          className="inline-flex min-h-11 min-w-0 items-center gap-1 break-all text-(--app-link) hover:underline"
                         >
                           {path}
                           <ExternalLinkIcon aria-hidden className="size-3 shrink-0" />
@@ -136,12 +136,12 @@ export function WatchedPages({ value = SAMPLE_VALUE, names = SAMPLE_ENTITY_NAMES
                         <span className="break-all" title={w.url}>{path}</span>
                       )}
                       <span className="flex items-center gap-1.5">
-                        <Icon aria-hidden className="size-4 shrink-0 text-[#4a5878]" />
+                        <Icon aria-hidden className="size-4 shrink-0 text-(--app-text-muted)" />
                         <span>{st.label}</span>
                       </span>
-                      {st.note ? <span className="text-xs text-[#4a5878]">{st.note}</span> : null}
-                      {w.truncated ? <span className="text-xs text-[#4a5878]">Page is long; we read the first part only.</span> : null}
-                      <span className="text-xs text-[#4a5878]">
+                      {st.note ? <span className="text-xs text-(--app-text-muted)">{st.note}</span> : null}
+                      {w.truncated ? <span className="text-xs text-(--app-text-muted)">Page is long; we read the first part only.</span> : null}
+                      <span className="text-xs text-(--app-text-muted)">
                         {w.lastCheckedAt ? `Checked ${shortDay(w.lastCheckedAt)}` : "Not checked yet"}
                       </span>
                     </li>

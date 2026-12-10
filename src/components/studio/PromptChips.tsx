@@ -12,7 +12,7 @@ export function PromptChips({ onPick, prompts = STARTER_PROMPTS }: { onPick: (pr
           key={prompt}
           type="button"
           variant="outline"
-          className="h-11 shrink-0 cursor-pointer rounded-full border-[#d9e6fa] bg-white px-4 text-[#07122b] hover:bg-[#eef5ff] sm:h-9"
+          className="h-11 shrink-0 cursor-pointer rounded-full border-(--app-divider) bg-white px-4 text-(--app-text) hover:bg-(--app-sidebar) sm:h-9"
           onClick={() => onPick(prompt)}
         >
           {prompt}

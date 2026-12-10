@@ -18,7 +18,7 @@ import { useClassView } from "./class-view";
 export function PartialEvidenceLine({ verified, total }: { verified: number; total: number }) {
   if (total <= 0 || verified >= total) return null;
   return (
-    <p className="mt-2 flex items-center gap-1.5 text-xs text-[#4a5878]">
+    <p className="mt-2 flex items-center gap-1.5 text-xs text-(--app-text-muted)">
       <CircleDashedIcon aria-hidden className="size-3.5 shrink-0" />
       <span>
         {verified} of {total} {total === 1 ? "claim" : "claims"} verified
@@ -38,11 +38,11 @@ export function UnverifiedClaim({ children }: { children: ReactNode }) {
         aria-expanded={open}
         aria-controls={noteId}
         onClick={() => setOpen((v) => !v)}
-        className="cursor-pointer break-words bg-transparent p-0 text-left underline decoration-dashed decoration-[#4a5878] underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]"
+        className="cursor-pointer break-words bg-transparent p-0 text-left underline decoration-dashed decoration-(--app-text-muted) underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
       >
         {children}
       </button>
-      <span id={noteId} hidden={!open} className="ml-2 text-xs text-[#4a5878]">
+      <span id={noteId} hidden={!open} className="ml-2 text-xs text-(--app-text-muted)">
         {open ? "No quote yet" : null}
       </span>
     </>
@@ -55,7 +55,7 @@ export function dashboardHref(id: WidgetId): string {
   return cat === "overview" ? "/dashboard" : SECTIONS[cat].href;
 }
 
-const chipClass = "h-11 shrink-0 cursor-pointer rounded-full border-[#d9e6fa] bg-white px-4 text-[#07122b] hover:bg-[#eef5ff] sm:h-9";
+const chipClass = "h-11 shrink-0 cursor-pointer rounded-full border-(--app-divider) bg-white px-4 text-(--app-text) hover:bg-(--app-sidebar) sm:h-9";
 
 /**
  * One suggested widget (#159 section 5). A showable widget is a chip that prefills our own fixed question; any other widget is a link
@@ -71,8 +71,8 @@ export function Suggestion({ id, onAsk }: { id: WidgetId; onAsk: (question: stri
     );
   }
   return (
-    <Link href={dashboardHref(id)} className="inline-flex min-h-11 items-center gap-1 break-words text-sm text-[#0a6cff] underline underline-offset-4 sm:min-h-8">
-      {title} <span className="text-[#4a5878]">(Opens in dashboard)</span>
+    <Link href={dashboardHref(id)} className="inline-flex min-h-11 items-center gap-1 break-words text-sm text-(--app-link) underline underline-offset-4 sm:min-h-8">
+      {title} <span className="text-(--app-text-muted)">(Opens in dashboard)</span>
     </Link>
   );
 }
@@ -120,7 +120,7 @@ export type PartialProps = { title: string; widgetId: WidgetId; missing: readonl
 function PartialState({ title, widgetId, missing, onOpen, closest, onAsk }: PartialProps & Pick<StateProps, "closest" | "onAsk">) {
   const more = closest.filter((id) => id !== widgetId).slice(0, 3);
   return (
-    <div role="status" className="flex min-w-0 flex-col gap-3 text-sm text-[#1b2540]">
+    <div role="status" className="flex min-w-0 flex-col gap-3 text-sm text-(--app-text)">
       <p>I can answer part of this.</p>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <p className="min-w-0 break-words font-medium">{title}</p>
@@ -131,7 +131,7 @@ function PartialState({ title, widgetId, missing, onOpen, closest, onAsk }: Part
       <ul aria-label="Not answered yet" className="flex min-w-0 list-disc flex-col gap-1 pl-5">
         {missing.map((m) => (
           <li key={m.id} className="break-words">
-            <span className="font-medium">{m.name}</span>: <span className="text-[#4a5878]">{m.note}</span>
+            <span className="font-medium">{m.name}</span>: <span className="text-(--app-text-muted)">{m.note}</span>
           </li>
         ))}
       </ul>
@@ -157,12 +157,12 @@ function RateLimited({ onRetry }: { onRetry?: () => void }) {
 /** Copy is fixed and plain, with a next step. Errors are alerts; empty and can't-answer states are statuses. */
 export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StateProps) {
   const view = useClassView();
-  const box = "flex min-w-0 flex-col gap-3 text-sm text-[#1b2540]";
-  const action = "inline-flex min-h-11 w-fit items-center text-[#0a6cff] underline underline-offset-4 sm:min-h-8";
+  const box = "flex min-w-0 flex-col gap-3 text-sm text-(--app-text)";
+  const action = "inline-flex min-h-11 w-fit items-center text-(--app-link) underline underline-offset-4 sm:min-h-8";
   if (kind === "loading") {
     return (
       <div aria-busy="true" className={box}>
-        <div aria-hidden className="h-40 w-full rounded-xl bg-[#eef5ff]" />
+        <div aria-hidden className="h-40 w-full rounded-xl bg-(--app-sidebar)" />
         <p role="status">Building your chart...</p>
       </div>
     );

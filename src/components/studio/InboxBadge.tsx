@@ -14,7 +14,7 @@ export function InboxBadge({ live = false }: { live?: boolean }) {
   const n = openInboxCount(value.data.items);
   if (n === 0) return null;
   return (
-    <SidebarMenuBadge aria-label={`${n} waiting`} className="bg-[#0a6cff] text-white">
+    <SidebarMenuBadge aria-label={`${n} waiting`} className="bg-(--app-primary) text-white">
       {n > 99 ? "99+" : n}
     </SidebarMenuBadge>
   );

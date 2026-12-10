@@ -7,8 +7,8 @@ import { RunListSchema, formatRunCost, formatRunSeconds, SAMPLE_RUNS, type RunLi
 import { RunSteps, useRunSteps } from "./RunFooter";
 import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 
-const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
-const note = "text-sm text-[#4a5878]";
+const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-(--app-divider) bg-white p-4";
+const note = "text-sm text-(--app-text-muted)";
 /** Fixed UTC format so server and client render the same text. */
 const day = (iso: string) => iso.slice(0, 10);
 const LABEL: Record<RunRow["status"], string> = { ok: "OK", failed: "Failed", running: "Running", waiting: "Waiting", stopped: "Stopped" };
@@ -21,8 +21,8 @@ function Row({ run, live }: { run: RunRow; live: boolean }) {
   return (
     <li className={card}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="min-w-0 break-words font-medium text-[#07122b]">{run.what}</p>
-        <Badge variant="outline" className={failed ? "border-[#b42318] bg-white text-[#b42318]" : "border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]"}>
+        <p className="min-w-0 break-words font-medium text-(--app-text)">{run.what}</p>
+        <Badge variant="outline" className={failed ? "border-(--app-danger) bg-white text-(--app-danger)" : "border-(--app-divider) bg-(--app-sidebar) text-(--app-heading)"}>
           {`${LABEL[run.status]}${run.failure ? ` (${run.failure})` : ""}`}
         </Badge>
       </div>
@@ -44,7 +44,7 @@ function Row({ run, live }: { run: RunRow; live: boolean }) {
           if (!open) void ensure();
           setOpen((o) => !o);
         }}
-        className="inline-flex min-h-6 w-fit items-center gap-1 rounded text-sm text-[#0a4fc4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]"
+        className="inline-flex min-h-6 w-fit items-center gap-1 rounded text-sm text-(--app-link) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
       >
         <ChevronRightIcon aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
         Steps
@@ -133,7 +133,7 @@ export function RunsPage({ live = false, pending = false }: { live?: boolean; pe
           <h1 className="text-3xl sm:text-4xl">Runs</h1>
           {sample ? <SampleBadge /> : null}
         </div>
-        <p className="text-[#4a5878]">What each run cost and what it did.</p>
+        <p className="text-(--app-text-muted)">What each run cost and what it did.</p>
         {sample ? (
           <>
             <Spend spendUsd={SAMPLE_RUNS.spendUsd} capUsd={SAMPLE_RUNS.capUsd} />

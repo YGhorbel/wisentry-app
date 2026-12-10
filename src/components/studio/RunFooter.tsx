@@ -27,7 +27,7 @@ export function useRunSteps(run: RunRow, live: boolean) {
 }
 
 const stepTime = (ms: number | null) => (ms === null ? "no time" : formatRunSeconds(ms));
-const panel = "m-0 pt-2 text-sm text-[#4a5878]";
+const panel = "m-0 pt-2 text-sm text-(--app-text-muted)";
 
 /** Timed step list for one run, with the error code of a failed step. Shared by the inline footer and the Runs page. */
 export function RunSteps({ state, id }: { state: RunStepsState; id: string }) {
@@ -35,12 +35,12 @@ export function RunSteps({ state, id }: { state: RunStepsState; id: string }) {
   if (state.kind === "error") return <p id={id} role="status" className={panel}>Steps could not load. Try again.</p>;
   if (state.steps.length === 0) return <p id={id} className={panel}>No steps recorded.</p>;
   return (
-    <ol id={id} className="m-0 flex list-none flex-col gap-1 p-0 pt-2 text-sm text-[#4a5878]">
+    <ol id={id} className="m-0 flex list-none flex-col gap-1 p-0 pt-2 text-sm text-(--app-text-muted)">
       {state.steps.map((s, i) => (
         <li key={`${s.name}-${i}`} className="flex justify-between gap-3">
           <span className="min-w-0 break-words">
             {i + 1}. {s.name}
-            {s.errorCode ? <span className="font-mono text-[#b42318]"> {s.errorCode}</span> : null}
+            {s.errorCode ? <span className="font-mono text-(--app-danger)"> {s.errorCode}</span> : null}
           </span>
           <span className="shrink-0 font-mono">{stepTime(s.ms)}</span>
         </li>
@@ -55,7 +55,7 @@ export function RunFooter({ run, live = false }: { run: RunRow; live?: boolean }
   const id = useId();
   const { state, ensure } = useRunSteps(run, live);
   return (
-    <div className="mt-2 text-sm text-[#4a5878]">
+    <div className="mt-2 text-sm text-(--app-text-muted)">
       <button
         type="button"
         aria-expanded={open}
@@ -64,7 +64,7 @@ export function RunFooter({ run, live = false }: { run: RunRow; live?: boolean }
           if (!open) void ensure();
           setOpen((o) => !o);
         }}
-        className="inline-flex min-h-6 items-center gap-1 rounded font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]"
+        className="inline-flex min-h-6 items-center gap-1 rounded font-mono focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
       >
         <ChevronRightIcon aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
         {runFooterLine(run)}

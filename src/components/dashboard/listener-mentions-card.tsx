@@ -33,7 +33,7 @@ export function ListenerMentionsCard({ value }: { value: Sourced<ListenerMention
                   <a href={m.url} target="_blank" rel="noopener noreferrer nofollow" className="break-words font-medium underline-offset-2 hover:underline">
                     {m.title}
                   </a>
-                  <span className="break-words text-[#4a5878]">
+                  <span className="break-words text-(--app-text-muted)">
                     {sourceLabel(m.source)}
                     {m.community ? ` · ${m.community}` : ""}
                     {` · ${shortDay(m.postedAt ?? m.firstSeenAt)}`}

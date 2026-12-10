@@ -18,16 +18,16 @@ import {
 const PILL = "inline-flex shrink-0 items-center gap-1 rounded-full border bg-white px-2 py-0.5 text-xs font-medium";
 
 const EVIDENCE_STYLE: Record<EvidenceType, string> = {
-  observed: "border-solid border-[#0a6cff] text-[#00297a]",
-  inferred: "border-solid border-[#7c3aed] text-[#07122b]",
-  hypothesis: "border-dashed border-[#b45309] text-[#07122b]",
+  observed: "border-solid border-(--app-primary) text-(--app-heading)",
+  inferred: "border-solid border-(--app-chart-2) text-(--app-text)",
+  hypothesis: "border-dashed border-(--app-warning) text-(--app-text)",
 };
 const EVIDENCE_ICON: Record<EvidenceType, LucideIcon> = { observed: EyeIcon, inferred: ScanSearchIcon, hypothesis: FlaskConicalIcon };
 
 const VERDICT_STYLE: Record<Verdict, string> = {
-  supported: "border-solid border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]",
-  contradicted: "border-solid border-[#b42318] text-[#b42318]",
-  unverified: "border-solid border-[#d9e6fa] text-[#4a5878]",
+  supported: "border-solid border-(--app-divider) bg-(--app-sidebar) text-(--app-heading)",
+  contradicted: "border-solid border-(--app-danger) text-(--app-danger)",
+  unverified: "border-solid border-(--app-divider) text-(--app-text-muted)",
 };
 const VERDICT_ICON: Record<Verdict, LucideIcon> = { supported: CheckIcon, contradicted: XIcon, unverified: CircleDashedIcon };
 
@@ -57,8 +57,8 @@ export function VerdictLabel({ verdict }: { verdict: Verdict }) {
 export function ClaimLabelLegend({ verdicts = false }: { verdicts?: boolean }) {
   const row = "flex flex-wrap items-center gap-2";
   return (
-    <details className="text-sm text-[#4a5878]">
-      <summary className="cursor-pointer underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]">
+    <details className="text-sm text-(--app-text-muted)">
+      <summary className="cursor-pointer underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)">
         What these labels mean
       </summary>
       <ul className="m-0 mt-2 flex list-none flex-col gap-1.5 p-0">

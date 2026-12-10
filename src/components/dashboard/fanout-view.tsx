@@ -34,8 +34,16 @@ type WordTab = "added" | "preserved" | "dropped";
 const PROMPT_GRID =
   "grid grid-cols-[1.25rem_1fr_3.5rem] items-center gap-2 sm:grid-cols-[1.25rem_1fr_4.5rem_7rem] sm:gap-3";
 const TOP_GRID = "grid grid-cols-[1.25rem_1fr_5rem_5.5rem] items-center gap-3";
-const FANOUT_PURPLE = "#8b5cf6";
-const CLOUD_PALETTE = ["#7c3aed", "#4f46e5", "#2563eb", "#0891b2", "#0d9488", "#059669", "#d97706"];
+const FANOUT_PURPLE = "var(--app-chart-2)";
+const CLOUD_PALETTE = [
+  "var(--app-chart-2)",
+  "var(--app-primary)",
+  "var(--app-link)",
+  "var(--app-chart-7)",
+  "var(--app-success)",
+  "var(--app-chart-5)",
+  "var(--app-chart-4)",
+];
 
 const STOPWORDS = new Set([
   "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "for", "with", "by", "at",

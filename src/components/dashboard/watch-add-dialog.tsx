@@ -102,7 +102,7 @@ export function WatchAddDialog({ competitors, count, add }: Props) {
                 className="h-11"
               />
             </div>
-            {error ? <p role="alert" className="rounded-lg border border-[#d9e6fa] bg-[#f8fbff] px-3 py-2 text-sm text-[#1b2540]">{error}</p> : null}
+            {error ? <p role="alert" className="rounded-lg border border-(--app-divider) bg-(--app-canvas) px-3 py-2 text-sm text-(--app-text)">{error}</p> : null}
             <DialogFooter>
               <Button type="submit" className="min-h-11" disabled={busy}>
                 {busy ? "Adding" : "Add"}
@@ -111,8 +111,8 @@ export function WatchAddDialog({ competitors, count, add }: Props) {
           </form>
         </DialogContent>
       </Dialog>
-      {atCap ? <p className="text-xs text-[#4a5878]">You are watching {WATCH_CAP} of {WATCH_CAP} pages. Remove one to add another.</p> : null}
-      {noCompetitor ? <p className="text-xs text-[#4a5878]">Add a competitor first, then pick one of its pages.</p> : null}
+      {atCap ? <p className="text-xs text-(--app-text-muted)">You are watching {WATCH_CAP} of {WATCH_CAP} pages. Remove one to add another.</p> : null}
+      {noCompetitor ? <p className="text-xs text-(--app-text-muted)">Add a competitor first, then pick one of its pages.</p> : null}
     </div>
   );
 }

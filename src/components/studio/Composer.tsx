@@ -30,7 +30,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
     }
   };
   return (
-    <div id="studio-prompt" className="rounded-2xl border border-[#d9e6fa] bg-white p-3 shadow-sm focus-within:ring-[3px] focus-within:ring-[#0a6cff] focus-within:ring-offset-2">
+    <div id="studio-prompt" className="rounded-2xl border border-(--app-border-input) bg-white p-3 shadow-sm focus-within:ring-[3px] focus-within:ring-(--app-focus) focus-within:ring-offset-2">
       <Textarea
         ref={ref}
         value={value}
@@ -57,7 +57,7 @@ export const Composer = forwardRef<HTMLTextAreaElement, Props>(function Composer
           aria-label="Send"
           disabled={disabled || !value.trim()}
           onClick={send}
-          className="size-11 cursor-pointer rounded-full bg-[#0a6cff] text-white hover:bg-[#0747b8] sm:size-9"
+          className="size-11 cursor-pointer rounded-full bg-(--app-primary) text-white hover:bg-(--app-primary-hover) sm:size-9"
         >
           <ArrowUpIcon aria-hidden />
         </Button>
