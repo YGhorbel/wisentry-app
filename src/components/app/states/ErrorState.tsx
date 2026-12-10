@@ -13,13 +13,16 @@ type Props = {
   onRetry?: () => void;
   retryDisabled?: boolean;
   icon?: ReactNode;
+  /** Lets a form field point at the alert with `aria-describedby`. */
+  id?: string;
   className?: string;
 };
 
 /** A neutral alert (never red), with "Try again" when the failure is retryable. */
-export function ErrorState({ message, onRetry, retryDisabled, icon, className }: Props) {
+export function ErrorState({ message, onRetry, retryDisabled, icon, id, className }: Props) {
   return (
     <div
+      id={id}
       role="alert"
       className={cn(
         "flex min-w-0 max-w-full flex-col gap-3 rounded-(--app-radius-card) border border-(--app-divider) bg-(--app-canvas) p-4 text-sm text-(--app-text)",
