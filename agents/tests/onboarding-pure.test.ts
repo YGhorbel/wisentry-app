@@ -172,6 +172,10 @@ describe("chips and templates", () => {
     expect(chipsFor({ action: "confirmSite" }, brief()).map((x) => x.send)).toEqual([{ action: "confirm_site" }, { action: "reject_site" }]);
     for (const x of c) expect(TurnInputSchema.safeParse(x.send).success).toBe(true);
   });
+  it("the continue chip uses the web UI's wording and sends {continue:true}", () => {
+    // Same words as COPY.continue in src/components/onboarding/copy.ts (issue #246 B6); the server matches the payload, not the label.
+    expect(chipsFor({ action: "offerContinue" }, brief())).toEqual([{ id: "continue", label: "Save my Brief as it is", send: { continue: true } }]);
+  });
   it("every plan has a template reply", () => {
     for (const p of [{ action: "askLink" }, { action: "hardCap" }, { action: "finalize" }, { action: "offerContinue" }, { action: "confirmSite" }, { action: "ask", field: "audience", preface: "redirect" }] as const) {
       expect(templateReply({ ...p }, observed(brief())).length).toBeGreaterThan(5);

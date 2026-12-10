@@ -30,7 +30,7 @@ export function AppShell({ children, dataMode, projectName, inboxBadge, account,
       <div className={className}>
         <a
           href="#app-main"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-(--app-radius-control) focus:border focus:border-(--app-divider) focus:bg-(--app-surface) focus:px-4 focus:py-3 focus:text-(--app-heading)"
+          className="not-focus:sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-(--app-radius-control) focus:border focus:border-(--app-divider) focus:bg-(--app-surface) focus:px-4 focus:py-3 focus:text-(--app-heading)"
         >
           Skip to content
         </a>
