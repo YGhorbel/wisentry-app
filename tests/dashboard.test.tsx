@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("sample dashboard", () => {
-  it("renders one overview heading and SEO and AI Search nav", () => {
+  it("renders one overview heading and the Insights nav", () => {
     render(
       <DashboardShell>
         <OverviewView />
@@ -48,30 +48,27 @@ describe("sample dashboard", () => {
     );
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("My board");
-    const nav = screen.getByRole("navigation", { name: "Dashboard" });
-    expect(within(nav).getByRole("button", { name: /SEO and AI Search/i })).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "My board" })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "App" });
+    expect(within(nav).getByRole("button", { name: "Insights" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Board" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "Mentions" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Answers" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Sources" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "Searches" })).toBeTruthy();
     expect(within(nav).getByRole("link", { name: "SEO" }).getAttribute("href")).toBe("/dashboard/seo");
-    expect(screen.queryByRole("button", { name: /SEO and GEO/i })).toBeNull();
-    expect(screen.getByText("Sample")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /SEO and GEO|SEO and AI Search/i })).toBeNull();
+    expect(within(screen.getByRole("banner")).getByText("Sample data")).toBeTruthy();
   });
 
-  it("opens a closable tab when a sidebar section is clicked", () => {
+  it("opens no tab strip when a sidebar section is clicked (B4 drops the tabs)", () => {
     render(
       <DashboardShell>
         <OverviewView />
       </DashboardShell>,
     );
-    const nav = screen.getByRole("navigation", { name: "Dashboard" });
+    const nav = screen.getByRole("navigation", { name: "App" });
     fireEvent.click(within(nav).getByRole("link", { name: "Mentions" }));
-    expect(screen.getByRole("tablist", { name: "Open sections" })).toBeTruthy();
-    expect(screen.getByRole("tab", { name: "Mentions" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Close Mentions" }));
-    expect(screen.queryByRole("tab", { name: "Mentions" })).toBeNull();
+    expect(screen.queryByRole("tablist", { name: "Open sections" })).toBeNull();
   });
 
   it("does not mention the old product name or a price", () => {

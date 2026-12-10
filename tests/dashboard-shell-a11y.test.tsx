@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DashboardShell } from "@/components/dashboard/shell";
 
@@ -37,17 +37,17 @@ describe("dashboard shell accessibility", () => {
   it("has a skip link whose target is the focusable main area", () => {
     renderShell();
     const link = screen.getByRole("link", { name: "Skip to content" });
-    expect(link.getAttribute("href")).toBe("#dashboard-main");
-    const target = document.getElementById("dashboard-main");
+    expect(link.getAttribute("href")).toBe("#app-main");
+    const target = document.getElementById("app-main");
     expect(target).toBeTruthy();
     expect(target?.getAttribute("tabindex")).toBe("-1");
     expect(screen.getByRole("main")).toBe(target);
   });
 
-  it("shows the Sample pill at 12px or larger", () => {
+  it("shows the Sample data badge in the header at 12px or larger", () => {
     renderShell();
-    const pill = screen.getByText("Sample");
-    expect(pill.className).toContain("text-xs");
-    expect(pill.className).not.toContain("text-[10px]");
+    const badge = within(screen.getByRole("banner")).getByText("Sample data");
+    const sized = badge.closest("[class*='text-']") as HTMLElement;
+    expect(sized.className).not.toMatch(/text-\[(9|10|11)px\]/);
   });
 });
