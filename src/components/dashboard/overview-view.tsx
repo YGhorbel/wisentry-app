@@ -158,8 +158,8 @@ export function OverviewView({ live }: { live?: BoardData } = {}) {
     <BoardScope live={live}>
       <PageHeader
         title="My board"
-        subtitle="Compose your analytics workspace from every section. Edit to drag and resize within each widget’s limits."
-        info="Widgets come from Mentions, Answers, Sources, Searches, SEO, and Overview. Layout saves in this browser (v4). Min/max grid sizes prevent broken layouts."
+        subtitle="Your widgets from every section, in one place. Select Edit to move or resize them with the mouse or the keyboard."
+        info="Widgets come from Mentions, Answers, Sources, Searches, SEO and Overview. Your layout is saved in this browser. Each widget has a smallest and a largest size, so the board stays readable."
       >
         <div className="flex flex-wrap items-center gap-2">
           <Button
