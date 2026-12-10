@@ -40,6 +40,17 @@ async function readJson(req: Request): Promise<unknown | null> {
 
 const GENERIC_STREAM_ERROR = "The Guide could not finish that turn. Try again.";
 
+/** A turn whose workflow did not succeed. `code` names the status and the step (`failed:prepare`), `cause` is that step's error. */
+export class TurnFailedError extends Error {
+  readonly code: string;
+  constructor(result: { status: string; error?: unknown; steps?: Record<string, { status?: string; error?: unknown }> }) {
+    const failed = Object.entries(result.steps ?? {}).find(([, s]) => s?.status === "failed");
+    super(`onboardingTurn ${result.status}`, { cause: failed?.[1].error ?? result.error });
+    this.name = "TurnFailedError";
+    this.code = `${result.status}:${failed?.[0] ?? "none"}`.slice(0, 40);
+  }
+}
+
 /**
  * Routes for the Onboarding Guide. Identity (user and project) is trusted only from the gateway: bearer token plus
  * `x-wisentry-user` and `x-wisentry-project`. The body never carries identity or thread ids.
@@ -61,7 +72,7 @@ export function createOnboardingRoutes(deps: TurnDeps, internalToken: string, wo
         if (busy.has(id.projectId)) return c.json({ error: "A turn is already running" }, 409);
         busy.add(id.projectId);
         const stream = createUIMessageStream({
-          onError: (e) => { logFailure("onboarding.turn", e); return GENERIC_STREAM_ERROR; },
+          onError: (e) => { logFailure("onboarding.turn", e, { detail: true }); return GENERIC_STREAM_ERROR; },
           execute: async ({ writer }) => {
             try {
               const run = await workflow.createRun();
@@ -75,7 +86,7 @@ export function createOnboardingRoutes(deps: TurnDeps, internalToken: string, wo
                 await writer.write(part as never);
               }
               const result = await out.result;
-              if (result.status !== "success") throw new Error(`onboardingTurn ${result.status}`);
+              if (result.status !== "success") throw new TurnFailedError(result as never);
             } finally {
               busy.delete(id.projectId);
             }
