@@ -47,6 +47,24 @@ describe("weeklyDigest", () => {
     expect(d.lines[0].evidenceCount).toBe(0);
   });
 
+  it("names the theme numbers in plain words, not their storage keys (B9)", () => {
+    const d = weeklyDigest(
+      [
+        alert({ id: "g", before: { items7: 8, prev7: 3 }, after: { items7: 20, prev7: 3 } }),
+        alert({ id: "s", rule: "theme_recurring", before: { topShare: 0.42, days: 2 }, after: { topShare: 0.6, days: 5 } }),
+        alert({ id: "u", before: { new_metric: 1 }, after: { new_metric: 2 } }),
+      ],
+      "2026-11-17",
+    );
+    const detail = Object.fromEntries(d.lines.map((l) => [l.id, l.detail]));
+    expect(detail.g).toBe("mentions in the last 7 days 8 to 20");
+    expect(detail.s).toBe("top source share 42% to 60%, days with mentions 2 to 5");
+    expect(detail.u).toBe("new metric 1 to 2");
+    const sample = sampleMonitorAlerts();
+    const lines = sample.status === "ok" ? weeklyDigest(sample.data.alerts, SAMPLE_MONITOR_AS_OF).lines : [];
+    expect(lines.map((l) => l.detail).join(" ")).not.toMatch(/items7|prev7|items14|topShare/);
+  });
+
   it("is empty with no alerts in the window", () => {
     expect(weeklyDigest([], "2026-11-17")).toEqual({ count: 0, lines: [] });
   });
