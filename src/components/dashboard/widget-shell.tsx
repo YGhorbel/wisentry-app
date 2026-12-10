@@ -135,7 +135,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
         {editing ? (
           <button
             type="button"
-            className="board-drag-handle inline-flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+            className="board-drag-handle inline-flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-(--app-sidebar) hover:text-foreground active:cursor-grabbing"
             aria-label={`Drag ${meta.title}`}
             aria-describedby={keyboard ? hintId : undefined}
             onKeyDown={onHandleKey}

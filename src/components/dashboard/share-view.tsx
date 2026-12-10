@@ -104,7 +104,7 @@ export function ShareView({
           </thead>
           <tbody>
             {entries.map((entry, index) => (
-              <tr key={entry.name} className={entry.isBrand ? "border-t border-border bg-muted/40" : "border-t border-border"}>
+              <tr key={entry.name} className={entry.isBrand ? "border-t border-border bg-(--app-sidebar)" : "border-t border-border"}>
                 <td className="py-2 tabular-nums text-muted-foreground">{index + 1}</td>
                 <td className="py-2">
                   <span className="flex min-w-0 items-center gap-2">
@@ -120,7 +120,7 @@ export function ShareView({
                 <td className="hidden py-2 text-right tabular-nums sm:table-cell">{entry.mentions.toLocaleString()}</td>
                 <td className="py-2">
                   <div className="flex items-center gap-2">
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted max-[380px]:hidden">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-(--app-sidebar) max-[380px]:hidden">
                       <div
                         className="h-full rounded-full"
                         style={{

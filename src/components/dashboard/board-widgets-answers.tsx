@@ -83,7 +83,7 @@ export function SentimentWidget() {
           {SIDES.map((side) => (
             <div key={side} className="flex items-center gap-2 text-xs">
               <span className="w-14 capitalize text-muted-foreground">{side}</span>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-(--app-sidebar)">
                 <div className="h-full rounded-full bg-azure" style={{ width: `${(counts[side] / total) * 100}%` }} />
               </div>
               <span className="w-8 text-right tabular-nums">{counts[side]}</span>
@@ -130,7 +130,7 @@ export function ResponsesWidget() {
         {filtered.slice(0, n).map((answer) => (
           <li key={answer.id} className="min-h-0 rounded-lg border border-border p-2 text-sm">
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <EngineLabel model={answer.model} nameClassName="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground" />
+              <EngineLabel model={answer.model} nameClassName="rounded-full bg-(--app-sidebar) px-2 py-0.5 font-medium text-foreground" />
               <span className="capitalize">{answer.sentiment}</span>
             </div>
             <p className="mt-1 line-clamp-2 font-medium">{answer.prompt}</p>

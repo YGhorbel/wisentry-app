@@ -74,7 +74,7 @@ function ResponseCard({ answer }: { answer: Answer }) {
   return (
     <Panel>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <EngineLabel model={answer.model} nameClassName="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground" />
+        <EngineLabel model={answer.model} nameClassName="rounded-full bg-(--app-sidebar) px-2 py-0.5 font-medium text-foreground" />
         <span className="capitalize">{answer.sentiment}</span>
       </div>
       <p className="mt-2 font-medium">{answer.prompt}</p>

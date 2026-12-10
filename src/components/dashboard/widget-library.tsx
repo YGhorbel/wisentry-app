@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mix" }) {
   if (kind === "kpi") {
     return (
-      <div className="grid h-14 grid-cols-3 gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="grid h-14 grid-cols-3 gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         {[1, 2, 3].map((n) => (
           <div key={n} className="rounded bg-background/80" />
         ))}
@@ -41,7 +41,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
   }
   if (kind === "chart") {
     return (
-      <div className="flex h-14 items-end gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="flex h-14 items-end gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         {[40, 70, 55, 85, 60, 90].map((h, i) => (
           <div key={i} className="flex-1 rounded-sm bg-azure/40" style={{ height: `${h}%` }} />
         ))}
@@ -50,7 +50,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
   }
   if (kind === "table") {
     return (
-      <div className="flex h-14 flex-col gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="flex h-14 flex-col gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         {[1, 2, 3].map((n) => (
           <div key={n} className="h-2 rounded bg-background/80" />
         ))}
@@ -59,7 +59,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
   }
   if (kind === "mix") {
     return (
-      <div className="grid h-14 grid-cols-2 gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="grid h-14 grid-cols-2 gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         <div className="rounded bg-azure/30" />
         <div className="flex flex-col gap-1">
           <div className="h-2 rounded bg-background/80" />
@@ -70,7 +70,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
     );
   }
   return (
-    <div className="flex h-14 flex-col justify-center gap-1 rounded-md bg-muted/60 p-1.5">
+    <div className="flex h-14 flex-col justify-center gap-1 rounded-md bg-(--app-sidebar) p-1.5">
       {[1, 2, 3].map((n) => (
         <div key={n} className="h-1.5 rounded bg-background/80" style={{ width: `${100 - n * 12}%` }} />
       ))}
@@ -164,7 +164,7 @@ function GroupTiles({
               type="button"
               ref={(el) => tileRef(g.id, el)}
               onClick={() => onOpen(g.id)}
-              className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-border p-3 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors"
+              className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-border p-3 text-left hover:bg-(--app-sidebar) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors"
             >
               <span className="text-sm font-medium break-words">{g.label}</span>
               <span className="text-xs break-words text-muted-foreground">{g.question}</span>

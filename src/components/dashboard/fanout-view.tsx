@@ -270,7 +270,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
                 <button
                   type="button"
                   onClick={() => toggle(p.id)}
-                  className={cn(PROMPT_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-muted/50")}
+                  className={cn(PROMPT_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-(--app-sidebar)")}
                   aria-expanded={isOpen}
                 >
                   <span className="text-muted-foreground">
@@ -354,7 +354,7 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
                 <button
                   type="button"
                   onClick={() => toggle(q.query)}
-                  className={cn(TOP_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-muted/50")}
+                  className={cn(TOP_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-(--app-sidebar)")}
                   aria-expanded={isOpen}
                 >
                   <span className="text-muted-foreground">
@@ -442,7 +442,7 @@ function QueryWords({ terms, wordChanges }: { terms: SearchesView["terms"]; word
                     onClick={() => setTab(key)}
                     className={cn(
                       "rounded-md px-2.5 py-1 capitalize",
-                      tab === key ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
+                      tab === key ? "bg-(--app-sidebar) font-medium text-foreground" : "text-muted-foreground",
                     )}
                   >
                     {key}

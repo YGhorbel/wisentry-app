@@ -44,7 +44,7 @@ export function CitationList({ citations, className }: { citations: AnswerCitati
             key={cite.domain + cite.title + (cite.url ?? "")}
             href={href}
             className={cn(
-              "max-w-full rounded-md bg-muted px-2 py-1 text-xs break-words",
+              "max-w-full rounded-md bg-(--app-sidebar) px-2 py-1 text-xs break-words",
               href && "hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
             )}
           >

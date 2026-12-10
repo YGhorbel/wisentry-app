@@ -50,7 +50,7 @@ export function LandscapeWidget() {
           <span className="widget-hide-xs">
             <ChartFilters modelId="board-landscape-model" rangeId="board-landscape-range" compact />
           </span>
-          <div role="tablist" aria-label="Measure" className="flex rounded-lg bg-muted p-0.5 text-xs">
+          <div role="tablist" aria-label="Measure" className="flex rounded-lg bg-(--app-sidebar) p-0.5 text-xs">
             {METRICS.map((item) => (
               <button
                 key={item}
@@ -189,7 +189,7 @@ export function ShareWidget() {
             <div key={company.name} className="flex items-center gap-2 text-sm">
               <Mark name={company.name} />
               <span className="w-20 truncate">{company.name}</span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-(--app-sidebar)">
                 <div
                   className="h-full rounded-full"
                   style={{

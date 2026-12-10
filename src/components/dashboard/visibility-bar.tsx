@@ -23,7 +23,7 @@ export function VisibilityBar({
 
   if (totals.runs === 0) {
     return (
-      <div className={cn("rounded-lg border border-border/60 bg-muted/20 px-3 py-2 text-sm text-muted-foreground", className)}>
+      <div className={cn("rounded-lg border border-border/60 bg-(--app-sidebar) px-3 py-2 text-sm text-muted-foreground", className)}>
         No visibility data for the selected filters.
       </div>
     );
