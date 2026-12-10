@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { AppFontScope } from "@/components/app/AppFontScope";
+import { AccountMenu } from "@/components/app/shell/AccountMenu";
+import { AccountMenuLoader } from "@/components/app/shell/AccountMenuLoader";
 import { ClassViewLoader } from "@/components/studio/ClassViewLoader";
 import { InboxBadgeLoader } from "@/components/studio/InboxLoader";
 import { StudioShell } from "@/components/studio/StudioShell";
@@ -17,6 +19,11 @@ export default function StudioLayout({ children }: { children: ReactNode }) {
         inboxBadge={
           <Suspense fallback={null}>
             <InboxBadgeLoader />
+          </Suspense>
+        }
+        account={
+          <Suspense fallback={<AccountMenu signOut={false} />}>
+            <AccountMenuLoader />
           </Suspense>
         }
         classSync={

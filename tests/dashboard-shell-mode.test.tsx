@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { DashboardShell } from "@/components/dashboard/shell";
 
@@ -26,19 +26,17 @@ beforeAll(() => {
 afterEach(cleanup);
 
 describe("dashboard shell labels follow the source (A2)", () => {
-  it("shows the SAMPLE labels by default and when the source is sample", () => {
+  it("shows the Sample data badge and the sample project by default and when the source is sample", () => {
     for (const ui of [<DashboardShell key="d">x</DashboardShell>, <DashboardShell key="s" sample>x</DashboardShell>]) {
       render(ui);
-      expect(screen.getByText("Sample")).toBeTruthy();
-      expect(screen.getByText("Sample data")).toBeTruthy();
-      expect(screen.getByText("Sample session")).toBeTruthy();
+      expect(within(screen.getByRole("banner")).getByText("Sample data")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Project: Sample" })).toBeTruthy();
       cleanup();
     }
   });
   it("drops every shell SAMPLE label when the source is live", () => {
     render(<DashboardShell sample={false}>x</DashboardShell>);
-    expect(screen.queryByText("Sample")).toBeNull();
     expect(screen.queryByText(/sample/i)).toBeNull();
-    expect(screen.getByText("Live data")).toBeTruthy();
+    expect(within(screen.getByRole("banner")).getByText("Live")).toBeTruthy();
   });
 });

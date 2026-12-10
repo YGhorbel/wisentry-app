@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AppFontScope } from "@/components/app/AppFontScope";
+import { AccountMenu } from "@/components/app/shell/AccountMenu";
+import { AccountMenuLoader } from "@/components/app/shell/AccountMenuLoader";
 import { DashboardShell } from "@/components/dashboard/shell";
+import { InboxBadgeLoader } from "@/components/studio/InboxLoader";
 import { currentMode } from "@/server/dashboard/source";
 
 export const metadata: Metadata = {
@@ -15,7 +18,23 @@ async function ShellForSource({ children }: { children: ReactNode }) {
   await connection();
   let sample = true;
   try { sample = currentMode(process.env) === "sample"; } catch { /* a bad config keeps the labels; the sections show their own error */ }
-  return <DashboardShell sample={sample}>{children}</DashboardShell>;
+  return (
+    <DashboardShell
+      sample={sample}
+      inboxBadge={
+        <Suspense fallback={null}>
+          <InboxBadgeLoader />
+        </Suspense>
+      }
+      account={
+        <Suspense fallback={<AccountMenu signOut={false} />}>
+          <AccountMenuLoader />
+        </Suspense>
+      }
+    >
+      {children}
+    </DashboardShell>
+  );
 }
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
