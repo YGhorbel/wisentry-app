@@ -40,6 +40,28 @@ async function readJson(req: Request): Promise<unknown | null> {
 
 const GENERIC_STREAM_ERROR = "The Guide could not finish that turn. Try again.";
 
+/** A turn whose workflow did not succeed. `code` names the status and the step (`failed:prepare`), `cause` is that step's error. */
+export class TurnFailedError extends Error {
+  readonly code: string;
+  constructor(result: { status: string; error?: unknown; steps?: Record<string, { status?: string; error?: unknown }> }) {
+    const failed = Object.entries(result.steps ?? {}).find(([, s]) => s?.status === "failed");
+    super(`onboardingTurn ${result.status}`, { cause: failed?.[1].error ?? result.error });
+    this.name = "TurnFailedError";
+    this.code = `${result.status}:${failed?.[0] ?? "none"}`.slice(0, 40);
+  }
+}
+
+type TurnResultLike = { status: string; steps?: Record<string, { status?: string }> };
+const TURN_STEPS = ["prepare", "complete"] as const;
+/**
+ * A turn is done when the run succeeded, or when it was cancelled after both steps had already succeeded: the record, transcript
+ * and reply are all written by then, so a late abort (seen in A9 on a fast template turn) must not turn it into a failure.
+ */
+export function turnDone(result: TurnResultLike): boolean {
+  if (result.status === "success") return true;
+  return result.status === "canceled" && TURN_STEPS.every((s) => result.steps?.[s]?.status === "success");
+}
+
 /**
  * Routes for the Onboarding Guide. Identity (user and project) is trusted only from the gateway: bearer token plus
  * `x-wisentry-user` and `x-wisentry-project`. The body never carries identity or thread ids.
@@ -60,23 +82,27 @@ export function createOnboardingRoutes(deps: TurnDeps, internalToken: string, wo
         // Take the lock before the stream exists, so a racing request gets a clean 409 and the lock is held until the body is done.
         if (busy.has(id.projectId)) return c.json({ error: "A turn is already running" }, 409);
         busy.add(id.projectId);
+        const signal = c.req.raw.signal;
         const stream = createUIMessageStream({
-          onError: (e) => { logFailure("onboarding.turn", e); return GENERIC_STREAM_ERROR; },
+          onError: (e) => { logFailure("onboarding.turn", e, { detail: true }); return GENERIC_STREAM_ERROR; },
           execute: async ({ writer }) => {
+            let gone: (() => void) | undefined;
             try {
               const run = await workflow.createRun();
               const out = run.stream({ inputData: { ctx: id, input: parsed.data } });
               // The founder closed the tab: stop the turn (and with it the model calls it started) instead of finishing it unseen.
-              const gone = () => void run.cancel().catch((e) => logFailure("onboarding.cancel", e));
-              if (c.req.raw.signal.aborted) gone(); else c.req.raw.signal.addEventListener("abort", gone, { once: true });
+              gone = () => void run.cancel().catch((e) => logFailure("onboarding.cancel", e));
+              if (signal.aborted) gone(); else signal.addEventListener("abort", gone, { once: true });
               for await (const part of toAISdkStream(out as never, { from: "workflow", version: "v7" })) {
                 // Workflow bookkeeping parts carry step inputs and outputs (Brief, record counters); the browser gets only text and our data parts.
                 if (/^data-workflow/.test((part as { type?: string }).type ?? "")) continue;
                 await writer.write(part as never);
               }
+              signal.removeEventListener("abort", gone); // the turn is streamed: an abort from here on has nothing left to stop
               const result = await out.result;
-              if (result.status !== "success") throw new Error(`onboardingTurn ${result.status}`);
+              if (!turnDone(result as never)) throw new TurnFailedError(result as never);
             } finally {
+              if (gone) signal.removeEventListener("abort", gone);
               busy.delete(id.projectId);
             }
           },
