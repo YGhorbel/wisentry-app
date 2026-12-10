@@ -19,10 +19,13 @@
   text-wrap: balance;
 }
 
-.dash a:not([data-slot="button"]),
-.dash a:not([data-slot="button"]):hover {
-  color: inherit;
-  text-decoration: none;
+/* In the base layer so link utilities such as `text-(--app-link) hover:underline` win (issue #246 B9). */
+@layer base {
+  .dash a:not([data-slot="button"]),
+  .dash a:not([data-slot="button"]):hover {
+    color: inherit;
+    text-decoration: none;
+  }
 }
 
 .dash .text-link {

@@ -21,7 +21,7 @@ export function FanoutWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/searches" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/searches" className="widget-hide-narrow text-xs text-(--app-link) hover:underline">
           Open Searches
         </Link>
       }

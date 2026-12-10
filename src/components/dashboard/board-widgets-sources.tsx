@@ -37,7 +37,7 @@ export function CitationsWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/sources" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/sources" className="widget-hide-narrow text-xs text-(--app-link) hover:underline">
           Open Sources
         </Link>
       }
@@ -212,7 +212,7 @@ export function OpportunitiesWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/sources?tab=opportunities" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/sources?tab=opportunities" className="widget-hide-narrow text-xs text-(--app-link) hover:underline">
           Open Opportunities
         </Link>
       }

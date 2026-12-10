@@ -111,7 +111,7 @@ export function VisibilityWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/mentions" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/mentions" className="widget-hide-narrow text-xs text-(--app-link) hover:underline">
           Open Mentions
         </Link>
       }
