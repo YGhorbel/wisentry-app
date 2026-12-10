@@ -46,7 +46,7 @@ function SentState() {
         <MailCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-(--app-success)" />
         <p className="min-w-0 break-words">{SIGNIN_MESSAGES.sent}</p>
       </div>
-      <Link href="/signin" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 w-full text-base")}>
+      <Link href="/signin" data-slot="button" className={cn(buttonVariants({ variant: "outline" }), "min-h-11 w-full text-base")}>
         Use a different email
       </Link>
     </div>

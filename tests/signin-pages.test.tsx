@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -113,6 +114,8 @@ describe("sign-in pages in the AuthFrame (B5)", () => {
     expect(screen.getByRole("status").textContent).toMatch(/Check your email/);
     expect(container.querySelector("form")).toBeNull();
     expect(screen.getByRole("link", { name: "Use a different email" }).getAttribute("href")).toBe("/signin");
+    // The global link colour (globals.css) skips data-slot="button"; without it the label turns link-blue on the button.
+    expect(screen.getByRole("link", { name: "Use a different email" }).getAttribute("data-slot")).toBe("button");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
@@ -134,6 +137,7 @@ describe("sign-in pages in the AuthFrame (B5)", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("This link is not complete.");
     expect(screen.getByRole("link", { name: "Send a new link" }).getAttribute("href")).toBe("/signin");
+    expect(screen.getByRole("link", { name: "Send a new link" }).getAttribute("data-slot")).toBe("button");
   });
 
   it("the one-click verify button shows the pending state on submit", async () => {
@@ -142,5 +146,14 @@ describe("sign-in pages in the AuthFrame (B5)", () => {
     await screen.findByRole("button", { name: "Sign in to Wisentry" });
     fireEvent.submit(container.querySelector("form")!);
     expect(screen.getByRole("button", { name: "Signing in…" }).getAttribute("aria-busy")).toBe("true");
+  });
+
+  it("keeps a good link under StrictMode, where dev runs the effect twice and the first run clears the fragment", async () => {
+    window.history.replaceState(null, "", `/signin/verify#token=${TOKEN}`);
+    const { container } = render(<StrictMode><VerifyPage /></StrictMode>);
+    await screen.findByRole("button", { name: "Sign in to Wisentry" });
+    expect((container.querySelector('input[name="token"]') as HTMLInputElement).value).toBe(TOKEN);
+    expect(window.location.hash).toBe("");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

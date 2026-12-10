@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PendingSubmit } from "@/components/app/auth";
 import { ErrorState } from "@/components/app/states";
 import { buttonVariants } from "@/components/shadcn/button";
@@ -22,10 +22,14 @@ export function readFragment(hash: string): { token: string; next: string } | nu
  */
 export function VerifyForm() {
   const [link, setLink] = useState<{ token: string; next: string } | null | undefined>(undefined);
+  // The first read is kept: dev StrictMode runs this effect twice, and the first run has already cleared the fragment.
+  const read = useRef<{ token: string; next: string } | null | undefined>(undefined);
   useEffect(() => {
-    const found = readFragment(window.location.hash);
-    if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
-    setLink(found); // eslint-disable-line react-hooks/set-state-in-effect -- the fragment exists only in the browser, after mount
+    if (read.current === undefined) {
+      read.current = readFragment(window.location.hash);
+      if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
+    }
+    setLink(read.current); // the fragment exists only in the browser, after mount
   }, []);
   if (link === undefined) {
     return (
@@ -38,7 +42,7 @@ export function VerifyForm() {
     return (
       <div className="flex flex-col gap-4">
         <ErrorState message="This link is not complete. Open the newest sign-in email again, or ask for a new link." />
-        <Link href="/signin" className={cn(buttonVariants({ variant: "default" }), "min-h-11 w-full text-base")}>
+        <Link href="/signin" data-slot="button" className={cn(buttonVariants({ variant: "default" }), "min-h-11 w-full text-base")}>
           Send a new link
         </Link>
       </div>
