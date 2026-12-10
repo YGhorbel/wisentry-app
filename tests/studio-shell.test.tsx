@@ -131,7 +131,7 @@ describe("studio shell and home (UI1)", () => {
   });
 
   it("removes transitions and animation under prefers-reduced-motion", () => {
-    const css = readFileSync("src/components/studio/studio.css", "utf8");
+    const css = readFileSync("src/components/app/app-theme.css", "utf8");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*transition: none/);
     expect(css).toMatch(/animation: none/);
   });
