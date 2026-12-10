@@ -38,6 +38,7 @@ import {
   type RangeDays,
 } from "@/lib/dashboard/data";
 import { cn } from "@/lib/utils";
+import { InfoToggletip } from "./info-toggletip";
 import { useOptionalWidgetFit } from "./widget-fit";
 import { useDashFilters } from "./shell";
 
@@ -65,17 +66,10 @@ export function PageHeader({
   return (
     <div className="space-y-0">
       <div className="mb-4">
-        <h1 className="flex items-center gap-2 text-3xl font-bold">
-          {title}
-          {info ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={<IconInfoCircle className="h-5 w-5 cursor-help text-muted-foreground" aria-label={`About ${title}`} />}
-              />
-              <TooltipContent className="max-w-xs text-sm font-normal">{info}</TooltipContent>
-            </Tooltip>
-          ) : null}
-        </h1>
+        <div className="flex items-center gap-1">
+          <h1 className="text-3xl font-bold">{title}</h1>
+          {info ? <InfoToggletip label={title}>{info}</InfoToggletip> : null}
+        </div>
         <p className="mt-1 text-muted-foreground">{subtitle}</p>
       </div>
       {children ? <div className="pt-2 pb-4">{children}</div> : null}
