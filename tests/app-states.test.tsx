@@ -105,6 +105,11 @@ describe("ErrorState", () => {
     const { container } = render(<ErrorState message="x" />);
     expect(container.innerHTML).not.toMatch(/red|destructive/i);
   });
+
+  it("takes an id, so a form field can point at the alert (B5)", () => {
+    render(<ErrorState id="signin-error" message="Enter a valid email address." />);
+    expect(screen.getByRole("alert").id).toBe("signin-error");
+  });
 });
 
 describe("ConsentGate", () => {
