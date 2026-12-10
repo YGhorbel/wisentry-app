@@ -5,6 +5,7 @@ import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
 import { ANSWERS } from "@/lib/dashboard/content";
 import { modelLabel } from "@/lib/dashboard/data";
+import { SENTIMENT_COLORS } from "@/lib/dashboard/sentiment-colors";
 import { cn } from "@/lib/utils";
 import { useBoardData, useLive } from "./board-data";
 import { FitPanel, useSnap } from "./board-widgets-shared";
@@ -14,12 +15,6 @@ import { useDashFilters } from "./shell";
 import { WidgetChartSlot, useVisibleCount, useWidgetFit } from "./widget-fit";
 
 const SIDES = ["positive", "mixed", "neutral", "negative"] as const;
-const SENTIMENT_COLORS: Record<(typeof SIDES)[number], string> = {
-  positive: "var(--chart-2)",
-  mixed: "var(--chart-3)",
-  neutral: "var(--chart-4)",
-  negative: "var(--chart-5)",
-};
 
 function countSentiments(answers: { sentiment: string }[]) {
   const counts = { positive: 0, neutral: 0, mixed: 0, negative: 0 };

@@ -22,6 +22,7 @@
   --app-success: var(--color-success);
   --app-warning: var(--color-warning);
   --app-danger: var(--color-danger);
+  --app-neutral: var(--app-text-muted); /* neutral status, e.g. neutral sentiment: 7.1:1 on white */
   --app-sample-text: var(--app-text-muted);
   --app-sample-border: var(--app-border-input);
 

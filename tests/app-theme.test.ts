@@ -65,6 +65,7 @@ const ROLES = [
   "--app-success",
   "--app-warning",
   "--app-danger",
+  "--app-neutral",
   "--app-sample-text",
   "--app-sample-border",
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `--app-chart-${n}`),
@@ -121,7 +122,7 @@ describe("app colour roles", () => {
       expect(contrast(resolve("var(--app-text-muted)"), bg)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(resolve("var(--app-link)"), bg)).toBeGreaterThanOrEqual(4.5);
     }
-    for (const role of ["--app-success", "--app-warning", "--app-danger", "--app-sample-text"]) {
+    for (const role of ["--app-success", "--app-warning", "--app-danger", "--app-neutral", "--app-sample-text"]) {
       expect(contrast(resolve(`var(${role})`), white), role).toBeGreaterThanOrEqual(4.5);
     }
     // Text on azure is white only.

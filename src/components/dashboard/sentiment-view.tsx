@@ -4,19 +4,13 @@ import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
 import type { Answer } from "@/lib/dashboard/content";
 import { snapshot } from "@/lib/dashboard/data";
+import { SENTIMENT_COLORS } from "@/lib/dashboard/sentiment-colors";
 import { FilterBar, ModelGrid, PageHeader, Panel } from "./chrome";
 import { EngineLabel } from "./engine-answer";
 import { deriveSentiment, deriveSentimentByModel } from "./sentiment-derive";
 import { useDashFilters } from "./shell";
 
 const SIDES = ["positive", "mixed", "neutral", "negative"] as const;
-
-const SENTIMENT_COLORS: Record<(typeof SIDES)[number], string> = {
-  positive: "var(--chart-2)",
-  mixed: "var(--chart-3)",
-  neutral: "var(--chart-4)",
-  negative: "var(--chart-5)",
-};
 
 export function SentimentView({
   embedded = false,
