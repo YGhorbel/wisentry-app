@@ -131,12 +131,12 @@ describe("AiAccessTab", () => {
     expect(link.getAttribute("href")).toBe("/dashboard/settings/brand");
   });
 
-  it("unavailable and bad_data show Retry and no rows; rate_limited shows no Retry", () => {
+  it("unavailable and bad_data show Try again and no rows; rate_limited shows no Try again", () => {
     let calls = 0;
     const err = (code: "unavailable" | "bad_data" | "rate_limited") =>
       ({ status: "error", code, mode: "live" }) as Sourced<AiAccessView>;
     render(<AiAccessTab value={err("unavailable")} onRetry={() => { calls++; }} />);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(calls).toBe(1);
     expect(screen.queryByRole("table")).toBeNull();
     cleanup();
@@ -145,7 +145,7 @@ describe("AiAccessTab", () => {
     cleanup();
     render(<AiAccessTab value={err("rate_limited")} onRetry={() => {}} />);
     expect(screen.getByText("Try again in a minute")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("defaults to sample data with no props", () => {

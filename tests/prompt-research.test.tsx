@@ -128,16 +128,16 @@ describe("PromptResearchTab", () => {
     expect(screen.getByRole("link", { name: /Set up your brand/ }).getAttribute("href")).toBe("/dashboard/settings/brand");
   });
 
-  it("errors show Retry (not for rate_limited) and no rows", () => {
+  it("errors show Try again (not for rate_limited) and no rows", () => {
     let calls = 0;
     const err = (code: "unavailable" | "rate_limited") => ({ status: "error", code, mode: "live" }) as Sourced<PromptResearchView>;
     render(<PromptResearchTab value={err("unavailable")} onRetry={() => { calls++; }} />);
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(calls).toBe(1);
     expect(screen.queryByRole("table")).toBeNull();
     cleanup();
     render(<PromptResearchTab value={err("rate_limited")} onRetry={() => {}} />);
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("defaults to sample data with no props and renders no h1", () => {

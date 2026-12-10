@@ -2,11 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import { Button } from "@/components/shadcn/button";
-import { Skeleton } from "@/components/shadcn/skeleton";
 import { engineName, viaLabel } from "@/lib/studio/claims";
 import { GapListSchema, SAMPLE_GAPS, sourceLabelCopy, type GapList, type GapRow, type SourceLabel, type SourceRow } from "@/lib/studio/gaps";
-import { SampleBadge } from "./SampleBadge";
+import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 
 const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-[#d9e6fa] bg-white p-4";
 const note = "text-sm text-[#4a5878]";
@@ -117,11 +115,7 @@ function Lists({ data }: { data: GapList }) {
 }
 
 function Skeletons() {
-  return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-3">
-      {[0, 1, 2].map((n) => <Skeleton key={n} className="h-24 w-full rounded-xl motion-reduce:animate-none" />)}
-    </div>
-  );
+  return <LoadingState label="AI sources" rowClassName="h-24" />;
 }
 
 type Load = { kind: "loading" } | { kind: "ready"; data: GapList } | { kind: "error"; message: string; retryable: boolean };
@@ -157,16 +151,7 @@ function Live() {
 
   if (load.kind === "loading") return <Skeletons />;
   if (load.kind === "error") {
-    return (
-      <div role="status" className="flex flex-col items-start gap-3 rounded-xl border border-[#d9e6fa] bg-[#eef5ff] p-4 text-[#07122b]">
-        <p>{load.message}</p>
-        {load.retryable ? (
-          <Button type="button" variant="outline" className="h-11 cursor-pointer sm:h-9" onClick={retry}>
-            Retry
-          </Button>
-        ) : null}
-      </div>
-    );
+    return <ErrorState message={load.message} onRetry={load.retryable ? retry : undefined} />;
   }
   return <Lists data={load.data} />;
 }

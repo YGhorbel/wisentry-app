@@ -9,7 +9,7 @@ import { Composer } from "./Composer";
 import { PlaygroundView } from "./PlaygroundView";
 import { ProjectPluginsTray } from "./ProjectPluginsTray";
 import { PromptChips } from "./PromptChips";
-import { SampleBadge } from "./SampleBadge";
+import { SampleBadge } from "@/components/app/states";
 
 /**
  * Studio home. Sending opens a new in-memory playground that asks the v0 ask route (H28); the question is kept in state only.

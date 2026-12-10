@@ -70,7 +70,7 @@ describe("AI claims page (#177)", () => {
     render(<ClaimsPage live />);
     expect(await screen.findByText("AI claims are not available right now. Try again.")).toBeTruthy();
     expect(screen.queryByText(/secret/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(row.claim)).toBeTruthy();
   });
 

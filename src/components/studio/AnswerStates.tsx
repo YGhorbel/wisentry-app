@@ -1,8 +1,9 @@
 "use client";
 
-import { CircleDashedIcon, SearchXIcon } from "lucide-react";
+import { CircleDashedIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { EmptyState, ErrorState } from "@/components/app/states";
 import { Button } from "@/components/shadcn/button";
 import { WIDGET_REGISTRY, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { SECTIONS } from "@/lib/dashboard/sections";
@@ -45,51 +46,6 @@ export function UnverifiedClaim({ children }: { children: ReactNode }) {
         {open ? "No quote yet" : null}
       </span>
     </>
-  );
-}
-
-type NoEvidenceProps = {
-  title?: string;
-  /** What is missing and what would fix it. */
-  hint?: string;
-  onSearchMore?: () => void;
-  onSaveScheduled?: () => void;
-};
-
-/** First-class "No evidence" state. Says what is missing; never fills the gap with a guess. */
-export function NoEvidenceCard({
-  title = "I could not find verified evidence for this",
-  hint,
-  onSearchMore,
-  onSaveScheduled,
-}: NoEvidenceProps) {
-  return (
-    <div
-      role="status"
-      className="mt-2 flex min-w-0 max-w-full flex-col gap-3 rounded-xl border border-dashed border-[#9fb6d9] bg-[#f8fbff] p-4 text-sm text-[#1b2540]"
-    >
-      <div className="flex items-start gap-2">
-        <SearchXIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-[#4a5878]" />
-        <div className="min-w-0">
-          <p className="break-words font-medium">{title}</p>
-          {hint ? <p className="mt-1 break-words text-[#4a5878]">{hint}</p> : null}
-        </div>
-      </div>
-      {onSearchMore || onSaveScheduled ? (
-        <div className="flex flex-wrap gap-2">
-          {onSearchMore ? (
-            <Button type="button" variant="outline" className="min-h-11" onClick={onSearchMore}>
-              Search more sources
-            </Button>
-          ) : null}
-          {onSaveScheduled ? (
-            <Button type="button" variant="outline" className="min-h-11" onClick={onSaveScheduled}>
-              Save as scheduled question
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -195,16 +151,7 @@ function RateLimited({ onRetry }: { onRetry?: () => void }) {
     const t = setTimeout(() => setWaiting(false), RETRY_WAIT_MS);
     return () => clearTimeout(t);
   }, []);
-  return (
-    <div role="alert" className="flex flex-col gap-3 text-sm text-[#1b2540]">
-      <p>Too many requests. Try again in a minute.</p>
-      {onRetry ? (
-        <Button type="button" variant="outline" disabled={waiting} onClick={onRetry} className="min-h-11 w-fit sm:min-h-8">
-          Try again
-        </Button>
-      ) : null}
-    </div>
-  );
+  return <ErrorState message="Too many requests. Try again in a minute." onRetry={onRetry} retryDisabled={waiting} />;
 }
 
 /** Copy is fixed and plain, with a next step. Errors are alerts; empty and can't-answer states are statuses. */
@@ -223,22 +170,12 @@ export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StatePro
   if (kind === "rate_limited") return <RateLimited onRetry={onRetry} />;
   if (kind === "partial" && partial) return <PartialState {...partial} closest={closest} onAsk={onAsk} />;
   if (kind === "error") {
-    return (
-      <div role="alert" className={box}>
-        <p>Could not load this right now. Nothing was changed.</p>
-        {onRetry ? (
-          <Button type="button" variant="outline" onClick={onRetry} className="min-h-11 w-fit sm:min-h-8">
-            Try again
-          </Button>
-        ) : null}
-      </div>
-    );
+    return <ErrorState message="Could not load this right now. Nothing was changed." onRetry={onRetry} />;
   }
   const status = (text: string, extra?: ReactNode) => (
-    <div role="status" className={box}>
-      <p>{text}</p>
+    <EmptyState variant="plain" title={text}>
       {extra}
-    </div>
+    </EmptyState>
   );
   const chips = <Suggestions ids={closest.slice(0, 3)} onAsk={onAsk} label="Closest questions" />;
   switch (kind) {

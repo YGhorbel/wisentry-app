@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { NoEvidenceCard } from "@/components/studio/AnswerStates";
+import { NoEvidenceCard } from "@/components/app/states";
 import { SAMPLE_PAGE_WATCHES } from "@/lib/dashboard/gtm-data";
 import type { MonitorAlertList } from "@/lib/dashboard/monitor";
 import {

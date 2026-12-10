@@ -74,7 +74,7 @@ describe("AI sources and gaps page (#177 item 5)", () => {
     render(<GapsPage live />);
     expect(await screen.findByText("AI sources are not available right now. Try again.")).toBeTruthy();
     expect(screen.queryByText(/secret/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(gap.promptText)).toBeTruthy();
   });
 

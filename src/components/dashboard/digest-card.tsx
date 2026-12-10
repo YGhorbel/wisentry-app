@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { NoEvidenceCard } from "@/components/studio/AnswerStates";
+import { NoEvidenceCard } from "@/components/app/states";
 import { buttonVariants } from "@/components/shadcn/button";
 import type { MonitorAlertList } from "@/lib/dashboard/monitor";
 import { SAMPLE_MONITOR_AS_OF, sampleMonitorAlerts, shortDay, weeklyDigest } from "@/lib/dashboard/monitor-view";

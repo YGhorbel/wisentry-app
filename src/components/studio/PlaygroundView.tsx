@@ -15,7 +15,7 @@ import { askStudio, replyFor } from "./ask-client";
 import { ChatThread } from "./ChatThread";
 import { Composer } from "./Composer";
 import { ResultBody, ResultPanel, drawable } from "./ResultPanel";
-import { SampleBadge } from "./SampleBadge";
+import { SampleBadge } from "@/components/app/states";
 
 type Pending = { kind: AnswerKind; closest: WidgetId[]; partial?: PartialProps };
 type Props = {
