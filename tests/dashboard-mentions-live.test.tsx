@@ -17,6 +17,14 @@ vi.mock("@/components/shadcn/tooltip", () => ({
   TooltipTrigger: ({ render, children }: { render?: unknown; children?: ReactNode }) => (isValidElement(render) ? render : <>{children}</>),
   TooltipContent: ({ children }: { children: ReactNode }) => <span data-testid="tip">{children}</span>,
 }));
+// The header info is a toggletip (issue #246 B8): its popover text counts as a tip too.
+vi.mock("@/components/shadcn/popover", () => ({
+  Popover: ({ children }: { children: ReactNode }) => <>{children}</>,
+  PopoverTrigger: ({ children }: { children?: ReactNode }) => <button type="button">{children}</button>,
+  PopoverContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  PopoverTitle: () => null,
+  PopoverDescription: ({ children }: { children: ReactNode }) => <span data-testid="tip">{children}</span>,
+}));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/dashboard/mentions",
   useSearchParams: () => new URLSearchParams(query),

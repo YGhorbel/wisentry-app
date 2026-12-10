@@ -53,7 +53,7 @@ const browser = await chromium.launch({ channel: "chrome" });
   await page.getByLabel("Your message").waitFor();
   const stops = [];
   for (let i = 0; i < 4; i++) { await page.keyboard.press("Tab"); stops.push(await page.evaluate(() => { const e = document.activeElement; return e?.id || (e?.textContent || e?.tagName || "").trim().slice(0, 30); })); }
-  rec("keyboard: Tab order is message box, Continue, then the Brief panel (Send is disabled while empty)", stops[0] === "ob-message" && /Continue to workspace/.test(stops[1]) && /^Tap to add|\S/.test(stops[2]) && stops.length === 4, stops.join(" > "));
+  rec("keyboard: Tab order is message box, Continue, then the Brief panel (Send is disabled while empty)", stops[0] === "ob-message" && /Save my Brief as it is/.test(stops[1]) && /^Tap to add|\S/.test(stops[2]) && stops.length === 4, stops.join(" > "));
   await page.getByLabel("Your message").focus();
   await page.keyboard.type("A habit tracker for busy parents.");
   await page.keyboard.press("Enter");
@@ -78,10 +78,10 @@ const browser = await chromium.launch({ channel: "chrome" });
   rec("keyboard: Enter opens inline edit, Esc cancels and focus returns", editing && /^Edit Audience/.test(refocus), `focus=${refocus}`);
   let body = null;
   await page.route("**/api/onboarding/turn", (route) => { body = route.request().postData(); return route.continue(); });
-  await page.getByRole("button", { name: "Continue to workspace" }).focus();
+  await page.getByRole("button", { name: "Save my Brief as it is" }).focus();
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 90_000 }).catch(() => {});
-  rec("Continue to workspace: keyboard-activated, posts {continue:true}", body === '{"continue":true}', `body=${body}`);
+  rec("Save my Brief as it is: keyboard-activated, posts {continue:true}", body === '{"continue":true}', `body=${body}`);
   await ctx.close();
 }
 

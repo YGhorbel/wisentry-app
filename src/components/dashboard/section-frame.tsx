@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useCallback, useMemo } from "react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
 import { PROMPTS } from "@/lib/dashboard/data";
 import {
   parseSectionTab,
@@ -104,18 +104,24 @@ export function SectionFrame({
       ) : null}
 
       {visibleTabs.length > 1 ? (
-        <Tabs value={tab} onValueChange={setTab} className="mb-4 gap-4">
-          <TabsList className="max-w-full">
+        // Real tabs (issue #246 B8): Base UI gives the roving tabindex, Left/Right/Home/End and aria-selected; the
+        // content sits in the selected tab's tabpanel so aria-controls points at it. Enter or Space selects (manual
+        // activation), which writes ?tab=.
+        <Tabs value={tab} onValueChange={setTab} className="gap-4">
+          <TabsList className="max-w-full flex-wrap justify-start bg-(--app-sidebar) group-data-horizontal/tabs:h-auto">
             {visibleTabs.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="max-[380px]:text-xs">
+              <TabsTrigger key={t.value} value={t.value} className="h-auto text-(--app-text-muted) max-[380px]:text-xs">
                 {t.label}
               </TabsTrigger>
             ))}
           </TabsList>
+          <TabsContent value={tab} className="space-y-4 text-[length:inherit]">
+            {children({ tab, promptId, promptText })}
+          </TabsContent>
         </Tabs>
-      ) : null}
-
-      <div className="space-y-4">{children({ tab, promptId, promptText })}</div>
+      ) : (
+        <div className="space-y-4">{children({ tab, promptId, promptText })}</div>
+      )}
     </>
   );
 }

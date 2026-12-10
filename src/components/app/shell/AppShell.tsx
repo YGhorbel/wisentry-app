@@ -26,7 +26,8 @@ export type AppShellProps = {
  */
 export function AppShell({ children, dataMode, projectName, inboxBadge, account, className }: AppShellProps) {
   return (
-    <TooltipProvider delay={0}>
+    // 300ms before a tooltip opens (issue #246 B8, A10): no flicker for pointer passes or screen-magnifier users.
+    <TooltipProvider delay={300}>
       <div className={className}>
         <a
           href="#app-main"
