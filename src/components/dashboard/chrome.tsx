@@ -229,7 +229,7 @@ export function Panel({
 export function Mark({ name }: { name: string }) {
   return (
     <span
-      className="grid size-5 shrink-0 place-items-center rounded text-[10px] font-semibold text-white"
+      className="grid size-5 shrink-0 place-items-center rounded text-xs font-semibold text-white"
       style={{ background: companyColor(name) }}
     >
       {name.slice(0, 1)}

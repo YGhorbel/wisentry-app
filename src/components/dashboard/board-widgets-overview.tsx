@@ -133,11 +133,11 @@ function KpiLink({
       )}
       title={hint}
     >
-      <p className={cn("truncate font-semibold text-muted-foreground", compact ? "text-[10px]" : "text-xs")}>
+      <p className="truncate text-xs font-semibold text-muted-foreground">
         {label}
       </p>
       <p className={cn("mt-1 font-bold tracking-tight tabular-nums", compact ? "text-lg" : "text-2xl")}>{value}</p>
-      <p className={cn("mt-1 truncate text-muted-foreground", compact ? "text-[10px]" : "text-xs")}>{detail}</p>
+      <p className="mt-1 truncate text-xs text-muted-foreground">{detail}</p>
     </Link>
   );
 }

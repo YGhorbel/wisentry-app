@@ -251,7 +251,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
         </div>
       </CardHeader>
       <CardContent>
-        <div className={cn(PROMPT_GRID, "border-b py-2 text-[11px] font-medium text-muted-foreground/80")}>
+        <div className={cn(PROMPT_GRID, "border-b py-2 text-xs font-medium text-muted-foreground/80")}>
           <span />
           <span className="uppercase tracking-wide">Prompt</span>
           <span className="text-right">
@@ -336,7 +336,7 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
         <CardDescription>The searches that recur across your prompts.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className={cn(TOP_GRID, "border-b py-2 text-[11px] font-medium text-muted-foreground/80")}>
+        <div className={cn(TOP_GRID, "border-b py-2 text-xs font-medium text-muted-foreground/80")}>
           <span />
           <span className="uppercase tracking-wide">Query</span>
           <span className="text-right">

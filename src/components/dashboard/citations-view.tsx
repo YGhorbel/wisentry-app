@@ -435,9 +435,9 @@ function CitationsBody({ data }: { data: SourcesView }) {
                       <Badge className="border-0 bg-emerald-100 text-emerald-700 shadow-none">NEW</Badge>
                     ) : null}
                     {!sub.allNew && sub.newPages > 0 ? (
-                      <span className="text-[10px] text-emerald-600">+{sub.newPages} new</span>
+                      <span className="text-xs text-emerald-600">+{sub.newPages} new</span>
                     ) : null}
-                    {sub.hasDropped ? <span className="text-[10px] text-red-500">some dropped</span> : null}
+                    {sub.hasDropped ? <span className="text-xs text-red-500">some dropped</span> : null}
                   </button>
                   <span className="tabular-nums text-sm font-semibold">{sub.count}</span>
                 </div>

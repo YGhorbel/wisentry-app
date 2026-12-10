@@ -119,11 +119,11 @@ function WidgetList({
                     <CardTitle className="text-sm">{w.title}</CardTitle>
                     <CardDescription className="text-xs">{w.description}</CardDescription>
                     {editing ? (
-                      <p className="mt-1 font-mono text-[10px] text-muted-foreground">{footprintLabel(w)}</p>
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">{footprintLabel(w)}</p>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="outline" className="text-xs">
                       {CATEGORY_LABELS[w.category]}
                     </Badge>
                     {isAdded ? (
@@ -168,7 +168,7 @@ function GroupTiles({
             >
               <span className="text-sm font-medium break-words">{g.label}</span>
               <span className="text-xs break-words text-muted-foreground">{g.question}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground">
                 {n} {n === 1 ? "widget" : "widgets"}
               </span>
             </button>

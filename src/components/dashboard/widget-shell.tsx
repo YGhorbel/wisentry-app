@@ -158,11 +158,11 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
             {meta.title}
           </p>
           {!isNarrow ? (
-            <p className="truncate text-[10px] text-muted-foreground">{CATEGORY_LABELS[meta.category]}</p>
+            <p className="truncate text-xs text-muted-foreground">{CATEGORY_LABELS[meta.category]}</p>
           ) : null}
         </div>
         {sizeLabel ? (
-          <Badge variant="outline" className="font-mono text-[10px]">
+          <Badge variant="outline" className="font-mono text-xs">
             {sizeLabel}
           </Badge>
         ) : null}
@@ -170,7 +170,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
           <Badge
             variant="outline"
             className={cn(
-              "text-[10px] uppercase",
+              "text-xs uppercase",
               limit === "min" && "border-amber-300 bg-amber-50 text-amber-900",
               limit === "max" && "border-sky-300 bg-sky-50 text-sky-900",
             )}

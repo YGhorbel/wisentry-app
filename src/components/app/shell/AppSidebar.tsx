@@ -143,7 +143,7 @@ export function AppSidebar({ inboxBadge, account, projectName = "Sample", dataMo
                 <SidebarMenuButton tooltip={ask.label} isActive={isNavActive(pathname, ask)} render={<Link ref={askRef} href={ask.href} aria-current={current(isNavActive(pathname, ask))} onClick={close} />}>
                   <AskIcon aria-hidden />
                   <span>{ask.label}</span>
-                  <kbd aria-hidden className="ml-auto font-mono text-[11px] text-(--app-text-muted) group-data-[collapsible=icon]:hidden">Ctrl K</kbd>
+                  <kbd aria-hidden className="ml-auto font-mono text-xs text-(--app-text-muted) group-data-[collapsible=icon]:hidden">Ctrl K</kbd>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               {menuItem(inbox, inboxBadge)}

@@ -28,15 +28,15 @@ export function FanoutWidget() {
     >
       <div className="mb-2 grid shrink-0 grid-cols-3 gap-1.5 text-center">
         <div className="rounded-lg border border-border p-1.5">
-          <p className="text-[10px] text-muted-foreground">Runs</p>
+          <p className="text-xs text-muted-foreground">Runs</p>
           <p className={cn("font-bold tabular-nums", density === "xs" ? "text-base" : "text-xl")}>{FANOUT_STATS.totalRuns}</p>
         </div>
         <div className="rounded-lg border border-border p-1.5">
-          <p className="text-[10px] text-muted-foreground">Fan-out</p>
+          <p className="text-xs text-muted-foreground">Fan-out</p>
           <p className={cn("font-bold tabular-nums", density === "xs" ? "text-base" : "text-xl")}>{FANOUT_STATS.fanoutRuns}</p>
         </div>
         <div className="rounded-lg border border-border p-1.5">
-          <p className="text-[10px] text-muted-foreground">Avg q</p>
+          <p className="text-xs text-muted-foreground">Avg q</p>
           <p className={cn("font-bold tabular-nums", density === "xs" ? "text-base" : "text-xl")}>{FANOUT_STATS.avgQueriesPerFanoutRun}</p>
         </div>
       </div>
