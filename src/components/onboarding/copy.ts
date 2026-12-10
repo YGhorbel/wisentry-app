@@ -13,8 +13,8 @@ export const COPY = {
   consentTitle: "Before the Guide starts",
   consentPlaceholder: "[PLACEHOLDER: consent wording, founder to approve]",
   consentBody: "The Guide needs your agreement before it starts work on your project. It keeps what you tell it so it can build your Brief.",
-  consentAccept: "I agree, continue",
-  consentBusy: "Saving…",
+  // The ConsentGate buttons (src/components/app/states): "I agree" is the one primary button of the consent step.
+  consentAccept: "I agree",
   consentFailed: "That did not go through. Try again.",
   panelTitle: "Your Brief",
   panelHint: "Check what we got. Tap any line to change it.",
@@ -22,9 +22,22 @@ export const COPY = {
   progress: (filled: number, total: number) => `${filled} of ${total} filled`,
   more: "More details",
   legendTitle: "What do these labels mean?",
-  continue: "Continue to workspace",
+  // Sends {continue:true}: the Guide saves the Brief as it is (the agents side finalizes it). It does not navigate.
+  continue: "Save my Brief as it is",
   continueHint: "You can finish the rest later.",
-  briefButton: (filled: number) => `Brief (${filled})`,
+  // The phone summary bar under the header; it opens the Brief sheet.
+  briefSummary: (filled: number, total: number) => `Brief: ${filled} of ${total} filled`,
+  briefView: "View",
+  saveExit: "Save and exit",
+  stepBarLabel: "Setup progress",
+  stepOf: (n: number, total: number) => `Step ${n} of ${total}`,
+  stepDone: "(done)",
+  steps: { describe: "Describe", confirm: "Confirm your Brief", consent: "Accept the terms", run: "First run" },
+  // The next-step card once the essentials are in: one primary button, which sends {continue:true}.
+  confirmTitle: "Your Brief looks ready",
+  confirmBody: "Check the lines in your Brief. Change any that are off, then save it to start your first run.",
+  confirmButton: "Looks right",
+  sampleBoard: "Look around the sample board",
   doneTitle: "Your Brief is saved",
   doneBody: (v: number) => `Version ${v}. Your first run starts now, and you can still change any line.`,
   firstRun: {
@@ -34,7 +47,8 @@ export const COPY = {
     failed: "Part of your first run did not finish. Your board still opens.",
     slow: "Your first run has not started yet. Reload the page to check again.",
     noClass: "Your first run has not started because your business class is not confirmed. Choose who you sell to below and the run starts.",
-    classChangeRequested: "Your class change waits for approval in your inbox. Once it is approved, your first run starts. [PLACEHOLDER: link to the founder's inbox page, not built yet]",
+    classChangeRequested: "Your class change waits for approval in your inbox. Once it is approved, your first run starts.",
+    inbox: "Open your inbox",
     classRefusals: {
       onboarding: "Finish onboarding first, then choose your class here.",
       daily_limit: "You already changed your class today. Try again tomorrow.",
@@ -56,6 +70,8 @@ export const COPY = {
     pack: (name: string) => `Plan: ${name}`,
     unavailable: "We couldn't check your first run. Reload the page to try again.",
     board: "Go to your board",
+    // failed: a way to ask about it, next to the board link.
+    askStudio: "Ask in Studio",
     working: "Working",
     steps: { seed: "Watch list from your Brief", crawl: "Site check", gsc: "Search Console" },
     states: { done: "Done", skipped: "Skipped", failed: "Did not finish" },

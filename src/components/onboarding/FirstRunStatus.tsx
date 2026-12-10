@@ -6,7 +6,8 @@ import {
   FIRST_RUN_CLASSES, FIRST_RUN_STEP_NAMES, FirstRunClassRefusalSchema, FirstRunClassResultSchema, FirstRunViewSchema, packClassOf,
   type FirstRunPackClass, type FirstRunStep, type FirstRunView,
 } from "@/lib/first-run-view";
-import { Button } from "@/components/shadcn/button";
+import { Button, buttonVariants } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 import { ChipRow } from "./ChipRow";
 import { ConsentStep } from "./ConsentStep";
 import { COPY } from "./copy";
@@ -47,8 +48,10 @@ const classOf = (c: Chip): FirstRunPackClass | null => ("action" in c.send && c.
  * On failed (a step failed, or the run went stale) polling stops as before, and the same retry button posts {retry: true}: the agents
  * side claims the failed or stale run again under the stored class. That button says "Run it again" (#205); it is disabled while the
  * retry is saving and is not shown while the new run is in progress. A started run is shown and polled; a run still failed keeps the button.
+ * B6 (#246): on done or failed the board link is the card's one primary; a class change links to the inbox; `onView` tells the
+ * onboarding frame the last view (null while loading, hidden or unavailable), so its step bar and next-step card can follow.
  */
-export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
+export function FirstRunStatus({ fetchFn, onView }: { fetchFn?: typeof fetch; onView?: (view: FirstRunView | null) => void }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   // Bumped after a confirm starts the run, so the polling effect starts again.
   const [round, setRound] = useState(0);
@@ -59,6 +62,8 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
   const [termsOpen, setTermsOpen] = useState(false);
   const [consentVersion, setConsentVersion] = useState("");
   const inFlight = useRef(false);
+  const viewNow = state.kind === "view" ? state.view : null;
+  useEffect(() => { onView?.(viewNow); }, [onView, viewNow]);
 
   const postClass = async (payload: ClassPost) => {
     if (inFlight.current) return;
@@ -153,6 +158,11 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
     return (
       <div className="mt-2 flex flex-col gap-2">
         <p className="font-medium text-foreground">{changeRequested ? COPY.firstRun.classChangeRequested : COPY.firstRun.noClass}</p>
+        {changeRequested ? (
+          <Link href="/studio/inbox" className="inline-flex min-h-11 items-center self-start text-sm font-medium text-(--app-link) underline underline-offset-2">
+            {COPY.firstRun.inbox}
+          </Link>
+        ) : null}
         {changeRequested ? null : <ChipRow chips={CLASS_CHIPS} disabled={saving} onPick={(c) => { const cls = classOf(c); if (cls) void postClass({ class: cls }); }} />}
         <p role="status" className="text-muted-foreground empty:hidden">{note}</p>
       </div>
@@ -197,9 +207,16 @@ export function FirstRunStatus({ fetchFn }: { fetchFn?: typeof fetch }) {
         </>
       ) : null}
       {view.status === "done" || view.status === "failed" ? (
-        <Link href="/dashboard" className="inline-flex min-h-11 items-center text-sm font-medium text-azure-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-azure">
-          {COPY.firstRun.board}
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Link href="/dashboard" data-slot="button" className={cn(buttonVariants(), "h-auto min-h-11 px-5 text-base")}>
+            {COPY.firstRun.board}
+          </Link>
+          {view.status === "failed" ? (
+            <Link href="/studio" className="inline-flex min-h-11 items-center text-sm font-medium text-(--app-link) underline underline-offset-2">
+              {COPY.firstRun.askStudio}
+            </Link>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
