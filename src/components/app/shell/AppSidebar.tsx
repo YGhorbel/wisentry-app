@@ -90,8 +90,8 @@ export function AppSidebar({ inboxBadge, account, projectName = "Sample", dataMo
     if (isMobile) setOpenMobile(false);
   };
 
-  const navLink = (item: NavItem, extra?: { ref?: React.Ref<HTMLAnchorElement> }) => (
-    <Link ref={extra?.ref} href={item.href} aria-current={current(isNavActive(pathname, item))} onClick={close} />
+  const navLink = (item: NavItem) => (
+    <Link href={item.href} aria-current={current(isNavActive(pathname, item))} onClick={close} />
   );
 
   const menuItem = (item: NavItem, after?: ReactNode) => {
@@ -140,7 +140,7 @@ export function AppSidebar({ inboxBadge, account, projectName = "Sample", dataMo
           <SidebarGroup>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton tooltip={ask.label} isActive={isNavActive(pathname, ask)} render={navLink(ask, { ref: askRef })}>
+                <SidebarMenuButton tooltip={ask.label} isActive={isNavActive(pathname, ask)} render={<Link ref={askRef} href={ask.href} aria-current={current(isNavActive(pathname, ask))} onClick={close} />}>
                   <AskIcon aria-hidden />
                   <span>{ask.label}</span>
                   <kbd aria-hidden className="ml-auto font-mono text-[11px] text-(--app-text-muted) group-data-[collapsible=icon]:hidden">Ctrl K</kbd>
