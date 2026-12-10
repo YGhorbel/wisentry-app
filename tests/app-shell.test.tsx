@@ -46,6 +46,17 @@ describe("AppShell landmarks", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
+  it("shows the skip link on focus: no bare sr-only class, which the unlayered globals.css rule would pin", () => {
+    // globals.css `.sr-only` is outside any layer, so it beats Tailwind's `focus:not-sr-only`. `not-focus:sr-only` is a
+    // different class, so the link is hidden only while it is not focused (the same fix as the onboarding frame, B6).
+    render(<AppShell dataMode={{ mode: "sample" }}><h1>Board</h1></AppShell>);
+    const classes = screen.getByRole("link", { name: "Skip to content" }).className.split(/\s+/);
+    expect(classes).not.toContain("sr-only");
+    expect(classes).not.toContain("focus:not-sr-only");
+    expect(classes).toContain("not-focus:sr-only");
+    expect(classes).toContain("focus:fixed");
+  });
+
   it("puts the header outside main, with the page title as plain text, not a heading", () => {
     pathname = "/dashboard/mentions";
     render(<AppShell dataMode={{ mode: "sample" }}><h1>Mentions</h1></AppShell>);
