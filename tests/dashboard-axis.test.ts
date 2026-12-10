@@ -7,7 +7,7 @@ describe("y-axis width (issue #246 B9: SEO labels were clipped, 4000 showed as 0
     expect(yAxisWidth([120, 13980])).toBe(6 * 8 + 12);
     // 9,800 can tick at 10,000: one more digit than the data itself.
     expect(yAxisWidth([9800])).toBe(6 * 8 + 12);
-    expect(yAxisWidth([40, 90])).toBe(3 * 8 + 12);
+    expect(yAxisWidth([40, 950])).toBe(5 * 8 + 12);
   });
 
   it("is never narrower than the old 40px and copes with no data", () => {
