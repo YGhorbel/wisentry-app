@@ -103,6 +103,13 @@
   --chart-8: var(--app-chart-8);
 }
 
+/* One visible focus ring for every app element, portals included (finding A1, SC 2.4.7 and 2.4.11). Unlayered, so a
+   component's `outline-none` utility cannot remove it; shadcn's `focus-visible:ring-*` may add a ring on top. */
+.app :focus-visible {
+  outline: var(--app-focus-width) solid var(--app-focus);
+  outline-offset: var(--app-focus-offset);
+}
+
 /* One app-wide reduced-motion rule, portals included (the class is also on <body> while an app layout is mounted). */
 @media (prefers-reduced-motion: reduce) {
   .app *,
