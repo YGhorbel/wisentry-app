@@ -20,7 +20,7 @@ export function chipsFor(p: Plan, _brief: Brief): Chip[] {
     case "confirmClass":
       return orderClasses(guessClass(_brief)).map((c) => ({ id: `class-${c}`, label: CLASS_LABEL[c], send: { action: "confirm_class" as const, class: c } }));
     case "offerContinue":
-      return [{ id: "continue", label: "Continue to workspace", send: { continue: true } }];
+      return [{ id: "continue", label: "Save my Brief as it is", send: { continue: true } }]; // same words as the web UI (src/components/onboarding/copy.ts)
     case "ask": {
       if (p.field === "objective") return OBJECTIVES.map((o) => ({ id: `obj-${o}`, label: OBJECTIVE_LABELS[o] ?? label(o), send: { edit: { field: "objective" as const, value: o } } }));
       if (p.field === "product") return [];
