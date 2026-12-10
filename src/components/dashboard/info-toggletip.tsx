@@ -15,11 +15,11 @@ export function InfoToggletip({ label, children }: { label: string; children: Re
       <PopoverTrigger
         type="button"
         aria-label={`About ${label}`}
-        className="inline-flex size-11 shrink-0 items-center justify-center rounded-(--app-radius-control) text-muted-foreground transition-colors duration-(--app-motion-fast) hover:bg-muted hover:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground md:size-8"
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-(--app-radius-control) text-muted-foreground transition-colors duration-(--app-motion-fast) hover:bg-(--app-sidebar) hover:text-foreground data-popup-open:bg-(--app-sidebar) data-popup-open:text-foreground md:size-8"
       >
         <Info className="size-5" aria-hidden="true" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="max-w-[calc(100vw-2rem)] gap-1 p-4 shadow-(--app-shadow-overlay)">
+      <PopoverContent align="start" className="max-w-[calc(100vw-2rem)] gap-1 p-4 shadow-(--app-shadow-overlay) focus-visible:outline-none!">
         <PopoverTitle className="text-sm font-semibold text-(--app-heading)">About {label}</PopoverTitle>
         <PopoverDescription render={<div />} className="text-sm leading-normal text-(--app-text)">{children}</PopoverDescription>
       </PopoverContent>

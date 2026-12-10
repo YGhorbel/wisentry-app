@@ -108,9 +108,9 @@ export function SectionFrame({
         // content sits in the selected tab's tabpanel so aria-controls points at it. Enter or Space selects (manual
         // activation), which writes ?tab=.
         <Tabs value={tab} onValueChange={setTab} className="gap-4">
-          <TabsList className="max-w-full">
+          <TabsList className="max-w-full flex-wrap justify-start bg-(--app-sidebar) group-data-horizontal/tabs:h-auto">
             {visibleTabs.map((t) => (
-              <TabsTrigger key={t.value} value={t.value} className="max-[380px]:text-xs">
+              <TabsTrigger key={t.value} value={t.value} className="h-auto text-(--app-text-muted) max-[380px]:text-xs">
                 {t.label}
               </TabsTrigger>
             ))}
