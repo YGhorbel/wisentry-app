@@ -26,7 +26,7 @@ const post = (action: string, origin: string, fields: Record<string, string>) =>
 const deps = { env, agents, fetchFn, mailer: { send: async () => {} }, limiter: { hit: () => true } };
 
 describe("sign-in pages keep the Origin their forms post with (A9)", () => {
-  const pages = [
+  const pages: { name: string; meta: { referrer?: unknown }; action: string; fields: Record<string, string> }[] = [
     { name: "/signin", meta: signinMeta, action: "magic", fields: { email: "a@example.test" } },
     { name: "/signin/verify", meta: verifyMeta, action: "verify", fields: { token: TOKEN } },
   ];
