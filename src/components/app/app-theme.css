@@ -1,0 +1,115 @@
+/* App tokens (issue #246, section 2.3). Only the app layouts load this file, through AppFontScope, and set `.app`,
+   so the landing `@theme` in globals.css and landing.css stay as they are. Semantic `--app-*` roles point at the brand
+   variables; the shadcn variables are remapped to those roles inside `.app` only. Signal Lime never appears here: the
+   app is light, and Lime is only for Night and Ink surfaces. Text on azure is white only. */
+.app {
+  /* Colour roles. Contrast was computed with the WCAG formula (tests/app-theme.test.ts recomputes it). */
+  --app-canvas: var(--color-page);
+  --app-surface: #fff;
+  --app-sidebar: var(--color-mist);
+  --app-text: var(--color-body);
+  --app-heading: var(--color-azure-ink);
+  --app-text-muted: var(--color-muted);
+  --app-link: var(--color-azure-link);
+  --app-primary: var(--color-azure);
+  --app-primary-foreground: #fff;
+  --app-primary-hover: var(--color-azure-hover);
+  --app-divider: var(--color-line); /* decorative lines only: 1.26:1, never the only edge of a control */
+  --app-border-input: #7d8fb3; /* provisional, founder to confirm, #246 Q3. Input, select and checkbox edges: 3.25:1 on white (SC 1.4.11) */
+  --app-focus: var(--color-azure);
+  --app-focus-width: 3px;
+  --app-focus-offset: 3px;
+  --app-success: var(--color-success);
+  --app-warning: var(--color-warning);
+  --app-danger: var(--color-danger);
+  --app-sample-text: var(--app-text-muted);
+  --app-sample-border: var(--app-border-input);
+
+  /* Light chart colours from docs/design-brief.md. Always name the series in a legend or tooltip. */
+  --app-chart-1: var(--color-azure);
+  --app-chart-2: var(--color-violet);
+  --app-chart-3: var(--color-pink);
+  --app-chart-4: #d97706;
+  --app-chart-5: var(--color-emerald);
+  --app-chart-6: #ea580c;
+  --app-chart-7: #0891b2;
+  --app-chart-8: #65a30d;
+
+  /* Type (Geist, from app-fonts.css). Nothing under 12px. */
+  --app-font-caption: 12px;
+  --app-font-dense: 14px;
+  --app-font-body: 16px;
+  --app-font-card-title: 18px;
+  --app-font-h2: 20px;
+  --app-font-h1: 24px;
+  --app-font-h1-home: 32px;
+
+  /* Spacing on the 4px grid. */
+  --app-space-1: 4px;
+  --app-space-2: 8px;
+  --app-space-3: 12px;
+  --app-space-4: 16px;
+  --app-space-5: 24px;
+  --app-space-6: 32px;
+  --app-space-7: 48px;
+
+  /* Radius, elevation and motion: one value per role. */
+  --app-radius-control: 8px;
+  --app-radius-card: 12px;
+  --app-radius-inset: 20px;
+  --app-radius-pill: var(--radius-pill);
+  --app-shadow-card: var(--shadow-sm);
+  --app-shadow-overlay: var(--shadow-md);
+  --app-ease: var(--ease-brand);
+  --app-motion-fast: 120ms;
+  --app-motion-medium: 240ms;
+  --app-motion-slow: 480ms;
+
+  /* shadcn variables, remapped to the roles. */
+  --radius: var(--app-radius-card);
+  --background: var(--app-surface);
+  --foreground: var(--app-text);
+  --card: var(--app-surface);
+  --card-foreground: var(--app-text);
+  --popover: var(--app-surface);
+  --popover-foreground: var(--app-text);
+  --primary: var(--app-primary);
+  --primary-foreground: var(--app-primary-foreground);
+  --secondary: var(--app-sidebar);
+  --secondary-foreground: var(--app-heading);
+  --muted: var(--app-sidebar);
+  --muted-foreground: var(--app-text-muted);
+  --accent: var(--app-sidebar);
+  --accent-foreground: var(--app-heading);
+  --destructive: var(--app-danger);
+  --border: var(--app-divider);
+  --input: var(--app-border-input);
+  --ring: var(--app-focus);
+  --sidebar: var(--app-sidebar);
+  --sidebar-foreground: var(--app-text);
+  --sidebar-primary: var(--app-primary);
+  --sidebar-primary-foreground: var(--app-primary-foreground);
+  --sidebar-accent: var(--app-divider);
+  --sidebar-accent-foreground: var(--app-heading);
+  --sidebar-border: var(--app-divider);
+  --sidebar-ring: var(--app-focus);
+  --chart-1: var(--app-chart-1);
+  --chart-2: var(--app-chart-2);
+  --chart-3: var(--app-chart-3);
+  --chart-4: var(--app-chart-4);
+  --chart-5: var(--app-chart-5);
+  --chart-6: var(--app-chart-6);
+  --chart-7: var(--app-chart-7);
+  --chart-8: var(--app-chart-8);
+}
+
+/* One app-wide reduced-motion rule, portals included (the class is also on <body> while an app layout is mounted). */
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
