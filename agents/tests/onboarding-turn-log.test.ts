@@ -6,14 +6,14 @@ import { safeErrorMessage } from "../src/brief/log";
 import { createOnboardingRoutes } from "../src/onboarding/routes";
 import { createOnboardingTurnWorkflow } from "../src/onboarding/workflow";
 import type { TurnDeps } from "../src/onboarding/turn";
-import { CTX, makeDeps } from "./helpers/onboarding-fakes";
+import { CTX, classlessProject, makeDeps } from "./helpers/onboarding-fakes";
 
 const token = "t".repeat(32);
 type Route = { path: string; handler: (c: unknown) => Promise<Response> };
 const good = { authorization: `Bearer ${token}`, "x-wisentry-user": CTX.userId, "x-wisentry-project": CTX.projectId };
-function ctx(body: unknown) {
+function ctx(body: unknown, signal?: AbortSignal) {
   const h = new Headers(good);
-  const raw = new Request("http://agents/x", { method: "POST", headers: h, body: JSON.stringify(body) });
+  const raw = new Request("http://agents/x", { method: "POST", headers: h, body: JSON.stringify(body), signal });
   return { req: { header: (n: string) => h.get(n) ?? undefined, raw }, json: (b: unknown, status = 200) => Response.json(b, { status }) };
 }
 function turnRoute(deps: TurnDeps) {
@@ -54,5 +54,32 @@ describe("onboarding.turn failure log", () => {
     expect(line).toMatchObject({ errClass: "TurnFailedError", code: "failed:prepare", causeClass: "TypeError" });
     expect(String(line!.msg)).toContain("Cannot read properties of undefined");
     expect(JSON.stringify(lines)).not.toMatch(/ana@|example\.com|sleep app/);
+  });
+});
+
+// A9 step 3: the second turn (a template class question, about 80 ms) ended "canceled" with both steps "success". The request's
+// abort signal fired once the work was done, the listener cancelled the finished run, and the route reported a failure.
+describe("a late abort does not fail a finished turn", () => {
+  const edit = { edit: { field: "objective", value: "audience discovery" } };
+  it("the request aborts as the last step finishes: the turn still succeeds and nothing is logged", async () => {
+    const { deps } = makeDeps({ projects: await classlessProject() });
+    const ctrl = new AbortController();
+    const append = deps.transcript.append.bind(deps.transcript);
+    deps.transcript = { ...deps.transcript, append: async (t, u, role, text) => { await append(t, u, role, text); if (role === "assistant") ctrl.abort(); } };
+    const lines = warnLines();
+    const body = await (await turnRoute(deps).handler(ctx(edit, ctrl.signal))).text();
+    expect(ctrl.signal.aborted).toBe(true);
+    expect(body).not.toContain("The Guide could not finish that turn");
+    expect(body).toContain("data-chips");
+    expect(lines.filter((l) => l.step === "onboarding.turn")).toEqual([]);
+  });
+  it("a request already aborted before the turn starts still stops it", async () => {
+    const { deps } = makeDeps({ projects: await classlessProject() });
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const lines = warnLines();
+    const body = await (await turnRoute(deps).handler(ctx(edit, ctrl.signal))).text();
+    expect(body).not.toContain("data-chips");
+    expect(lines.find((l) => l.step === "onboarding.turn")).toMatchObject({ code: expect.stringMatching(/^canceled:/) });
   });
 });
