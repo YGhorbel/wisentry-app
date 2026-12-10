@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { buttonClass } from "./SigninForm";
+import { PendingSubmit } from "@/components/app/auth";
+import { ErrorState } from "@/components/app/states";
+import { buttonVariants } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -23,13 +27,29 @@ export function VerifyForm() {
     if (window.location.hash) window.history.replaceState(null, "", window.location.pathname);
     setLink(found); // eslint-disable-line react-hooks/set-state-in-effect -- the fragment exists only in the browser, after mount
   }, []);
-  if (link === undefined) return <p className="text-sm text-muted">Checking your link…</p>;
-  if (link === null) return <p className="text-sm text-danger">This link is not complete. <a href="/signin" className="text-azure-link underline underline-offset-4">Ask for a new one.</a></p>;
+  if (link === undefined) {
+    return (
+      <p role="status" className="text-base text-(--app-text-muted)">
+        Checking your link…
+      </p>
+    );
+  }
+  if (link === null) {
+    return (
+      <div className="flex flex-col gap-4">
+        <ErrorState message="This link is not complete. Open the newest sign-in email again, or ask for a new link." />
+        <Link href="/signin" className={cn(buttonVariants({ variant: "default" }), "min-h-11 w-full text-base")}>
+          Send a new link
+        </Link>
+      </div>
+    );
+  }
   return (
-    <form method="post" action="/api/auth/verify" className="flex flex-col gap-3">
+    <form method="post" action="/api/auth/verify" className="flex flex-col gap-4">
       <input type="hidden" name="token" value={link.token} />
       <input type="hidden" name="next" value={link.next} />
-      <button type="submit" className={buttonClass}>Sign in to Wisentry</button>
+      <p className="text-base text-(--app-text-muted)">One click signs you in. The link works once.</p>
+      <PendingSubmit label="Sign in to Wisentry" pendingLabel="Signing in…" />
     </form>
   );
 }
