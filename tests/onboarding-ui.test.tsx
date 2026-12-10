@@ -87,13 +87,12 @@ describe("BriefPanel", () => {
     expect(container.textContent).toContain(XSS);
   });
 
-  it("announces a saved Brief and shows the first run's status in the same notice (A3)", async () => {
-    const fetchFn = vi.fn(async () => Response.json({ status: "running", steps: { seed: { state: "done" } } }));
+  it("leaves the saved-Brief notice and the first run to the next-step card (B6, O1)", () => {
+    const fetchFn = vi.fn();
     vi.stubGlobal("fetch", fetchFn);
     render(<BriefPanel panel={panel({ finalized: true, version: 3 })} onEdit={async () => true} />);
-    expect(screen.getByRole("status").textContent).toContain("Version 3");
-    await waitFor(() => expect(within(screen.getByRole("status")).getByText(COPY.firstRun.running)).toBeTruthy());
-    expect((fetchFn.mock.calls as unknown as Array<[string]>)[0]![0]).toBe("/api/projects/first-run");
+    expect(screen.queryByText(COPY.doneTitle)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
   });
   it("does not ask for the first run before the Brief is saved", () => {
     const fetchFn = vi.fn();
@@ -146,13 +145,26 @@ describe("chips and checklist stay plain text and carry only known payloads", ()
 describe("OnboardingShell", () => {
   const stateRes = (over: object = {}) => Response.json({ panel: panel(), messages: [], chips: [], ...over });
 
-  it("has one h1, an always-visible Continue button and no price text", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => stateRes()));
+  it("has one h1, offers Continue while describing and no price text", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => stateRes({ panel: panel({ essentialsDone: false }) })));
     const { container } = render(<OnboardingShell />);
     expect(container.querySelectorAll("h1").length).toBe(1);
-    expect(screen.getByRole("button", { name: COPY.continue })).toBeTruthy();
     expect(JSON.stringify(COPY)).not.toMatch(/\$|€|£|per month/);
     await waitFor(() => expect(screen.getAllByText("3 of 6 filled").length).toBeGreaterThan(0));
+    expect(screen.getByRole("button", { name: COPY.continue })).toBeTruthy();
+  });
+
+  it("announces a saved Brief and shows the first run's status in the same notice, in the main column (A3, B6)", async () => {
+    const fetchFn = vi.fn(async (url: string) =>
+      url.startsWith("/api/onboarding/state") ? stateRes({ panel: panel({ finalized: true, version: 3 }) }) : Response.json({ status: "running", steps: { seed: { state: "done" } } }));
+    vi.stubGlobal("fetch", fetchFn);
+    render(<OnboardingShell />);
+    const notice = await screen.findByText(/Version 3/);
+    const status = notice.closest('[role="status"]') as HTMLElement;
+    expect(status.closest("main")).toBeTruthy();
+    await waitFor(() => expect(within(status).getByText(COPY.firstRun.running)).toBeTruthy());
+    expect((fetchFn.mock.calls as unknown as Array<[string]>).some(([u]) => u === "/api/projects/first-run")).toBe(true);
+    expect(screen.queryByRole("button", { name: COPY.continue })).toBeNull();
   });
 
   it("restores the thread and chips on return", async () => {
@@ -181,7 +193,7 @@ describe("OnboardingShell", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ message: "habito.app" });
   });
 
-  it("sends a chip's own payload and Continue as {continue:true}", async () => {
+  it("sends a chip's own payload and Looks right as {continue:true}", async () => {
     const bodies: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (url.includes("/state")) return stateRes({ chips: [{ id: "yes", label: "Yes, that's right", send: { action: "confirm_site" } }] });
@@ -191,8 +203,8 @@ describe("OnboardingShell", () => {
     render(<OnboardingShell />);
     fireEvent.click(await screen.findByRole("button", { name: "Yes, that's right" }));
     await screen.findByText("Saved.");
-    await waitFor(() => expect((screen.getByRole("button", { name: COPY.continue }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: COPY.continue }));
+    await waitFor(() => expect((screen.getByRole("button", { name: COPY.confirmButton }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: COPY.confirmButton }));
     await waitFor(() => expect(bodies).toEqual([{ action: "confirm_site" }, { continue: true }]));
   });
 
