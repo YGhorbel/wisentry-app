@@ -110,7 +110,8 @@ test("3. the Guide proposes a class and the founder confirms it", async () => {
 test("4. /dashboard shows live data with no SAMPLE label", async () => {
   await page.goto("/dashboard");
   await expect(page, "signed in, so /dashboard must not redirect to /signin").toHaveURL(/\/dashboard$/);
-  await expect(page.getByText("Live data", { exact: true }), "the board is not live: DASHBOARD_SOURCE=live on web").toBeVisible();
+  // DataModeBadge (B4): the header says "Live"; a widget with rows says "Live, updated <date>".
+  await expect(page.getByRole("banner").getByText(/^Live(, updated .+)?$/), "the board is not live: DASHBOARD_SOURCE=live on web").toBeVisible();
   await expect(page.getByText(/^Live, updated /).first(), "no widget shows live rows for this project yet").toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/\bsample/i), "a SAMPLE label is still on the live board").toHaveCount(0);
 });
