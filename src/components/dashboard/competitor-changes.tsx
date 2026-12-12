@@ -61,7 +61,7 @@ export function CompetitorChangesWidget({ alerts, watches = SAMPLE_PAGE_WATCHES.
                   })}
                 </ul>
               )}
-              <Link href="/dashboard/settings/competitors" className="text-xs font-medium text-(--app-link) hover:underline">
+              <Link href="/dashboard/settings/competitors" className="text-xs font-medium text-link hover:underline">
                 Manage watches
               </Link>
             </>

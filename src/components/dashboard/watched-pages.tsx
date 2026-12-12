@@ -127,7 +127,7 @@ export function WatchedPages({ value = SAMPLE_VALUE, names = SAMPLE_ENTITY_NAMES
                           target="_blank"
                           rel="noopener noreferrer"
                           title={w.url}
-                          className="inline-flex min-h-11 min-w-0 items-center gap-1 break-all text-(--app-link) hover:underline"
+                          className="inline-flex min-h-11 min-w-0 items-center gap-1 break-all text-link hover:underline"
                         >
                           {path}
                           <ExternalLinkIcon aria-hidden className="size-3 shrink-0" />

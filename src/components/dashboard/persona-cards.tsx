@@ -40,7 +40,7 @@ export function PersonaCardsWidget({ value }: Props) {
                   </span>
                 ) : null}
                 <span className="break-words text-xs italic text-(--app-text-muted)">{p.quote ?? PERSONA_QUOTE_PLACEHOLDER}</span>
-                <Link href={studioHref(p.studioPrompt)} className="text-xs font-medium text-(--app-link) hover:underline">
+                <Link href={studioHref(p.studioPrompt)} className="text-xs font-medium text-link hover:underline">
                   Ask in Studio
                 </Link>
               </li>

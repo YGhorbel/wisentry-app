@@ -41,7 +41,7 @@ export function SentimentWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/answers" className="widget-hide-narrow text-xs text-(--app-link) hover:underline">
+        <Link href="/dashboard/answers" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Answers
         </Link>
       }
@@ -121,7 +121,7 @@ export function ResponsesWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/answers?tab=responses" className="widget-hide-narrow text-xs text-(--app-link) hover:underline">
+        <Link href="/dashboard/answers?tab=responses" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Responses
         </Link>
       }
