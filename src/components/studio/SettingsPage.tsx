@@ -11,8 +11,8 @@ import { ClassSettings } from "./ClassSettings";
 import { SampleBadge } from "@/components/app/states";
 import { SpendUsage } from "./SpendUsage";
 
-const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-[#d9e6fa] bg-white p-4";
-const note = "text-sm text-[#4a5878]";
+const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-(--app-divider) bg-white p-4";
+const note = "text-sm text-(--app-text-muted)";
 /** Fixed UTC format so server and client render the same text. */
 const day = (iso: string) => iso.slice(0, 10);
 
@@ -52,10 +52,10 @@ function DecisionLog({ rows }: { rows: DecisionRow[] }) {
           {rows.map((r) => {
             const t = decisionText(r);
             return (
-              <li key={`${r.source}:${r.id}`} className="flex min-w-0 flex-col gap-1 rounded-lg border border-[#d9e6fa] p-3">
-                <p className="break-words text-[#07122b]">{t.label}</p>
+              <li key={`${r.source}:${r.id}`} className="flex min-w-0 flex-col gap-1 rounded-lg border border-(--app-divider) p-3">
+                <p className="break-words text-(--app-text)">{t.label}</p>
                 <p className={note}>
-                  <Badge variant="outline" className="mr-2 border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]">{DECISION_SOURCE_LABEL[r.source]}</Badge>
+                  <Badge variant="outline" className="mr-2 border-(--app-divider) bg-(--app-sidebar) text-(--app-heading)">{DECISION_SOURCE_LABEL[r.source]}</Badge>
                   <time dateTime={r.at}>{day(r.at)}</time>
                   {t.detail && <span className="ml-2">{t.detail}</span>}
                 </p>
@@ -87,11 +87,11 @@ function SampleMemory() {
       ) : (
         <ul aria-label="What Wisentry remembers" className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((m) => (
-            <li key={m.id} className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-[#d9e6fa] p-3">
+            <li key={m.id} className="flex min-w-0 items-start justify-between gap-3 rounded-lg border border-(--app-divider) p-3">
               <div className="flex min-w-0 flex-col gap-1">
-                <p className="break-words text-[#07122b]">{m.text}</p>
+                <p className="break-words text-(--app-text)">{m.text}</p>
                 <p className={note}>
-                  <Badge variant="outline" className="mr-2 border-[#d9e6fa] bg-[#eef5ff] text-[#00297a]">{MEMORY_KIND_LABEL[m.kind]}</Badge>
+                  <Badge variant="outline" className="mr-2 border-(--app-divider) bg-(--app-sidebar) text-(--app-heading)">{MEMORY_KIND_LABEL[m.kind]}</Badge>
                   <time dateTime={m.savedAt}>{day(m.savedAt)}</time>
                 </p>
               </div>
@@ -99,7 +99,7 @@ function SampleMemory() {
                 type="button"
                 aria-label={`Remove ${MEMORY_KIND_LABEL[m.kind].toLowerCase()} saved ${day(m.savedAt)}`}
                 onClick={() => setItems((cur) => cur.filter((i) => i.id !== m.id))}
-                className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded text-[#4a5878] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]"
+                className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded text-(--app-text-muted) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
               >
                 <Trash2Icon aria-hidden className="size-4" />
               </button>
@@ -153,9 +153,9 @@ function UsageSection() {
       <p className={note}>[PLACEHOLDER: usage upstream route] These counts are examples, not your usage, except the watch count, which is read live when available. {CAP_NOTE}</p>
       <dl className="m-0 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {stats.map(([label, value]) => (
-          <div key={label} className="min-w-0 rounded-lg border border-[#d9e6fa] p-3">
+          <div key={label} className="min-w-0 rounded-lg border border-(--app-divider) p-3">
             <dt className={note}>{label}</dt>
-            <dd className="m-0 font-mono text-2xl text-[#07122b]">{value}</dd>
+            <dd className="m-0 font-mono text-2xl text-(--app-text)">{value}</dd>
           </div>
         ))}
       </dl>
@@ -168,10 +168,10 @@ function NotificationsSection() {
     <section aria-labelledby="notif-h" className={card}>
       <h2 id="notif-h" className="text-xl">Notifications</h2>
       <p className={note}>[PLACEHOLDER: notifications settings wait for a founder decision]</p>
-      <label className="flex items-center gap-2 text-[#4a5878]">
+      <label className="flex items-center gap-2 text-(--app-text-muted)">
         <input type="checkbox" disabled /> Weekly digest by email
       </label>
-      <label className="flex items-center gap-2 text-[#4a5878]">
+      <label className="flex items-center gap-2 text-(--app-text-muted)">
         <input type="checkbox" disabled /> Alerts to Slack
       </label>
     </section>
@@ -184,7 +184,7 @@ export function SettingsPage() {
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
         <h1 className="text-3xl sm:text-4xl">Settings</h1>
-        <p className="text-[#4a5878]">What Wisentry remembers about you, and what you have used.</p>
+        <p className="text-(--app-text-muted)">What Wisentry remembers about you, and what you have used.</p>
       </div>
       <MemorySection />
       <UsageSection />

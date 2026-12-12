@@ -82,7 +82,7 @@ export function SectionFrame({
       </PageHeader>
 
       {promptId ? (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm">
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-(--app-sidebar) px-3 py-2 text-sm">
           <span className="text-muted-foreground">Scoped to prompt</span>
           <span className="min-w-0 flex-1 truncate font-medium" title={promptText ?? promptId}>
             {promptText ?? promptId}

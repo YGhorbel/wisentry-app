@@ -24,9 +24,9 @@ export function PersonaCardsWidget({ value }: Props) {
         {(data) => (
           <ul className="flex min-w-0 flex-col gap-3">
             {data.personas.map((p) => (
-              <li key={p.id} className="flex min-w-0 flex-col gap-1 rounded-md border border-[#dbe3f3] p-3">
+              <li key={p.id} className="flex min-w-0 flex-col gap-1 rounded-md border border-(--app-divider) p-3">
                 <span className="break-words font-medium">{p.archetype}</span>
-                <span className="break-words text-xs text-[#4a5878]">{p.summary}</span>
+                <span className="break-words text-xs text-(--app-text-muted)">{p.summary}</span>
                 {p.goals.length > 0 ? (
                   <span className="break-words text-xs">
                     <span className="font-medium">Wants: </span>
@@ -39,8 +39,8 @@ export function PersonaCardsWidget({ value }: Props) {
                     {p.frustrations.join("; ")}
                   </span>
                 ) : null}
-                <span className="break-words text-xs italic text-[#4a5878]">{p.quote ?? PERSONA_QUOTE_PLACEHOLDER}</span>
-                <Link href={studioHref(p.studioPrompt)} className="text-xs font-medium text-[#0a6cff] hover:underline">
+                <span className="break-words text-xs italic text-(--app-text-muted)">{p.quote ?? PERSONA_QUOTE_PLACEHOLDER}</span>
+                <Link href={studioHref(p.studioPrompt)} className="text-xs font-medium text-link hover:underline">
                   Ask in Studio
                 </Link>
               </li>

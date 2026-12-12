@@ -20,14 +20,14 @@ function summary(c: Changes[number]): string {
 export function WhatChanged({ changes }: { changes: Changes | undefined }) {
   if (!changes || changes.length === 0) return null;
   return (
-    <section aria-label="What changed" className="flex min-w-0 flex-col gap-2 border-t border-[#d9e6fa] pt-3">
-      <h3 className="text-sm font-semibold text-[#00297a]">What changed</h3>
+    <section aria-label="What changed" className="flex min-w-0 flex-col gap-2 border-t border-(--app-divider) pt-3">
+      <h3 className="text-sm font-semibold text-(--app-heading)">What changed</h3>
       <ul className="flex flex-col gap-3">
         {changes.map((c) => (
           <li key={c.answerId} className="min-w-0 text-sm">
             <p className="break-words font-medium">{c.prompt}</p>
-            <p className="break-words text-[#4a5878]">{summary(c)}.</p>
-            <p className="flex flex-wrap items-center gap-2 text-xs text-[#4a5878]">
+            <p className="break-words text-(--app-text-muted)">{summary(c)}.</p>
+            <p className="flex flex-wrap items-center gap-2 text-xs text-(--app-text-muted)">
               <EngineLabel model={c.model} />
               <time dateTime={c.when} className="font-mono">{c.when.slice(0, 10)}</time>
             </p>

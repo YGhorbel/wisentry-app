@@ -38,7 +38,7 @@ export function CompetitorChangesWidget({ alerts, watches = SAMPLE_PAGE_WATCHES.
           const changes = competitorChanges(data.alerts, CHANGES_MAX);
           return (
             <>
-              <p className="text-xs text-[#4a5878]">
+              <p className="text-xs text-(--app-text-muted)">
                 {watches.length} of {WATCH_CAP_PLACEHOLDER} pages watched
               </p>
               {changes.length === 0 ? (
@@ -51,8 +51,8 @@ export function CompetitorChangesWidget({ alerts, watches = SAMPLE_PAGE_WATCHES.
                       <li key={c.id} className="flex min-w-0 flex-col gap-0.5">
                         <span className="break-words">
                           <span className="font-medium">{(c.entityId && names[c.entityId]) || "Not matched yet"}</span>
-                          {w ? <span className="text-[#4a5878]"> · {watchPath(w.url)}</span> : null}
-                          <span className="text-[#4a5878]"> · </span>
+                          {w ? <span className="text-(--app-text-muted)"> · {watchPath(w.url)}</span> : null}
+                          <span className="text-(--app-text-muted)"> · </span>
                           <span>{shortDay(c.day)}</span>
                         </span>
                         <ChangeEvidence ids={c.evidenceIds} />
@@ -61,7 +61,7 @@ export function CompetitorChangesWidget({ alerts, watches = SAMPLE_PAGE_WATCHES.
                   })}
                 </ul>
               )}
-              <Link href="/dashboard/settings/competitors" className="text-xs font-medium text-[#0a6cff] hover:underline">
+              <Link href="/dashboard/settings/competitors" className="text-xs font-medium text-link hover:underline">
                 Manage watches
               </Link>
             </>

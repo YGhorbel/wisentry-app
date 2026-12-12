@@ -15,7 +15,7 @@ const ICON: Record<FieldStatus, typeof Check> = { confirmed: Check, observed: Ey
 const TONE: Record<FieldStatus, string> = {
   confirmed: "bg-success/10 text-success",
   observed: "bg-secondary text-secondary-foreground",
-  inferred: "bg-white text-[#92400e] ring-1 ring-inset ring-[#92400e]/30",
+  inferred: "bg-white text-(--app-warning) ring-1 ring-inset ring-(--app-warning)/30",
   missing: "bg-mist text-muted ring-1 ring-inset ring-line",
 };
 

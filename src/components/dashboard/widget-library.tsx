@@ -1,6 +1,6 @@
 "use client";
 
-import { IconArrowLeft, IconPlus, IconSearch } from "@tabler/icons-react";
+import { ArrowLeftIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mix" }) {
   if (kind === "kpi") {
     return (
-      <div className="grid h-14 grid-cols-3 gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="grid h-14 grid-cols-3 gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         {[1, 2, 3].map((n) => (
           <div key={n} className="rounded bg-background/80" />
         ))}
@@ -41,7 +41,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
   }
   if (kind === "chart") {
     return (
-      <div className="flex h-14 items-end gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="flex h-14 items-end gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         {[40, 70, 55, 85, 60, 90].map((h, i) => (
           <div key={i} className="flex-1 rounded-sm bg-azure/40" style={{ height: `${h}%` }} />
         ))}
@@ -50,7 +50,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
   }
   if (kind === "table") {
     return (
-      <div className="flex h-14 flex-col gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="flex h-14 flex-col gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         {[1, 2, 3].map((n) => (
           <div key={n} className="h-2 rounded bg-background/80" />
         ))}
@@ -59,7 +59,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
   }
   if (kind === "mix") {
     return (
-      <div className="grid h-14 grid-cols-2 gap-1 rounded-md bg-muted/60 p-1.5">
+      <div className="grid h-14 grid-cols-2 gap-1 rounded-md bg-(--app-sidebar) p-1.5">
         <div className="rounded bg-azure/30" />
         <div className="flex flex-col gap-1">
           <div className="h-2 rounded bg-background/80" />
@@ -70,7 +70,7 @@ function PreviewThumb({ kind }: { kind: "kpi" | "chart" | "list" | "table" | "mi
     );
   }
   return (
-    <div className="flex h-14 flex-col justify-center gap-1 rounded-md bg-muted/60 p-1.5">
+    <div className="flex h-14 flex-col justify-center gap-1 rounded-md bg-(--app-sidebar) p-1.5">
       {[1, 2, 3].map((n) => (
         <div key={n} className="h-1.5 rounded bg-background/80" style={{ width: `${100 - n * 12}%` }} />
       ))}
@@ -119,11 +119,11 @@ function WidgetList({
                     <CardTitle className="text-sm">{w.title}</CardTitle>
                     <CardDescription className="text-xs">{w.description}</CardDescription>
                     {editing ? (
-                      <p className="mt-1 font-mono text-[10px] text-muted-foreground">{footprintLabel(w)}</p>
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">{footprintLabel(w)}</p>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <Badge variant="outline" className="text-[10px]">
+                    <Badge variant="outline" className="text-xs">
                       {CATEGORY_LABELS[w.category]}
                     </Badge>
                     {isAdded ? (
@@ -132,7 +132,7 @@ function WidgetList({
                       </Button>
                     ) : (
                       <Button type="button" size="sm" className="gap-1" onClick={() => onAdd(id)}>
-                        <IconPlus className="size-3.5" />
+                        <PlusIcon className="size-3.5" aria-hidden="true" />
                         Add
                       </Button>
                     )}
@@ -164,11 +164,11 @@ function GroupTiles({
               type="button"
               ref={(el) => tileRef(g.id, el)}
               onClick={() => onOpen(g.id)}
-              className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-border p-3 text-left hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors"
+              className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border border-border p-3 text-left hover:bg-(--app-sidebar) focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 motion-safe:transition-colors"
             >
               <span className="text-sm font-medium break-words">{g.label}</span>
               <span className="text-xs break-words text-muted-foreground">{g.question}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground">
                 {n} {n === 1 ? "widget" : "widgets"}
               </span>
             </button>
@@ -242,7 +242,7 @@ export function WidgetLibrary({
       <div className="flex flex-col gap-3">
         <div className="flex min-w-0 flex-col items-start gap-1">
           <Button ref={backRef} type="button" variant="ghost" size="sm" className="gap-1 px-1.5" onClick={leaveGroup}>
-            <IconArrowLeft className="size-4" />
+            <ArrowLeftIcon className="size-4" aria-hidden="true" />
             Back to groups
           </Button>
           <h3 className="text-sm font-medium break-words">{openGroup.label}</h3>
@@ -267,7 +267,7 @@ export function WidgetLibrary({
         </SheetHeader>
         <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4">
           <div className="relative">
-            <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}

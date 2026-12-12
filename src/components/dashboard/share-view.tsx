@@ -1,13 +1,12 @@
 "use client";
 
-import { IconInfoCircle } from "@tabler/icons-react";
 import { useMemo } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { companyColor } from "@/lib/dashboard/data";
 import { shareOfVoiceEntries, shareSlices } from "@/lib/dashboard/share-of-voice";
 import type { MentionsView } from "@/lib/dashboard/source/types";
 import { FilterBar, Mark, PageHeader, Panel, TrendChart } from "./chrome";
+import { InfoToggletip } from "./info-toggletip";
 import { RingChart } from "./ring-chart";
 import { useDashFilters } from "./shell";
 
@@ -23,10 +22,9 @@ function ColHead({ label, tip, right }: { label: string; tip: string; right?: bo
   return (
     <span className={right ? "inline-flex items-center justify-end gap-1" : "inline-flex items-center gap-1"}>
       {label}
-      <Tooltip>
-        <TooltipTrigger render={<IconInfoCircle className="size-3 cursor-help" aria-label={`About ${label}`} />} />
-        <TooltipContent className="max-w-xs text-sm font-normal">{tip}</TooltipContent>
-      </Tooltip>
+      <InfoToggletip label={label} className="-my-3 md:-my-2">
+        {tip}
+      </InfoToggletip>
     </span>
   );
 }
@@ -104,7 +102,7 @@ export function ShareView({
           </thead>
           <tbody>
             {entries.map((entry, index) => (
-              <tr key={entry.name} className={entry.isBrand ? "border-t border-border bg-muted/40" : "border-t border-border"}>
+              <tr key={entry.name} className={entry.isBrand ? "border-t border-border bg-(--app-sidebar)" : "border-t border-border"}>
                 <td className="py-2 tabular-nums text-muted-foreground">{index + 1}</td>
                 <td className="py-2">
                   <span className="flex min-w-0 items-center gap-2">
@@ -120,7 +118,7 @@ export function ShareView({
                 <td className="hidden py-2 text-right tabular-nums sm:table-cell">{entry.mentions.toLocaleString()}</td>
                 <td className="py-2">
                   <div className="flex items-center gap-2">
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted max-[380px]:hidden">
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-(--app-sidebar) max-[380px]:hidden">
                       <div
                         className="h-full rounded-full"
                         style={{

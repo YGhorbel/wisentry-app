@@ -36,12 +36,12 @@ export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
         }}
       />
       <nav aria-label="You can also ask" className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 text-sm">
-        <span className="text-[#4a5878]">You can also ask:</span>
+        <span className="text-(--app-text-muted)">You can also ask:</span>
         {groupsFor(view).map((g) => (
           <Link
             key={g.intentId}
             href={`/studio?intent=${g.intentId}`}
-            className="inline-flex min-h-11 items-center break-words text-[#0a6cff] underline underline-offset-4 sm:min-h-8"
+            className="inline-flex min-h-11 items-center break-words text-(--app-link) underline underline-offset-4 sm:min-h-8"
           >
             {g.label}
           </Link>
@@ -49,7 +49,7 @@ export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
       </nav>
       <div className="flex flex-wrap items-center gap-2">
         <SampleBadge />
-        <p className="text-sm text-[#4a5878]">Sample data. Connect real data in Plugins.</p>
+        <p className="text-sm text-(--app-text-muted)">Sample data. Connect real data in Plugins.</p>
       </div>
     </div>
   );

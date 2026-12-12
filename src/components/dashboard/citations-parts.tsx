@@ -1,11 +1,10 @@
 "use client";
 
-import { IconInfoCircle } from "@tabler/icons-react";
 import { Area, AreaChart, CartesianGrid, XAxis } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import { cn } from "@/lib/utils";
 import { Panel } from "./chrome";
+import { InfoToggletip } from "./info-toggletip";
 
 export function StatCard({
   title,
@@ -20,13 +19,12 @@ export function StatCard({
 }) {
   return (
     <Panel className={className}>
-      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        {title}
-        <Tooltip>
-          <TooltipTrigger render={<IconInfoCircle className="size-3.5 cursor-help" aria-label={`About ${title}`} />} />
-          <TooltipContent className="max-w-xs text-sm font-normal">{tip}</TooltipContent>
-        </Tooltip>
-      </p>
+      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+        <p>{title}</p>
+        <InfoToggletip label={title} className="-my-3 md:-my-2">
+          {tip}
+        </InfoToggletip>
+      </div>
       <p className="text-3xl font-bold tabular-nums">{value}</p>
     </Panel>
   );

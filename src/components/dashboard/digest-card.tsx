@@ -51,8 +51,8 @@ export function DigestCard({ value, refDay }: Props) {
                     <li key={line.id} className="flex min-w-0 flex-col gap-1 text-sm">
                       <span className="break-words">
                         <span className="font-medium">{line.text}</span>
-                        {line.detail ? <span className="text-[#4a5878]">, {line.detail}</span> : null}
-                        <span className="text-[#4a5878]"> · {shortDay(line.day)}</span>
+                        {line.detail ? <span className="text-(--app-text-muted)">, {line.detail}</span> : null}
+                        <span className="text-(--app-text-muted)"> · {shortDay(line.day)}</span>
                       </span>
                       <ChangeEvidence ids={line.evidenceIds} />
                     </li>

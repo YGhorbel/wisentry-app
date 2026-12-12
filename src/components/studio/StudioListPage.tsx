@@ -19,7 +19,7 @@ function Skeletons() {
 function Rows({ kind, rows }: { kind: StudioKind; rows: readonly (typeof SAMPLE_PLUGINS.rows)[number][] | readonly (typeof SAMPLE_SCHEDULES.rows)[number][] }) {
   if (rows.length === 0) {
     return (
-      <Empty className="border border-[#d9e6fa]">
+      <Empty className="border border-(--app-divider)">
         <EmptyHeader>
           <EmptyTitle>{COPY[kind].empty}</EmptyTitle>
           <EmptyDescription>Nothing to show here yet.</EmptyDescription>
@@ -59,8 +59,8 @@ export function StudioListPage({ kind, live }: { kind: StudioKind; live?: boolea
           <h1 className="text-3xl sm:text-4xl">{copy.title}</h1>
           {live === false ? <SampleBadge /> : null}
         </div>
-        <p className="text-[#4a5878]">{copy.intro}</p>
-        {live === false ? <p className="text-sm text-[#4a5878]">Sample data. Real rows load when Studio runs in development.</p> : null}
+        <p className="text-(--app-text-muted)">{copy.intro}</p>
+        {live === false ? <p className="text-sm text-(--app-text-muted)">Sample data. Real rows load when Studio runs in development.</p> : null}
       </div>
       {live === undefined ? <Skeletons /> : live ? <Live kind={kind} /> : <Rows kind={kind} rows={sample.rows} />}
     </div>

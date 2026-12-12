@@ -11,7 +11,7 @@ export default function StudioNotFound() {
       <NoEvidenceCard title="We could not find that page" hint="The link may be old, or the playground may not exist." />
       <Link
         href="/studio"
-        className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-[#0a6cff] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]"
+        className="inline-flex min-h-11 w-fit items-center text-sm font-medium text-(--app-link) underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
       >
         Back to Studio
       </Link>

@@ -5,9 +5,9 @@ import { Button } from "@/components/shadcn/button";
 import { Progress } from "@/components/shadcn/progress";
 import { DAY_RAISE_USD, RUN_CEILINGS_USD, SpendUsageSchema, formatUsd, type SpendAction, type SpendUsage as Usage } from "@/lib/studio";
 
-const note = "text-sm text-[#4a5878]";
-const box = "min-w-0 rounded-lg border border-[#d9e6fa] p-3";
-const value = "m-0 font-mono text-2xl text-[#07122b] break-words";
+const note = "text-sm text-(--app-text-muted)";
+const box = "min-w-0 rounded-lg border border-(--app-divider) p-3";
+const value = "m-0 font-mono text-2xl text-(--app-text) break-words";
 const bar = "[&_[data-slot=progress-indicator]]:motion-reduce:transition-none";
 /** Fixed texts: the answer from the server is never shown, so no detail can leak. */
 const SAVED: Record<SpendAction, string> = {
@@ -50,8 +50,8 @@ function CapState({ usage, busy, onAnswer }: { usage: Usage; busy: boolean; onAn
   // At the overall cap a raise is never offered, whatever the item says: the overall cap is the founder's setting.
   const actions = (usage.capItem?.actions ?? []).filter((a) => !total || a === "wait");
   return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-[#ffd27a] bg-[#fff8e6] p-3">
-      <p className="m-0 break-words text-[#07122b]">
+    <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-(--app-warning)/40 bg-(--app-warning)/10 p-3">
+      <p className="m-0 break-words text-(--app-text)">
         {total
           ? `Wisentry reached its overall limit of ${formatUsd(usage.total.capUsd)} for today. Nothing more runs until 00:00 UTC.`
           : `This project reached its ${formatUsd(usage.project.capUsd)} limit for today. Runs are stopped until you raise the limit or the day ends at 00:00 UTC.`}
@@ -139,7 +139,7 @@ export function SpendUsage() {
             {RUN_CEILINGS_USD.map((c) => (
               <div key={c.kind} className={box}>
                 <dt className={note}>{c.label}</dt>
-                <dd className="m-0 font-mono text-lg text-[#07122b]">{formatUsd(c.usd)}</dd>
+                <dd className="m-0 font-mono text-lg text-(--app-text)">{formatUsd(c.usd)}</dd>
               </div>
             ))}
           </dl>

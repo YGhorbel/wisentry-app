@@ -15,9 +15,9 @@ const ORIGIN: Record<PromptOrigin, string> = {
 };
 
 const SETTINGS_PROMPTS = "/dashboard/settings/prompts";
-const SELECT = "min-h-11 rounded-md border border-[#d9e6fa] bg-white px-2 text-sm text-[#1b2540]";
+const SELECT = "min-h-11 rounded-md border border-(--app-border-input) bg-white px-2 text-sm text-(--app-text)";
 const CELL =
-  "px-3 py-2 align-top max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-1 max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-[#4a5878] max-md:before:content-[attr(data-label)]";
+  "px-3 py-2 align-top max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-1 max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-(--app-text-muted) max-md:before:content-[attr(data-label)]";
 
 function Rows({ data, asOf }: { data: PromptResearchView; asOf: string }) {
   const [source, setSource] = useState<"all" | PromptOrigin>("all");
@@ -26,12 +26,12 @@ function Rows({ data, asOf }: { data: PromptResearchView; asOf: string }) {
   return (
     <div className="min-w-0 max-w-full">
       <h2 className="break-words text-base font-semibold">Questions worth tracking, ranked by Search Console signal</h2>
-      <p className="mt-1 text-xs text-[#4a5878]">
+      <p className="mt-1 text-xs text-(--app-text-muted)">
         Last pull: {shortDay(asOf)}
         {data.pullId ? <span className="sr-only"> (pull recorded)</span> : null}
       </p>
       {noSignalAtAll ? (
-        <p className="mt-3 rounded-lg border border-[#d9e6fa] bg-[#f8fbff] p-3 text-sm">
+        <p className="mt-3 rounded-lg border border-(--app-divider) bg-(--app-canvas) p-3 text-sm">
           These come from your brief only. They have no Search Console signal yet.
         </p>
       ) : null}
@@ -45,7 +45,7 @@ function Rows({ data, asOf }: { data: PromptResearchView; asOf: string }) {
             ))}
           </select>
         </label>
-        <p data-testid="prompt-research-count" aria-live="polite" className="text-sm text-[#4a5878]">
+        <p data-testid="prompt-research-count" aria-live="polite" className="text-sm text-(--app-text-muted)">
           Showing {shown.length} of {data.ranked.length} prompts
         </p>
       </div>
@@ -55,7 +55,7 @@ function Rows({ data, asOf }: { data: PromptResearchView; asOf: string }) {
         <table className="mt-3 w-full max-w-full text-left text-sm max-md:block">
           <caption className="sr-only">Prompt research, ranked</caption>
           <thead className="max-md:sr-only">
-            <tr className="border-b border-[#d9e6fa] text-xs text-[#4a5878]">
+            <tr className="border-b border-(--app-divider) text-xs text-(--app-text-muted)">
               {[
                 ["#", ""],
                 ["Prompt", ""],
@@ -72,13 +72,13 @@ function Rows({ data, asOf }: { data: PromptResearchView; asOf: string }) {
             {shown.map((r) => {
               const none = r.signal === "none";
               return (
-                <tr key={r.promptId} className="border-b border-[#d9e6fa] max-md:mb-3 max-md:block max-md:rounded-lg max-md:border max-md:p-3">
+                <tr key={r.promptId} className="border-b border-(--app-divider) max-md:mb-3 max-md:block max-md:rounded-lg max-md:border max-md:p-3">
                   <td className={`${CELL} tabular-nums`} data-label="Rank">{r.rank}</td>
                   <th scope="row" className={`${CELL} min-w-0 break-words font-medium`} data-label="Prompt">
                     <span title={r.text} className="line-clamp-2">{r.text}</span>
                   </th>
                   <td className={CELL} data-label="From">
-                    <span className="inline-flex rounded-full border border-[#d9e6fa] px-2 py-0.5 text-xs">{ORIGIN[r.source]}</span>
+                    <span className="inline-flex rounded-full border border-(--app-divider) px-2 py-0.5 text-xs">{ORIGIN[r.source]}</span>
                   </td>
                   <td className={`${CELL} md:text-right tabular-nums`} data-label="Impressions">
                     {none ? "-" : r.impressions.toLocaleString("en-US")}
@@ -93,12 +93,12 @@ function Rows({ data, asOf }: { data: PromptResearchView; asOf: string }) {
                         <Link
                           href={SETTINGS_PROMPTS}
                           aria-label={`Open in Settings: ${r.text}`}
-                          className="inline-flex min-h-11 min-w-11 items-center justify-center text-[#4a5878] hover:underline"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center text-(--app-text-muted) hover:underline"
                         >
                           <span aria-hidden>&gt;</span>
                         </Link>
                       </span>
-                      {none ? <span className="text-xs text-[#4a5878]">No Search Console signal</span> : null}
+                      {none ? <span className="text-xs text-(--app-text-muted)">No Search Console signal</span> : null}
                     </span>
                   </td>
                 </tr>
@@ -138,7 +138,7 @@ export function PromptResearchTab(props: Props) {
         {(data) => <Rows data={data} asOf={value && value.status === "ok" ? value.asOf : ""} />}
       </SourcedState>
       {emptyNoData ? (
-        <p className="mt-3 text-sm text-[#4a5878]">
+        <p className="mt-3 text-sm text-(--app-text-muted)">
           [PLACEHOLDER: Search Console connect path, plugins page in Studio, confirm link target]
         </p>
       ) : null}

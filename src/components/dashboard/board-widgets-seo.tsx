@@ -78,7 +78,7 @@ export function SeoWidget() {
             </AreaChart>
           </ChartContainer>
         </WidgetChartSlot>
-        <Link href="/dashboard/seo" className="widget-hide-short shrink-0 text-xs text-primary hover:underline">
+        <Link href="/dashboard/seo" className="widget-hide-short shrink-0 text-xs text-link hover:underline">
           Open SEO
         </Link>
       </div>
@@ -129,7 +129,7 @@ export function KeywordsWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/seo?tab=keywords" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/seo?tab=keywords" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Keywords
         </Link>
       }
@@ -152,7 +152,7 @@ export function PagesWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/seo?tab=pages" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/seo?tab=pages" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Pages
         </Link>
       }
@@ -175,7 +175,7 @@ export function TechnicalWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/seo?tab=technical" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/seo?tab=technical" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Technical
         </Link>
       }
@@ -200,7 +200,7 @@ export function BacklinksWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/seo?tab=backlinks" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/seo?tab=backlinks" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Backlinks
         </Link>
       }

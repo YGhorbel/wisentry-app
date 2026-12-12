@@ -1,6 +1,6 @@
 "use client";
 
-import { IconArrowsMove, IconGripVertical, IconX } from "@tabler/icons-react";
+import { GripVerticalIcon, MoveIcon, XIcon } from "lucide-react";
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "@/components/shadcn/badge";
 import { Button } from "@/components/shadcn/button";
@@ -92,7 +92,7 @@ function MoveResizeMenu({
         }
         onKeyDown={onKeyDown}
       >
-        <IconArrowsMove aria-hidden />
+        <MoveIcon aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-44">
         {MOVE_ACTIONS.map(item)}
@@ -135,12 +135,12 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
         {editing ? (
           <button
             type="button"
-            className="board-drag-handle inline-flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+            className="board-drag-handle inline-flex size-7 cursor-grab items-center justify-center rounded-md text-muted-foreground hover:bg-(--app-sidebar) hover:text-foreground active:cursor-grabbing"
             aria-label={`Drag ${meta.title}`}
             aria-describedby={keyboard ? hintId : undefined}
             onKeyDown={onHandleKey}
           >
-            <IconGripVertical className="size-4" aria-hidden />
+            <GripVerticalIcon className="size-4" aria-hidden />
             {keyboard ? (
               <span id={hintId} className="sr-only">
                 Arrow keys move, Shift plus arrow keys resize, Escape cancels
@@ -158,11 +158,11 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
             {meta.title}
           </p>
           {!isNarrow ? (
-            <p className="truncate text-[10px] text-muted-foreground">{CATEGORY_LABELS[meta.category]}</p>
+            <p className="truncate text-xs text-muted-foreground">{CATEGORY_LABELS[meta.category]}</p>
           ) : null}
         </div>
         {sizeLabel ? (
-          <Badge variant="outline" className="font-mono text-[10px]">
+          <Badge variant="outline" className="font-mono text-xs">
             {sizeLabel}
           </Badge>
         ) : null}
@@ -170,7 +170,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
           <Badge
             variant="outline"
             className={cn(
-              "text-[10px] uppercase",
+              "text-xs uppercase",
               limit === "min" && "border-amber-300 bg-amber-50 text-amber-900",
               limit === "max" && "border-sky-300 bg-sky-50 text-sky-900",
             )}
@@ -190,7 +190,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
             aria-label={`Remove ${meta.title}`}
             onClick={onRemove}
           >
-            <IconX />
+            <XIcon aria-hidden="true" />
           </Button>
         ) : null}
       </div>

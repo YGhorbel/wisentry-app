@@ -57,7 +57,7 @@ export function SentimentView({
             {SIDES.map((side) => (
               <div key={side} className="flex items-center gap-2 text-sm">
                 <span className="w-16 capitalize text-muted-foreground">{side}</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-(--app-sidebar)">
                   <div className="h-full rounded-full bg-azure" style={{ width: `${(counts[side] / total) * 100}%` }} />
                 </div>
                 <span className="w-8 text-right tabular-nums">{counts[side]}</span>

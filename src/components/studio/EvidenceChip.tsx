@@ -26,17 +26,17 @@ function safeHref(href?: string): string | null {
 }
 
 const CHIP =
-  "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-[#d9e6fa] bg-[#f8fbff] px-2.5 py-1 align-middle text-xs text-[#1b2540]";
+  "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border border-(--app-divider) bg-(--app-canvas) px-2.5 py-1 align-middle text-xs text-(--app-text)";
 
 /** Quote chip for a verified claim: the quote, where it came from, and when. Shared by Studio and the dashboard. */
 export function EvidenceChip({ quote, source, date, href }: Props) {
   const url = safeHref(href);
   const body = (
     <>
-      <QuoteIcon aria-hidden className="size-3 shrink-0 text-[#0a6cff]" />
+      <QuoteIcon aria-hidden className="size-3 shrink-0 text-(--app-primary)" />
       <span className="min-w-0 truncate">
         <q>{quote}</q>
-        <span className="text-[#4a5878]">
+        <span className="text-(--app-text-muted)">
           {" "}
           {source}
           {date ? `, ${formatDate(date)}` : ""}
@@ -50,7 +50,7 @@ export function EvidenceChip({ quote, source, date, href }: Props) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className={`${CHIP} hover:bg-[#eef5ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]`}
+      className={`${CHIP} hover:bg-(--app-sidebar) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)`}
     >
       {body}
     </a>

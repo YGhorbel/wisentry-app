@@ -21,22 +21,22 @@ export function FanoutWidget() {
     <FitPanel
       className="h-full"
       extra={
-        <Link href="/dashboard/searches" className="widget-hide-narrow text-xs text-primary hover:underline">
+        <Link href="/dashboard/searches" className="widget-hide-narrow text-xs text-link hover:underline">
           Open Searches
         </Link>
       }
     >
       <div className="mb-2 grid shrink-0 grid-cols-3 gap-1.5 text-center">
         <div className="rounded-lg border border-border p-1.5">
-          <p className="text-[10px] text-muted-foreground">Runs</p>
+          <p className="text-xs text-muted-foreground">Answers</p>
           <p className={cn("font-bold tabular-nums", density === "xs" ? "text-base" : "text-xl")}>{FANOUT_STATS.totalRuns}</p>
         </div>
         <div className="rounded-lg border border-border p-1.5">
-          <p className="text-[10px] text-muted-foreground">Fan-out</p>
+          <p className="text-xs text-muted-foreground">Searched</p>
           <p className={cn("font-bold tabular-nums", density === "xs" ? "text-base" : "text-xl")}>{FANOUT_STATS.fanoutRuns}</p>
         </div>
         <div className="rounded-lg border border-border p-1.5">
-          <p className="text-[10px] text-muted-foreground">Avg q</p>
+          <p className="text-xs text-muted-foreground">Avg searches</p>
           <p className={cn("font-bold tabular-nums", density === "xs" ? "text-base" : "text-xl")}>{FANOUT_STATS.avgQueriesPerFanoutRun}</p>
         </div>
       </div>
@@ -61,7 +61,7 @@ export function FanoutPromptsWidget() {
           <li key={row.id} className="flex items-center justify-between gap-3 rounded-lg border border-border px-2 py-1.5">
             <span className="min-w-0 truncate">{row.text}</span>
             <span className="shrink-0 tabular-nums text-muted-foreground">
-              {row.queries}q · {row.avg} avg
+              {row.queries} searches · {row.avg} avg
             </span>
           </li>
         ))}

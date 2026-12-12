@@ -71,7 +71,7 @@ describe("the app stylesheets keep layout only", () => {
   });
 
   it("links in the dashboard use the app link role", () => {
-    const link = rules(read("src/components/dashboard/dashboard.css")).find((r) => r.selector === ".dash .text-link");
+    const link = rules(read("src/components/dashboard/dashboard.css")).find((r) => r.selector.startsWith(".dash a.text-link,"));
     expect(link?.body).toMatch(/color: var\(--app-link\)/);
   });
 
