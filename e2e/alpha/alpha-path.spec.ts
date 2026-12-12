@@ -131,12 +131,22 @@ test("5. Studio answers the question", async () => {
   await page.getByLabel("Your question").fill(STUDIO_QUESTION);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
-  // Any settled answer counts here: a quote chip, a result card, or an AnswerState status ("No answers collected yet", "can't answer").
+  // Any settled answer counts here, in the Conversation log or in the Result panel (ResultPanel.tsx, an <aside aria-label="Result">,
+  // where PlaygroundView renders an AnswerState or a ResultBody): a quote chip, a result card, a result title (h2), or an AnswerState
+  // status ("No answers collected yet", "I can't answer that yet"). An ErrorState (role alert) also settles the turn, so the alert check
+  // below names the failure. Alerts are only looked for in these two areas: the page also has Next's empty route announcer alert.
   const log = page.getByRole("log", { name: "Conversation" });
-  const settled = page.locator("q").or(log.getByRole("button", { name: /Open$/ })).or(log.getByRole("status").filter({ hasNotText: "Building your chart..." }));
+  const panel = page.getByRole("complementary", { name: "Result" });
+  const done = (area: Locator) => area.getByRole("status").filter({ hasNotText: "Building your chart..." }).or(area.getByRole("alert"));
+  const settled = page
+    .locator("q")
+    .or(log.getByRole("button", { name: /Open$/ }))
+    .or(panel.getByRole("heading", { level: 2 }))
+    .or(done(log))
+    .or(done(panel));
   await expect(settled.first(), "Studio did not answer").toBeVisible({ timeout: GUIDE_MS });
-  await expect(log.getByRole("alert"), "the Studio answer is an error").toHaveCount(0);
-  await expect(log.getByText(/\bsample/i), "the answer is sample data").toHaveCount(0);
+  await expect(log.getByRole("alert").or(panel.getByRole("alert")), "the Studio answer is an error").toHaveCount(0);
+  await expect(log.getByText(/\bsample/i).or(panel.getByText(/\bsample/i)), "the answer is sample data").toHaveCount(0);
 });
 
 // Skipped: needs a Run now control (future brick); founder msg 604. Evidence quotes come from stored AI answers, which a run collects.
