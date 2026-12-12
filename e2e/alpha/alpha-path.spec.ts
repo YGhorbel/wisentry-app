@@ -21,6 +21,12 @@ const STUDIO_QUESTION = "Which competitors do AI answers name next to us, and wh
 const CLASS_CHIP = /\((B2C|B2B|B2B2C)\)$/;
 const GUIDE_FAILED = "The Guide could not answer. Try again.";
 const CONSENT_TITLE = "Before the Guide starts"; // COPY.consentTitle, the h2 that names the consent region
+/**
+ * Founder msg 604, option (c): on a fresh project no UI starts a run, so a check that needs run data can never pass. Each such check is
+ * its own `test.fixme` step ("4b", "5b", "6b") right after the step it belongs to, so the steps around it still run. Remove the fixme
+ * once a "Run now" control exists.
+ */
+const NEEDS_RUN = "needs a Run now control (future brick); founder msg 604";
 
 test.describe.configure({ mode: "serial" });
 
@@ -112,33 +118,51 @@ test("4. /dashboard shows live data with no SAMPLE label", async () => {
   await expect(page, "signed in, so /dashboard must not redirect to /signin").toHaveURL(/\/dashboard$/);
   // DataModeBadge (B4): the header says "Live"; a widget with rows says "Live, updated <date>".
   await expect(page.getByRole("banner").getByText(/^Live(, updated .+)?$/), "the board is not live: DASHBOARD_SOURCE=live on web").toBeVisible();
-  await expect(page.getByText(/^Live, updated /).first(), "no widget shows live rows for this project yet").toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/\bsample/i), "a SAMPLE label is still on the live board").toHaveCount(0);
 });
 
-test("5. Studio answers with evidence", async () => {
+// Skipped: needs a Run now control (future brick); founder msg 604. A widget only has rows after a visibility run.
+test.fixme(`4b. a dashboard widget shows live rows (${NEEDS_RUN})`, async () => {
+  await expect(page.getByText(/^Live, updated /).first(), "no widget shows live rows for this project yet").toBeVisible({ timeout: 60_000 });
+});
+
+test("5. Studio answers the question", async () => {
   await page.goto("/studio");
   await page.getByLabel("Your question").fill(STUDIO_QUESTION);
   await page.getByRole("button", { name: "Send", exact: true }).click();
 
+  // Any settled answer counts here: a quote chip, a result card, or an AnswerState status ("No answers collected yet", "can't answer").
+  const log = page.getByRole("log", { name: "Conversation" });
+  const settled = page.locator("q").or(log.getByRole("button", { name: /Open$/ })).or(log.getByRole("status").filter({ hasNotText: "Building your chart..." }));
+  await expect(settled.first(), "Studio did not answer").toBeVisible({ timeout: GUIDE_MS });
+  await expect(log.getByRole("alert"), "the Studio answer is an error").toHaveCount(0);
+  await expect(log.getByText(/\bsample/i), "the answer is sample data").toHaveCount(0);
+});
+
+// Skipped: needs a Run now control (future brick); founder msg 604. Evidence quotes come from stored AI answers, which a run collects.
+test.fixme(`5b. the Studio answer carries an evidence quote (${NEEDS_RUN})`, async () => {
   // Evidence is a quote chip (EvidenceChip renders the quote in <q>), in the answer or in the result panel its card opens.
   const quote = page.locator("q");
   const card = page.getByRole("log", { name: "Conversation" }).getByRole("button", { name: /Open$/ });
-  await expect(quote.or(card).first(), "Studio did not answer").toBeVisible({ timeout: GUIDE_MS });
+  await expect(quote.or(card).first(), "Studio did not answer with evidence").toBeVisible({ timeout: GUIDE_MS });
   if (!(await quote.first().isVisible())) await card.first().click();
   await expect(quote.first(), "the answer carries no evidence quote").toBeVisible();
-  await expect(page.getByRole("log", { name: "Conversation" }).getByText(/\bsample/i), "the answer is sample data").toHaveCount(0);
 });
 
-test("6. Inbox: Approve one item and Decline another", async () => {
+test("6. Inbox opens with no sample rows", async () => {
   await page.goto("/studio/inbox");
   await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
   await expect(page.getByText(/^Sample data\./), "the inbox shows sample rows").toHaveCount(0);
+  await expect(page.getByRole("alert"), "the inbox did not load").toHaveCount(0);
+});
 
+// Skipped: needs a Run now control (future brick); founder msg 604. An item with Approve and Decline is a quote gate (an insight run)
+// or a class change request; this spec makes neither, so a fresh project has none.
+test.fixme(`6b. Inbox: Approve one item and Decline another (${NEEDS_RUN})`, async () => {
   const approve = page.getByRole("button", { name: "Approve", exact: true });
   const decline = page.getByRole("button", { name: "Decline", exact: true });
   await expect
-    .poll(() => approve.count(), { message: "needs two open items with Approve and Decline (the class change raises one brief_change)", timeout: 60_000 })
+    .poll(() => approve.count(), { message: "needs two open items with Approve and Decline", timeout: 60_000 })
     .toBeGreaterThanOrEqual(2);
 
   const approved = page.getByText("Approved", { exact: true });
