@@ -43,12 +43,14 @@ const overflow = (page) =>
   });
 const fits = (o) => o.doc <= 0 && o.body <= 0 && o.main <= 0;
 
-const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || "chrome" }); // as check5-ui.mjs; PW_CHANNEL=chromium for the bundled one
 const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
 const page = await ctx.newPage();
 let failed = 0;
 for (const route of ROUTES) {
-  const res = await page.goto(`${base}${route}`, { waitUntil: "networkidle" });
+  // Not "networkidle": live pages poll the gateway, so the network never goes quiet. Load, then let layout settle.
+  const res = await page.goto(`${base}${route}`, { waitUntil: "load" }).catch((e) => (console.log(`  ${route}: ${e.message.split("\n")[0]}`), null));
+  await page.waitForTimeout(800);
   const status = res?.status() ?? 0;
   const closed = await overflow(page);
   let open = null;
