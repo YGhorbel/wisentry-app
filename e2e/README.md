@@ -10,7 +10,7 @@ This is a Playwright script that walks the alpha path one step at a time, in ord
 6. Approve and Decline in the Inbox.
 7. Check that a digest email arrives.
 
-It runs only on this machine, against `docker compose up`, and it refuses any URL that is not localhost. It is expected to stay red until the alpha bricks have landed, and when a step fails, the steps after it are skipped. Step 7 is marked `test.fixme` because no digest sender exists yet (see `docs/agents-system/04-build-order.md:192`). It is not part of CI or of the root `npm test`.
+It runs only on this machine, against `docker compose up`, and it refuses any URL that is not localhost. It is expected to stay red until the alpha bricks have landed, and when a step fails, the steps after it are skipped. Step 7 is marked `test.fixme` because no digest sender exists yet (see `docs/agents-system/04-build-order.md:192`). Steps 4b, 5b and 6b (widget rows, an evidence quote, two Inbox items to Approve and Decline) are marked `test.fixme` because they need run data and no UI starts a run yet: they wait for a Run now control (founder msg 604). It is not part of CI or of the root `npm test`.
 
 ## Run
 
