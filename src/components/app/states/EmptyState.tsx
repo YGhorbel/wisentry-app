@@ -43,7 +43,7 @@ export function EmptyState({ title, hint, action, icon, variant = "card", childr
       {children}
       {action ? (
         "href" in action ? (
-          <Link href={action.href} className={buttonVariants({ variant: "outline", className: ACTION_CLASS })}>
+          <Link href={action.href} data-slot="button" className={cn(buttonVariants({ variant: "outline" }), ACTION_CLASS)}>
             {action.label}
           </Link>
         ) : (

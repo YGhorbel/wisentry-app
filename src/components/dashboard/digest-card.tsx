@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { NoEvidenceCard } from "@/components/app/states";
 import { buttonVariants } from "@/components/shadcn/button";
+import { cn } from "@/lib/utils";
 import type { MonitorAlertList } from "@/lib/dashboard/monitor";
 import { SAMPLE_MONITOR_AS_OF, sampleMonitorAlerts, shortDay, weeklyDigest } from "@/lib/dashboard/monitor-view";
 import type { MonitorAlertsView, Sourced } from "@/lib/dashboard/source/types";
@@ -39,7 +40,7 @@ export function DigestCard({ value, refDay }: Props) {
                 <h2 id="digest-heading" className="text-base font-semibold">
                   This week: {digest.count} {digest.count === 1 ? "change" : "changes"}
                 </h2>
-                <Link href="/dashboard/settings/competitors" className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
+                <Link href="/dashboard/settings/competitors" data-slot="button" className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}>
                   Manage watches
                 </Link>
               </div>
