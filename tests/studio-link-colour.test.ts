@@ -59,6 +59,17 @@ describe("Studio link colours", () => {
     }
   });
 
+  it("resets links in the mobile sidebar drawer too, which renders in a portal outside .studio and .dash", () => {
+    // Below md the shadcn Sidebar is a Sheet in a portal on <body> (qa fix round 1 on B10): neither `.studio` nor `.dash`
+    // reaches it, but `.app` does (AppFontScope copies it to <body>), and app-theme.css loads for Studio and the Board.
+    const theme = read("src/components/app/app-theme.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const block of layerBlocks(theme)) expect(block).not.toMatch(/a:not\(/);
+    const drawer = '\\.app \\[data-slot="sidebar"\\]\\[data-mobile="true"\\] a:not\\(\\[data-slot="button"\\]\\)';
+    expect(unlayered(theme)).toMatch(new RegExp(`${drawer}\\s*,\\s*${drawer}:hover\\s*{[^}]*color: inherit`));
+    // The drawer's anchors are the shadcn menu buttons, which carry this sidebar slot, not data-slot="button".
+    expect(read("src/components/shadcn/sidebar.tsx")).toMatch(/data-slot="sidebar"\s+data-mobile="true"/);
+  });
+
   it("Studio links use .text-link, since the text-(--app-link) utility loses to the reset", () => {
     const files = [...sourceFiles("src/components/studio"), ...sourceFiles("src/app/studio")];
     const offenders = files.filter((f) => /text-\(--app-link\)/.test(read(f)));
