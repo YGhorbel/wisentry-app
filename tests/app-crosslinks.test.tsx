@@ -1,5 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { AppShell } from "@/components/app/shell/AppShell";
+import { FinishSetupBanner } from "@/components/app/shell/FinishSetupBanner";
 import { WidgetShell } from "@/components/dashboard/widget-shell";
 import { StudioHomeFromUrl } from "@/components/studio/StudioHomeFromUrl";
 import { askHref, askQuestionFor } from "@/lib/dashboard/ask";
@@ -93,6 +95,68 @@ describe("Ask about this: the widget header", () => {
       expect((screen.getByLabelText("Your question") as HTMLTextAreaElement).value).toBe(askQuestionFor(id));
       expect(screen.queryByRole("status")).toBeNull();
       cleanup();
+    }
+  });
+});
+
+// "Finish setup (step n of 4)" (issue #246, skip and resume): shown in the shell until the first run is done. It reads
+// only the existing GET /api/projects/first-run; any refusal, bad body or network error hides it.
+const reply = (body: unknown, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+
+describe("Finish setup banner", () => {
+  it.each([
+    [{ status: "not_started" }, 1, "Describe"],
+    [{ status: "not_started", code: "consent_required" }, 3, "Accept the terms"],
+    [{ status: "not_started", code: "no_class" }, 4, "First run"],
+    [{ status: "not_started", code: "class_set" }, 4, "First run"],
+    [{ status: "running" }, 4, "First run"],
+    [{ status: "failed", code: "stale" }, 4, "First run"],
+  ])("%o reads as step %i (%s)", async (view, step, label) => {
+    const fetchFn = reply(view);
+    render(<FinishSetupBanner fetchFn={fetchFn as unknown as typeof fetch} />);
+    const link = await screen.findByRole("link", { name: `Finish setup (step ${step} of 4)` });
+    expect(link.getAttribute("href")).toBe("/onboarding");
+    expect(screen.getByText(`Next: ${label}`)).toBeTruthy();
+    expect(fetchFn).toHaveBeenCalledWith("/api/projects/first-run", { method: "GET", cache: "no-store" });
+  });
+
+  it.each([
+    ["the first run is done", reply({ status: "done" })],
+    ["signed out", reply({ error: "Unauthorized" }, 401)],
+    ["no agents server", reply({ error: "Agents server is not configured" }, 503)],
+    ["no project", reply({ error: "Not found" }, 404)],
+    ["an unexpected body", reply({ status: "done", note: "free text" })],
+    ["a network error", vi.fn(async () => { throw new Error("offline"); })],
+  ])("stays hidden when %s", async (_why, fetchFn) => {
+    render(<FinishSetupBanner fetchFn={fetchFn as unknown as typeof fetch} />);
+    await waitFor(() => expect(fetchFn).toHaveBeenCalled());
+    await act(async () => {});
+    expect(screen.queryByRole("link", { name: /Finish setup/ })).toBeNull();
+  });
+
+  it("sits in the shell between the header and main, on Board and Studio alike", async () => {
+    window.matchMedia = ((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+    vi.stubGlobal("fetch", reply({ status: "not_started", code: "consent_required" }));
+    try {
+      for (const className of ["dash", "studio"]) {
+        render(
+          <AppShell className={className}>
+            <h1>Page</h1>
+          </AppShell>,
+        );
+        const link = await screen.findByRole("link", { name: "Finish setup (step 3 of 4)" });
+        const main = screen.getByRole("main");
+        expect(main.contains(link)).toBe(false);
+        expect(link.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        cleanup();
+      }
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

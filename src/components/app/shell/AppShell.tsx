@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/shadcn/tooltip";
 import { cn } from "@/lib/utils";
 import { AppHeader, type DataMode } from "./AppHeader";
 import { AppSidebar } from "./AppSidebar";
+import { FinishSetupBanner } from "./FinishSetupBanner";
 
 export type AppShellProps = {
   children: ReactNode;
@@ -46,6 +47,7 @@ export function AppShell({ children, dataMode, projectName, inboxBadge, account,
             )}
           >
             <AppHeader dataMode={dataMode} />
+            <FinishSetupBanner />
             <main id="app-main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto outline-none">
               {children}
             </main>
