@@ -1,9 +1,10 @@
 "use client";
 
-import { GripVerticalIcon, MoveIcon, XIcon } from "lucide-react";
+import { GripVerticalIcon, MessageCircleQuestionIcon, MoveIcon, XIcon } from "lucide-react";
+import Link from "next/link";
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { Badge } from "@/components/shadcn/badge";
-import { Button } from "@/components/shadcn/button";
+import { Button, buttonVariants } from "@/components/shadcn/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +19,7 @@ import {
   keyToBoardAction,
   type BoardAction,
 } from "@/lib/dashboard/board-keyboard";
+import { askHref } from "@/lib/dashboard/ask";
 import { CATEGORY_LABELS, getWidget, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { cn } from "@/lib/utils";
 import { WidgetFitRoot, useWidgetFit } from "./widget-fit";
@@ -103,6 +105,30 @@ function MoveResizeMenu({
   );
 }
 
+/**
+ * "Ask about this" (issue #246 B10): opens Studio with the widget's question prefilled, never sent. A link styled as a
+ * ghost button (data-slot="button", so no link reset recolours it), 44px below md and 32px at md+. Narrow widgets show
+ * the icon only; the accessible name always starts with the visible words.
+ */
+function AskAboutThis({ id, title, iconOnly }: { id: WidgetId; title: string; iconOnly: boolean }) {
+  return (
+    <Link
+      href={askHref(id)}
+      prefetch={false}
+      data-slot="button"
+      className={cn(
+        buttonVariants({ variant: "ghost", size: iconOnly ? "icon-sm" : "sm" }),
+        "shrink-0 text-(--app-text-muted) hover:text-(--app-heading)",
+        iconOnly ? "size-11 md:size-8" : "h-11 md:h-8",
+      )}
+    >
+      <MessageCircleQuestionIcon aria-hidden />
+      <span className={iconOnly ? "sr-only" : undefined}>Ask about this</span>
+      <span className="sr-only">: {title}</span>
+    </Link>
+  );
+}
+
 function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, children }: ShellProps) {
   const meta = getWidget(id);
   const { density, isNarrow } = useWidgetFit();
@@ -178,6 +204,7 @@ function WidgetShellChrome({ id, editing, limit, sizeLabel, onRemove, keyboard, 
             {limit === "min" ? "Min" : "Max"}
           </Badge>
         ) : null}
+        {!editing ? <AskAboutThis id={id} title={meta.title} iconOnly={isNarrow || density === "xs"} /> : null}
         {editing && keyboard ? (
           <MoveResizeMenu title={meta.title} keyboard={keyboard} onKeyDown={onTriggerKey} />
         ) : null}
