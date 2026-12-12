@@ -51,7 +51,12 @@ export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: b
         return { textStream: (async function* () {})(), fullStream: new ReadableStream({ start(c) { c.enqueue({ type: "error", runId: "r", from: "AGENT", payload: { error } }); c.close(); } }), text: Promise.resolve(""), usage: Promise.resolve({ inputTokens: 0, outputTokens: 0 }) };
       }
       const text = `Guide says (${i.context.match(/Ask exactly this[^"]*"([^"]*)"/)?.[1] ?? i.context.slice(0, 30)})`;
-      return { textStream: (async function* () { yield text.slice(0, 5); yield text.slice(5); })(), fullStream: new ReadableStream({ start(c) { for (const part of [text.slice(0, 5), text.slice(5)]) c.enqueue({ type: "text-delta", runId: "r", from: "AGENT", payload: { id: "t", text: part } }); c.close(); } }), text: Promise.resolve(text), usage: Promise.resolve({ inputTokens: 60, outputTokens: 15 }) };
+      return { textStream: (async function* () { yield text.slice(0, 5); yield text.slice(5); })(), fullStream: new ReadableStream({ start(c) { // the part shapes Agent.stream sends: the deltas sit between text-start and text-end
+        c.enqueue({ type: "text-start", runId: "r", from: "AGENT", payload: { id: "t" } });
+        for (const part of [text.slice(0, 5), text.slice(5)]) c.enqueue({ type: "text-delta", runId: "r", from: "AGENT", payload: { id: "t", text: part } });
+        c.enqueue({ type: "text-end", runId: "r", from: "AGENT", payload: { id: "t" } });
+        c.close();
+      } }), text: Promise.resolve(text), usage: Promise.resolve({ inputTokens: 60, outputTokens: 15 }) };
     },
     infer: async () => {
       calls.infer++;

@@ -13,13 +13,22 @@ type Writer = { write(chunk: unknown): Promise<void>; custom(chunk: unknown): Pr
 
 /**
  * Where a step writes. Data parts go out as custom `data-*` chunks; the model's reply is piped from the agent stream into the
- * step writer (so it reaches the browser as ordinary text parts). Fixed template text is written as the same chunk shape.
- * Chosen by the brick 3 spike: same time to first text as a plain route, and per-step traces for free (04-build-order.md section 9).
+ * step writer (so it reaches the browser as ordinary text parts). Fixed template text is written as a whole text part of its own:
+ * `text-start`, `text-delta`, `text-end` under one fresh id. A bare delta is rejected by the AI SDK client, which then drops the
+ * turn ("The Guide could not answer", #245). Chosen by the brick 3 spike: same time to first text as a plain route, and per-step
+ * traces for free (04-build-order.md section 9).
  */
-function writerEmit(w: Writer, signal?: AbortSignal): Emit {
+function writerEmit(w: Writer, step: string, signal?: AbortSignal): Emit {
+  let n = 0;
+  const part = (type: string, payload: Record<string, unknown>) => w.write({ type, runId: "onboarding", from: "AGENT", payload });
   return {
     signal,
-    text: async (d) => { await w.write({ type: "text-delta", runId: "onboarding", from: "AGENT", payload: { id: "reply", text: d } }); },
+    text: async (d) => {
+      const id = `reply-${step}-${n++}`;
+      await part("text-start", { id });
+      await part("text-delta", { id, text: d });
+      await part("text-end", { id });
+    },
     data: async (type, data, o) => { await w.custom({ type, data, ...(o?.transient ? { transient: true } : {}) }); },
     pipe: w as unknown as WritableStream<unknown>,
   };
@@ -29,12 +38,12 @@ function writerEmit(w: Writer, signal?: AbortSignal): Emit {
 export function createOnboardingTurnWorkflow(deps: TurnDeps, rec?: RunRecordDeps) {
   const prepare = createStep({
     id: "prepare", inputSchema: Input, outputSchema: Mid,
-    execute: async ({ inputData, writer, abortSignal, runId }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, { ...(inputData.ctx as Ctx), wfRunId: runId }, inputData.input, writerEmit(writer as unknown as Writer, abortSignal))) }),
+    execute: async ({ inputData, writer, abortSignal, runId }) => ({ ctx: inputData.ctx, prepared: PreparedSchema.parse(await prepareTurn(deps, { ...(inputData.ctx as Ctx), wfRunId: runId }, inputData.input, writerEmit(writer as unknown as Writer, "prepare", abortSignal))) }),
   });
   const complete = createStep({
     id: "complete", inputSchema: Mid, outputSchema: Out,
     execute: async ({ inputData, writer, abortSignal, runId }) => {
-      const r = await completeTurn(deps, { ...(inputData.ctx as Ctx), wfRunId: runId }, inputData.prepared, writerEmit(writer as unknown as Writer, abortSignal));
+      const r = await completeTurn(deps, { ...(inputData.ctx as Ctx), wfRunId: runId }, inputData.prepared, writerEmit(writer as unknown as Writer, "complete", abortSignal));
       return { reply: r.reply, finalized: r.finalized };
     },
   });
