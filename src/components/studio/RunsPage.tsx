@@ -44,7 +44,7 @@ function Row({ run, live }: { run: RunRow; live: boolean }) {
           if (!open) void ensure();
           setOpen((o) => !o);
         }}
-        className="inline-flex min-h-6 w-fit items-center gap-1 rounded text-sm text-(--app-link) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
+        className="inline-flex min-h-6 w-fit items-center gap-1 rounded text-sm text-link focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
       >
         <ChevronRightIcon aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
         Steps

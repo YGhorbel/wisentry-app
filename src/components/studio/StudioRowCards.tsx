@@ -15,7 +15,7 @@ export function PluginRowCard({ row }: { row: PluginRow }) {
       <div className="min-w-0">
         <p className="font-medium text-(--app-text)">{row.name}</p>
         <p className="text-sm text-(--app-text-muted)">{row.description}</p>
-        <Link href={`/studio/plugins/${row.id}`} className="inline-flex min-h-11 items-center text-sm text-(--app-link) underline sm:min-h-0">
+        <Link href={`/studio/plugins/${row.id}`} className="inline-flex min-h-11 items-center text-sm text-link underline sm:min-h-0">
           How to connect <span className="sr-only">{row.name}</span>
         </Link>
       </div>

@@ -26,7 +26,7 @@ export function CompetitorChangesList({ data }: { data: CompetitorChangesData })
             <time dateTime={c.when} className="font-mono text-xs text-(--app-text-muted)">{c.when}</time>
           </p>
           <p className="break-words">{c.summary}</p>
-          <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-xs text-(--app-link) underline">
+          <a href={c.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="break-all text-xs text-link underline">
             {shortUrl(c.page)}
           </a>
           <div className="mt-1 rounded-md bg-(--app-sidebar) p-2">

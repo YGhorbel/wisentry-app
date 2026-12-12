@@ -41,7 +41,7 @@ export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
           <Link
             key={g.intentId}
             href={`/studio?intent=${g.intentId}`}
-            className="inline-flex min-h-11 items-center break-words text-(--app-link) underline underline-offset-4 sm:min-h-8"
+            className="inline-flex min-h-11 items-center break-words text-link underline underline-offset-4 sm:min-h-8"
           >
             {g.label}
           </Link>

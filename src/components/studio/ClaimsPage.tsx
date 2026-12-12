@@ -8,7 +8,7 @@ import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 
 const card = "flex min-w-0 flex-col gap-2 rounded-xl border border-(--app-divider) bg-white p-4";
 const note = "text-sm text-(--app-text-muted)";
-const link = "break-words text-(--app-link) underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)";
+const link = "break-words text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)";
 const REL = "noopener noreferrer nofollow";
 /** P5 (#182): an AI-claim row carries both labels, Observed (a quote from a stored answer) and the check's verdict; the reason stays in words. */
 function Claim({ row }: { row: ClaimRow }) {

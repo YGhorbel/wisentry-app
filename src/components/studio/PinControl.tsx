@@ -46,7 +46,7 @@ export function PinControl({ item }: { item: PanelItem }) {
       {state === "pinned" || state === "already" ? (
         <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-(--app-text-muted)">
           <span>{state === "pinned" ? "Pinned to your board." : "Already on your board."}</span>
-          <Link href="/dashboard" className="underline underline-offset-2">
+          <Link href="/dashboard" className="text-link underline underline-offset-2">
             Open board
           </Link>
           {state === "pinned" ? (
