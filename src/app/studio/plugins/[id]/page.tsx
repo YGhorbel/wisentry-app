@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const prose =
-  "min-w-0 text-(--app-text) [overflow-wrap:anywhere] [&_a]:text-(--app-link) [&_a]:underline [&_code]:rounded [&_code]:bg-(--app-sidebar) [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em] [&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-xl [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mt-3 [&_ul]:list-disc [&_ul]:pl-6";
+  "min-w-0 text-(--app-text) [overflow-wrap:anywhere] studio-prose [&_a]:underline [&_code]:rounded [&_code]:bg-(--app-sidebar) [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em] [&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-xl [&_li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mt-3 [&_ul]:list-disc [&_ul]:pl-6";
 
 /** "How to connect" for one plugin (H16). Static, trusted markdown from `content/plugins/`: names of env vars only, never a value or a field to type one. */
 export default async function PluginConnectPage({ params }: Props) {
@@ -27,7 +27,7 @@ export default async function PluginConnectPage({ params }: Props) {
   if (!doc) notFound();
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">
-      <Link href="/studio/plugins" className="w-fit text-sm text-(--app-link) underline">
+      <Link href="/studio/plugins" className="w-fit text-sm text-link underline">
         Back to Plugins
       </Link>
       <div className="flex flex-col gap-1">

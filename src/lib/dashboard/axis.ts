@@ -26,3 +26,9 @@ export function yAxisWidth(values: readonly number[], format: (n: number) => str
   const top = niceCeil(Math.max(...finite.map(Math.abs)));
   return Math.max(MIN_PX, format(top).length * CHAR_PX + PAD_PX);
 }
+
+/** Share tick text for the 0 to 100 visibility axis. */
+export const axisPercent = (n: number) => `${n}%`;
+
+/** Width for a 0 to 100% axis: "100%" needs 44px, so the old fixed 36px clipped it to "00%" (B10). */
+export const PERCENT_AXIS_WIDTH = yAxisWidth([100], axisPercent);

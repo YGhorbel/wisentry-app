@@ -10,7 +10,7 @@ import { useClassView } from "./class-view";
 
 const card = "flex min-w-0 flex-col gap-3 rounded-xl border border-(--app-divider) bg-white p-4";
 const note = "text-sm text-(--app-text-muted)";
-const action = "text-(--app-link) underline underline-offset-4";
+const action = "text-link underline underline-offset-4";
 
 type Outcome = { kind: "sent" } | { kind: "consent" } | { kind: "refused"; code: ClassChangeRefusal } | { kind: "rate_limited" } | { kind: "error" };
 

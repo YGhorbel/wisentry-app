@@ -71,7 +71,7 @@ export function Suggestion({ id, onAsk }: { id: WidgetId; onAsk: (question: stri
     );
   }
   return (
-    <Link href={dashboardHref(id)} className="inline-flex min-h-11 items-center gap-1 break-words text-sm text-(--app-link) underline underline-offset-4 sm:min-h-8">
+    <Link href={dashboardHref(id)} className="inline-flex min-h-11 items-center gap-1 break-words text-sm text-link underline underline-offset-4 sm:min-h-8">
       {title} <span className="text-(--app-text-muted)">(Opens in dashboard)</span>
     </Link>
   );
@@ -158,7 +158,7 @@ function RateLimited({ onRetry }: { onRetry?: () => void }) {
 export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StateProps) {
   const view = useClassView();
   const box = "flex min-w-0 flex-col gap-3 text-sm text-(--app-text)";
-  const action = "inline-flex min-h-11 w-fit items-center text-(--app-link) underline underline-offset-4 sm:min-h-8";
+  const action = "inline-flex min-h-11 w-fit items-center text-link underline underline-offset-4 sm:min-h-8";
   if (kind === "loading") {
     return (
       <div aria-busy="true" className={box}>

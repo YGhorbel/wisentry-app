@@ -4,6 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { AppFontScope } from "@/components/app/AppFontScope";
 import { AccountMenu } from "@/components/app/shell/AccountMenu";
 import { AccountMenuLoader } from "@/components/app/shell/AccountMenuLoader";
+import { FinishSetupLoader } from "@/components/app/shell/FinishSetupLoader";
 import { DashboardShell } from "@/components/dashboard/shell";
 import { InboxBadgeLoader } from "@/components/studio/InboxLoader";
 import { currentMode } from "@/server/dashboard/source";
@@ -29,6 +30,11 @@ async function ShellForSource({ children }: { children: ReactNode }) {
       account={
         <Suspense fallback={<AccountMenu signOut={false} />}>
           <AccountMenuLoader />
+        </Suspense>
+      }
+      setupBanner={
+        <Suspense fallback={null}>
+          <FinishSetupLoader />
         </Suspense>
       }
     >

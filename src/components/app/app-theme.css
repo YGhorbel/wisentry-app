@@ -111,6 +111,12 @@
   outline-offset: var(--app-focus-offset);
 }
 
+/* Sidebar links in the mobile drawer (B10 qa). Below md the shadcn Sidebar is a Sheet in a portal on <body>, outside
+   `.studio` and `.dash`, so their link resets never reach it and the global azure `a:not([data-slot="button"])` rule
+   in globals.css wins. Unlayered for the same reason as those resets; tests/studio-link-colour.test.ts guards it. */
+.app [data-slot="sidebar"][data-mobile="true"] a:not([data-slot="button"]),
+.app [data-slot="sidebar"][data-mobile="true"] a:not([data-slot="button"]):hover { color: inherit; }
+
 /* One app-wide reduced-motion rule, portals included (the class is also on <body> while an app layout is mounted). */
 @media (prefers-reduced-motion: reduce) {
   .app *,

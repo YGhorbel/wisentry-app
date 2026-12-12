@@ -15,16 +15,18 @@ export function StudioShell({
   inboxBadge,
   classSync,
   account,
+  setupBanner,
 }: {
   children: ReactNode;
   inboxBadge?: ReactNode;
   classSync?: ReactNode;
   account?: ReactNode;
+  setupBanner?: ReactNode;
 }) {
   return (
     <ClassViewProvider>
       {classSync}
-      <AppShell className="studio" inboxBadge={inboxBadge} account={account}>
+      <AppShell className="studio" inboxBadge={inboxBadge} account={account} setupBanner={setupBanner}>
         {children}
       </AppShell>
     </ClassViewProvider>

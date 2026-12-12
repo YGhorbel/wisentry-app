@@ -11,3 +11,15 @@
 .studio .studio-chips { scroll-snap-type: x proximity; scrollbar-width: none; }
 .studio .studio-chips > * { scroll-snap-align: start; }
 .studio .studio-chips::-webkit-scrollbar { display: none; }
+
+/* Link colours (B10, as B9 did for `.dash`). `src/app/globals.css` colours every `a:not([data-slot="button"])` azure
+   outside any layer, and unlayered rules beat every `@layer`, so this reset must stay unlayered too, or every sidebar
+   link turns blue. Only the colour resets: Tailwind preflight already inherits text-decoration, so `underline`
+   utilities keep working. Links meant to show the link role use `.text-link` (or sit in `.studio-prose`); both have
+   the reset's specificity and come after it, so they win. tests/studio-link-colour.test.ts guards this. */
+.studio a:not([data-slot="button"]),
+.studio a:not([data-slot="button"]):hover { color: inherit; }
+.studio a.text-link,
+.studio a.text-link:hover { color: var(--app-link); }
+.studio .studio-prose a,
+.studio .studio-prose a:hover { color: var(--app-link); }

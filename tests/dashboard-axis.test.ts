@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { axisNumber, yAxisWidth } from "@/lib/dashboard/axis";
+import { axisNumber, axisPercent, PERCENT_AXIS_WIDTH, yAxisWidth } from "@/lib/dashboard/axis";
 
 describe("y-axis width (issue #246 B9: SEO labels were clipped, 4000 showed as 000)", () => {
   it("fits the widest tick label, rounded up to the next nice tick", () => {
@@ -23,5 +25,20 @@ describe("y-axis width (issue #246 B9: SEO labels were clipped, 4000 showed as 0
   it("formats axis numbers with thousands separators", () => {
     expect(axisNumber(4000)).toBe("4,000");
     expect(axisNumber(12)).toBe("12");
+  });
+});
+
+describe("visibility chart y-axis (issue #246 B10: the 0 to 100% axis drew 100% as 00%)", () => {
+  it("formats share ticks as whole percents and sizes the axis for the 100% label", () => {
+    expect(axisPercent(100)).toBe("100%");
+    expect(PERCENT_AXIS_WIDTH).toBe(4 * 8 + 12);
+  });
+
+  it("the visibility chart takes its y-axis width from the helper, not a fixed number", () => {
+    const src = readFileSync(join(process.cwd(), "src/components/dashboard/visibility-chart.tsx"), "utf8");
+    const start = src.indexOf("<YAxis");
+    const yAxis = src.slice(start, src.indexOf("/>", start));
+    expect(yAxis).toMatch(/width=\{PERCENT_AXIS_WIDTH\}/);
+    expect(yAxis).toMatch(/tickFormatter=\{axisPercent\}/);
   });
 });

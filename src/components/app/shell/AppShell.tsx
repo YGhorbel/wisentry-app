@@ -15,6 +15,8 @@ export type AppShellProps = {
   inboxBadge?: ReactNode;
   /** The footer account slot (the layout passes AccountMenuLoader, which knows whether Sign out applies). */
   account?: ReactNode;
+  /** The "Finish setup" line under the header (B10); the layouts pass FinishSetupLoader, which shows it only where the gateway works. */
+  setupBanner?: ReactNode;
   /** The area's layout class, e.g. `dash` or `studio`. */
   className?: string;
 };
@@ -24,7 +26,7 @@ export type AppShellProps = {
  * and one `main#app-main` the skip link lands on. Below `md` the sidebar is a drawer (the shadcn Sheet).
  * The inset wrapper carries the shadcn SidebarInset classes, so the header can sit beside `main` instead of inside it.
  */
-export function AppShell({ children, dataMode, projectName, inboxBadge, account, className }: AppShellProps) {
+export function AppShell({ children, dataMode, projectName, inboxBadge, account, setupBanner, className }: AppShellProps) {
   return (
     // 300ms before a tooltip opens (issue #246 B8, A10): no flicker for pointer passes or screen-magnifier users.
     <TooltipProvider delay={300}>
@@ -46,6 +48,7 @@ export function AppShell({ children, dataMode, projectName, inboxBadge, account,
             )}
           >
             <AppHeader dataMode={dataMode} />
+            {setupBanner}
             <main id="app-main" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto outline-none">
               {children}
             </main>
