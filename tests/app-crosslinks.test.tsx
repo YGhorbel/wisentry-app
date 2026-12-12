@@ -1,7 +1,9 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { isValidElement } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/app/shell/AppShell";
 import { FinishSetupBanner } from "@/components/app/shell/FinishSetupBanner";
+import { FinishSetupLoader } from "@/components/app/shell/FinishSetupLoader";
 import { WidgetShell } from "@/components/dashboard/widget-shell";
 import { StudioHomeFromUrl } from "@/components/studio/StudioHomeFromUrl";
 import { askHref, askQuestionFor } from "@/lib/dashboard/ask";
@@ -14,6 +16,7 @@ import { isShowable } from "@/lib/studio/showable";
 // B10 of the app redesign (issue #246, journey step 8 and N1): every Board widget gets "Ask about this", which opens
 // Studio with the question prefilled (never sent), and Studio reads `?q=`.
 let search = "";
+vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(search),
   usePathname: () => "/dashboard",
@@ -145,7 +148,7 @@ describe("Finish setup banner", () => {
     try {
       for (const className of ["dash", "studio"]) {
         render(
-          <AppShell className={className}>
+          <AppShell className={className} setupBanner={<FinishSetupBanner />}>
             <h1>Page</h1>
           </AppShell>,
         );
@@ -158,5 +161,29 @@ describe("Finish setup banner", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("the shell asks nothing unless the layout passes the banner", () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      render(
+        <AppShell className="dash">
+          <h1>Page</h1>
+        </AppShell>,
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("the layout loader mounts the banner only where the gateway works (DEPLOY_ENV=development)", async () => {
+    for (const [env, shown] of [["development", true], ["production", false], [undefined, false]] as const) {
+      vi.stubEnv("DEPLOY_ENV", env);
+      const out = await FinishSetupLoader();
+      expect(isValidElement(out) && out.type === FinishSetupBanner, String(env)).toBe(shown);
+    }
+    vi.unstubAllEnvs();
   });
 });

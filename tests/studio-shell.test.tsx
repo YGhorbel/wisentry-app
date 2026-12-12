@@ -81,19 +81,17 @@ describe("studio shell and home (UI1)", () => {
   });
 
   it("Enter asks the route and opens a playground with one h1, Shift+Enter does not (H28)", async () => {
-    const fetchSpy = vi.fn((_url: string, _init?: RequestInit) => new Promise<Response>(() => {}));
+    const fetchSpy = vi.fn(() => new Promise<Response>(() => {}));
     vi.stubGlobal("fetch", fetchSpy);
-    // The shell's Finish setup banner (B10) reads the first-run status on its own; count only the ask calls.
-    const asks = () => fetchSpy.mock.calls.filter(([url]) => url !== "/api/projects/first-run");
     renderHome();
     const box = screen.getByRole("textbox");
     fireEvent.change(box, { target: { value: "hello" } });
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
-    expect(asks()).toHaveLength(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("What do you want to know?");
     fireEvent.keyDown(box, { key: "Enter" });
     expect(await screen.findByText("Building your chart...")).toBeTruthy();
-    expect(asks()).toHaveLength(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("complementary", { name: "Result" }).getAttribute("aria-busy")).toBe("true");
     vi.unstubAllGlobals();

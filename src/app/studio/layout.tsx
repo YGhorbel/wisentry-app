@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { AppFontScope } from "@/components/app/AppFontScope";
 import { AccountMenu } from "@/components/app/shell/AccountMenu";
 import { AccountMenuLoader } from "@/components/app/shell/AccountMenuLoader";
+import { FinishSetupLoader } from "@/components/app/shell/FinishSetupLoader";
 import { ClassViewLoader } from "@/components/studio/ClassViewLoader";
 import { InboxBadgeLoader } from "@/components/studio/InboxLoader";
 import { StudioShell } from "@/components/studio/StudioShell";
@@ -24,6 +25,11 @@ export default function StudioLayout({ children }: { children: ReactNode }) {
         account={
           <Suspense fallback={<AccountMenu signOut={false} />}>
             <AccountMenuLoader />
+          </Suspense>
+        }
+        setupBanner={
+          <Suspense fallback={null}>
+            <FinishSetupLoader />
           </Suspense>
         }
         classSync={
