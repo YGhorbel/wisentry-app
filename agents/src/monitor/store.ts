@@ -1,8 +1,9 @@
-import { EMBED_DIM } from "../models";
+import { checkVector, parseSpace, type EmbedSpace } from "../ledger/space";
 
 /**
  * Step J: monitor themes are stable groups of evidence that outlive one insight run. A row holds a centre vector and evidence ids, never text.
- * Every method is scoped by project id; a row of another project is simply absent.
+ * Every method is scoped by project id; a row of another project is simply absent. A theme keeps the space (embedder) of its centre: only
+ * vectors of that space are ever compared with it.
  */
 export const MONITOR_THEME_ID_RE = /^mth_[a-z0-9]{20}$/;
 export const newMonitorThemeId = (): string => {
@@ -13,11 +14,11 @@ export const newMonitorThemeId = (): string => {
 };
 
 export type MonitorTheme = {
-  id: string; projectId: string; label?: string; centroid: number[]; size: number;
+  id: string; projectId: string; label?: string; centroid: number[]; space: EmbedSpace; size: number;
   firstDay: string; lastDay: string; status: "active" | "retired"; seededFrom?: string;
 };
 export type MemberRow = { evidenceId: string; day: string; sourceKey: string; sim: number };
-export type NewTheme = { projectId: string; label?: string; centroid: number[]; seededFrom?: string };
+export type NewTheme = { projectId: string; label?: string; centroid: number[]; space: EmbedSpace; seededFrom?: string };
 
 export interface ThemeStore {
   listActive(projectId: string): Promise<MonitorTheme[]>;
@@ -32,9 +33,11 @@ export interface ThemeStore {
   setLabel(projectId: string, themeId: string, label: string): Promise<void>;
 }
 
-export function checkCentroid(v: number[]): void {
-  if (v.length !== EMBED_DIM) throw new Error(`centroid dimension ${v.length} does not match ${EMBED_DIM}`);
-  if (!v.every(Number.isFinite)) throw new Error("centroid has a non-finite value");
+/** A centre must fit its theme's space. Returns the parsed space. */
+export function checkCentroid(v: number[], space: EmbedSpace): EmbedSpace {
+  const s = parseSpace(space);
+  try { checkVector(v, s); } catch (e) { throw new Error((e as Error).message.replace("embedding", "centroid")); }
+  return s;
 }
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function checkMembers(members: MemberRow[]): void {
@@ -60,20 +63,20 @@ export function memoryThemeStore(): ThemeStore {
     async getTheme(projectId, id) { const t = themes.get(key(projectId, id)); return t && { ...t, centroid: [...t.centroid] }; },
     async assignedIds(projectId, ids) { const m = mine(projectId); return new Set(ids.filter((i) => m.has(i))); },
     async createTheme(t, ms) {
-      checkCentroid(t.centroid);
+      const space = checkCentroid(t.centroid, t.space);
       checkMembers(ms);
       const id = newMonitorThemeId();
       const fresh = ms.filter((m) => !mine(t.projectId).has(m.evidenceId));
       if (fresh.length === 0) throw new Error("every member already belongs to a theme");
       const { first, last } = range(fresh);
-      themes.set(key(t.projectId, id), { id, projectId: t.projectId, label: t.label, centroid: [...t.centroid], size: fresh.length, firstDay: first, lastDay: last, status: "active", seededFrom: t.seededFrom });
+      themes.set(key(t.projectId, id), { id, projectId: t.projectId, label: t.label, centroid: [...t.centroid], space, size: fresh.length, firstDay: first, lastDay: last, status: "active", seededFrom: t.seededFrom });
       for (const m of fresh) mine(t.projectId).set(m.evidenceId, { ...m, themeId: id });
       return id;
     },
     async extendTheme(projectId, themeId, ms, centroid) {
       const t = themes.get(key(projectId, themeId));
       if (!t) throw new Error("theme not found in this project");
-      checkCentroid(centroid);
+      checkCentroid(centroid, t.space);
       checkMembers(ms);
       for (const m of ms) if (!mine(projectId).has(m.evidenceId)) mine(projectId).set(m.evidenceId, { ...m, themeId });
       const all = [...mine(projectId).values()].filter((m) => m.themeId === themeId);

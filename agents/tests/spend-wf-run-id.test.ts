@@ -84,8 +84,8 @@ describe("pgSpendStore writes and reads wf_run_id", () => {
     await pgSpendStore(f.pool).append({ ...base, wfRunId: "wf-m" });
     await pgSpendStore(f.pool).append(base);
     expect(f.calls[0]!.text).toMatch(/wf_run_id/);
-    expect(f.calls[0]!.params.at(-1)).toBe("wf-m");
-    expect(f.calls[1]!.params.at(-1)).toBeNull();
+    expect(f.calls[0]!.params[9]).toBe("wf-m"); // $10; vendor ($11, 0047) comes after it
+    expect(f.calls[1]!.params[9]).toBeNull();
   });
   it("reads wf_run_id back, and leaves it out for a NULL row", async () => {
     const row = { project_id: "p1", run_kind: "monitor", run_id: "mr_1", kind: "paid", model_id: null, input_tokens: 0, output_tokens: 0, usd: "0.01", at: T0 };

@@ -1,41 +1,25 @@
-/* Studio is a light "Operate" surface on the Wisentry palette (docs/design-brief.md). Tokens are scoped to .studio. */
+/* Studio layout. Colours, the shadcn variables, focus and reduced motion come from the `.app` tokens
+   (src/components/app/app-theme.css), so this file keeps layout rules only. */
 .studio {
-  --background: #fff;
-  --foreground: #07122b;
-  --card: #fff;
-  --muted: #eef5ff;
-  --muted-foreground: #4a5878;
-  --accent: #eef5ff;
-  --accent-foreground: #00297a;
-  --border: #d9e6fa;
-  --input: #d9e6fa;
-  --ring: #0a6cff;
-  --sidebar: #eef5ff;
-  --sidebar-foreground: #07122b;
-  --sidebar-primary: #0a6cff;
-  --sidebar-primary-foreground: #fff;
-  --sidebar-accent: #d9e6fa;
-  --sidebar-accent-foreground: #00297a;
-  --sidebar-border: #d9e6fa;
-  --sidebar-ring: #0a6cff;
-  background: #f8fbff;
-  color: #07122b;
+  background: var(--app-canvas);
+  color: var(--app-text);
   font-family: var(--font-sans);
 }
-.studio h1 { color: #00297a; font-family: var(--font-display); }
-.studio :focus-visible { outline: 3px solid #0a6cff; outline-offset: 3px; }
-.studio .studio-skip { position: absolute; left: 8px; top: -64px; z-index: 50; padding: 12px 16px; background: #fff; border: 1px solid #d9e6fa; border-radius: 8px; color: #00297a; }
-.studio .studio-skip:focus { top: 8px; }
+.studio h1 { color: var(--app-heading); font-family: var(--font-display); }
+.studio .studio-skip { position: absolute; left: var(--app-space-2); top: -64px; z-index: 50; padding: var(--app-space-3) var(--app-space-4); background: var(--app-surface); border: 1px solid var(--app-divider); border-radius: var(--app-radius-control); color: var(--app-heading); }
+.studio .studio-skip:focus { top: var(--app-space-2); }
 .studio .studio-chips { scroll-snap-type: x proximity; scrollbar-width: none; }
 .studio .studio-chips > * { scroll-snap-align: start; }
 .studio .studio-chips::-webkit-scrollbar { display: none; }
 
-@media (prefers-reduced-motion: reduce) {
-  .studio *,
-  .studio *::before,
-  .studio *::after {
-    transition: none !important;
-    animation: none !important;
-    scroll-behavior: auto !important;
-  }
-}
+/* Link colours (B10, as B9 did for `.dash`). `src/app/globals.css` colours every `a:not([data-slot="button"])` azure
+   outside any layer, and unlayered rules beat every `@layer`, so this reset must stay unlayered too, or every sidebar
+   link turns blue. Only the colour resets: Tailwind preflight already inherits text-decoration, so `underline`
+   utilities keep working. Links meant to show the link role use `.text-link` (or sit in `.studio-prose`); both have
+   the reset's specificity and come after it, so they win. tests/studio-link-colour.test.ts guards this. */
+.studio a:not([data-slot="button"]),
+.studio a:not([data-slot="button"]):hover { color: inherit; }
+.studio a.text-link,
+.studio a.text-link:hover { color: var(--app-link); }
+.studio .studio-prose a,
+.studio .studio-prose a:hover { color: var(--app-link); }

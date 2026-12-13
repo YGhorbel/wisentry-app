@@ -8,7 +8,8 @@ import { COPY } from "./copy";
 
 export const MAX_CHARS = 2000;
 
-export function Composer({ onSend, busy, disabled, ref }: { onSend: (text: string) => void; busy: boolean; disabled: boolean; ref?: Ref<HTMLTextAreaElement> }) {
+/** `variant`: Send is the primary only while describing is the step (issue #246, O2: one primary per state). */
+export function Composer({ onSend, busy, disabled, ref, variant = "primary" }: { onSend: (text: string) => void; busy: boolean; disabled: boolean; ref?: Ref<HTMLTextAreaElement>; variant?: "primary" | "secondary" }) {
   const [text, setText] = useState("");
   const submit = () => {
     const t = text.trim();
@@ -31,7 +32,7 @@ export function Composer({ onSend, busy, disabled, ref }: { onSend: (text: strin
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }}
         className="min-h-12 max-h-32 flex-1 resize-none text-base"
       />
-      <Button type="submit" disabled={busy || disabled || !text.trim()} className="h-12 min-w-12 gap-1.5 px-4">
+      <Button type="submit" variant={variant === "primary" ? "default" : "outline"} disabled={busy || disabled || !text.trim()} className="h-12 min-w-12 gap-1.5 px-4">
         <SendHorizontal aria-hidden="true" />
         <span>{COPY.send}</span>
       </Button>

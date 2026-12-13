@@ -2,6 +2,7 @@ import { registerApiRoute } from "@mastra/core/server";
 import { z } from "zod";
 import { resolveTrustedIdentity } from "../auth";
 import { logFailure } from "../brief/log";
+import { CrawlPageCap } from "../crawl-cap";
 import type { Brief } from "../brief/schema";
 import { citationRollup, windows } from "./citations";
 import { competitorKey } from "./competitor-key";
@@ -11,6 +12,7 @@ import { citationChanges, contentGaps, sourceGaps } from "./gaps";
 import { hostFrom } from "./names";
 import { namesIn, promptHash, seedFromBrief, type SuggestPrompts } from "./seed";
 import type { VisStore } from "./store";
+import { isWonLostEngine, wonLost } from "./won-lost";
 import { VisError, newEntityId, newPromptId, type Entity, type Prompt } from "./types";
 
 const MAX_BODY_BYTES = 8 * 1024;
@@ -25,6 +27,7 @@ const Timezone = z.string().max(60).refine((tz) => { try { new Intl.DateTimeForm
 const SettingsPatch = z.object({
   engines: z.array(z.string().max(40)).max(ENGINES.length).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: Timezone.optional(), paused: z.boolean().optional(),
   maxUsdRun: z.number().min(0).max(MAX_USD_RUN).optional(), maxUsdMonth: z.number().min(0).max(MAX_USD_MONTH).optional(),
+  crawlPageCap: CrawlPageCap.nullable().optional(), // Q5: null clears the setting
 }).strict();
 const EntityCreate = z.object({ name: Name, domains: z.array(Host).max(10).optional(), aliases: z.array(Alias).max(10).optional(), enabled: z.boolean().optional() }).strict();
 const EntityPatch = z.object({ name: Name.optional(), domains: z.array(Host).max(10).optional(), aliases: z.array(Alias).max(10).optional(), enabled: z.boolean().optional() }).strict();
@@ -141,8 +144,8 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
           const prompts = new Map((await deps.store.listPrompts(id.projectId)).map((p) => [p.id, p.text]));
           return c.json({
             answers: rows.map((a) => ({
-              id: a.id, promptId: a.promptId, promptText: prompts.get(a.promptId) ?? "", engineId: a.engineId, askedAt: a.askedAt.toISOString(), text: a.text.slice(0, 2000),
-              citations: a.citations.slice(0, 20).map((x) => ({ title: x.title ?? x.domain, domain: x.domain })),
+              id: a.id, promptId: a.promptId, promptText: prompts.get(a.promptId) ?? "", engineId: a.engineId, modelVersion: a.modelVersion, askedAt: a.askedAt.toISOString(), text: a.text.slice(0, 2000),
+              citations: a.citations.slice(0, 20).map((x) => ({ title: x.title ?? x.domain, domain: x.domain, url: x.url })),
               brandVerdict: a.judgeStatus === "judged" ? (mentions.find((m) => m.answerId === a.id && m.entityId === brand?.id && m.judgeVersion === a.judgeVersion)?.verdict ?? null) : null,
             })),
           });
@@ -182,6 +185,26 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
         } catch (e) { return unavailable(c as never, "visibility.gaps", e); }
       },
     }),
+    registerApiRoute("/visibility/won-lost", {
+      method: "GET",
+      handler: async (c) => {
+        const id = identity(c as never);
+        if (!id) return c.json({ error: "Forbidden" }, 403);
+        const q = z.object({ range: Range.optional(), engine: Engine.optional() }).strict().safeParse(query(c as never));
+        if (!q.success) return c.json({ error: "Invalid request" }, 400);
+        const rangeDays = q.data.range ?? 30;
+        const today = dayOf(now());
+        const window = { ...windows(today, rangeDays), to: today, days: rangeDays };
+        // Gemini, blocked and unknown engines, and engines without web search (gemini-ungrounded), are never read for this view.
+        if (q.data.engine && !isWonLostEngine(q.data.engine)) return c.json({ today, lastRunAt: null, window, rows: [], totals: { questions: 0, won: 0, lost: 0, none: 0, brandStarted: 0, brandStopped: 0 } });
+        try {
+          const [answers, entities, prompts, last] = await Promise.all([deps.store.readAnswers(id.projectId, { fromDay: window.prevFrom, limit: MAX_ROLLUP_ANSWERS, ...(q.data.engine ? { engineId: q.data.engine } : {}) }), deps.store.listEntities(id.projectId), deps.store.listPrompts(id.projectId), deps.store.lastRunAt(id.projectId)]);
+          const judged = answers.filter((a) => a.judgeStatus === "judged").map((a) => a.id);
+          const mentions = judged.length ? await deps.store.readMentions(id.projectId, judged) : [];
+          return c.json({ today, lastRunAt: last ? last.toISOString() : null, window, ...wonLost(answers, mentions, entities, prompts, { today, rangeDays, ...(q.data.engine ? { engineId: q.data.engine } : {}) }) });
+        } catch (e) { return unavailable(c as never, "visibility.won-lost", e); }
+      },
+    }),
     registerApiRoute("/visibility/searches", {
       method: "GET",
       handler: async (c) => {
@@ -213,7 +236,7 @@ export function createVisibilityRoutes(deps: VisibilityRouteDeps) {
           if (!isSelectableEngine(e)) return c.json({ error: "target_terms_blocked" }, 400);
         }
         const cur = await deps.store.getSettings(id.projectId);
-        const saved = await deps.store.saveSettings({ ...cur, ...(body.engines ? { engines: [...new Set(body.engines)] } : {}), ...(body.cadence ? { cadence: body.cadence } : {}), ...(body.timezone ? { timezone: body.timezone } : {}), ...(body.paused !== undefined ? { paused: body.paused } : {}), ...(body.maxUsdRun !== undefined ? { maxUsdRun: body.maxUsdRun } : {}), ...(body.maxUsdMonth !== undefined ? { maxUsdMonth: body.maxUsdMonth } : {}) });
+        const saved = await deps.store.saveSettings({ ...cur, ...(body.engines ? { engines: [...new Set(body.engines)] } : {}), ...(body.cadence ? { cadence: body.cadence } : {}), ...(body.timezone ? { timezone: body.timezone } : {}), ...(body.paused !== undefined ? { paused: body.paused } : {}), ...(body.maxUsdRun !== undefined ? { maxUsdRun: body.maxUsdRun } : {}), ...(body.maxUsdMonth !== undefined ? { maxUsdMonth: body.maxUsdMonth } : {}), ...(body.crawlPageCap !== undefined ? { crawlPageCap: body.crawlPageCap } : {}) });
         return c.json({ settings: saved });
       }) as never,
     }),

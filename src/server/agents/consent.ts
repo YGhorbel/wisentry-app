@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AgentsClientConfig } from "./client";
+import { unauthenticated } from "../auth/current-user";
 import { requestSession } from "./request-session";
 
 /**
@@ -12,7 +13,7 @@ export type ConsentGatewayDeps = { env: Record<string, string | undefined>; conf
 
 export async function handleConsent(request: Request, d: ConsentGatewayDeps): Promise<Response> {
   const session = await requestSession(request, d.env);
-  if (!session) return json({ error: "Not available" }, 404);
+  if (!session) return unauthenticated(d.env);
   if (!["GET", "POST", "DELETE"].includes(request.method)) return json({ error: "Not found" }, 404);
   let body: unknown;
   if (request.method === "POST") {

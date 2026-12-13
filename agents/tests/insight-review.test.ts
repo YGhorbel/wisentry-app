@@ -124,7 +124,7 @@ async function world(over: { texts?: string[]; embedder?: boolean; model?: Retur
   const texts = over.texts ?? ["splitting rent with roommates painful stressful", "roommates rent splitting painful stressful monthly", "stressful painful rent splitting roommates", "rent splitting roommates stressful painful"];
   const rows = await seedLedger(ledger, p, texts.map((text, i) => ({ text, publishedAt: `2026-10-1${i}T00:00:00Z` })));
   const embedder = over.embedder === false ? undefined : bagOfWordsEmbedder();
-  if (embedder) await embedPending(ledger, embedder, { projectId: p, model: "m" });
+  if (embedder) await embedPending(ledger, embedder, { projectId: p });
   const gen = over.model ?? scriptedModel((pr) => JSON.stringify({ claims: [{ text: "Roommates struggle", claimType: "segment", evidenceIds: idsIn(pr).slice(0, 3), strength: "strong", kind: "observed" }] }));
   const lab = scriptedModel((pr) => JSON.stringify({ reason: "r", label: "Topic", usedEvidenceIds: idsIn(pr).slice(0, 1) }));
   const mine = scriptedModel(() => JSON.stringify({ picks: [] }));

@@ -3,6 +3,7 @@ import { emptyBrief, missing, type Brief } from "../../src/brief/schema";
 import type { BriefFromSiteResult } from "../../src/brief/workflow";
 import type { RespondHandle } from "../../src/onboarding/agents";
 import { memoryOnboardingStore } from "../../src/onboarding/store";
+import { memoryProjectStore, type ProjectStore } from "../../src/projects/store";
 import { memoryTranscript } from "../../src/onboarding/transcript";
 import type { Ctx, Emit, TurnDeps } from "../../src/onboarding/turn";
 import type { Understood } from "../../src/onboarding/schema";
@@ -22,7 +23,7 @@ export type Fakes = ReturnType<typeof makeDeps>;
 
 /** Fake models: `script` maps a founder message to what `understand` returns; everything else is deterministic. */
 /** `understandCause` sets the error cause when `understandFails` (default "boom", a dead model). `respondErrorChunk`: the reply stream carries only an error part and the text is empty, as Agent.stream does when every model in the chain fails. */
-export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: boolean; understandFails?: boolean; understandCause?: string; respondFails?: boolean; respondErrorChunk?: boolean; guardPolicy?: "conditional" | "always" } = {}) {
+export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: boolean; understandFails?: boolean; understandCause?: string; respondFails?: boolean; respondErrorChunk?: boolean; guardPolicy?: "conditional" | "always"; projects?: ProjectStore } = {}) {
   const briefs = createBriefService(memoryBriefStore());
   const calls = { plain: 0, guarded: 0, respond: 0, infer: 0, site: 0 };
   const understandWith = (kind: "plain" | "guarded") => async (i: { message: string }) => {
@@ -50,7 +51,12 @@ export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: b
         return { textStream: (async function* () {})(), fullStream: new ReadableStream({ start(c) { c.enqueue({ type: "error", runId: "r", from: "AGENT", payload: { error } }); c.close(); } }), text: Promise.resolve(""), usage: Promise.resolve({ inputTokens: 0, outputTokens: 0 }) };
       }
       const text = `Guide says (${i.context.match(/Ask exactly this[^"]*"([^"]*)"/)?.[1] ?? i.context.slice(0, 30)})`;
-      return { textStream: (async function* () { yield text.slice(0, 5); yield text.slice(5); })(), fullStream: new ReadableStream({ start(c) { for (const part of [text.slice(0, 5), text.slice(5)]) c.enqueue({ type: "text-delta", runId: "r", from: "AGENT", payload: { id: "t", text: part } }); c.close(); } }), text: Promise.resolve(text), usage: Promise.resolve({ inputTokens: 60, outputTokens: 15 }) };
+      return { textStream: (async function* () { yield text.slice(0, 5); yield text.slice(5); })(), fullStream: new ReadableStream({ start(c) { // the part shapes Agent.stream sends: the deltas sit between text-start and text-end
+        c.enqueue({ type: "text-start", runId: "r", from: "AGENT", payload: { id: "t" } });
+        for (const part of [text.slice(0, 5), text.slice(5)]) c.enqueue({ type: "text-delta", runId: "r", from: "AGENT", payload: { id: "t", text: part } });
+        c.enqueue({ type: "text-end", runId: "r", from: "AGENT", payload: { id: "t" } });
+        c.close();
+      } }), text: Promise.resolve(text), usage: Promise.resolve({ inputTokens: 60, outputTokens: 15 }) };
     },
     infer: async () => {
       calls.infer++;
@@ -61,6 +67,7 @@ export function makeDeps(opts: { script?: Record<string, Understood>; siteOk?: b
       ] } };
     },
     guardPolicy: opts.guardPolicy ?? "conditional",
+    ...(opts.projects ? { projects: opts.projects, clock: () => new Date(Date.UTC(2026, 10, 19, 9)) } : {}),
   };
   return { deps, calls, briefs };
 }
@@ -72,3 +79,10 @@ export function recordingEmit() {
   return { emit, parts, get text() { return text; } };
 }
 export { missing };
+
+/** C4: a project store with the dev project claimed and no class yet, as for a founder who signed up after 0041. */
+export async function classlessProject(projectId = CTX.projectId): Promise<ProjectStore> {
+  const s = memoryProjectStore();
+  await s.claim(projectId, CTX.userId);
+  return s;
+}

@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { ASK_GROUPS, NEW_PLAYGROUND } from "@/lib/studio/sample";
+import { groupsFor, starterPromptsFor } from "@/lib/studio/classes";
+import { NEW_PLAYGROUND } from "@/lib/studio/sample";
+import { useClassView } from "./class-view";
 import { Composer } from "./Composer";
 import { PlaygroundView } from "./PlaygroundView";
 import { ProjectPluginsTray } from "./ProjectPluginsTray";
 import { PromptChips } from "./PromptChips";
+import { SampleBadge } from "@/components/app/states";
 
 /**
  * Studio home. Sending opens a new in-memory playground that asks the v0 ask route (H28); the question is kept in state only.
@@ -16,6 +19,7 @@ export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
   const [value, setValue] = useState(initialValue);
   const [asked, setAsked] = useState<string | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
+  const view = useClassView(); // C5: chips and groups the project's class allows; null filters nothing
 
   if (asked !== null) return <PlaygroundView playground={NEW_PLAYGROUND} firstQuestion={asked} />;
 
@@ -25,24 +29,28 @@ export function StudioHome({ initialValue = "" }: { initialValue?: string }) {
       <Composer ref={boxRef} value={value} onChange={setValue} onSubmit={(text) => setAsked(text)} />
       <ProjectPluginsTray />
       <PromptChips
+        prompts={starterPromptsFor(view)}
         onPick={(prompt) => {
           setValue(prompt);
           boxRef.current?.focus();
         }}
       />
       <nav aria-label="You can also ask" className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-2 text-sm">
-        <span className="text-[#4a5878]">You can also ask:</span>
-        {ASK_GROUPS.map((g) => (
+        <span className="text-(--app-text-muted)">You can also ask:</span>
+        {groupsFor(view).map((g) => (
           <Link
             key={g.intentId}
             href={`/studio?intent=${g.intentId}`}
-            className="inline-flex min-h-11 items-center break-words text-[#0a6cff] underline underline-offset-4 sm:min-h-8"
+            className="inline-flex min-h-11 items-center break-words text-link underline underline-offset-4 sm:min-h-8"
           >
             {g.label}
           </Link>
         ))}
       </nav>
-      <p className="text-sm text-[#4a5878]">Sample data. Connect real data in Plugins.</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <SampleBadge />
+        <p className="text-sm text-(--app-text-muted)">Sample data. Connect real data in Plugins.</p>
+      </div>
     </div>
   );
 }

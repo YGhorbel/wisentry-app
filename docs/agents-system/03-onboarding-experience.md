@@ -39,7 +39,7 @@ Two phases, but the founder never sees "phase":
 
 | Phase | Fields | Behaviour |
 |---|---|---|
-| **Essentials** | Product (what it is), objective (what they want first) | The Guide asks for these first. When both exist, the "Continue to workspace" button becomes prominent. |
+| **Essentials** | Product (what it is), objective (what they want first) | The Guide asks for these first. When both exist, the "Save my Brief as it is" button becomes prominent. |
 | **Sharpen** | Audience, problem, competitors, target communities, countries and languages, keywords | Optional. Asked one at a time, in the order that most improves the report, only while the founder keeps answering. |
 
 ## 3. What the founder sees
@@ -70,7 +70,7 @@ Legend: `[ok]` confirmed, `[~]` inferred (editable, labelled), `[ ]` missing.
 | Chat | Streaming Guide text, user bubbles, quick-reply chips under the last Guide message, free typing always allowed |
 | Site-reading progress | A short checklist streamed while the site is read ("Homepage", "Pricing", "About"), so the wait feels like work, not lag |
 | Brief panel | Fields animate in as they are filled. A tap opens an inline edit. Status chip per field: confirmed, inferred, missing. A small progress line ("2 of 6") replaces any percentage |
-| Continue button | Always visible. Label stays calm ("Continue to workspace"), never "Skip" |
+| Continue button | Always visible. Label stays calm ("Save my Brief as it is"), never "Skip" |
 | Edit by chat | "Change the audience to students" patches the Brief; the panel shows the change |
 | Resume | Leaving and returning restores the thread and the panel |
 

@@ -42,7 +42,7 @@ describe("studio inbox page (UI6)", () => {
     render(<InboxPage />);
     expect(screen.getAllByLabelText("Loading").length).toBeGreaterThan(0);
   });
-  it("loads live items, shows the Live badge, and offers no write control", async () => {
+  it("loads live items, shows the Live badge, and offers answers only on the open item", async () => {
     const f = reply(200, { items: [SAMPLE_INBOX.items[0], decided] });
     stub(f);
     render(<InboxPage live />);
@@ -50,9 +50,9 @@ describe("studio inbox page (UI6)", () => {
     expect(f).toHaveBeenCalledWith("/api/studio/inbox", expect.anything());
     expect(screen.getByText(/^Live/)).toBeTruthy();
     expect(screen.queryByText("Sample data")).toBeNull();
-    expect(screen.queryByRole("button", { name: /approve|decline|dismiss/i })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /approve|decline|dismiss/i }).map((b) => b.textContent)).toEqual(["Approve", "Decline"]);
     expect(screen.getByText("Approved")).toBeTruthy();
-    expect(screen.getByText(/\[PLACEHOLDER: approve and decline/)).toBeTruthy();
+    expect(screen.queryByText(/\[PLACEHOLDER: approve and decline/)).toBeNull();
   });
   it("shows the empty state", async () => {
     stub(reply(200, { items: [] }));
@@ -67,7 +67,7 @@ describe("studio inbox page (UI6)", () => {
     stub(f);
     render(<InboxPage live />);
     expect(await screen.findByText("This list is unavailable right now")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("Nothing waiting")).toBeTruthy();
     expect(f).toHaveBeenCalledTimes(2);
   });

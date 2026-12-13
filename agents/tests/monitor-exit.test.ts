@@ -54,9 +54,10 @@ function build() {
   const deps: MonitorDeps = {
     ledger, themes, obs: memoryObservationStore(), store, leases: memoryLeases(), clock, embedder,
     vis: { readRollups: async (_p, from) => (fixture.cells as DailyCell[]).filter((c) => c.day >= from), listEntities: async () => entities as never },
-    pending: async (p, limit) => {
+    pending: async (p, limit, space) => {
+      if (!space) return [];
       const ids = posts.get(p) ?? [];
-      const have = await ledger.getVectors(p, ids), taken = await themes.assignedIds(p, ids);
+      const have = await ledger.getVectors(p, ids, space), taken = await themes.assignedIds(p, ids);
       return ids.filter((i) => have.has(i) && !taken.has(i)).slice(0, limit);
     },
     ingest: (p) => ingestFeeds({ ledger, events, clock, feeds: loadManifest([{ id: "news", url: "https://news.example/feed.xml", termsStatus: "cleared", termsCheckedOn: "2026-11-13" }]), getText: async () => feedXml, entities: async () => entities }, p),

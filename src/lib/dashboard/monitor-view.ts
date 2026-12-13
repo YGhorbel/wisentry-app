@@ -67,12 +67,26 @@ export type CompetitorChange = {
 const DAY_MS = 86_400_000;
 const dayMs = (day: string) => Date.parse(`${day}T00:00:00.000Z`);
 
+/** Plain names for the numbers the monitor rules store (agents/src/monitor/rules.ts). Unknown keys fall back to spaced words. */
+const DETAIL_LABELS: Record<string, string> = {
+  items7: "mentions in the last 7 days",
+  prev7: "mentions the 7 days before",
+  items14: "mentions in the last 14 days",
+  days: "days with mentions",
+  sources: "sources",
+  topShare: "top source share",
+  visibility: "visibility",
+};
+const SHARE_KEYS = new Set(["topShare"]);
+
+/** "label before to after" for each number that changed; unchanged numbers add nothing a reader needs. */
 function detailOf(a: MonitorAlert): string {
   const parts: string[] = [];
   for (const [key, after] of Object.entries(a.after)) {
     const before = a.before[key];
-    if (typeof after !== "number" || typeof before !== "number") continue;
-    parts.push(`${key.replace(/_/g, " ")} ${before} to ${after}`);
+    if (typeof after !== "number" || typeof before !== "number" || before === after) continue;
+    const show = (n: number) => (SHARE_KEYS.has(key) ? `${Math.round(n * 100)}%` : String(n));
+    parts.push(`${DETAIL_LABELS[key] ?? key.replace(/_/g, " ")} ${show(before)} to ${show(after)}`);
   }
   return parts.join(", ");
 }

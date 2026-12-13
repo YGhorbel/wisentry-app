@@ -12,8 +12,10 @@ export type Verdict = "positive" | "neutral" | "negative" | "mixed" | "other_mea
 export const MENTION_VERDICTS: readonly Verdict[] = ["positive", "neutral", "negative", "mixed"];
 export const isMention = (v: Verdict): boolean => MENTION_VERDICTS.includes(v);
 
-export type Settings = { projectId: string; engines: string[]; cadence: Cadence; timezone: string; maxUsdRun: number; maxUsdMonth: number; paused: boolean; seededBriefVersion: number | null };
-export const DEFAULT_SETTINGS = (projectId: string): Settings => ({ projectId, engines: [], cadence: "weekly", timezone: "UTC", maxUsdRun: 0.5, maxUsdMonth: 10, paused: false, seededBriefVersion: null });
+export type Settings = { projectId: string; engines: string[]; cadence: Cadence; timezone: string; maxUsdRun: number; maxUsdMonth: number; paused: boolean; seededBriefVersion: number | null;
+  /** Q5: the project's crawl page cap (1 to 200). Null keeps the wired caps; a value only ever lowers them (src/crawl-cap.ts). */
+  crawlPageCap: number | null };
+export const DEFAULT_SETTINGS = (projectId: string): Settings => ({ projectId, engines: [], cadence: "weekly", timezone: "UTC", maxUsdRun: 0.5, maxUsdMonth: 10, paused: false, seededBriefVersion: null, crawlPageCap: null });
 
 export type Entity = { id: string; projectId: string; kind: "brand" | "competitor"; name: string; domains: string[]; aliases: string[]; entityKey: string; source: Origin; enabled: boolean };
 export type Prompt = { id: string; projectId: string; text: string; textHash: string; tags: string[]; systemTags: string[]; source: Origin; enabled: boolean; language?: string; country?: string };

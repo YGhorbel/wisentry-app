@@ -78,7 +78,7 @@ describe("runs page, live in the dev Studio (H5)", () => {
     stub(() => (n++ === 0 ? reply({}, 429) : reply(list)));
     render(<RunsPage live />);
     expect(await screen.findByText("Too many requests. Wait a moment.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("listener-workflow · schedule")).toBeTruthy();
   });
   it("refuses a body that fails the RunRow schema", async () => {
@@ -118,6 +118,8 @@ describe("runs page, sample and pending (H5)", () => {
     expect(runsLive({ DEPLOY_ENV: "development" })).toBe(false);
     expect(runsLive({ DEPLOY_ENV: "production", ...cfg })).toBe(false);
     expect(runsLive({ ...cfg })).toBe(false);
+    expect(runsLive({ DEPLOY_ENV: "development", AUTH_SESSION_SECRET: "s".repeat(40), AUTH_SITE_URL: "http://localhost:3000", ...cfg })).toBe(true);
+    expect(runsLive({ DEPLOY_ENV: "development", AUTH_SESSION_SECRET: "short", ...cfg })).toBe(false);
   });
 });
 

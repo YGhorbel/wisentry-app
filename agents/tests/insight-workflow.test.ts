@@ -21,7 +21,7 @@ const CATS = ["cat feeder battery died quickly", "the cat feeder battery dies qu
 const NOISE = "completely different topic about sourdough baking";
 const claimFor = (ids: string[], type: string, text = "Roommates struggle to split rent") => ({ text, claimType: type, evidenceIds: ids.slice(0, 3), strength: "strong", kind: "observed" });
 
-type Opts = { embedder?: boolean; judge?: ReturnType<typeof scriptedJudge>; caps?: Partial<typeof DEFAULT_BUDGET>; texts?: string[] };
+type Opts = { embedder?: boolean; embedStatus?: InsightWorkflowDeps["embedStatus"]; judge?: ReturnType<typeof scriptedJudge>; caps?: Partial<typeof DEFAULT_BUDGET>; texts?: string[] };
 async function world(opts: Opts = {}) {
   const p = `test-insight-${rid()}`;
   const ledger = memoryLedgerStore();
@@ -29,7 +29,7 @@ async function world(opts: Opts = {}) {
   const texts = opts.texts ?? [...RENT, ...CATS, NOISE];
   const rows = await seedLedger(ledger, p, texts.map((text, i) => ({ text, publishedAt: `2026-10-${String(10 + i).padStart(2, "0")}T00:00:00Z` })));
   const embedder = opts.embedder === false ? undefined : bagOfWordsEmbedder();
-  if (embedder) await embedPending(ledger, embedder, { projectId: p, model: "m" });
+  if (embedder) await embedPending(ledger, embedder, { projectId: p });
   const modeModel = scriptedModel((pr) => {
     const type = pr.includes("Task: find objections") ? "objection" : "segment";
     const blocks = pr.split('<theme id="').slice(1).filter((b) => !b.startsWith("none"));
@@ -46,7 +46,7 @@ async function world(opts: Opts = {}) {
   const insights = memoryInsightStore();
   const judge = opts.judge ?? scriptedJudge();
   const deps: InsightWorkflowDeps = {
-    ledger, listener, insights, embedder, judge, clock: () => NOW,
+    ledger, listener, insights, embedder, judge, clock: () => NOW, ...(opts.embedStatus ? { embedStatus: opts.embedStatus } : {}),
     briefs: { latest: async (x) => ({ ...emptyBrief({ projectId: x, createdBy: "site" }), problem: { status: "observed", value: "splitting rent fairly", quote: "q" } }) },
     agents: createInsightAgents(modeModel.model, { knownIds, tools }),
     labeller: createThemeLabeller(labelModel.model, knownIds),
@@ -85,6 +85,14 @@ describe("insightSegments", () => {
     expect(w.labelModel.state.calls).toBe(0);
     expect(result.status).toBe("done");
     expect(result.counts.shipped).toBeGreaterThan(0);
+  });
+  it("A5: free mode (no embedder) completes on fakes and the result says embeddings are off for free mode", async () => {
+    const w = await world({ embedder: false, embedStatus: "off_free_mode" });
+    const { result } = await start(w, "insightSegments");
+    expect(result).toMatchObject({ status: "done", embeddings: "off_free_mode" });
+    expect(result.counts).toMatchObject({ clusteringSkipped: 1, themes: 0 });
+    const ok = await start(await world(), "insightObjections");
+    expect(ok.result.embeddings).toBe("on");
   });
   it("empty ledger: no model or embed call, gap no_evidence", async () => {
     const w = await world({ texts: [] });

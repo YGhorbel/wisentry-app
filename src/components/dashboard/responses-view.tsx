@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { Answer } from "@/lib/dashboard/content";
 import { cn } from "@/lib/utils";
-import { FilterBar, PageHeader, Panel, modelName } from "./chrome";
+import { FilterBar, PageHeader, Panel } from "./chrome";
+import { CitationList, EngineLabel } from "./engine-answer";
 import { useDashFilters } from "./shell";
 
 const FILTERS = ["all", "positive", "neutral", "mixed", "negative"] as const;
@@ -73,18 +74,12 @@ function ResponseCard({ answer }: { answer: Answer }) {
   return (
     <Panel>
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span className="rounded-full bg-muted px-2 py-0.5 font-medium text-foreground">{modelName(answer.model)}</span>
+        <EngineLabel model={answer.model} nameClassName="rounded-full bg-(--app-sidebar) px-2 py-0.5 font-medium text-foreground" />
         <span className="capitalize">{answer.sentiment}</span>
       </div>
       <p className="mt-2 font-medium">{answer.prompt}</p>
       <p className="mt-2 text-sm">{answer.text}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {answer.citations.map((cite) => (
-          <span key={cite.domain + cite.title} className="rounded-md bg-muted px-2 py-1 text-xs">
-            {cite.title} · {cite.domain}
-          </span>
-        ))}
-      </div>
+      <CitationList citations={answer.citations} />
     </Panel>
   );
 }

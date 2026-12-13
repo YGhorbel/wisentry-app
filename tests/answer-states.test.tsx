@@ -1,11 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EvidenceChip } from "@/components/studio/EvidenceChip";
-import {
-  NoEvidenceCard,
-  PartialEvidenceLine,
-  UnverifiedClaim,
-} from "@/components/studio/AnswerStates";
+import { NoEvidenceCard } from "@/components/app/states";
+import { PartialEvidenceLine, UnverifiedClaim } from "@/components/studio/AnswerStates";
 
 afterEach(cleanup);
 

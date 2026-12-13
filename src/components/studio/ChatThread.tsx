@@ -19,8 +19,8 @@ export function ChatThread({ messages, openPanelItemId, onToggleCard, runs }: Pr
       {messages.map((m) => (
         <div key={m.id} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
           <div
-            className={`min-w-0 max-w-[85%] break-words rounded-2xl border border-[#d9e6fa] px-4 py-3 text-base ${
-              m.role === "user" ? "bg-[#eef5ff]" : "bg-white"
+            className={`min-w-0 max-w-[85%] break-words rounded-2xl border border-(--app-divider) px-4 py-3 text-base ${
+              m.role === "user" ? "bg-(--app-sidebar)" : "bg-white"
             }`}
           >
             <p>{m.text}</p>

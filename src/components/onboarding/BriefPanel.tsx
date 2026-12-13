@@ -15,7 +15,7 @@ const ICON: Record<FieldStatus, typeof Check> = { confirmed: Check, observed: Ey
 const TONE: Record<FieldStatus, string> = {
   confirmed: "bg-success/10 text-success",
   observed: "bg-secondary text-secondary-foreground",
-  inferred: "bg-white text-[#92400e] ring-1 ring-inset ring-[#92400e]/30",
+  inferred: "bg-white text-(--app-warning) ring-1 ring-inset ring-(--app-warning)/30",
   missing: "bg-mist text-muted ring-1 ring-inset ring-line",
 };
 
@@ -110,12 +110,6 @@ export function BriefPanel({ panel, onEdit }: { panel: PanelState; onEdit: (fiel
       </div>
       {panel.notice === "suggestions_unavailable" ? (
         <p role="status" className="rounded-lg bg-mist p-3 text-sm text-foreground">{COPY.suggestionsUnavailable}</p>
-      ) : null}
-      {panel.finalized ? (
-        <div role="status" className="rounded-lg bg-secondary p-3 text-sm">
-          <p className="font-semibold text-foreground">{COPY.doneTitle}</p>
-          <p className="text-muted-foreground">{COPY.doneBody(panel.version)}</p>
-        </div>
       ) : null}
       <Progress value={panel.filled} max={panel.total} getAriaValueText={() => COPY.progress(panel.filled, panel.total)}>
         <ProgressLabel className="text-sm font-medium text-foreground">{COPY.progress(panel.filled, panel.total)}</ProgressLabel>

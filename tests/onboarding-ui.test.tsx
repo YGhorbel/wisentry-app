@@ -87,9 +87,18 @@ describe("BriefPanel", () => {
     expect(container.textContent).toContain(XSS);
   });
 
-  it("announces a saved Brief", () => {
+  it("leaves the saved-Brief notice and the first run to the next-step card (B6, O1)", () => {
+    const fetchFn = vi.fn();
+    vi.stubGlobal("fetch", fetchFn);
     render(<BriefPanel panel={panel({ finalized: true, version: 3 })} onEdit={async () => true} />);
-    expect(screen.getByRole("status").textContent).toContain("Version 3");
+    expect(screen.queryByText(COPY.doneTitle)).toBeNull();
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+  it("does not ask for the first run before the Brief is saved", () => {
+    const fetchFn = vi.fn();
+    vi.stubGlobal("fetch", fetchFn);
+    render(<BriefPanel panel={panel()} onEdit={async () => true} />);
+    expect(fetchFn).not.toHaveBeenCalled();
   });
 });
 
@@ -115,6 +124,17 @@ describe("chips and checklist stay plain text and carry only known payloads", ()
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).toContain(XSS);
   });
+  it("C4: keeps a confirm_class chip with a known class, and drops one with any other class or extra key", async () => {
+    const { parseChips } = await import("@/components/onboarding/types");
+    const kept = parseChips([
+      { id: "class-b2b", label: "Businesses", send: { action: "confirm_class", class: "b2b" } },
+      { id: "x1", label: "Bad", send: { action: "confirm_class", class: "enterprise" } },
+      { id: "x2", label: "Bad", send: { action: "confirm_class" } },
+      { id: "x3", label: "Bad", send: { action: "confirm_class", class: "b2c", extra: 1 } },
+      { id: "x4", label: "Bad", send: { action: "skip", class: "b2c" } },
+    ]);
+    expect(kept).toEqual([{ id: "class-b2b", label: "Businesses", send: { action: "confirm_class", class: "b2b" } }]);
+  });
   it("ignores a malformed history from /state instead of failing", async () => {
     const { parseHistory } = await import("@/components/onboarding/types");
     expect(parseHistory({ nope: 1 })).toEqual([]);
@@ -125,13 +145,26 @@ describe("chips and checklist stay plain text and carry only known payloads", ()
 describe("OnboardingShell", () => {
   const stateRes = (over: object = {}) => Response.json({ panel: panel(), messages: [], chips: [], ...over });
 
-  it("has one h1, an always-visible Continue button and no price text", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => stateRes()));
+  it("has one h1, offers Continue while describing and no price text", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => stateRes({ panel: panel({ essentialsDone: false }) })));
     const { container } = render(<OnboardingShell />);
     expect(container.querySelectorAll("h1").length).toBe(1);
-    expect(screen.getByRole("button", { name: COPY.continue })).toBeTruthy();
     expect(JSON.stringify(COPY)).not.toMatch(/\$|€|£|per month/);
     await waitFor(() => expect(screen.getAllByText("3 of 6 filled").length).toBeGreaterThan(0));
+    expect(screen.getByRole("button", { name: COPY.continue })).toBeTruthy();
+  });
+
+  it("announces a saved Brief and shows the first run's status in the same notice, in the main column (A3, B6)", async () => {
+    const fetchFn = vi.fn(async (url: string) =>
+      url.startsWith("/api/onboarding/state") ? stateRes({ panel: panel({ finalized: true, version: 3 }) }) : Response.json({ status: "running", steps: { seed: { state: "done" } } }));
+    vi.stubGlobal("fetch", fetchFn);
+    render(<OnboardingShell />);
+    const notice = await screen.findByText(/Version 3/);
+    const status = notice.closest('[role="status"]') as HTMLElement;
+    expect(status.closest("main")).toBeTruthy();
+    await waitFor(() => expect(within(status).getByText(COPY.firstRun.running)).toBeTruthy());
+    expect((fetchFn.mock.calls as unknown as Array<[string]>).some(([u]) => u === "/api/projects/first-run")).toBe(true);
+    expect(screen.queryByRole("button", { name: COPY.continue })).toBeNull();
   });
 
   it("restores the thread and chips on return", async () => {
@@ -160,7 +193,7 @@ describe("OnboardingShell", () => {
     expect(JSON.parse((call[1] as RequestInit).body as string)).toEqual({ message: "habito.app" });
   });
 
-  it("sends a chip's own payload and Continue as {continue:true}", async () => {
+  it("sends a chip's own payload and Looks right as {continue:true}", async () => {
     const bodies: unknown[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (url.includes("/state")) return stateRes({ chips: [{ id: "yes", label: "Yes, that's right", send: { action: "confirm_site" } }] });
@@ -170,8 +203,8 @@ describe("OnboardingShell", () => {
     render(<OnboardingShell />);
     fireEvent.click(await screen.findByRole("button", { name: "Yes, that's right" }));
     await screen.findByText("Saved.");
-    await waitFor(() => expect((screen.getByRole("button", { name: COPY.continue }) as HTMLButtonElement).disabled).toBe(false));
-    fireEvent.click(screen.getByRole("button", { name: COPY.continue }));
+    await waitFor(() => expect((screen.getByRole("button", { name: COPY.confirmButton }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: COPY.confirmButton }));
     await waitFor(() => expect(bodies).toEqual([{ action: "confirm_site" }, { continue: true }]));
   });
 
@@ -210,6 +243,65 @@ describe("OnboardingShell", () => {
     expect(screen.queryByText(COPY.aiBusy)).toBeNull();
     expect(screen.getAllByText("A sleep tracker")).toHaveLength(1); // the resend replaced the busy turn
     expect(bodies).toEqual([{ message: "A sleep tracker" }, { message: "A sleep tracker" }]);
+  });
+
+  it("asks for consent on 403 consent_required, posts it, then sends the same turn again (A1)", async () => {
+    const turns: unknown[] = [];
+    const consents: { method?: string; body: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/state")) return stateRes();
+      if (url.startsWith("/api/consent")) { consents.push({ method: init?.method, body: JSON.parse(init!.body as string) }); return Response.json({ accepted: true, version: "2026-11-16" }); }
+      turns.push(JSON.parse(init!.body as string));
+      return turns.length === 1 ? Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 }) : reply("Who is it for?");
+    }));
+    render(<OnboardingShell />);
+    fireEvent.change(screen.getByLabelText(COPY.composerLabel), { target: { value: "habito.app" } });
+    fireEvent.click(screen.getByRole("button", { name: COPY.send }));
+    const step = await screen.findByRole("region", { name: COPY.consentTitle });
+    expect(step.textContent).toContain("[PLACEHOLDER: consent wording, founder to approve]");
+    expect(screen.queryByText(COPY.error)).toBeNull();
+    fireEvent.click(within(step).getByRole("button", { name: COPY.consentAccept }));
+    expect(await screen.findByText("Who is it for?")).toBeTruthy();
+    expect(consents).toEqual([{ method: "POST", body: { version: "2026-11-16" } }]);
+    expect(turns).toEqual([{ message: "habito.app" }, { message: "habito.app" }]);
+    expect(screen.getAllByText("habito.app")).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: COPY.consentTitle })).toBeNull();
+  });
+
+  it("reads the current terms version when the refusal names none", async () => {
+    const posted: unknown[] = [];
+    let turns = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes("/state")) return stateRes();
+      if (url.startsWith("/api/consent")) {
+        if (init?.method === "POST") { posted.push(JSON.parse(init.body as string)); return Response.json({ accepted: true }); }
+        return Response.json({ kind: "privacy", version: "2026-11-16", accepted: false });
+      }
+      return ++turns === 1 ? Response.json({ error: "consent_required" }, { status: 403 }) : reply("Thanks.");
+    }));
+    render(<OnboardingShell />);
+    fireEvent.change(screen.getByLabelText(COPY.composerLabel), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: COPY.send }));
+    fireEvent.click(within(await screen.findByRole("region", { name: COPY.consentTitle })).getByRole("button", { name: COPY.consentAccept }));
+    expect(await screen.findByText("Thanks.")).toBeTruthy();
+    expect(posted).toEqual([{ version: "2026-11-16" }]);
+  });
+
+  it("keeps the consent step and does not resend the turn when accepting fails", async () => {
+    let turns = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.includes("/state")) return stateRes();
+      if (url.startsWith("/api/consent")) return Response.json({ error: "Not available. Try again." }, { status: 502 });
+      turns++;
+      return Response.json({ error: "consent_required", version: "2026-11-16" }, { status: 403 });
+    }));
+    render(<OnboardingShell />);
+    fireEvent.change(screen.getByLabelText(COPY.composerLabel), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: COPY.send }));
+    const step = await screen.findByRole("region", { name: COPY.consentTitle });
+    fireEvent.click(within(step).getByRole("button", { name: COPY.consentAccept }));
+    expect((await within(step).findByRole("alert")).textContent).toContain(COPY.consentFailed);
+    expect(turns).toBe(1);
   });
 
   it("rolls back a failed inline edit with a message", async () => {

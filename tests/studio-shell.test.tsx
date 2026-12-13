@@ -45,26 +45,28 @@ describe("studio shell and home (UI1)", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("What do you want to know?");
   });
 
-  it("lists New playground, Plugins, Scheduled and the sample playgrounds as links, with aria-current on the active one", () => {
+  it("lists Ask, Plugins, Scheduled and the sample playgrounds as links, with aria-current on the active one", () => {
     renderHome();
-    const nav = screen.getByRole("navigation", { name: "Studio" });
+    const nav = screen.getByRole("navigation", { name: "App" });
     const hrefOf = (name: string) => within(nav).getByRole("link", { name }).getAttribute("href");
-    expect(hrefOf("New playground")).toBe("/studio");
+    expect(hrefOf("Ask")).toBe("/studio");
     expect(hrefOf("Plugins")).toBe("/studio/plugins");
     expect(hrefOf("Scheduled")).toBe("/studio/scheduled");
-    for (const row of SAMPLE_PLAYGROUNDS.rows) {
+    expect(hrefOf("AI claims")).toBe("/studio/claims");
+    expect(hrefOf("AI gaps")).toBe("/studio/gaps");
+    for (const row of SAMPLE_PLAYGROUNDS.rows.slice(0, 5)) {
       expect(within(nav).getByRole("link", { name: row.title }).getAttribute("href")).toBe(`/studio/p/${row.id}`);
     }
-    expect(within(nav).getByRole("link", { name: "New playground" }).getAttribute("aria-current")).toBe("page");
+    expect(within(nav).getByRole("link", { name: "Ask" }).getAttribute("aria-current")).toBe("page");
     expect(within(nav).getByRole("link", { name: "Plugins" }).getAttribute("aria-current")).toBeNull();
   });
 
   it("marks the plugins link current on /studio/plugins", () => {
     pathname = "/studio/plugins";
     renderHome();
-    const nav = screen.getByRole("navigation", { name: "Studio" });
+    const nav = screen.getByRole("navigation", { name: "App" });
     expect(within(nav).getByRole("link", { name: "Plugins" }).getAttribute("aria-current")).toBe("page");
-    expect(within(nav).getByRole("link", { name: "New playground" }).getAttribute("aria-current")).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Ask" }).getAttribute("aria-current")).toBeNull();
     pathname = "/studio";
   });
 
@@ -104,16 +106,16 @@ describe("studio shell and home (UI1)", () => {
 
   it("has a skip link to a focusable main landmark", () => {
     renderHome();
-    expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe("#studio-main");
+    expect(screen.getByRole("link", { name: "Skip to content" }).getAttribute("href")).toBe("#app-main");
     const main = screen.getByRole("main");
-    expect(main.id).toBe("studio-main");
+    expect(main.id).toBe("app-main");
     expect(main.getAttribute("tabindex")).toBe("-1");
   });
 
-  it("Ctrl+K focuses the New playground link", () => {
+  it("Ctrl+K focuses the Ask link", () => {
     renderHome();
     fireEvent.keyDown(document, { key: "k", ctrlKey: true });
-    expect(document.activeElement).toBe(screen.getByRole("link", { name: "New playground" }));
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Ask" }));
   });
 
   it("points at the unmodified azure logo file", () => {
@@ -129,7 +131,7 @@ describe("studio shell and home (UI1)", () => {
   });
 
   it("removes transitions and animation under prefers-reduced-motion", () => {
-    const css = readFileSync("src/components/studio/studio.css", "utf8");
+    const css = readFileSync("src/components/app/app-theme.css", "utf8");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*transition: none/);
     expect(css).toMatch(/animation: none/);
   });

@@ -27,7 +27,7 @@ const MAX_QUOTE_CHARS = 600;
 type WatchEntity = Pick<Entity, "id" | "kind" | "name" | "aliases" | "domains" | "enabled">;
 export type PageWatchDeps = {
   store: PageWatchStore;
-  ledger: Pick<LedgerStore, "addSource" | "addEvidence" | "getSources">;
+  ledger: Pick<LedgerStore, "addSource" | "addEvidence" | "getSources" | "getEvidence">;
   events: EventStore;
   leases: Leases;
   /** The static safe fetch. Replay in tests. */

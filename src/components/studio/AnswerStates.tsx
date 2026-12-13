@@ -1,20 +1,24 @@
 "use client";
 
-import { CircleDashedIcon, SearchXIcon } from "lucide-react";
+import { CircleDashedIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useState, type ReactNode } from "react";
+import { EmptyState, ErrorState } from "@/components/app/states";
 import { Button } from "@/components/shadcn/button";
 import { WIDGET_REGISTRY, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { SECTIONS } from "@/lib/dashboard/sections";
+import { CLASS_LABELS } from "@/lib/studio/classes";
 import { ASK_PROMPTS } from "@/lib/studio/sample";
+import type { NotYetTopic } from "@/lib/studio/partial";
 import { isShowable } from "@/lib/studio/showable";
 import type { VisualisePart } from "@/lib/studio/types";
+import { useClassView } from "./class-view";
 
 /** "2 of 3 claims verified". Muted, neutral, never red. Renders nothing when everything is verified. */
 export function PartialEvidenceLine({ verified, total }: { verified: number; total: number }) {
   if (total <= 0 || verified >= total) return null;
   return (
-    <p className="mt-2 flex items-center gap-1.5 text-xs text-[#4a5878]">
+    <p className="mt-2 flex items-center gap-1.5 text-xs text-(--app-text-muted)">
       <CircleDashedIcon aria-hidden className="size-3.5 shrink-0" />
       <span>
         {verified} of {total} {total === 1 ? "claim" : "claims"} verified
@@ -34,59 +38,14 @@ export function UnverifiedClaim({ children }: { children: ReactNode }) {
         aria-expanded={open}
         aria-controls={noteId}
         onClick={() => setOpen((v) => !v)}
-        className="cursor-pointer break-words bg-transparent p-0 text-left underline decoration-dashed decoration-[#4a5878] underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0a6cff]"
+        className="cursor-pointer break-words bg-transparent p-0 text-left underline decoration-dashed decoration-(--app-text-muted) underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--app-focus)"
       >
         {children}
       </button>
-      <span id={noteId} hidden={!open} className="ml-2 text-xs text-[#4a5878]">
+      <span id={noteId} hidden={!open} className="ml-2 text-xs text-(--app-text-muted)">
         {open ? "No quote yet" : null}
       </span>
     </>
-  );
-}
-
-type NoEvidenceProps = {
-  title?: string;
-  /** What is missing and what would fix it. */
-  hint?: string;
-  onSearchMore?: () => void;
-  onSaveScheduled?: () => void;
-};
-
-/** First-class "No evidence" state. Says what is missing; never fills the gap with a guess. */
-export function NoEvidenceCard({
-  title = "I could not find verified evidence for this",
-  hint,
-  onSearchMore,
-  onSaveScheduled,
-}: NoEvidenceProps) {
-  return (
-    <div
-      role="status"
-      className="mt-2 flex min-w-0 max-w-full flex-col gap-3 rounded-xl border border-dashed border-[#9fb6d9] bg-[#f8fbff] p-4 text-sm text-[#1b2540]"
-    >
-      <div className="flex items-start gap-2">
-        <SearchXIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-[#4a5878]" />
-        <div className="min-w-0">
-          <p className="break-words font-medium">{title}</p>
-          {hint ? <p className="mt-1 break-words text-[#4a5878]">{hint}</p> : null}
-        </div>
-      </div>
-      {onSearchMore || onSaveScheduled ? (
-        <div className="flex flex-wrap gap-2">
-          {onSearchMore ? (
-            <Button type="button" variant="outline" className="min-h-11" onClick={onSearchMore}>
-              Search more sources
-            </Button>
-          ) : null}
-          {onSaveScheduled ? (
-            <Button type="button" variant="outline" className="min-h-11" onClick={onSaveScheduled}>
-              Save as scheduled question
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -96,7 +55,7 @@ export function dashboardHref(id: WidgetId): string {
   return cat === "overview" ? "/dashboard" : SECTIONS[cat].href;
 }
 
-const chipClass = "h-11 shrink-0 cursor-pointer rounded-full border-[#d9e6fa] bg-white px-4 text-[#07122b] hover:bg-[#eef5ff] sm:h-9";
+const chipClass = "h-11 shrink-0 cursor-pointer rounded-full border-(--app-divider) bg-white px-4 text-(--app-text) hover:bg-(--app-sidebar) sm:h-9";
 
 /**
  * One suggested widget (#159 section 5). A showable widget is a chip that prefills our own fixed question; any other widget is a link
@@ -112,8 +71,8 @@ export function Suggestion({ id, onAsk }: { id: WidgetId; onAsk: (question: stri
     );
   }
   return (
-    <Link href={dashboardHref(id)} className="inline-flex min-h-11 items-center gap-1 break-words text-sm text-[#0a6cff] underline underline-offset-4 sm:min-h-8">
-      {title} <span className="text-[#4a5878]">(Opens in dashboard)</span>
+    <Link href={dashboardHref(id)} className="inline-flex min-h-11 items-center gap-1 break-words text-sm text-link underline underline-offset-4 sm:min-h-8">
+      {title} <span className="text-(--app-text-muted)">(Opens in dashboard)</span>
     </Link>
   );
 }
@@ -129,9 +88,10 @@ export function Suggestions({ ids, onAsk, label }: { ids: readonly WidgetId[]; o
   );
 }
 
-/** Every panel state other than a drawn widget (#159 section 5, #158 D8.5). */
+/** Every panel state other than a drawn widget (#159 section 5, #158 D8.5). `not_in_class`: the project's class hides it (C5). */
 export type AnswerKind =
-  | "loading" | "cant_answer" | "bad_input" | "no_brand" | "no_runs" | "no_data" | "error" | "rate_limited" | "undrawable";
+  | "loading" | "cant_answer" | "bad_input" | "no_brand" | "no_runs" | "no_data" | "error" | "rate_limited" | "undrawable" | "partial"
+  | "not_in_class";
 
 /** The state for a part that is not a drawable `ok`. unknown and unsupported widgets read as "can't answer". */
 export function answerKindFor(output: VisualisePart["output"]): AnswerKind {
@@ -150,7 +110,40 @@ type StateProps = {
   closest: readonly WidgetId[];
   onAsk: (question: string) => void;
   onRetry?: () => void;
+  /** The `partial` kind only: the drawn result and the named parts `partialAnswer()` could not answer (#177 Q17). */
+  partial?: PartialProps;
 };
+
+export type PartialProps = { title: string; widgetId: WidgetId; missing: readonly NotYetTopic[]; onOpen: () => void };
+
+/** "Answer what it can and name what it cannot": the answered result to open, each missing part by name, then other questions. */
+function PartialState({ title, widgetId, missing, onOpen, closest, onAsk }: PartialProps & Pick<StateProps, "closest" | "onAsk">) {
+  const more = closest.filter((id) => id !== widgetId).slice(0, 3);
+  return (
+    <div role="status" className="flex min-w-0 flex-col gap-3 text-sm text-(--app-text)">
+      <p>I can answer part of this.</p>
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <p className="min-w-0 break-words font-medium">{title}</p>
+        <Button type="button" variant="outline" onClick={onOpen} className="min-h-11 w-fit sm:min-h-8">
+          Open result
+        </Button>
+      </div>
+      <ul aria-label="Not answered yet" className="flex min-w-0 list-disc flex-col gap-1 pl-5">
+        {missing.map((m) => (
+          <li key={m.id} className="break-words">
+            <span className="font-medium">{m.name}</span>: <span className="text-(--app-text-muted)">{m.note}</span>
+          </li>
+        ))}
+      </ul>
+      {more.length > 0 ? (
+        <>
+          <p>You can also ask</p>
+          <Suggestions ids={more} onAsk={onAsk} label="You can also ask" />
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 function RateLimited({ onRetry }: { onRetry?: () => void }) {
   const [waiting, setWaiting] = useState(true);
@@ -158,48 +151,31 @@ function RateLimited({ onRetry }: { onRetry?: () => void }) {
     const t = setTimeout(() => setWaiting(false), RETRY_WAIT_MS);
     return () => clearTimeout(t);
   }, []);
-  return (
-    <div role="alert" className="flex flex-col gap-3 text-sm text-[#1b2540]">
-      <p>Too many requests. Try again in a minute.</p>
-      {onRetry ? (
-        <Button type="button" variant="outline" disabled={waiting} onClick={onRetry} className="min-h-11 w-fit sm:min-h-8">
-          Try again
-        </Button>
-      ) : null}
-    </div>
-  );
+  return <ErrorState message="Too many requests. Try again in a minute." onRetry={onRetry} retryDisabled={waiting} />;
 }
 
 /** Copy is fixed and plain, with a next step. Errors are alerts; empty and can't-answer states are statuses. */
-export function AnswerState({ kind, closest, onAsk, onRetry }: StateProps) {
-  const box = "flex min-w-0 flex-col gap-3 text-sm text-[#1b2540]";
-  const action = "inline-flex min-h-11 w-fit items-center text-[#0a6cff] underline underline-offset-4 sm:min-h-8";
+export function AnswerState({ kind, closest, onAsk, onRetry, partial }: StateProps) {
+  const view = useClassView();
+  const box = "flex min-w-0 flex-col gap-3 text-sm text-(--app-text)";
+  const action = "inline-flex min-h-11 w-fit items-center text-link underline underline-offset-4 sm:min-h-8";
   if (kind === "loading") {
     return (
       <div aria-busy="true" className={box}>
-        <div aria-hidden className="h-40 w-full rounded-xl bg-[#eef5ff]" />
+        <div aria-hidden className="h-40 w-full rounded-xl bg-(--app-sidebar)" />
         <p role="status">Building your chart...</p>
       </div>
     );
   }
   if (kind === "rate_limited") return <RateLimited onRetry={onRetry} />;
+  if (kind === "partial" && partial) return <PartialState {...partial} closest={closest} onAsk={onAsk} />;
   if (kind === "error") {
-    return (
-      <div role="alert" className={box}>
-        <p>Could not load this right now. Nothing was changed.</p>
-        {onRetry ? (
-          <Button type="button" variant="outline" onClick={onRetry} className="min-h-11 w-fit sm:min-h-8">
-            Try again
-          </Button>
-        ) : null}
-      </div>
-    );
+    return <ErrorState message="Could not load this right now. Nothing was changed." onRetry={onRetry} />;
   }
   const status = (text: string, extra?: ReactNode) => (
-    <div role="status" className={box}>
-      <p>{text}</p>
+    <EmptyState variant="plain" title={text}>
       {extra}
-    </div>
+    </EmptyState>
   );
   const chips = <Suggestions ids={closest.slice(0, 3)} onAsk={onAsk} label="Closest questions" />;
   switch (kind) {
@@ -213,6 +189,16 @@ export function AnswerState({ kind, closest, onAsk, onRetry }: StateProps) {
       return status("I could not read that question. Try one of these.", chips);
     case "undrawable":
       return status("This result cannot be drawn yet.");
+    case "not_in_class": {
+      const label = view?.class ? ` (${CLASS_LABELS[view.class]})` : "";
+      return status(
+        `This view is not part of your project's class${label}. These are the closest:`,
+        <>
+          {chips}
+          <Link href="/studio/settings" className={action}>Business class settings</Link>
+        </>,
+      );
+    }
     default:
       return status(
         "I can't answer that yet. These are the closest:",

@@ -42,6 +42,35 @@ function contract(name: string, make: () => Promise<{ store: ReportStore; a: str
       expect(r?.finishedAt).toBeInstanceOf(Date);
       await expect(store.finishReport(a, id, done())).rejects.toThrow();
     });
+    it("closeStale fails a running report with no progress since the cutoff and leaves fresh and finished ones alone", async () => {
+      const { store, a, b } = await make();
+      const now = new Date(), old = new Date(now.getTime() - 2 * 3600_000), before = new Date(now.getTime() - 30 * 60_000);
+      const dead = await store.startReport({ projectId: a, insightRunIds: [], now: old });
+      const deadB = await store.startReport({ projectId: b, insightRunIds: [], now: old });
+      const slow = await store.startReport({ projectId: a, insightRunIds: [], now: old });
+      await store.saveSection(a, slow, section("audience")); // progress just now: still alive
+      const fresh = await store.startReport({ projectId: a, insightRunIds: [], now });
+      const finished = await store.startReport({ projectId: a, insightRunIds: [], now: old });
+      await store.finishReport(a, finished, done());
+      const closed = await store.closeStale({ before, now, reason: "abandoned_no_heartbeat", limit: 1000 });
+      expect(closed).toEqual(expect.arrayContaining([{ projectId: a, reportId: dead }, { projectId: b, reportId: deadB }]));
+      const ids = closed.map((c) => c.reportId);
+      for (const id of [slow, fresh, finished]) expect(ids).not.toContain(id);
+      expect(await store.getReport(a, dead)).toMatchObject({ status: "failed", gaps: [{ reason: "abandoned_no_heartbeat" }], readthrough: "skipped", counts: { "gap.abandoned_no_heartbeat": 1 } });
+      expect((await store.getReport(a, dead))?.finishedAt).toBeInstanceOf(Date);
+      expect((await store.getReport(a, slow))?.status).toBe("running");
+      expect((await store.getReport(a, fresh))?.status).toBe("running");
+      expect((await store.getReport(a, finished))?.status).toBe("done");
+      // Idempotent: a second pass closes nothing of these, and a late finish from a slow process is refused.
+      expect((await store.closeStale({ before, now, reason: "abandoned_no_heartbeat", limit: 1000 })).map((c) => c.reportId)).not.toContain(dead);
+      await expect(store.finishReport(a, dead, done())).rejects.toThrow();
+    });
+    it("closeStale refuses a reason that is not a reason id and a limit out of range", async () => {
+      const { store } = await make();
+      const now = new Date();
+      await expect(store.closeStale({ before: now, now, reason: "free text", limit: 10 })).rejects.toThrow();
+      await expect(store.closeStale({ before: now, now, reason: "abandoned_no_heartbeat", limit: 0 })).rejects.toThrow();
+    });
     it("feedback accepts only the enums and is listed per report", async () => {
       const { store, a } = await make();
       const id = await store.startReport({ projectId: a, insightRunIds: [], now: new Date() });

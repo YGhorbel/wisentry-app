@@ -2,13 +2,15 @@ import "server-only";
 import type { z } from "zod";
 import type { AgentsClientConfig } from "@/server/agents/client";
 import type { Session } from "@/server/agents/session";
-import { BRAND, MODELS, type ModelId, type PromptRow } from "@/lib/dashboard/data";
+import { BRAND, MODELS, type ModelFilter, type ModelId, type PromptRow, type RangeDays } from "@/lib/dashboard/data";
+import { ZERO_TOTALS, buildWonLost, isWonLostModel, type WonLostView } from "@/lib/dashboard/won-lost";
 import type { CoreView, DashboardSource, SettingsView, Sourced } from "@/lib/dashboard/source/types";
 import { buildMentions, buildSearches, buildSources } from "@/lib/dashboard/source/compute";
 import { buildSeo, seoAsOf } from "@/lib/dashboard/source/seo-compute";
 import { liveGtm } from "./live-gtm";
+import { liveMonitor } from "./live-monitor";
 import { SeoReply } from "./seo-schema";
-import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply } from "./visibility-schema";
+import { AnswersReply, CitationsReply, GapsReply, RollupsReply, SearchesReply, SettingsReply, WonLostReply } from "./visibility-schema";
 
 export type AgentsGet<T> =
   | { kind: "ok"; data: T }
@@ -104,7 +106,19 @@ async function liveSettings(d: LiveDeps): Promise<Sourced<SettingsView>> {
     competitors: r.data.entities.filter((e) => e.kind === "competitor" && e.enabled).map((e) => ({ id: e.id, name: e.name, domain: e.domains[0] ?? "" })),
   };
   const prompts: PromptRow[] = r.data.prompts.map((p) => ({ id: p.id, text: p.text, tags: p.tags, enabled: p.enabled, visibility: 0, mentions: 0, sentiment: 0, position: 0, series: [], byModel: { ...zeroByModel } }));
-  return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))] } };
+  return { status: "ok", mode: "live", isSample: false, asOf: core.brand.lastUpdatedAt, data: { ...core, prompts, tags: [...new Set(r.data.prompts.flatMap((p) => p.tags))], crawlPageCap: r.data.settings.crawlPageCap ?? null } };
+}
+
+/**
+ * Won and lost per question (#177) for the Mentions view. Gemini is never asked for; a failed or odd reply leaves the field out
+ * (the rest of Mentions still shows), so the widget says it is unavailable instead of showing stale or sample rows.
+ */
+async function liveWonLost(d: LiveDeps, range: RangeDays, model: ModelFilter): Promise<WonLostView | undefined> {
+  if (model !== "all" && !isWonLostModel(model)) return buildWonLost({ rows: [], totals: { ...ZERO_TOTALS } }, model);
+  const params = new URLSearchParams({ range: String(range) });
+  if (model !== "all") params.set("engine", model);
+  const r = await agentsGetJson(d.cfg, d.session, `/visibility/won-lost?${params}`, WonLostReply, d.fetchFn);
+  return r.kind === "ok" ? buildWonLost(r.data, model) : undefined;
 }
 
 /**
@@ -124,12 +138,15 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       if (!deps) return empty("no_runs");
       // Six extra days so the first point of the range has its full trailing window.
       const fromDay = dayOf((deps.now ?? (() => new Date()))().getTime() - (q.range + 6) * DAY_MS);
-      const r = await agentsGetJson(deps.cfg, deps.session, `/visibility/rollups?fromDay=${fromDay}`, RollupsReply, deps.fetchFn);
+      const [r, wl] = await Promise.all([
+        agentsGetJson(deps.cfg, deps.session, `/visibility/rollups?fromDay=${fromDay}`, RollupsReply, deps.fetchFn),
+        liveWonLost(deps, q.range, q.model),
+      ]);
       if (r.kind === "error") return { status: "error", mode: "live", code: r.code };
       if (r.kind === "not_found") return empty("no_runs");
       const built = buildMentions(r.data, q.range, q.model);
       if (built.status === "empty") return empty(built.reason);
-      return { status: "ok", mode: "live", isSample: false, asOf: built.data.snapshot.lastUpdatedAt, data: built.data };
+      return { status: "ok", mode: "live", isSample: false, asOf: built.data.snapshot.lastUpdatedAt, data: wl ? { ...built.data, wonLost: wl } : built.data };
     },
     answers: async (q) => {
       if (!deps) return empty("no_runs");
@@ -143,7 +160,7 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       const known = new Set<string>(MODELS.map((m) => m.id));
       const answers = r.data.answers.flatMap((a) =>
         known.has(a.engineId) && (a.brandVerdict === "positive" || a.brandVerdict === "neutral" || a.brandVerdict === "negative" || a.brandVerdict === "mixed")
-          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations }]
+          ? [{ id: a.id, promptId: a.promptId, prompt: a.promptText, model: a.engineId as ModelId, sentiment: a.brandVerdict, when: a.askedAt, text: a.text, citations: a.citations, ...(a.modelVersion ? { modelVersion: a.modelVersion } : {}) }]
           : [],
       );
       return { status: "ok", mode: "live", isSample: false, asOf: answers[0]?.when ?? (deps.now ?? (() => new Date()))().toISOString(), data: { answers } };
@@ -177,5 +194,6 @@ export function createLiveSource(deps?: LiveDeps): DashboardSource {
       return { status: "ok", mode: "live", isSample: false, asOf: seoAsOf(r.data), data: buildSeo(r.data) };
     },
     ...liveGtm(deps),
+    ...liveMonitor(deps),
   };
 }

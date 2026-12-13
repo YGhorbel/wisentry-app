@@ -55,8 +55,8 @@ function daysSeen(data: AiAccessView, bot: string): string {
   return `${n} ${n === 1 ? "day" : "days"}`;
 }
 
-const SELECT = "min-h-11 rounded-md border border-[#d9e6fa] bg-white px-2 text-sm text-[#1b2540]";
-const CELL = "px-3 py-2 align-top max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-1 max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-[#4a5878] max-md:before:content-[attr(data-label)]";
+const SELECT = "min-h-11 rounded-md border border-(--app-border-input) bg-white px-2 text-sm text-(--app-text)";
+const CELL = "px-3 py-2 align-top max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3 max-md:px-0 max-md:py-1 max-md:before:shrink-0 max-md:before:text-xs max-md:before:text-(--app-text-muted) max-md:before:content-[attr(data-label)]";
 
 function Rows({ data }: { data: AiAccessView }) {
   const [purpose, setPurpose] = useState<"all" | AiBotPurpose>("all");
@@ -80,7 +80,7 @@ function Rows({ data }: { data: AiAccessView }) {
           <input type="checkbox" className="size-4" checked={blockedOnly} onChange={(e) => setBlockedOnly(e.target.checked)} />
           Blocked only
         </label>
-        <p data-testid="ai-access-count" aria-live="polite" className="text-sm text-[#4a5878]">
+        <p data-testid="ai-access-count" aria-live="polite" className="text-sm text-(--app-text-muted)">
           Showing {shown.length} of {data.bots.length} bots
         </p>
       </div>
@@ -90,7 +90,7 @@ function Rows({ data }: { data: AiAccessView }) {
         <table className="mt-3 w-full max-w-full text-left text-sm max-md:block">
           <caption className="sr-only">AI crawler access for {host(data.origin)}</caption>
           <thead className="max-md:sr-only">
-            <tr className="border-b border-[#d9e6fa] text-xs text-[#4a5878]">
+            <tr className="border-b border-(--app-divider) text-xs text-(--app-text-muted)">
               {["Bot", "Vendor", "Purpose", "Access", "Pages blocked", "Seen in logs"].map((h) => (
                 <th key={h} scope="col" className="px-3 py-2 font-medium">{h}</th>
               ))}
@@ -101,13 +101,13 @@ function Rows({ data }: { data: AiAccessView }) {
               const { label, Icon } = STATE[b.state];
               const crawling = data.evidence?.bots.find((e) => e.bot === b.bot)?.blockedButCrawling === true;
               return (
-                <tr key={b.bot} className="border-b border-[#d9e6fa] max-md:mb-3 max-md:block max-md:rounded-lg max-md:border max-md:p-3">
+                <tr key={b.bot} className="border-b border-(--app-divider) max-md:mb-3 max-md:block max-md:rounded-lg max-md:border max-md:p-3">
                   <th scope="row" className={`${CELL} font-medium`} data-label="Bot">{b.bot}</th>
                   <td className={CELL} data-label="Vendor">{b.vendor}</td>
                   <td className={CELL} data-label="Purpose">{PURPOSE[b.purpose]}</td>
                   <td className={CELL} data-label="Access">
                     <span className="inline-flex items-center gap-1.5">
-                      <Icon aria-hidden className="size-4 shrink-0 text-[#4a5878]" />
+                      <Icon aria-hidden className="size-4 shrink-0 text-(--app-text-muted)" />
                       <span>{label}</span>
                     </span>
                   </td>
@@ -116,7 +116,7 @@ function Rows({ data }: { data: AiAccessView }) {
                     <span className="flex flex-col gap-1">
                       <span>{daysSeen(data, b.bot)}</span>
                       {crawling ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#1b2540]">
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-(--app-text)">
                           <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
                           <span>Blocked, but seen crawling</span>
                         </span>
@@ -137,19 +137,19 @@ function Audit({ data }: { data: AiAccessView }) {
   return (
     <div className="min-w-0 max-w-full">
       <h2 className="break-words text-base font-semibold">Can AI crawlers read {host(data.origin)}?</h2>
-      <p className="mt-1 text-xs text-[#4a5878]">Checked {shortDay(data.finishedAt)}</p>
+      <p className="mt-1 text-xs text-(--app-text-muted)">Checked {shortDay(data.finishedAt)}</p>
       <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <span>robots.txt: {ROBOTS[data.robots]}</span>
         <span>llms.txt: {llmsText(data.llms)}</span>
       </p>
       {data.robots === "unknown" ? (
-        <p role="alert" className="mt-3 rounded-lg border border-[#d9e6fa] bg-[#f8fbff] p-3 text-sm">
+        <p role="alert" className="mt-3 rounded-lg border border-(--app-divider) bg-(--app-canvas) p-3 text-sm">
           We could not read robots.txt, so we cannot tell what AI crawlers can access.
         </p>
       ) : (
         <>
           {data.robots === "missing" ? (
-            <p className="mt-3 rounded-lg border border-[#d9e6fa] bg-[#f8fbff] p-3 text-sm">
+            <p className="mt-3 rounded-lg border border-(--app-divider) bg-(--app-canvas) p-3 text-sm">
               No robots.txt found. Crawlers are allowed by default.
             </p>
           ) : null}

@@ -8,6 +8,7 @@ import { verifyClaims } from "../ledger/verify";
 import type { Budget } from "../listener/budget";
 import type { InsightAgents } from "./agents";
 import { RUN_METER_KEY, budgetedJudge, newMeter, settleSteps } from "./budget-guard";
+import { CLASS_TOOLS_KEY } from "./tools";
 import { InsightAnswerSchema, confidenceOf, newInsightId, type Gap, type Insight, type InsightMode, type InsightType, type Theme } from "./schema";
 
 /**
@@ -18,6 +19,8 @@ export type ModeDeps = { ledger: LedgerStore; agents: InsightAgents; judge: Judg
 export type ModeInput = {
   projectId: string; runId: string; mode: InsightMode; prompt: string; budget: Budget;
   window?: { from: string; to: string }; themes?: Theme[]; signal?: AbortSignal;
+  /** C3: the tool ids the project's class pack allows. Set, they become activeTools and the tools' own guard; unset, the agent keeps all. */
+  tools?: readonly string[];
 };
 export type ModeCounts = { drafted: number; shipped: number; verified: number; downgraded: number; rejected: number; unverified: number; invalid: number; wrongType: number; guardBlocked: number; answerFallback: number; answerError: number; budgetRefused: number };
 export type ModeResult = { insights: Insight[]; gaps: Gap[]; counts: ModeCounts; stopReason?: "budget" };
@@ -46,12 +49,14 @@ export async function runMode(deps: ModeDeps, input: ModeInput): Promise<ModeRes
   const requestContext = new RequestContext();
   requestContext.set(LEDGER_PROJECT_KEY, projectId);
   requestContext.set(RUN_METER_KEY, meter);
+  if (input.tools) requestContext.set(CLASS_TOOLS_KEY, new Set(input.tools));
 
   let res: Awaited<ReturnType<InsightAgents[InsightMode]["generate"]>>;
   try {
     res = await deps.agents[mode].generate(input.prompt, {
       requestContext,
       ...(input.signal ? { abortSignal: input.signal } : {}),
+      ...(input.tools ? { activeTools: [...input.tools] } : {}),
       structuredOutput: { schema: InsightAnswerSchema, jsonPromptInjection: true, errorStrategy: "fallback", fallbackValue: { claims: [] } },
     });
   } catch (e) {

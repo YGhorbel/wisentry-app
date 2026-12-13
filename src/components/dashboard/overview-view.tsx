@@ -1,6 +1,6 @@
 "use client";
 
-import { IconLayoutGrid, IconPlus, IconRefresh, IconSettings } from "@tabler/icons-react";
+import { LayoutGridIcon, PlusIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BoardGrid } from "@/components/dashboard/board-grid";
 import { WidgetLibrary } from "@/components/dashboard/widget-library";
@@ -23,7 +23,10 @@ import {
   type LayoutItem,
 } from "@/lib/dashboard/board-layout";
 import { formatWhen, snapshot } from "@/lib/dashboard/data";
+import type { BoardData } from "@/lib/dashboard/source/types";
 import { WIDGET_IDS, type WidgetId } from "@/lib/dashboard/widget-registry";
+import { BoardScope } from "./board-data";
+import { ListenerMentionsCard } from "./listener-mentions-card";
 import { PageHeader } from "./chrome";
 import { DigestCard } from "./digest-card";
 import { StateSkeleton } from "./state-skeleton";
@@ -31,7 +34,8 @@ import { useDashFilters } from "./shell";
 
 const SAVE_DEBOUNCE_MS = 300;
 
-export function OverviewView() {
+/** `live`: the signed-in project's sections (DASHBOARD_SOURCE=live). Absent: the sample board, unchanged. */
+export function OverviewView({ live }: { live?: BoardData } = {}) {
   const { model, range } = useDashFilters();
   const data = snapshot(range, model);
   const [ready, setReady] = useState(false);
@@ -151,11 +155,11 @@ export function OverviewView() {
   );
 
   return (
-    <>
+    <BoardScope live={live}>
       <PageHeader
         title="My board"
-        subtitle="Compose your analytics workspace from every section. Edit to drag and resize within each widget’s limits."
-        info="Widgets come from Mentions, Answers, Sources, Searches, SEO, and Overview. Layout saves in this browser (v4). Min/max grid sizes prevent broken layouts."
+        subtitle="Your widgets from every section, in one place. Select Edit to move or resize them with the mouse or the keyboard."
+        info="Widgets come from Mentions, Answers, Sources, Searches, SEO and Overview. Your layout is saved in this browser. Each widget has a smallest and a largest size, so the board stays readable."
       >
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -165,7 +169,7 @@ export function OverviewView() {
             className="gap-1.5"
             onClick={() => setLibraryOpen(true)}
           >
-            <IconPlus className="size-4" />
+            <PlusIcon className="size-4" aria-hidden="true" />
             Add widget
           </Button>
           {editing ? (
@@ -179,7 +183,7 @@ export function OverviewView() {
                 aria-controls="board-reset-choices"
                 onClick={() => setResetOpen((open) => !open)}
               >
-                <IconRefresh className="size-4" />
+                <RefreshCwIcon className="size-4" aria-hidden="true" />
                 Reset
               </Button>
               {resetOpen ? (
@@ -211,14 +215,21 @@ export function OverviewView() {
               className="gap-1.5"
               onClick={() => setEditing(true)}
             >
-              <IconSettings className="size-4" />
+              <SettingsIcon className="size-4" aria-hidden="true" />
               Edit layout
             </Button>
           )}
         </div>
       </PageHeader>
 
-      <DigestCard />
+      {live ? (
+        <>
+          <DigestCard value={live.alerts} />
+          <ListenerMentionsCard value={live.listener} />
+        </>
+      ) : (
+        <DigestCard />
+      )}
 
       {ready && lgItems.length === 0 ? (
         <Empty className="border border-dashed py-16">
@@ -227,7 +238,7 @@ export function OverviewView() {
             <EmptyDescription>Add widgets from the library to build your dashboard.</EmptyDescription>
           </EmptyHeader>
           <Button type="button" className="gap-1.5" onClick={() => setLibraryOpen(true)}>
-            <IconLayoutGrid className="size-4" />
+            <LayoutGridIcon className="size-4" aria-hidden="true" />
             Open library
           </Button>
         </Empty>
@@ -262,9 +273,14 @@ export function OverviewView() {
       />
 
       <p className="text-center text-xs text-muted-foreground">
-        Sample board · {data.totalPrompts} prompts · updated {formatWhen(data.lastUpdatedAt)} · model {model} ·{" "}
+        {live ? liveSummary(live) : `Sample board · ${data.totalPrompts} prompts · updated ${formatWhen(data.lastUpdatedAt)}`} · model {model} ·{" "}
         {range}d · {WIDGET_IDS.length} widgets in library
       </p>
-    </>
+    </BoardScope>
   );
+}
+
+function liveSummary({ mentions }: BoardData) {
+  if (mentions.status === "ok") return `Live board · ${mentions.data.snapshot.totalPrompts} prompts · updated ${formatWhen(mentions.asOf)}`;
+  return mentions.status === "empty" ? "Live board · no runs yet" : "Live board · data unavailable";
 }

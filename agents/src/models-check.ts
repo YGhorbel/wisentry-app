@@ -1,6 +1,7 @@
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
 import { classifyError } from "./fallback-model";
 import { FREE_CHAINS, freeChain, type FreeSlot } from "./free-models";
+import { withZdrRouting } from "./zdr-routing";
 
 /**
  * Free-model liveness check (2026-11-19, after the strong chain died without notice). `npm run models:check` calls each chain's first model once
@@ -67,9 +68,13 @@ export function logFreeChains(env: Env = process.env, log: (e: { msg: "free chai
 
 type GenerateResult = { content?: unknown[]; stream?: ReadableStream<{ type?: string; error?: unknown }> };
 
-/** The real probe: one doGenerate through the Mastra router with a fixed prompt. A missing key comes back as an error part, which is thrown. */
-export const routerProbe: Probe = async (id, signal) => {
-  const model = new ModelRouterLanguageModel(id);
+type ProbeModel = { doGenerate: (o: never) => Promise<unknown> };
+/**
+ * A probe: one doGenerate with a fixed prompt. A missing key comes back as an error part, which is thrown. A ZDR-routed id (ling) is checked
+ * through its routing, so "alive" means its zero-retention endpoint answered.
+ */
+export const makeRouterProbe = (make: (id: string) => ProbeModel = (id) => new ModelRouterLanguageModel(id) as unknown as ProbeModel): Probe => async (id, signal) => {
+  const model = withZdrRouting(id, make(id));
   const r = (await model.doGenerate({
     prompt: [{ role: "user", content: [{ type: "text", text: "Reply with OK." }] }],
     maxOutputTokens: 64,
@@ -83,6 +88,9 @@ export const routerProbe: Probe = async (id, signal) => {
     if (value?.type === "error") throw value.error;
   }
 };
+
+/** The real probe, through the Mastra router. */
+export const routerProbe: Probe = makeRouterProbe();
 
 /** Opt-in boot check (MODELS_CHECK_ON_BOOT=1): checks the chain heads in the background; a failure is logged, never thrown. */
 export function maybeCheckOnBoot(env: Env = process.env): void {

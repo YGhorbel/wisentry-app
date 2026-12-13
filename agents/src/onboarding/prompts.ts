@@ -45,6 +45,7 @@ const GIST: Record<Plan["action"], string> = {
   offerContinue: "Say that is plenty to start with and they can continue now or tell you more.",
   confirmSite: "Say what you understood from their site in one short sentence, using the product line below, and ask if it is right.",
   ask: "",
+  confirmClass: "Ask whether they sell to consumers, to businesses, or to businesses that serve consumers. They answer with the buttons below.",
 };
 
 export function respondContext(b: Brief, p: Plan, turns: Turn[], latest?: string): string {

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PACK_REF_RE } from "../registry/classes";
 
 /**
  * H1 (ADR #158 D1): the run record for every Mastra workflow run. Ids, enums, numbers and times only: never page text, model output, emails or
@@ -31,6 +32,8 @@ export type RunCounts = z.infer<typeof RunCounts>;
 export const RunStart = z.object({
   runId: Id, projectId: Id, workflowId: Id, runKind: z.string().min(1).max(40), trigger: z.enum(RUN_TRIGGERS),
   parentRunId: Id.optional(), moduleRunId: Id.optional(), quoteUsd: Usd.optional(), ceilingUsd: Usd.optional(), startedAt: z.date(),
+  /** C3 of ADR #179: the class pack the run started under (`b2b@1`), the same pattern as the 0041 CHECK. Absent when the class read failed. */
+  packRef: z.string().regex(PACK_REF_RE, "a pack ref, never text").optional(),
 }).strict();
 export type RunStart = z.infer<typeof RunStart>;
 

@@ -97,14 +97,14 @@ function OpportunityCard({ item }: { item: (typeof OPPORTUNITIES.items)[number] 
             key={entry.key}
             type="button"
             onClick={() => setTab(tab === entry.key ? null : entry.key)}
-            className={cn("rounded-full px-3 py-1 text-xs", tab === entry.key ? "bg-foreground text-background" : "bg-muted")}
+            className={cn("rounded-full px-3 py-1 text-xs", tab === entry.key ? "bg-foreground text-background" : "bg-(--app-sidebar)")}
           >
             {entry.label} · {entry.rows.length}
           </button>
         ))}
       </div>
       {tab && (
-        <div className="mt-3 rounded-lg bg-muted/70 p-3 text-sm">
+        <div className="mt-3 rounded-lg bg-(--app-sidebar) p-3 text-sm">
           {(tabs.find((entry) => entry.key === tab)?.rows.length ?? 0) === 0 ? (
             <p className="text-muted-foreground">None in the sample.</p>
           ) : (

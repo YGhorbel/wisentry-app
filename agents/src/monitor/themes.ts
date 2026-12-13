@@ -1,24 +1,30 @@
 import { logFailure } from "../brief/log";
 import type { InsightStore } from "../insights/store";
 import { CLUSTER_DEFAULTS, clusterEvidence, minSimFromEnv } from "../insights/cluster";
+import { isLocalSpace, localSimSetting } from "../ledger/local-embed";
+import type { EmbedSpace } from "../ledger/space";
+import { sameSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
 import type { MemberRow, ThemeStore } from "./store";
 
 /**
  * Step J-a: theme identity across runs. A new item joins the existing theme whose centre is nearest, if it is close enough; the rest are
  * grouped with the same clusterer the insight modes use (I01) and each group becomes a new theme. Vectors are the ones already stored in the
- * ledger (Cohere Embed v4): nothing is embedded or sent to a model here, and a theme's name is made by an injected labeller (the existing one).
- * Everything is by project id, and the result does not depend on the order the ids come in.
+ * ledger: nothing is embedded or sent to a model here, and a theme's name is made by an injected labeller (the existing one).
+ * Only vectors and themes of one space (`deps.space`, the run's embedder) are used together: after a switch of embedder, old themes stop growing
+ * and new ones form in the new space. Everything is by project id, and the result does not depend on the order the ids come in.
  */
 /**
  * `matchSim` was measured on 2026-11-16 with real Cohere Embed v4 vectors on the synthetic golden niches (`npm run eval:monitor-theme`, bars in
  * `calibrate.ts` set before the run): the highest candidate that let at least 90% of same-topic items join was 0.75 (recall 0.965, 95% interval 0.914 to
  * 0.986; no other-topic item joined, 0 of 585). 0.70 would also pass (0.983 and 0.002), 0.80 loses recall (0.878). The groups are invented and short:
- * measure again on real posts before real users.
+ * measure again on real posts before real users. Not measured for the local embedder (arctic-embed-m-v2.0): measure before relying on it.
  */
 export const MONITOR_DEFAULTS = { matchSim: 0.75, minSize: CLUSTER_DEFAULTS.minSize, maxClusters: 8, maxPerRun: 300 } as const;
 
-export function matchSimFromEnv(env: Record<string, string | undefined> = process.env): number {
+/** In the local embedder's space the threshold is LOCAL_EMBED_MATCH_SIM (validated, throws on a bad value); otherwise MONITOR_THEME_MATCH_SIM. */
+export function matchSimFromEnv(env: Record<string, string | undefined> = process.env, space?: EmbedSpace): number {
+  if (isLocalSpace(space)) return localSimSetting("matchSim", env);
   const n = Number(env.MONITOR_THEME_MATCH_SIM);
   return env.MONITOR_THEME_MATCH_SIM?.trim() && Number.isFinite(n) && n > 0 && n < 1 ? n : MONITOR_DEFAULTS.matchSim;
 }
@@ -63,6 +69,8 @@ export function meanVector(vs: number[][]): number[] {
 export type ThemeDeps = {
   ledger: Pick<LedgerStore, "getEvidence" | "getSources" | "getVectors" | "nearestToEvidence">;
   themes: ThemeStore;
+  /** The space of the run's embedder. Without one no vector is read and every item counts as `noVector`. */
+  space?: EmbedSpace;
   /** Names a new theme from its evidence ids. May return nothing or throw: the theme then stays unnamed. */
   label?: (projectId: string, evidenceIds: string[]) => Promise<string | undefined>;
 };
@@ -89,7 +97,9 @@ const memberOf = (it: Item, sim: number): MemberRow => ({ evidenceId: it.id, day
  * Matching is against each theme's centre as it was when the call started, so the result does not depend on the order of the ids.
  */
 export async function assignToThemes(deps: ThemeDeps, projectId: string, ids: string[], opts: AssignOpts = {}): Promise<AssignResult> {
-  const o = { matchSim: matchSimFromEnv(), clusterMinSim: minSimFromEnv(), minSize: MONITOR_DEFAULTS.minSize, maxClusters: MONITOR_DEFAULTS.maxClusters, maxPerRun: MONITOR_DEFAULTS.maxPerRun, ...opts };
+  // An explicit threshold wins: the env setting is read (and validated) only when the caller gives none.
+  const o = { minSize: MONITOR_DEFAULTS.minSize, maxClusters: MONITOR_DEFAULTS.maxClusters, maxPerRun: MONITOR_DEFAULTS.maxPerRun, ...opts,
+    matchSim: opts.matchSim ?? matchSimFromEnv(process.env, deps.space), clusterMinSim: opts.clusterMinSim ?? minSimFromEnv(process.env, deps.space) };
   const res: AssignResult = { assigned: 0, created: 0, extended: 0, alreadyAssigned: 0, noVector: 0, unmatched: 0, deferred: 0, touched: [] };
   const wanted = [...new Set(ids)].sort();
   const done = await deps.themes.assignedIds(projectId, wanted);
@@ -98,11 +108,13 @@ export async function assignToThemes(deps: ThemeDeps, projectId: string, ids: st
   res.deferred = Math.max(0, todo.length - o.maxPerRun);
   const batch = todo.slice(0, o.maxPerRun);
   const items = await describeItems(deps.ledger, projectId, batch);
-  const vectors = await deps.ledger.getVectors(projectId, items.map((i) => i.id));
+  const space = deps.space;
+  const vectors = space ? await deps.ledger.getVectors(projectId, items.map((i) => i.id), space) : new Map<string, number[]>();
   const usable = items.filter((i) => vectors.has(i.id));
   res.noVector = batch.length - usable.length;
+  if (!space || usable.length === 0) { res.unmatched = 0; return res; }
 
-  const active = await deps.themes.listActive(projectId);
+  const active = (await deps.themes.listActive(projectId)).filter((t) => sameSpace(t.space, space));
   const joins = new Map<string, Array<{ item: Item; sim: number }>>();
   const leftover: Item[] = [];
   for (const it of usable) {
@@ -132,7 +144,7 @@ export async function assignToThemes(deps: ThemeDeps, projectId: string, ids: st
     for (const cluster of clusters) {
       const members = cluster.map((id) => byId.get(id)!);
       const centre = meanVector(cluster.map((id) => vectors.get(id)!));
-      const themeId = await deps.themes.createTheme({ projectId, centroid: centre }, members.map((m) => memberOf(m, cosine(vectors.get(m.id)!, centre))));
+      const themeId = await deps.themes.createTheme({ projectId, centroid: centre, space }, members.map((m) => memberOf(m, cosine(vectors.get(m.id)!, centre))));
       await nameTheme(deps, projectId, themeId, cluster);
       res.assigned += members.length; res.created++; touched.add(themeId);
     }
@@ -150,15 +162,17 @@ export async function assignToThemes(deps: ThemeDeps, projectId: string, ids: st
 export async function seedFromInsights(deps: ThemeDeps & { insights: Pick<InsightStore, "getThemes"> }, projectId: string, insightRunId: string, opts: { minSize?: number } = {}): Promise<{ created: number; skipped: number }> {
   const minSize = opts.minSize ?? MONITOR_DEFAULTS.minSize;
   let created = 0, skipped = 0;
+  const space = deps.space;
   for (const th of await deps.insights.getThemes(projectId, insightRunId)) {
+    if (!space) { skipped++; continue; } // no embedder space: no vector can be read
     const taken = await deps.themes.assignedIds(projectId, th.evidenceIds);
     const free = th.evidenceIds.filter((i) => !taken.has(i));
     const items = await describeItems(deps.ledger, projectId, free);
-    const vectors = await deps.ledger.getVectors(projectId, items.map((i) => i.id));
+    const vectors = await deps.ledger.getVectors(projectId, items.map((i) => i.id), space);
     const usable = items.filter((i) => vectors.has(i.id));
     if (usable.length < minSize) { skipped++; continue; }
     const centre = meanVector(usable.map((i) => vectors.get(i.id)!));
-    await deps.themes.createTheme({ projectId, label: th.label, centroid: centre, seededFrom: th.id }, usable.map((i) => memberOf(i, cosine(vectors.get(i.id)!, centre))));
+    await deps.themes.createTheme({ projectId, label: th.label, centroid: centre, space, seededFrom: th.id }, usable.map((i) => memberOf(i, cosine(vectors.get(i.id)!, centre))));
     created++;
   }
   return { created, skipped };

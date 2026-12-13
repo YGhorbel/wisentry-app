@@ -2,12 +2,13 @@ import { z } from "zod";
 import type { Budget, Estimate, RunBudget, SpendKind, Spent } from "../listener/budget";
 import { openCapItem, type CapInbox } from "./cap-inbox";
 import { usdOf } from "./prices";
-import { dayOf, monthOf, type SpendStore } from "./store";
+import { dayOf, monthOf, type LinkupCapReason, type SpendStore } from "./store";
 
-export type CapReason = "day_cap" | "total_day_cap" | "monthly_cap" | "total_cap";
-/** The reason a run stopped mid-way by a money cap ends with (H21): the day cap that binds, or `monthly_cap` for either month cap. */
-export type StopCap = "day_cap" | "total_day_cap" | "monthly_cap";
-const CAP_REASONS: readonly string[] = ["day_cap", "total_day_cap", "monthly_cap", "total_cap"] satisfies CapReason[];
+/** A money cap: the shared ones refuse a whole run; the Linkup ones (#192 Q5) only stop its Linkup calls, so they end a run mid-way. */
+export type CapReason = "day_cap" | "total_day_cap" | "monthly_cap" | "total_cap" | LinkupCapReason;
+/** The reason a run stopped mid-way by a money cap ends with (H21): the day cap that binds, `monthly_cap` for either month cap, or a Linkup cap. */
+export type StopCap = "day_cap" | "total_day_cap" | "monthly_cap" | LinkupCapReason;
+const CAP_REASONS: readonly string[] = ["day_cap", "total_day_cap", "monthly_cap", "total_cap", "linkup_day_cap", "linkup_total_day_cap"] satisfies CapReason[];
 /** True for a reason a money cap refused the run with: a run stopped by one is cancelled, not done or failed. */
 export const isCapReason = (s: string | undefined): s is CapReason => s !== undefined && CAP_REASONS.includes(s);
 export type SpendDeps = {
@@ -17,6 +18,11 @@ export type SpendDeps = {
    * so callers built before H20 refuse nothing new and keep their month reasons. Production caps come from spendCapsFromEnv, which sets both.
    */
   caps: { projectUsd: number; totalUsd: number; dayProjectUsd?: number; dayTotalUsd?: number };
+  /**
+   * #192 Q5: Linkup dollars per project and across all projects per UTC day, on top of the shared caps; no raise or project override lifts
+   * them. Left out (callers built before them), Linkup calls are capped by the shared caps only. Production sets both (linkupCapsFromEnv).
+   */
+  linkupCaps?: { dayProjectUsd: number; dayTotalUsd: number };
   /** Used to price a model call whose estimate names no model. */
   defaultModelId?: string;
   /** H21: where a refused run opens the cap item (raise or wait). Left out (tests, local runs), a refusal opens nothing. */
@@ -27,6 +33,11 @@ export type OpenInput = {
   /** The run's quote in dollars: held for the run and the run's ceiling. */ holdUsd: number;
   /** H18: the Mastra workflow run id, written on every event as spend_events.wf_run_id. Left out (runs outside a workflow), the column stays NULL. */
   wfRunId?: string;
+  /**
+   * #192 Q5: the run calls Linkup, so its hold asks for Linkup room under the Linkup day caps. Fail closed: with Linkup caps set, a run that
+   * did not ask gets no Linkup room, and every quote tagged `vendor: "linkup"` is refused.
+   */
+  linkup?: boolean;
 };
 const WfRunId = z.string().min(1).max(200);
 export type ProjectBudget = { ok: true; budget: Budget; /** True once a quote was refused because the run's hold or the spend record ran out: the run was stopped by the money limit. */ capped(): boolean;
@@ -48,6 +59,12 @@ export function monthlyCapMessage(reason: CapReason, limitUsd: number, now: Date
 export function dayCapMessage(reason: "day_cap" | "total_day_cap", limitUsd: number): string {
   if (reason === "total_day_cap") return `Wisentry reached its overall limit of ${money(limitUsd)} for today. Nothing more runs until 00:00 UTC.`;
   return `This project reached its ${money(limitUsd)} limit for today. Nothing more runs until 00:00 UTC unless the limit is raised.`;
+}
+
+/** #192 Q5: one plain message for a founder when a run's Linkup calls stop at a Linkup day cap. Other work goes on; the reset is 00:00 UTC. */
+export function linkupDayCapMessage(reason: LinkupCapReason, limitUsd: number): string {
+  if (reason === "linkup_total_day_cap") return `Wisentry reached its overall Linkup limit of ${money(limitUsd)} for today. No Linkup searches or page reads run until 00:00 UTC.`;
+  return `This project reached its ${money(limitUsd)} Linkup limit for today. No Linkup searches or page reads run until 00:00 UTC.`;
 }
 
 type Room = { day: string; month: string; projectDayCap: number; totalDayCap: number; projectCap: number; totalCap: number };
@@ -86,6 +103,7 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
   const held = await deps.store.hold({
     runId: input.runId, projectId: input.projectId, usd: input.holdUsd, day, projectDayCapUsd: projectDayCap, totalDayCapUsd: totalDayCap,
     month, projectCapUsd: projectCap, totalCapUsd: deps.caps.totalUsd, now, ttlMs: HOLD_TTL_MS,
+    ...(deps.linkupCaps && input.linkup ? { linkup: { projectDayCapUsd: deps.linkupCaps.dayProjectUsd, totalDayCapUsd: deps.linkupCaps.dayTotalUsd } } : {}),
   });
   if (!held.ok) {
     // H21b: when the project day cap is clamped to the overall one (or equals it), the overall cap is what binds and a raise cannot help:
@@ -97,33 +115,49 @@ export async function openProjectBudget(deps: SpendDeps, input: OpenInput): Prom
   }
 
   const s: Spent = { modelCalls: 0, paidCalls: 0, paidUsd: 0, pages: 0, embedTexts: 0, inputTokens: 0, outputTokens: 0 };
-  let usd = 0, failed = false, capped = false;
+  let usd = 0, linkupUsd = 0, failed = false, capped = false;
+  let stop: StopCap | undefined; // the first refusal names the stop
   const pending: Promise<void>[] = [];
   const priceOf = (kind: SpendKind, e: Estimate): number => {
     if (kind === "model") return e.usd ?? usdOf(e.modelId ?? deps.defaultModelId, e.inputTokens ?? 0, e.outputTokens ?? 0);
     if (kind === "paid" || kind === "embed") return e.usd ?? 0;
     return 0;
   };
+  // #192 Q5: with Linkup caps set, Linkup dollars must fit the grant taken with the hold; a run that asked for none gets none (fail closed).
+  const grant = deps.linkupCaps ? held.linkup ?? { usd: 0, reason: "linkup_day_cap" as const } : undefined;
+  const isLinkup = (kind: SpendKind, e: Estimate): boolean => kind === "paid" && e.vendor === "linkup";
+  const linkupStopped = (reason: LinkupCapReason): void => {
+    if (!held.linkup) { console.warn(JSON.stringify({ level: "warn", step: "spend.linkup_unheld" })); return; } // a caller bug, not a cap: no item
+    console.warn(JSON.stringify({ level: "warn", step: "spend.linkup_capped", reason })); // ids and rule names only
+    if (deps.inbox) pending.push(openCapItem(deps.inbox, input.projectId, reason, now)); // never throws; awaited by close()
+  };
   const budget: Budget = {
     caps: NO_CAPS,
     quote: (kind, est) => {
-      const fits = !failed && usd + priceOf(kind, est) <= input.holdUsd + 1e-9;
-      if (!fits) capped = true;
-      return fits;
+      const cost = priceOf(kind, est);
+      if (failed || usd + cost > input.holdUsd + 1e-9) { capped = true; stop ??= binding; return false; }
+      if (grant && isLinkup(kind, est) && linkupUsd + cost > grant.usd + 1e-9) {
+        capped = true;
+        if (!stop) { stop = grant.reason; linkupStopped(grant.reason); }
+        return false;
+      }
+      return true;
     },
     spend(kind, actual) {
       const cost = priceOf(kind, actual);
       usd += cost;
+      const linkup = isLinkup(kind, actual);
+      if (linkup) linkupUsd += cost;
       if (kind === "model") { s.modelCalls++; s.inputTokens += actual.inputTokens ?? 0; s.outputTokens += actual.outputTokens ?? 0; }
       else if (kind === "paid") { s.paidCalls++; s.paidUsd += actual.usd ?? 0; }
       else if (kind === "page") s.pages++;
       else s.embedTexts += actual.n ?? 0;
       if (cost === 0 && kind !== "model") return; // pages and free embeds cost nothing: no event
-      pending.push(deps.store.append({ projectId: input.projectId, runKind: input.runKind, runId: input.runId, kind, ...(kind === "model" ? { modelId: actual.modelId ?? deps.defaultModelId } : {}), inputTokens: actual.inputTokens ?? 0, outputTokens: actual.outputTokens ?? 0, usd: cost, at: deps.clock(), ...(wfRunId ? { wfRunId } : {}) })
+      pending.push(deps.store.append({ projectId: input.projectId, runKind: input.runKind, runId: input.runId, kind, ...(kind === "model" ? { modelId: actual.modelId ?? deps.defaultModelId } : {}), inputTokens: actual.inputTokens ?? 0, outputTokens: actual.outputTokens ?? 0, usd: cost, at: deps.clock(), ...(wfRunId ? { wfRunId } : {}), ...(linkup ? { vendor: "linkup" as const } : {}) })
         .catch(() => { failed = true; }));
     },
     spent: () => ({ ...s }),
     costUsd: () => usd,
   };
-  return { ok: true, budget, capped: () => capped, stopReason: () => (capped ? binding : undefined), close: async () => { await Promise.all(pending); await deps.store.release(input.runId); } };
+  return { ok: true, budget, capped: () => capped, stopReason: () => (capped ? stop ?? binding : undefined), close: async () => { await Promise.all(pending); await deps.store.release(input.runId); } };
 }

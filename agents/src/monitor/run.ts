@@ -1,6 +1,7 @@
 import { logFailure } from "../brief/log";
 import { prepareEmbeddings } from "../insights/cluster";
-import type { Embedder } from "../ledger/embed";
+import { embedStatusOf, type Embedder, type EmbedStatus } from "../ledger/embed";
+import type { EmbedSpace } from "../ledger/space";
 import type { LedgerStore } from "../ledger/store";
 import type { Leases } from "../lease";
 import { createBudget, type Budget, type Price, type RunBudget } from "../listener/budget";
@@ -39,9 +40,13 @@ export type MonitorDeps = {
   ledger: LedgerStore; themes: ThemeStore; obs: ObservationStore; store: MonitorStore;
   vis: Pick<VisStore, "readRollups" | "listEntities">;
   leases: Leases; clock(): Date;
-  /** Evidence ids that have a stored vector and belong to no theme yet, oldest first (community posts only). */
-  pending(projectId: string, limit: number): Promise<string[]>;
+  /** Evidence ids that have a stored vector in this space and belong to no theme yet, oldest first (community posts only). */
+  pending(projectId: string, limit: number, space?: EmbedSpace): Promise<string[]>;
   embedder?: Embedder;
+  /** Why there is no embedder (A5), reported as `embeddings` on the result. */
+  embedStatus?: EmbedStatus;
+  /** The space this mode would embed in when there is no embedder: vectors already stored in it can still be themed. */
+  embedSpace?: EmbedSpace;
   /** Names a new theme from its evidence. Absent: new themes stay unnamed. */
   nameTheme?(a: { projectId: string; evidenceIds: string[]; budget: Budget }): Promise<string | undefined>;
   spend?: SpendDeps; price?: Price; thresholds?: Thresholds;
@@ -57,13 +62,18 @@ export type MonitorDeps = {
 /** `wfRunId` (H18): the Mastra run id, written on the run's spend events; left out when the run is not a workflow. */
 export type MonitorInput = { projectId: string; trigger: "schedule" | "manual"; wfRunId?: string };
 export type MonitorStatus = "done" | "failed" | "duplicate" | "locked" | "capped" | "refused";
-export type MonitorResult = { runId?: string; status: MonitorStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null };
+export type MonitorResult = { runId?: string; status: MonitorStatus; stopReason?: string; counts: Record<string, number>; costUsd: number | null; /** A5: semantic theme matching on or off, and why. */ embeddings: EmbedStatus };
 
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10);
 const bump = (c: Record<string, number>, k: string, n = 1) => { if (n > 0) c[k] = (c[k] ?? 0) + n; };
 const shiftDay = (day: string, back: number): string => new Date(Date.parse(`${day}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10);
 
+/** Every result says whether the run had embeddings (A5): without them only the exact-match rules (visibility, market events) can fire. */
 export async function runMonitor(deps: MonitorDeps, input: MonitorInput): Promise<MonitorResult> {
+  return { ...(await runOnce(deps, input)), embeddings: embedStatusOf(deps) };
+}
+
+async function runOnce(deps: MonitorDeps, input: MonitorInput): Promise<Omit<MonitorResult, "embeddings">> {
   const { projectId } = input;
   const now = deps.clock();
   const day = utcDay(now);
@@ -116,11 +126,13 @@ async function work(deps: MonitorDeps, c: Ctx): Promise<Snapshot> {
     bump(counts, "embedded", prep.embedded);
     if (prep.skipped) bump(counts, `embed_skipped_${prep.reason ?? "unknown"}`);
   } catch (e) { logFailure("monitor.embed", e); bump(counts, "embed_failed"); }
-  const ids = await deps.pending(projectId, EVIDENCE_PER_RUN);
+  // One space per run: the embedder's, else the mode's. Vectors and themes of any other space are never compared with it.
+  const space = deps.embedder?.space ?? deps.embedSpace;
+  const ids = await deps.pending(projectId, EVIDENCE_PER_RUN, space);
   if (ids.length === 0) bump(counts, "no_new_evidence");
   else {
     const label = deps.nameTheme ? (p: string, evidenceIds: string[]) => deps.nameTheme!({ projectId: p, evidenceIds, budget }) : undefined;
-    const r = await assignToThemes({ ledger: deps.ledger, themes: deps.themes, label }, projectId, ids);
+    const r = await assignToThemes({ ledger: deps.ledger, themes: deps.themes, space, label }, projectId, ids);
     bump(counts, "assigned", r.assigned); bump(counts, "themes_created", r.created); bump(counts, "themes_extended", r.extended);
     bump(counts, "no_vector", r.noVector); bump(counts, "unmatched", r.unmatched); bump(counts, "deferred", r.deferred);
   }

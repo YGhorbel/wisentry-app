@@ -74,21 +74,23 @@ describe("consent gate", () => {
 describe("runCrawlForProject", () => {
   const HTML = { "content-type": "text/html" };
   const page = `<html><head><title>${"t".repeat(40)}</title></head><body><h1>Secret page text</h1><a href="/a">x</a></body></html>`;
-  function deps(opts: { site?: string | null; gate?: Promise<void>; fail?: boolean } = {}) {
+  function deps(opts: { site?: string | null; gate?: Promise<void>; fail?: boolean; links?: number; setting?: () => Promise<number | null | undefined> } = {}) {
     const hits: string[] = [];
     const transport: Transport = async ({ url }) => {
       hits.push(url.origin + url.pathname);
       if (opts.fail) throw new Error("boom https://example.com/secret");
       if (opts.gate) await opts.gate;
       if (url.pathname === "/robots.txt") return { status: 200, headers: { "content-type": "text/plain" }, body: "User-agent: *\nAllow: /", truncated: false };
-      if (url.pathname === "/" || url.pathname === "/a") return { status: 200, headers: HTML, body: page, truncated: false };
+      if (url.pathname === "/" || url.pathname === "/a") return { status: 200, headers: HTML, body: opts.links ? manyLinks(opts.links) : page, truncated: false };
+      if (opts.links && /^\/p\d+$/.test(url.pathname)) return { status: 200, headers: HTML, body: page, truncated: false };
       return { status: 404, headers: HTML, body: "", truncated: false };
     };
     const store = memCrawlStore();
     const leases = memoryLeases();
     const site = opts.site === undefined ? "https://example.com/" : opts.site;
-    return { hits, store, leases, d: { store, leases, siteUrl: async () => site ?? undefined, crawl: { lookup: async () => ["93.184.216.34"], transport, userAgent: "WisentryBot/0.1", sleep: async () => {} }, pageCap: 10, throttleMs: 0 } };
+    return { hits, store, leases, d: { store, leases, siteUrl: async () => site ?? undefined, crawl: { lookup: async () => ["93.184.216.34"], transport, userAgent: "WisentryBot/0.1", sleep: async () => {} }, pageCap: 10, throttleMs: 0, ...(opts.setting ? { pageCapSetting: opts.setting } : {}) } };
   }
+  const manyLinks = (n: number) => `<html><head><title>${"t".repeat(40)}</title></head><body><h1>x</h1>${Array.from({ length: n }, (_, i) => `<a href="/p${i}">x</a>`).join("")}</body></html>`;
 
   it("crawls the project's own site and returns counts only, no URL or page text", async () => {
     const { d, store, hits } = deps();
@@ -127,6 +129,29 @@ describe("runCrawlForProject", () => {
   it("reports no_site, with no request and no lease left, when the project has none", async () => {
     const { d, hits, leases } = deps({ site: null });
     expect(await runCrawlForProject(d, "p1")).toEqual({ status: "no_site" });
+    expect(hits).toEqual([]);
+    expect(await leases.acquire("p1", CRAWL_LEASE, "next", 1000)).toBe(true);
+  });
+  it("keeps the wired page cap when the project has no crawl cap setting", async () => {
+    const { d, store } = deps({ links: 30, setting: async () => null });
+    expect(await runCrawlForProject(d, "p1")).toMatchObject({ status: "ok", pages: 10, capped: true });
+    expect((await store.latest("p1"))?.crawl.pageCap).toBe(10);
+  });
+  it("uses the project's smaller crawl cap setting", async () => {
+    const { d, store } = deps({ links: 30, setting: async () => 4 });
+    expect(await runCrawlForProject(d, "p1")).toMatchObject({ status: "ok", pages: 4, capped: true });
+    expect((await store.latest("p1"))?.crawl.pageCap).toBe(4);
+  });
+  it("never crawls more than the wired cap, whatever the setting says", async () => {
+    const { d, store } = deps({ links: 30, setting: async () => 150 });
+    expect(await runCrawlForProject(d, "p1")).toMatchObject({ status: "ok", pages: 10 });
+    expect((await store.latest("p1"))?.crawl.pageCap).toBe(10);
+  });
+  it("crawls nothing and holds no lease when the setting cannot be read", async () => {
+    const { d, hits, leases } = deps({ setting: async () => { throw new Error("db down https://example.com/secret"); } });
+    const r = await runCrawlForProject(d, "p1");
+    expect(r.status).toBe("error");
+    expect(JSON.stringify(r)).not.toContain("example.com");
     expect(hits).toEqual([]);
     expect(await leases.acquire("p1", CRAWL_LEASE, "next", 1000)).toBe(true);
   });

@@ -57,7 +57,7 @@ describe("idsToCheck and the boot log", () => {
   });
   it("assertBedrockOnly logs the free chains only for the process environment, the boot call", () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    assertBedrockOnly(KEYS);
+    assertBedrockOnly({ ...KEYS, DEPLOY_ENV: "development" }); // the training opt-in in KEYS is refused outside development
     expect(info).not.toHaveBeenCalled();
   });
 });

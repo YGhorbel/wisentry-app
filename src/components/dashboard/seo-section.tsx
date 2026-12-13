@@ -1,6 +1,6 @@
 "use client";
 
-import { IconArrowDownRight, IconArrowUpRight } from "@tabler/icons-react";
+import { ArrowDownRightIcon, ArrowUpRightIcon } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Badge } from "@/components/shadcn/badge";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
@@ -16,6 +16,7 @@ import {
   SEO_TECHNICAL,
   SEO_TRAFFIC_SERIES,
 } from "@/lib/dashboard/seo-data";
+import { axisNumber, yAxisWidth } from "@/lib/dashboard/axis";
 import type { AiAccessView, SeoView, Sourced } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { Panel } from "./chrome";
@@ -51,7 +52,7 @@ const deviceConfig = {
 
 function Delta({ value, invert = false }: { value: number; invert?: boolean }) {
   const up = invert ? value < 0 : value > 0;
-  const Icon = up ? IconArrowUpRight : IconArrowDownRight;
+  const Icon = up ? ArrowUpRightIcon : ArrowDownRightIcon;
   const label =
     Math.abs(value) >= 1
       ? value.toLocaleString(undefined, { maximumFractionDigits: 1 })
@@ -99,7 +100,12 @@ export function PerformanceTab({ view = SAMPLE_VIEW }: { view?: SeoView } = {}) 
             <AreaChart data={SEO_TRAFFIC_SERIES} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} />
               <XAxis dataKey="date" tickLine={false} axisLine={false} />
-              <YAxis tickLine={false} axisLine={false} width={40} />
+              <YAxis
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={axisNumber}
+                width={yAxisWidth(SEO_TRAFFIC_SERIES.flatMap((p) => [p.clicks, p.impressions]))}
+              />
               <ChartTooltip content={<ChartTooltipContent />} />
               <Area
                 type="monotone"

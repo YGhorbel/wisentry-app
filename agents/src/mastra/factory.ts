@@ -1,4 +1,5 @@
 import type { MonitorWorkflow } from "../monitor/workflow";
+import type { ReportWorkflow } from "../report/workflow";
 import type { SeoWorkflows } from "../seo/workflow";
 import type { PageWatchWorkflow } from "../pagewatch/workflow";
 import { Mastra } from "@mastra/core/mastra";
@@ -46,10 +47,12 @@ export type MastraDeps = {
   insights?: { workflows: InsightWorkflows; agents?: Record<string, Agent> };
   /** AI visibility settings, entities and prompts (V2-b). Routes only; the run workflow arrives in V2-c. */
   visibility?: { routes: ApiRoute[]; workflow?: VisibilityWorkflow };
-  /** Evidence report routes (brick 7). Present only when REPORTS_ENABLED=1. */
-  reports?: { routes: ApiRoute[] };
+  /** Evidence report routes and the reportRun workflow they start (brick 7, H18). Present only when REPORTS_ENABLED=1. */
+  reports?: { routes: ApiRoute[]; workflow?: ReportWorkflow };
   /** Monitoring and alerts (step J). Present only where the insight modes are on. */
   monitor?: { routes: ApiRoute[]; workflow: MonitorWorkflow };
+  /** GET /monitor/mentions: the Listener's newest posts for the board (A6). A read of stored rows, so it needs no model and no insights. */
+  mentions?: { routes: ApiRoute[] };
   /** `workflows` (seoCrawlRun, gscPullRun) are present only when SEO_SCHEDULES_ENABLED is on. */
   seo?: { routes: ApiRoute[]; workflows?: SeoWorkflows };
   /** Competitor page watch routes (GTM D3). */
@@ -57,16 +60,20 @@ export type MastraDeps = {
   traffic?: { routes: ApiRoute[] };
   /** Studio read-only lists: scheduled jobs and plugin status (ST3). */
   studio?: { routes: ApiRoute[] };
+  /** D3 magic-link sign-in for the Next gateway (POST /auth/link, /auth/redeem). Not wired in production. */
+  signin?: { routes: ApiRoute[] };
+  /** A3: GET /projects/first-run, the first run's status. Not wired in production. */
+  firstRun?: { routes: ApiRoute[] };
 };
 
 /** H23: every MCP route Mastra mounts answers 404 (tests/mcp-off.test.ts). */
 const MCP_PATHS = ["/api/mcp", "/api/mcp/*", "/api/stored/mcp-clients", "/api/stored/mcp-clients/*"];
 
 /** Wires everything. Dependencies are injected so tests run with fakes (pattern of JoinDeps in the web app). */
-export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, seo, traffic, pageWatch, studio }: MastraDeps) {
+export function buildMastra({ storage, model, internalToken, studioUser, brief, onboarding, listener, insights, visibility, reports, access, privacy, inbox, monitor, mentions, seo, traffic, pageWatch, studio, signin, firstRun }: MastraDeps) {
   return new Mastra({
     agents: { hello: createHelloAgent(model), ...(brief?.agents ?? {}), ...(onboarding?.agents ?? {}), ...(insights?.agents ?? {}) },
-    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(monitor ? { monitorRun: monitor.workflow } : {}), ...(pageWatch?.workflow ? { pageWatchRun: pageWatch.workflow } : {}), ...(seo?.workflows ?? {}), ...(insights?.workflows ?? {}) },
+    workflows: { ...(brief ? { briefFromSite: createBriefFromSiteWorkflow(brief.deps) } : {}), ...(onboarding ? { onboardingTurn: onboarding.workflow } : {}), ...(visibility?.workflow ? { visibilityRun: visibility.workflow } : {}), ...(listener ? { listenerRun: listener.workflow } : {}), ...(reports?.workflow ? { reportRun: reports.workflow } : {}),...(monitor ? { monitorRun: monitor.workflow } : {}), ...(pageWatch?.workflow ? { pageWatchRun: pageWatch.workflow } : {}), ...(seo?.workflows ?? {}), ...(insights?.workflows ?? {}) },
     scorers: { "answer-shape": answerShapeScorer },
     storage,
     logger: new PinoLogger({ name: "wisentry-agents", level: "info" }),
@@ -103,7 +110,7 @@ export function buildMastra({ storage, model, internalToken, studioUser, brief, 
           },
         },
       ],
-      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken }), ...(access.siteService ? createProjectSiteRoutes({ service: access.siteService, internalToken }) : [])] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? []), ...(seo?.routes ?? []), ...(traffic?.routes ?? []), ...(pageWatch?.routes ?? []), ...(studio?.routes ?? [])],
+      apiRoutes: [registerApiRoute("/health", { method: "GET", requiresAuth: false, handler: async (c) => c.json({ ok: true }) }), ...(onboarding?.routes ?? []), ...(visibility?.routes ?? []), ...(reports?.routes ?? []), ...(access ? [...createConsentRoutes({ store: access.store, internalToken, onConsented: access.onConsented }), ...createProjectRoutes({ store: access.store, internalToken }), ...(access.siteService ? createProjectSiteRoutes({ service: access.siteService, internalToken }) : [])] : []), ...(privacy?.routes ?? []), ...(inbox?.routes ?? []), ...(monitor?.routes ?? []), ...(mentions?.routes ?? []), ...(seo?.routes ?? []), ...(traffic?.routes ?? []), ...(pageWatch?.routes ?? []), ...(studio?.routes ?? []), ...(signin?.routes ?? []), ...(firstRun?.routes ?? [])],
     },
   });
 }

@@ -1,6 +1,6 @@
 import { RequestContext } from "@mastra/core/request-context";
 import { EMBED_DIM } from "../../src/models";
-import type { Embedder } from "../../src/ledger/embed";
+import { FAKE_SPACE, withSpace, type Embedder } from "../../src/ledger/embed";
 import { LEDGER_PROJECT_KEY } from "../../src/ledger/guard";
 import { newSourceId, type EvidenceRecord, type Kind } from "../../src/ledger/schema";
 import type { LedgerStore } from "../../src/ledger/store";
@@ -26,7 +26,7 @@ export function bagOfWordsEmbedder(): Embedder & { calls: Array<{ texts: string[
     });
   }) as Embedder & { calls: Array<{ texts: string[]; purpose: string }> };
   fn.calls = calls;
-  return fn;
+  return withSpace(fn, FAKE_SPACE);
 }
 
 export type SeedItem = { text: string; language?: string; publishedAt?: string; kind?: Kind; threadKey?: string; confidence?: number };

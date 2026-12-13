@@ -7,14 +7,15 @@ import StudioNotFound from "@/app/studio/not-found";
 afterEach(cleanup);
 
 describe("studio boundaries (UI-S1)", () => {
-  it("error: one h1, alert, retry button calls retry, never prints the error text", () => {
+  it("error: one h1, alert, Try again calls retry, Back to Ask, never prints the error text", () => {
     const retry = vi.fn();
     render(<StudioError error={new Error("secret idea text")} retry={retry} />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(document.body.textContent).not.toContain("secret idea text");
-    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("link", { name: "Back to Ask" }).getAttribute("href")).toBe("/studio");
   });
 
   it("loading: a busy status skeleton and one h1", () => {

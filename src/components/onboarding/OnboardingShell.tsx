@@ -5,16 +5,19 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/shadcn/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/shadcn/sheet";
 import { Toaster } from "@/components/shadcn/sonner";
+import type { FirstRunView } from "@/lib/first-run-view";
 import { track } from "@/lib/track";
 import { BriefPanel } from "./BriefPanel";
 import { ChatThread, type Bubble } from "./ChatThread";
 import { ChipRow } from "./ChipRow";
 import { Composer } from "./Composer";
 import { COPY } from "./copy";
+import { NextStepCard } from "./NextStepCard";
+import { OnboardingFrame } from "./OnboardingFrame";
 import { SiteProgress } from "./SiteProgress";
-import { parseChips, parseHistory, parsePanel, parseSteps, type Chip, type PanelState, type SiteStep } from "./types";
+import { stepState } from "./StepBar";
+import { consentRequired, parseChips, parseHistory, parsePanel, parseSteps, type Chip, type PanelState, type SiteStep } from "./types";
 
 const EMPTY: PanelState = { fields: [], filled: 0, total: 6, essentialsDone: false, version: 0, finalized: false };
 const URL_LIKE = /\bhttps?:\/\/\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?/i;
@@ -29,6 +32,8 @@ export function OnboardingShell() {
   const [sheetOpen, setSheetOpen] = useState(false);
   // No model answered the last turn (data-guide-busy): the thread says so and a retry is offered. Cleared by the next send.
   const [aiBusy, setAiBusy] = useState(false);
+  // The first run's last view once the Brief is saved (from FirstRunStatus): drives the step bar and the sample-board link.
+  const [runView, setRunView] = useState<FirstRunView | null>(null);
   const lastSent = useRef<Sent | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const urlTracked = useRef(false);
@@ -86,9 +91,10 @@ export function OnboardingShell() {
     send({ text: c.label, body: { ...c.send } });
     input.current?.focus();
   };
-  const onContinue = () => {
+  // Both save the Brief ({continue:true}); "Looks right" is the confirm step's primary, Continue the describe step's way out.
+  const onContinue = (text: string) => {
     track("continue_clicked");
-    send({ text: COPY.continue, body: { continue: true } });
+    send({ text, body: { continue: true } });
     input.current?.focus();
   };
 
@@ -112,51 +118,52 @@ export function OnboardingShell() {
     setMessages((cur) => { const i = cur.map((m) => m.role).lastIndexOf("user"); return i >= 0 ? cur.slice(0, i) : cur; });
     send(lastSent.current);
   };
+  // A new founder's first turn is refused until they accept the terms: show the consent step instead of the generic error, then resend that turn.
+  const consentVersion = consentRequired(error);
   const panelNode = <BriefPanel panel={panel} onEdit={onEdit} />;
+  const step = stepState({
+    consentPending: consentVersion !== null,
+    finalized: panel.finalized,
+    essentialsDone: panel.essentialsDone,
+    hasReply: messages.some((m) => m.role === "assistant"),
+    runView,
+  });
+  // One primary per state (O2): Send while describing, otherwise the next-step card holds it.
+  const describing = step.current === "describe";
 
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-6xl min-w-0 flex-col px-4 pt-4 pb-3 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
-      <section aria-label="Conversation with the Guide" className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-        <header className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="m-0 font-display text-2xl font-semibold text-foreground">{COPY.title}</h1>
-            <p className="m-0 mt-1 text-sm text-muted-foreground">{COPY.intro}</p>
-          </div>
-          <div className="lg:hidden">
-            <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-              <SheetTrigger render={<Button type="button" variant="outline" className="h-11 shrink-0 px-3" />}>{COPY.briefButton(panel.filled)}</SheetTrigger>
-              <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto p-4">
-                <SheetHeader className="p-0">
-                  <SheetTitle className="sr-only">{COPY.panelTitle}</SheetTitle>
-                  <SheetDescription className="sr-only">{COPY.panelHint}</SheetDescription>
-                </SheetHeader>
-                {panelNode}
-              </SheetContent>
-            </Sheet>
-          </div>
-        </header>
-        <ChatThread messages={bubbles} busy={busy} />
-        <SiteProgress steps={steps} />
-        {error ? (
-          <div role="alert" className="flex items-center gap-3 text-sm text-danger">
-            <span>{COPY.error}</span>
-            <Button type="button" variant="outline" size="sm" onClick={retry}>{COPY.retry}</Button>
-          </div>
-        ) : aiBusy ? (
-          <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
-            <span>{COPY.aiBusy}</span>
-            <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>{COPY.retry}</Button>
-          </div>
-        ) : null}
-        <ChipRow chips={chips} disabled={busy} onPick={onChip} />
-        <Composer ref={input} onSend={onSend} busy={busy} disabled={panel.finalized} />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <Button type="button" variant="default" disabled={busy} onClick={onContinue} className="h-11 px-5 text-base">{COPY.continue}</Button>
-          <span className="text-xs text-muted-foreground">{COPY.continueHint}</span>
+    <OnboardingFrame step={step} filled={panel.filled} total={panel.total} brief={panelNode} sheetOpen={sheetOpen} onSheetOpenChange={setSheetOpen}>
+      <NextStepCard
+        consentVersion={consentVersion}
+        onConsentAccepted={retry}
+        panel={panel}
+        busy={busy}
+        onConfirm={() => onContinue(COPY.confirmButton)}
+        runView={runView}
+        onRunView={setRunView}
+      />
+      <ChatThread messages={bubbles} busy={busy} />
+      <SiteProgress steps={steps} />
+      {consentVersion !== null ? null : error ? (
+        <div role="alert" className="flex items-center gap-3 text-sm text-danger">
+          <span>{COPY.error}</span>
+          <Button type="button" variant="outline" size="sm" onClick={retry}>{COPY.retry}</Button>
         </div>
-      </section>
-      <aside aria-label="Your Brief" className="hidden min-h-0 min-w-0 overflow-y-auto rounded-2xl border border-line bg-card p-4 lg:block">{panelNode}</aside>
+      ) : aiBusy ? (
+        <div role="status" className="flex items-center gap-3 text-sm text-muted-foreground">
+          <span>{COPY.aiBusy}</span>
+          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={retry}>{COPY.retry}</Button>
+        </div>
+      ) : null}
+      <ChipRow chips={chips} disabled={busy} onPick={onChip} />
+      <Composer ref={input} onSend={onSend} busy={busy} disabled={panel.finalized} variant={describing && consentVersion === null ? "primary" : "secondary"} />
+      {describing ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <Button type="button" variant="outline" disabled={busy} onClick={() => onContinue(COPY.continue)} className="h-auto min-h-11 whitespace-normal px-4">{COPY.continue}</Button>
+          <span className="text-(length:--app-font-caption) text-(--app-text-muted)">{COPY.continueHint}</span>
+        </div>
+      ) : null}
       <Toaster position="top-center" />
-    </div>
+    </OnboardingFrame>
   );
 }

@@ -44,9 +44,9 @@ export function PinControl({ item }: { item: PanelItem }) {
         {done ? "Pinned" : "Pin to board"}
       </Button>
       {state === "pinned" || state === "already" ? (
-        <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-[#4a5878]">
+        <p role="status" className="flex flex-wrap items-center gap-x-2 text-sm text-(--app-text-muted)">
           <span>{state === "pinned" ? "Pinned to your board." : "Already on your board."}</span>
-          <Link href="/dashboard" className="underline underline-offset-2">
+          <Link href="/dashboard" className="text-link underline underline-offset-2">
             Open board
           </Link>
           {state === "pinned" ? (
@@ -57,21 +57,21 @@ export function PinControl({ item }: { item: PanelItem }) {
         </p>
       ) : null}
       {state === "undone" ? (
-        <p role="status" className="text-sm text-[#4a5878]">
+        <p role="status" className="text-sm text-(--app-text-muted)">
           Pin removed from your board.
         </p>
       ) : null}
       {state === "error" ? (
-        <p role="alert" className="text-sm text-[#b42318]">
+        <p role="alert" className="text-sm text-(--app-danger)">
           Could not pin: this browser blocked saving. Nothing was changed.
         </p>
       ) : null}
       {state === "undo-error" ? (
-        <p role="alert" className="text-sm text-[#b42318]">
+        <p role="alert" className="text-sm text-(--app-danger)">
           Could not undo: this browser blocked saving. The pin is still on your board.
         </p>
       ) : null}
-      <p className="text-sm break-words text-[#4a5878]">
+      <p className="text-sm break-words text-(--app-text-muted)">
         Local preview: saved in this browser only. [PLACEHOLDER: board pin upstream route]
       </p>
     </div>

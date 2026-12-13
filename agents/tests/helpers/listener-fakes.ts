@@ -39,7 +39,7 @@ export function makeDeps(over: Partial<ListenerDeps> & { brief?: Brief; adapter?
   const embedder = fakeEmbedder();
   const adapter = over.adapter ?? replayAdapter({ dir: FIXTURES, fetchedAt: FETCHED_AT });
   const deps: ListenerDeps = {
-    adapters: [adapter], store, ledger, classify, classifierModel: "test/classifier", embedder, embedModel: "test/embed",
+    adapters: [adapter], store, ledger, classify, classifierModel: "test/classifier", embedder,
     briefs: { latest: async (p) => over.brief ?? budgetBrief(p) }, clock: over.now ?? (() => NOW), budget: { ...DEFAULT_BUDGET }, ...over,
   };
   return { deps, store, ledger, classify, embedder, adapter };

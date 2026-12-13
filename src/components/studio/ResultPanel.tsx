@@ -6,10 +6,13 @@ import { Button } from "@/components/shadcn/button";
 import { WIDGET_REGISTRY, widgetsInGroup, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { isShowable } from "@/lib/studio/showable";
 import { PanelItemSchema, SentimentDataSchema, ShareDataSchema, VisibilityDataSchema, type PanelItem } from "@/lib/studio";
+import { CompetitorChangesDataSchema } from "@/lib/studio/competitor-changes";
 import { Suggestions } from "./AnswerStates";
 import type { AskedPart } from "./ask-client";
 import { PinControl } from "./PinControl";
-import { SampleBadge } from "./SampleBadge";
+import { SampleBadge } from "@/components/app/states";
+import { CompetitorChangesList } from "./CompetitorChangesList";
+import { WhatChanged } from "./WhatChanged";
 
 /** A renderer strictly parses its widget's data and draws it, or returns null when the data is not a shape it can draw. */
 export type Renderer = { draw(data: unknown): ReactNode | null };
@@ -35,8 +38,8 @@ function Bars({ rows }: { rows: Bar[] }) {
             <span className={`min-w-0 break-words ${r.emphasis ? "font-semibold" : ""}`}>{r.name}</span>
             <span className="shrink-0 font-mono">{r.label}</span>
           </div>
-          <div className="mt-1 h-2 rounded-full bg-[#eef5ff]">
-            <div className="h-2 rounded-full bg-[#0a6cff]" style={{ width: `${Math.min(100, Math.max(0, Math.round(r.value * 100)))}%` }} />
+          <div className="mt-1 h-2 rounded-full bg-(--app-sidebar)">
+            <div className="h-2 rounded-full bg-(--app-primary)" style={{ width: `${Math.min(100, Math.max(0, Math.round(r.value * 100)))}%` }} />
           </div>
         </li>
       ))}
@@ -47,10 +50,16 @@ function Bars({ rows }: { rows: Bar[] }) {
 /** Every showable widget has a renderer (tested). Adding a showable widget means adding its renderer here. */
 export const PANEL_RENDERERS: Partial<Record<WidgetId, Renderer>> = {
   share: renderer(ShareDataSchema, (d) => (
-    <Bars rows={d.slices.map((s) => ({ name: s.name, value: s.share, label: pct(s.share), emphasis: s.isBrand }))} />
+    <div className="flex min-w-0 flex-col gap-4">
+      <Bars rows={d.slices.map((s) => ({ name: s.name, value: s.share, label: pct(s.share), emphasis: s.isBrand }))} />
+      <WhatChanged changes={d.changes} />
+    </div>
   )),
   visibility: renderer(VisibilityDataSchema, (d) => (
-    <Bars rows={d.rows.map((r) => ({ name: r.name, value: r.visibility, label: pct(r.visibility), emphasis: r.isBrand }))} />
+    <div className="flex min-w-0 flex-col gap-4">
+      <Bars rows={d.rows.map((r) => ({ name: r.name, value: r.visibility, label: pct(r.visibility), emphasis: r.isBrand }))} />
+      <WhatChanged changes={d.changes} />
+    </div>
   )),
   sentiment: renderer(SentimentDataSchema, (d) => {
     const pts = Math.round(d.change * 100);
@@ -58,12 +67,13 @@ export const PANEL_RENDERERS: Partial<Record<WidgetId, Renderer>> = {
       <div className="flex flex-col gap-4">
         <p className="text-sm">
           Your sentiment score: <span className="font-mono font-semibold">{pct(d.brandScore)}</span>{" "}
-          <span className="text-[#4a5878]">({pts === 0 ? "no change" : `${pts > 0 ? "+" : ""}${pts} points`})</span>
+          <span className="text-(--app-text-muted)">({pts === 0 ? "no change" : `${pts > 0 ? "+" : ""}${pts} points`})</span>
         </p>
         <Bars rows={d.rows.map((r) => ({ name: r.name, value: r.score, label: pct(r.score), emphasis: r.isBrand }))} />
       </div>
     );
   }),
+  "competitor-changes": renderer(CompetitorChangesDataSchema, (d) => <CompetitorChangesList data={d} />),
 };
 
 /**
@@ -82,7 +92,7 @@ export function drawable(asked: AskedPart | null | undefined): PanelItem | null 
 
 function Widget({ item }: { item: PanelItem }) {
   const drawn = PANEL_RENDERERS[item.widgetId]?.draw(item.data) ?? null;
-  return drawn ?? <p role="status" className="text-sm text-[#4a5878]">This result cannot be drawn yet.</p>;
+  return drawn ?? <p role="status" className="text-sm text-(--app-text-muted)">This result cannot be drawn yet.</p>;
 }
 
 /** 2 or 3 siblings from the widget's own group, showable ones first (#159 section 2). */
@@ -99,13 +109,13 @@ export function ResultBody({ item, titleId, back, onAsk }: BodyProps) {
     <div className="flex min-w-0 flex-col gap-4 p-4">
       {back}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={titleId} className="min-w-0 break-words text-lg font-semibold text-[#00297a]">
+        <h2 id={titleId} className="min-w-0 break-words text-lg font-semibold text-(--app-heading)">
           {item.title}
         </h2>
         {item.sample ? <SampleBadge /> : null}
       </div>
       <Widget item={item} />
-      <p className="text-sm text-[#4a5878]">
+      <p className="text-sm text-(--app-text-muted)">
         Source: {item.source.label}. Last refreshed{" "}
         <time dateTime={item.refreshedAt} className="font-mono">
           {item.refreshedAt.slice(0, 16).replace("T", " ")} UTC
@@ -118,11 +128,11 @@ export function ResultBody({ item, titleId, back, onAsk }: BodyProps) {
             {label}
           </Button>
         ))}
-        <span className="text-sm text-[#4a5878]">Coming later</span>
+        <span className="text-sm text-(--app-text-muted)">Coming later</span>
       </div>
       {onAsk ? (
         <div className="flex min-w-0 flex-col gap-2">
-          <p className="text-sm text-[#4a5878]">You can also ask:</p>
+          <p className="text-sm text-(--app-text-muted)">You can also ask:</p>
           <Suggestions ids={followUps(item.widgetId)} onAsk={onAsk} label="Follow-up questions" />
         </div>
       ) : null}
@@ -144,7 +154,7 @@ export const ResultPanel = forwardRef<HTMLElement, Props>(function ResultPanel({
       aria-label="Result"
       aria-busy={busy || undefined}
       onKeyDown={onKeyDown}
-      className="flex min-h-0 w-2/5 min-w-80 shrink-0 flex-col overflow-y-auto border-l border-[#d9e6fa] bg-white"
+      className="flex min-h-0 w-2/5 min-w-80 shrink-0 flex-col overflow-y-auto border-l border-(--app-divider) bg-white"
     >
       {children}
     </aside>

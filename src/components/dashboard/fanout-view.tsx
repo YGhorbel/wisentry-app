@@ -1,6 +1,6 @@
 "use client";
 
-import { IconChevronDown, IconChevronRight, IconInfoCircle, IconSearch } from "@tabler/icons-react";
+import { ChevronDownIcon, ChevronRightIcon, SearchIcon } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Card,
@@ -11,7 +11,6 @@ import {
 } from "@/components/shadcn/card";
 import { Input } from "@/components/shadcn/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/shadcn/tabs";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import type {
   FanoutPromptView,
   FanoutTopQueryView,
@@ -21,6 +20,7 @@ import type {
 } from "@/lib/dashboard/source/types";
 import { cn } from "@/lib/utils";
 import { FilterBar, PageHeader } from "./chrome";
+import { InfoToggletip } from "./info-toggletip";
 import { SourcedState } from "./sourced-state";
 
 type FanoutVariation = FanoutPromptView["variations"][number];
@@ -34,8 +34,16 @@ type WordTab = "added" | "preserved" | "dropped";
 const PROMPT_GRID =
   "grid grid-cols-[1.25rem_1fr_3.5rem] items-center gap-2 sm:grid-cols-[1.25rem_1fr_4.5rem_7rem] sm:gap-3";
 const TOP_GRID = "grid grid-cols-[1.25rem_1fr_5rem_5.5rem] items-center gap-3";
-const FANOUT_PURPLE = "#8b5cf6";
-const CLOUD_PALETTE = ["#7c3aed", "#4f46e5", "#2563eb", "#0891b2", "#0d9488", "#059669", "#d97706"];
+const FANOUT_PURPLE = "var(--app-chart-2)";
+const CLOUD_PALETTE = [
+  "var(--app-chart-2)",
+  "var(--app-primary)",
+  "var(--app-link)",
+  "var(--app-chart-7)",
+  "var(--app-success)",
+  "var(--app-chart-5)",
+  "var(--app-chart-4)",
+];
 
 const STOPWORDS = new Set([
   "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "for", "with", "by", "at",
@@ -57,14 +65,12 @@ function promptKeywords(prompt: string) {
   );
 }
 
-function InfoTip({ children }: { children: ReactNode }) {
+/** The B8 toggletip, pulled in tight so it does not grow the card row it sits in. */
+function InfoTip({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <Tooltip>
-      <TooltipTrigger render={<span className="cursor-help" />}>
-        <IconInfoCircle className="size-3.5 text-muted-foreground/60" />
-      </TooltipTrigger>
-      <TooltipContent className="max-w-xs text-sm font-normal">{children}</TooltipContent>
-    </Tooltip>
+    <InfoToggletip label={label} className="-my-3 md:-my-2">
+      {children}
+    </InfoToggletip>
   );
 }
 
@@ -74,7 +80,7 @@ function StatCard({ label, value, tip }: { label: string; value: ReactNode; tip:
       <CardContent className="max-sm:px-4">
         <div className="flex items-center gap-1 text-xs text-muted-foreground sm:text-sm">
           {label}
-          <InfoTip>{tip}</InfoTip>
+          <InfoTip label={label}>{tip}</InfoTip>
         </div>
         <div className="mt-1.5 text-2xl font-bold tabular-nums sm:text-3xl">{value}</div>
       </CardContent>
@@ -232,7 +238,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
           <div>
             <CardTitle className="flex items-center gap-1.5 text-base">
               Prompts
-              <InfoTip>
+              <InfoTip label="Prompts">
                 Each prompt&apos;s fan-out: how many searches it generates (Queries) and how many per run that searched
                 (Avg/Prompt Run). Expand a prompt to see the searches, with your prompt&apos;s keywords bolded.
               </InfoTip>
@@ -240,7 +246,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
             <CardDescription>The web searches each prompt triggers.</CardDescription>
           </div>
           <div className="relative w-full shrink-0 sm:w-64">
-            <IconSearch className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -251,7 +257,7 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
         </div>
       </CardHeader>
       <CardContent>
-        <div className={cn(PROMPT_GRID, "border-b py-2 text-[11px] font-medium text-muted-foreground/80")}>
+        <div className={cn(PROMPT_GRID, "border-b py-2 text-xs font-medium text-muted-foreground/80")}>
           <span />
           <span className="uppercase tracking-wide">Prompt</span>
           <span className="text-right">
@@ -270,11 +276,11 @@ function Prompts({ promptId, prompts: all }: { promptId?: string | null; prompts
                 <button
                   type="button"
                   onClick={() => toggle(p.id)}
-                  className={cn(PROMPT_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-muted/50")}
+                  className={cn(PROMPT_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-(--app-sidebar)")}
                   aria-expanded={isOpen}
                 >
                   <span className="text-muted-foreground">
-                    {isOpen ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}
+                    {isOpen ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
                   </span>
                   <span className="min-w-0">
                     <span className="line-clamp-2 text-sm font-medium sm:line-clamp-1" title={p.text}>
@@ -328,7 +334,7 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-1.5 text-base">
           Top Queries
-          <InfoTip>
+          <InfoTip label="Top Queries">
             The searches with the widest reach — sort by how many distinct prompts triggered them, or how many prompt
             runs issued them. Expand a query to see the prompts behind it.
           </InfoTip>
@@ -336,7 +342,7 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
         <CardDescription>The searches that recur across your prompts.</CardDescription>
       </CardHeader>
       <CardContent>
-        <div className={cn(TOP_GRID, "border-b py-2 text-[11px] font-medium text-muted-foreground/80")}>
+        <div className={cn(TOP_GRID, "border-b py-2 text-xs font-medium text-muted-foreground/80")}>
           <span />
           <span className="uppercase tracking-wide">Query</span>
           <span className="text-right">
@@ -354,11 +360,11 @@ function TopQueries({ topQueries }: { topQueries: FanoutTopQueryView[] }) {
                 <button
                   type="button"
                   onClick={() => toggle(q.query)}
-                  className={cn(TOP_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-muted/50")}
+                  className={cn(TOP_GRID, "w-full cursor-pointer rounded-sm py-2 text-left hover:bg-(--app-sidebar)")}
                   aria-expanded={isOpen}
                 >
                   <span className="text-muted-foreground">
-                    {isOpen ? <IconChevronDown className="size-4" /> : <IconChevronRight className="size-4" />}
+                    {isOpen ? <ChevronDownIcon className="size-4" aria-hidden="true" /> : <ChevronRightIcon className="size-4" aria-hidden="true" />}
                   </span>
                   <span className="min-w-0 truncate text-sm" title={q.query}>
                     {q.query}
@@ -420,7 +426,7 @@ function QueryWords({ terms, wordChanges }: { terms: SearchesView["terms"]; word
             <div>
               <CardTitle className="flex items-center gap-1.5 text-base">
                 Word Changes
-                <InfoTip>{WORD_TAB_HELP[tab]}</InfoTip>
+                <InfoTip label="Word Changes">{WORD_TAB_HELP[tab]}</InfoTip>
               </CardTitle>
               <CardDescription>How engines rewrite your prompt wording.</CardDescription>
             </div>
@@ -442,7 +448,7 @@ function QueryWords({ terms, wordChanges }: { terms: SearchesView["terms"]; word
                     onClick={() => setTab(key)}
                     className={cn(
                       "rounded-md px-2.5 py-1 capitalize",
-                      tab === key ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
+                      tab === key ? "bg-(--app-sidebar) font-medium text-foreground" : "text-muted-foreground",
                     )}
                   >
                     {key}

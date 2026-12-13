@@ -1,7 +1,6 @@
 "use client";
 
-import { IconArrowDown, IconArrowDownRight, IconArrowUp, IconArrowUpRight, IconInfoCircle } from "@tabler/icons-react";
-import { Clock, Search } from "lucide-react";
+import { ArrowDownIcon, ArrowDownRightIcon, ArrowUpIcon, ArrowUpRightIcon, Clock, Search } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
@@ -21,7 +20,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/shadcn/select";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/shadcn/tooltip";
 import {
   GRADE_STYLES,
   METRIC_META,
@@ -38,6 +36,7 @@ import {
   type RangeDays,
 } from "@/lib/dashboard/data";
 import { cn } from "@/lib/utils";
+import { InfoToggletip } from "./info-toggletip";
 import { useOptionalWidgetFit } from "./widget-fit";
 import { useDashFilters } from "./shell";
 
@@ -65,17 +64,10 @@ export function PageHeader({
   return (
     <div className="space-y-0">
       <div className="mb-4">
-        <h1 className="flex items-center gap-2 text-3xl font-bold">
-          {title}
-          {info ? (
-            <Tooltip>
-              <TooltipTrigger
-                render={<IconInfoCircle className="h-5 w-5 cursor-help text-muted-foreground" aria-label={`About ${title}`} />}
-              />
-              <TooltipContent className="max-w-xs text-sm font-normal">{info}</TooltipContent>
-            </Tooltip>
-          ) : null}
-        </h1>
+        <div className="flex items-center gap-1">
+          <h1 className="text-3xl font-bold">{title}</h1>
+          {info ? <InfoToggletip label={title}>{info}</InfoToggletip> : null}
+        </div>
         <p className="mt-1 text-muted-foreground">{subtitle}</p>
       </div>
       {children ? <div className="pt-2 pb-4">{children}</div> : null}
@@ -235,7 +227,7 @@ export function Panel({
 export function Mark({ name }: { name: string }) {
   return (
     <span
-      className="grid size-5 shrink-0 place-items-center rounded text-[10px] font-semibold text-white"
+      className="grid size-5 shrink-0 place-items-center rounded text-xs font-semibold text-white"
       style={{ background: companyColor(name) }}
     >
       {name.slice(0, 1)}
@@ -289,7 +281,8 @@ export function TrendChart({
   lower,
 }: {
   dates: string[];
-  series: { name: string; color: string; values: number[] }[];
+  /** `isBrand` marks the current brand (the live brand, or Lumen in the sample); its line is drawn thicker. */
+  series: { name: string; color: string; values: number[]; isBrand?: boolean }[];
   format: (value: number) => string;
   lower?: boolean;
 }) {
@@ -344,7 +337,7 @@ export function TrendChart({
             type="monotone"
             dataKey={item.name}
             stroke={`var(--color-${item.name})`}
-            strokeWidth={item.name === "Lumen" ? 2.5 : 1.5}
+            strokeWidth={item.isBrand ? 2.5 : 1.5}
             dot={false}
             isAnimationActive={false}
           />
@@ -453,7 +446,7 @@ export function ModelGrid({
     }
   };
   const descending = bestFirst !== lowerIsBetter(metric);
-  const Arrow = descending ? IconArrowDown : IconArrowUp;
+  const Arrow = descending ? ArrowDownIcon : ArrowUpIcon;
   return (
     <div className="min-h-0 min-w-0">
       <table className="w-full table-fixed text-sm">
@@ -552,29 +545,30 @@ export function HeadlineCards({
         const grade = meta.grade(card.value, brandRank(companies, metric));
         const style = GRADE_STYLES[grade];
         const improved = lowerIsBetter(metric) ? card.change < 0 : card.change > 0;
-        const Icon = improved ? IconArrowUpRight : IconArrowDownRight;
+        const Icon = improved ? ArrowUpRightIcon : ArrowDownRightIcon;
         return (
-          <Link
+          // The label is a stretched link (its ::after covers the card), so the info button sits beside it, not inside it.
+          <div
             key={metric}
-            href={meta.href}
-            aria-label={`${meta.label}: view details`}
-            className="group min-w-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="group min-w-0 rounded-xl has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
           >
             <Card className={cn("relative gap-0 overflow-hidden py-0 shadow-none transition-shadow group-hover:shadow-md", style.card)}>
               <CardContent className={cn(compact ? "px-2 pt-2 pb-2" : "px-4 pt-4 sm:px-5")}>
                 <div className="flex items-center justify-between gap-1">
-                  <span className={cn("truncate font-semibold", compact ? "text-xs" : "text-sm", style.text)}>
+                  <Link
+                    href={meta.href}
+                    aria-label={`${meta.label}: view details`}
+                    className={cn(
+                      "truncate font-semibold outline-none after:absolute after:inset-0 after:z-[1]",
+                      compact ? "text-xs" : "text-sm",
+                      style.text,
+                    )}
+                  >
                     {meta.label}
-                  </span>
-                  <Tooltip>
-                    <TooltipTrigger
-                      aria-label={`About ${meta.label}`}
-                      className={cn("shrink-0 opacity-60 hover:opacity-100", style.text)}
-                    >
-                      <IconInfoCircle className="size-3.5" />
-                    </TooltipTrigger>
-                    <TooltipContent className="max-w-60">{meta.info}</TooltipContent>
-                  </Tooltip>
+                  </Link>
+                  <InfoToggletip label={meta.label} className={cn("relative z-10 -my-3 -mr-2 md:-my-2", style.text)}>
+                    {meta.info}
+                  </InfoToggletip>
                 </div>
                 <div className={cn("mt-0.5 flex items-baseline gap-1.5", compact ? "h-7" : "h-10")}>
                   <span
@@ -588,7 +582,7 @@ export function HeadlineCards({
                   </span>
                   {Math.abs(card.change) >= 0.005 ? (
                     <span className={cn("inline-flex items-center font-medium", compact ? "text-xs" : "text-sm", style.text)}>
-                      <Icon className={compact ? "size-3.5" : "size-4"} />
+                      <Icon className={compact ? "size-3.5" : "size-4"} aria-hidden="true" />
                       {meta.formatChange(card.change)}
                     </span>
                   ) : null}
@@ -600,7 +594,7 @@ export function HeadlineCards({
                 </div>
               ) : null}
             </Card>
-          </Link>
+          </div>
         );
       })}
     </div>

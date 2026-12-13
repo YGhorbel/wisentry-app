@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartTooltip, type ChartConfig } from "@/components/shadcn/chart";
+import { axisPercent, PERCENT_AXIS_WIDTH } from "@/lib/dashboard/axis";
 import { formatShortDate } from "@/lib/dashboard/data";
 import type { VisibilitySeries } from "@/lib/dashboard/visibility";
 import { cn } from "@/lib/utils";
@@ -131,9 +132,9 @@ export function VisibilityChart({
             axisLine={false}
             tickMargin={4}
             tickCount={5}
-            width={36}
+            width={PERCENT_AXIS_WIDTH}
             hide={compact}
-            tickFormatter={(value) => `${value}%`}
+            tickFormatter={axisPercent}
           />
           <ChartTooltip cursor={false} isAnimationActive={false} content={<ChartTip names={names} />} />
           {ordered.map((item) => (

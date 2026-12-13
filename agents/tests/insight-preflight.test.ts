@@ -57,6 +57,13 @@ describe("eval preflight", () => {
     const make = () => (async () => [[0.1, 0.2]]) as never;
     expect(await preflight({ AWS_PROFILE: "p" }, BEDROCK, make, async () => true)).toMatchObject({ mode: "bedrock" });
   });
+  it("MODEL_PROVIDER_MODE=bedrock set explicitly: the credential check and the probe both run, as by default", async () => {
+    const usable = vi.fn(async () => true), probe = vi.fn(async () => [[0.1, 0.2]]);
+    const r = await preflight({ MODEL_PROVIDER_MODE: "bedrock", AWS_PROFILE: "p" }, BEDROCK, () => probe as never, usable);
+    expect(r).toMatchObject({ mode: "bedrock", note: expect.stringMatching(/probe embed succeeded/) });
+    expect(usable).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
   it("assertSemantic stops a run where every themed run lost its embeddings", () => {
     expect(() => assertSemantic([{ counts: { embedFailed: 1 } }, { counts: { embedFailed: 2 } }])).toThrow(/NOT semantic/);
     expect(() => assertSemantic([{ counts: { embedFailed: 1 } }, { counts: {} }])).not.toThrow();

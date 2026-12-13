@@ -4,18 +4,13 @@ import { Cell, Pie, PieChart } from "recharts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/shadcn/chart";
 import type { Answer } from "@/lib/dashboard/content";
 import { snapshot } from "@/lib/dashboard/data";
+import { SENTIMENT_COLORS } from "@/lib/dashboard/sentiment-colors";
 import { FilterBar, ModelGrid, PageHeader, Panel } from "./chrome";
+import { EngineLabel } from "./engine-answer";
 import { deriveSentiment, deriveSentimentByModel } from "./sentiment-derive";
 import { useDashFilters } from "./shell";
 
 const SIDES = ["positive", "mixed", "neutral", "negative"] as const;
-
-const SENTIMENT_COLORS: Record<(typeof SIDES)[number], string> = {
-  positive: "var(--chart-2)",
-  mixed: "var(--chart-3)",
-  neutral: "var(--chart-4)",
-  negative: "var(--chart-5)",
-};
 
 export function SentimentView({
   embedded = false,
@@ -62,7 +57,7 @@ export function SentimentView({
             {SIDES.map((side) => (
               <div key={side} className="flex items-center gap-2 text-sm">
                 <span className="w-16 capitalize text-muted-foreground">{side}</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted">
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-(--app-sidebar)">
                   <div className="h-full rounded-full bg-azure" style={{ width: `${(counts[side] / total) * 100}%` }} />
                 </div>
                 <span className="w-8 text-right tabular-nums">{counts[side]}</span>
@@ -133,7 +128,10 @@ export function SentimentView({
                 .map((answer) => (
                   <blockquote key={answer.id} className="border-l-2 border-border pl-3 text-sm">
                     {answer.text}
-                    <footer className="mt-1 text-xs text-muted-foreground">{answer.prompt}</footer>
+                    <footer className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <EngineLabel model={answer.model} nameClassName="font-medium text-foreground" />
+                      <span>{answer.prompt}</span>
+                    </footer>
                   </blockquote>
                 ))}
             </div>

@@ -86,13 +86,14 @@ async function one(deps: ListenerDeps, st: RunState, post: Post, sources: Map<st
 
 /** Embeds this project's pending evidence only: embedPending is scoped by project, so another project's backlog never blocks or bills this run. */
 async function embedStep(deps: ListenerDeps, st: RunState): Promise<void> {
-  if (!deps.embedder || !deps.embedModel) { bump(st, "embedSkipped"); return; }
-  const pending = await deps.ledger.pendingEmbeddings(st.budget.caps.maxEmbedTexts + 1, st.projectId);
+  if (!deps.embedder) { bump(st, "embedSkipped"); return; }
+  // Pending in the embedder's own space: rows stored by another embedder are re-embedded, never mixed (the space is stored with each vector).
+  const pending = await deps.ledger.pendingEmbeddings(st.budget.caps.maxEmbedTexts + 1, st.projectId, deps.embedder.space);
   if (pending.length === 0) return;
   const n = Math.min(pending.length, st.budget.caps.maxEmbedTexts);
   if (!st.budget.quote("embed", { n })) { bump(st, "embedSkippedBudget"); return; }
   try {
-    const { embedded } = await embedPending(deps.ledger, deps.embedder, { model: deps.embedModel, limit: n, projectId: st.projectId });
+    const { embedded } = await embedPending(deps.ledger, deps.embedder, { limit: n, projectId: st.projectId });
     st.budget.spend("embed", { n: embedded });
     bump(st, "embedded", embedded);
     if (pending.length > n) bump(st, "embedBacklog", pending.length - n); // the rest is embedded by the next run

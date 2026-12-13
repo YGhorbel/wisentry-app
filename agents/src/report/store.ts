@@ -1,5 +1,7 @@
 import type pg from "pg";
+import { z } from "zod";
 import { GapSchema, type Gap } from "../insights/schema";
+import { isReasonId } from "../reasons";
 import { FeedbackSchema, ReportSchema, SectionResultSchema, newReportId, type Contradiction, type Feedback, type Report, type SectionResult } from "./schema";
 
 export type StartReport = { projectId: string; briefVersionId?: string; insightRunIds: string[]; now: Date };
@@ -8,6 +10,12 @@ export type FinishReport = {
   counts: Record<string, number>; costUsd: number | null; now: Date;
 };
 export const MAX_FEEDBACK_PER_REPORT = 200;
+
+/** A sweep pass: running reports whose last progress (start or last section save) is before `before` end failed with `reason`. */
+const CloseStale = z.object({ before: z.date(), now: z.date(), reason: z.string().refine(isReasonId, "not a reason id"), limit: z.number().int().min(1).max(1000) });
+export type CloseStale = z.infer<typeof CloseStale>;
+export type ClosedReport = { projectId: string; reportId: string };
+const staleFinish = (reason: string) => ({ gaps: [{ reason }], readthrough: "skipped" as const, counts: { [`gap.${reason}`]: 1 } });
 
 /** Every method is scoped by project id; a row of another project is simply absent. */
 export interface ReportStore {
@@ -19,11 +27,19 @@ export interface ReportStore {
   getReport(projectId: string, reportId: string): Promise<Report | undefined>;
   addFeedback(projectId: string, f: Feedback): Promise<void>;
   listFeedback(projectId: string, reportId: string): Promise<Feedback[]>;
+  /**
+   * Across projects (the stale-report sweep, report/sweep.ts): ends `running` reports with no progress since `before` as `failed`, oldest
+   * first, at most `limit`. One conditional write, so it is idempotent and two sweeps never close the same report twice.
+   */
+  closeStale(input: CloseStale): Promise<ClosedReport[]>;
 }
 
-export function memoryReportStore(): ReportStore {
+/** `clock` stamps section saves (Postgres uses now()), so a test can move time. */
+export function memoryReportStore(o: { clock?: () => Date } = {}): ReportStore {
   const reports = new Map<string, Report>();
   const feedback = new Map<string, Feedback[]>();
+  const progress = new Map<string, Date>();
+  const clock = o.clock ?? (() => new Date());
   const key = (p: string, r: string) => `${p}\0${r}`;
   const get = (p: string, r: string): Report => { const x = reports.get(key(p, r)); if (!x) throw new Error("report not found in this project"); return x; };
   return {
@@ -36,6 +52,7 @@ export function memoryReportStore(): ReportStore {
       const sec = SectionResultSchema.parse(s);
       const r = get(projectId, reportId);
       r.sections = [...r.sections.filter((x) => x.sectionId !== sec.sectionId), sec];
+      progress.set(key(projectId, reportId), clock());
     },
     async finishReport(projectId, reportId, f) {
       const r = get(projectId, reportId);
@@ -52,6 +69,13 @@ export function memoryReportStore(): ReportStore {
       feedback.set(key(projectId, fb.reportId), [...list, fb]);
     },
     async listFeedback(projectId, reportId) { return [...(feedback.get(key(projectId, reportId)) ?? [])]; },
+    async closeStale(input) {
+      const c = CloseStale.parse(input);
+      const last = (r: Report) => { const p = progress.get(key(r.projectId, r.id)); return p && p > r.startedAt ? p : r.startedAt; };
+      // No await between the check and the write, so two sweeps in one process never close the same report.
+      const stale = [...reports.values()].filter((r) => r.status === "running" && last(r) < c.before).sort((x, y) => x.startedAt.getTime() - y.startedAt.getTime()).slice(0, c.limit);
+      return stale.map((r) => { Object.assign(r, { status: "failed", ...staleFinish(c.reason), finishedAt: c.now }); return { projectId: r.projectId, reportId: r.id }; });
+    },
   };
 }
 
@@ -109,6 +133,22 @@ export function pgReportStore(pool: pg.Pool): ReportStore {
     async listFeedback(projectId, reportId) {
       const r = await pool.query("SELECT report_id, section_id, value, reason FROM app.report_feedback WHERE project_id=$1 AND report_id=$2 ORDER BY id", [projectId, reportId]);
       return r.rows.map((x) => FeedbackSchema.parse({ reportId: x.report_id, sectionId: x.section_id, value: x.value, reason: x.reason ?? undefined }));
+    },
+    async closeStale(input) {
+      const c = CloseStale.parse(input);
+      const f = staleFinish(c.reason);
+      // Last progress is the later of the start and the newest section save. SKIP LOCKED: a row another sweep is closing is left to it.
+      const r = await pool.query(
+        `UPDATE app.reports r SET status = 'failed', gaps = $1, readthrough = $2, counts = $3, finished_at = $4
+         WHERE r.status = 'running' AND (r.project_id, r.id) IN (
+           SELECT x.project_id, x.id FROM app.reports x
+           WHERE x.status = 'running'
+             AND GREATEST(x.started_at, COALESCE((SELECT max(s.saved_at) FROM app.report_sections s WHERE s.project_id = x.project_id AND s.report_id = x.id), x.started_at)) < $5
+           ORDER BY x.started_at LIMIT $6 FOR UPDATE SKIP LOCKED)
+         RETURNING r.project_id, r.id`,
+        [JSON.stringify(f.gaps), f.readthrough, JSON.stringify(f.counts), c.now, c.before, c.limit],
+      );
+      return r.rows.map((x) => ({ projectId: x.project_id, reportId: x.id }));
     },
   };
 }

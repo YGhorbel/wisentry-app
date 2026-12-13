@@ -8,7 +8,10 @@ export type Answer = {
   sentiment: "positive" | "neutral" | "mixed" | "negative";
   when: string;
   text: string;
-  citations: { title: string; domain: string }[];
+  /** `url` is the cited page when the engine gave one; without it the citation links to the domain. */
+  citations: { title: string; domain: string; url?: string }[];
+  /** Live only: the engine's model version. "stub-1" is the dev stub. */
+  modelVersion?: string;
 };
 
 export const ANSWERS: Answer[] = [

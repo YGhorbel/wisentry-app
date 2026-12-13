@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Responsive,
   useContainerWidth,
@@ -17,9 +17,17 @@ import {
   type Breakpoint,
   type LayoutItem,
 } from "@/lib/dashboard/board-layout";
-import { isWidgetId, type WidgetId } from "@/lib/dashboard/widget-registry";
+import {
+  applyBoardAction,
+  blockedMessage,
+  cancelledMessage,
+  changeMessage,
+  isMoveAction,
+  type BoardAction,
+} from "@/lib/dashboard/board-keyboard";
+import { getWidget, isWidgetId, type WidgetId } from "@/lib/dashboard/widget-registry";
 import { BoardWidget } from "./board-widgets";
-import { WidgetShell } from "./widget-shell";
+import { WidgetShell, type WidgetKeyboard } from "./widget-shell";
 import "react-grid-layout/css/styles.css";
 import "./board-grid.css";
 
@@ -143,10 +151,76 @@ export function BoardGrid({
     [activeBp, colsNow, publish, rglLayouts],
   );
 
+  // Keyboard and menu editing (issue #246 B7). One "session" per widget: the layout before its first keyboard change,
+  // so Escape can put it back. Changing another widget, a pointer drag or resize, or leaving edit mode ends it.
+  const [announcement, setAnnouncement] = useState("");
+  const session = useRef<{ id: WidgetId; bp: Breakpoint; before: LayoutItem[] } | null>(null);
+  const say = useCallback((text: string) => {
+    // A trailing no-break space toggles so the same words twice in a row still count as a change for screen readers.
+    setAnnouncement((prev) => (prev === text ? `${text} ` : text));
+  }, []);
+
+  useEffect(() => {
+    if (!editing) session.current = null;
+  }, [editing]);
+
+  const itemsFor = useCallback(
+    (bp: Breakpoint) => layouts[bp] ?? withConstraints(layouts.lg ?? [], COLS[bp]),
+    [layouts],
+  );
+
+  const runAction = useCallback(
+    (id: WidgetId, action: BoardAction) => {
+      const bp = activeBp;
+      const before = itemsFor(bp);
+      const title = getWidget(id).title;
+      const next = applyBoardAction(before, id, action, COLS[bp]);
+      if (!next) {
+        say(blockedMessage(title, action));
+        return;
+      }
+      if (session.current?.id !== id || session.current.bp !== bp) session.current = { id, bp, before };
+      onLayoutsChange({ ...layouts, [bp]: next }, bp);
+      const item = next.find((other) => other.i === id)!;
+      if (!isMoveAction(action)) {
+        setLimitHits((prev) => ({ ...prev, [id]: limitEdge(item.w, item.h, id, COLS[bp]) }));
+      }
+      say(changeMessage(title, action, item));
+    },
+    [activeBp, itemsFor, layouts, onLayoutsChange, say],
+  );
+
+  const cancel = useCallback(
+    (id: WidgetId) => {
+      const open = session.current;
+      if (!open || open.id !== id) return false;
+      session.current = null;
+      onLayoutsChange({ ...layouts, [open.bp]: open.before }, open.bp);
+      const item = open.before.find((other) => other.i === id);
+      setLimitHits((prev) => ({ ...prev, [id]: null }));
+      if (item) say(cancelledMessage(getWidget(id).title, item));
+      return true;
+    },
+    [layouts, onLayoutsChange, say],
+  );
+
+  const keyboardFor = (id: WidgetId): WidgetKeyboard => ({
+    onAction: (action) => runAction(id, action),
+    onCancel: () => cancel(id),
+    canDo: (action) => applyBoardAction(itemsFor(activeBp), id, action, COLS[activeBp]) !== null,
+  });
+
+  const endSession = useCallback(() => {
+    session.current = null;
+  }, []);
+
   if (ids.length === 0) return null;
 
   return (
     <div ref={containerRef} className="board-grid w-full min-w-0">
+      <div data-slot="board-announcer" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </div>
       {mounted ? (
         <Responsive
           className="layout"
@@ -169,8 +243,12 @@ export function BoardGrid({
           compactor={verticalCompactor}
           onBreakpointChange={handleBreakpointChange}
           onLayoutChange={onLayoutChange}
+          onDragStop={endSession}
           onResize={onResize}
-          onResizeStop={onResizeStop}
+          onResizeStop={(current, old, item) => {
+            endSession();
+            onResizeStop(current, old, item);
+          }}
         >
         {ids.map((id) => (
           <div key={id} className="h-full min-h-0 min-w-0">
@@ -180,6 +258,7 @@ export function BoardGrid({
               limit={limitHits[id] ?? null}
               sizeLabel={liveSizes[id]}
               onRemove={editing ? () => onRemove(id) : undefined}
+              keyboard={editing ? keyboardFor(id) : undefined}
             >
               <BoardWidget id={id} />
             </WidgetShell>

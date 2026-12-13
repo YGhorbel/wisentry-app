@@ -5,7 +5,8 @@ import { capsFromEnv } from "../insights/quote";
 import { pgInsightStore } from "../insights/store-pg";
 import { createJudgeAgent, makeJudge } from "../ledger/judge";
 import { pgLedgerStore } from "../ledger/store";
-import { createBudget, type RunBudget } from "../listener/budget";
+import { createBudget } from "../listener/budget";
+import type { RunRecordDeps } from "../harness/run-record";
 import { replayAdapter } from "../listener/sources/replay";
 import { assertReadthroughIndependent, assertVerifierIndependent, insightModel, readthroughModel, verifierModel } from "../models";
 import { createInsightAgents } from "../insights/agents";
@@ -19,7 +20,8 @@ import { pgVisStore } from "../visibility/store-pg";
 import { pgEventStore } from "../feeds/events";
 import { pgPageWatchStore } from "../pagewatch/store";
 import { createReportRoutes } from "./routes";
-import { runReport, type ReportDeps } from "./run";
+import type { ReportDeps } from "./run";
+import { createReportWorkflow } from "./workflow";
 import { pgReportStore } from "./store";
 import { openProjectBudget } from "../spend/project-budget";
 import { spendDepsFrom } from "../spend/config";
@@ -28,17 +30,16 @@ import { pgInboxStore } from "../inbox/store";
 import { liveRate, reportScoreLine, sampled } from "./live-score";
 import { createReportAgent, createSectionWriter } from "./writer";
 
-/** One report's ceilings. A report is about 3 writer calls, 1 label call and 1 read-through call; the rest of the room is gap-fill and the Verifier. */
 /** Dollars held for one report in the monthly record (SPEND_HOLD_USD_REPORT). A full report cost about $0.50 in the live runs, so $0.75 leaves room. */
 export const reportHoldUsd = (env: Record<string, string | undefined>): number => { const n = Number(env.SPEND_HOLD_USD_REPORT); return env.SPEND_HOLD_USD_REPORT?.trim() && Number.isFinite(n) && n > 0 ? n : 0.75; };
-export const REPORT_BUDGET: RunBudget = { maxModelCalls: 40, maxInputTokens: 120_000, maxOutputTokens: 30_000, maxPages: 8, maxPaidCalls: 6, maxEmbedTexts: 0, maxUsd: 0.15 };
 
 /**
- * Production-shaped wiring for the report (brick 7). Returns undefined unless REPORTS_ENABLED=1, so no report route exists by accident. Fails at boot if the
+ * Production-shaped wiring for the report (brick 7): its routes and the reportRun workflow they start (H18, report/workflow.ts). Returns undefined
+ * unless REPORTS_ENABLED=1, so no report route exists by accident. Fails at boot if the
  * read-through model shares a family with the writers or the Verifier. Gap-fill is OFF unless GAPFILL_SOURCE=replay (a saved-run adapter, development only);
  * a live source is not wired in v1 and a request for one stops the boot (decision 2026-11-15: replay first, live after a separate capped run).
  */
-export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: string; env?: Record<string, string | undefined> }) {
+export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: string; env?: Record<string, string | undefined>; rec?: RunRecordDeps }) {
   const env = opts.env ?? process.env;
   if (env.REPORTS_ENABLED?.trim() !== "1") return undefined;
   assertVerifierIndependent(env);
@@ -77,7 +78,11 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
   // A refused run opens one inbox item per project and month (or UTC day, H20) through these deps, so a founder can raise the limit or wait (P10, H21).
   const spend = spendDepsFrom(pgSpendStore(opts.pool), env, writerModel, pgInboxStore(opts.pool));
   const holdUsd = reportHoldUsd(env);
-  return createReportRoutes({
+  const workflow = createReportWorkflow({
+    report: deps, spend, holdUsd, price,
+    onDone: (done) => { if (sampled(liveRate(env))) console.info(JSON.stringify(reportScoreLine(done))); }, // counts only
+  }, opts.rec);
+  const routes = createReportRoutes({
     reports, ledger, briefs, internalToken: opts.internalToken, entities: (projectId) => pgVisStore(opts.pool).listEntities(projectId),
     events: pgEventStore(opts.pool), watches: pgPageWatchStore(opts.pool),
     admit: async (projectId) => {
@@ -87,17 +92,17 @@ export function createRealReportRoutes(opts: { pool: pg.Pool; internalToken: str
       return { ok: true };
     },
     start: ({ projectId, reportId, insightRunIds }) => {
-      void (async () => {
-        const pb = await openProjectBudget(spend, { projectId, runKind: "report", runId: reportId, holdUsd });
-        if (!pb.ok) { // another run took the room between the check and now: the report ends failed with the reason named
-          await reports.finishReport(projectId, reportId, { status: "failed", contradictions: [], gaps: [{ reason: pb.reason }], readthrough: "skipped", counts: { [`gap.${pb.reason}`]: 1 }, costUsd: 0, now: new Date() });
-          return;
-        }
-        try {
-          const done = await runReport(deps, { projectId, reportId, insightRunIds, budget: createBudget(REPORT_BUDGET, price, pb.budget), stoppedBy: () => (pb.capped() ? pb.stopReason() ?? "monthly_cap" : undefined) });
-          if (sampled(liveRate(env))) console.info(JSON.stringify(reportScoreLine(done))); // counts only
-        } finally { await pb.close(); }
-      })().catch((e) => logFailure("report.run", e));
+      // H18: the run is the reportRun workflow, so it has an app.runs row and its spend carries the Mastra run id.
+      void (async () => { const run = await workflow.createRun(); await run.start({ inputData: { projectId, reportId, insightRunIds } }); })()
+        .catch(async (e) => { // the run never started (storage down, a bad input): end the report now rather than wait for the stale sweep
+          logFailure("report.run", e);
+          try {
+            if ((await reports.getReport(projectId, reportId))?.status === "running") {
+              await reports.finishReport(projectId, reportId, { status: "failed", contradictions: [], gaps: [{ reason: "section_failed" }], readthrough: "skipped", counts: { "gap.section_failed": 1 }, costUsd: 0, now: new Date() });
+            }
+          } catch (e2) { logFailure("report.close", e2); }
+        });
     },
   });
+  return { routes, workflow };
 }

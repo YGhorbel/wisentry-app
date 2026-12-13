@@ -1,9 +1,8 @@
 "use client";
 
-import { Button } from "@/components/shadcn/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/shadcn/empty";
-import { Skeleton } from "@/components/shadcn/skeleton";
 import { SAMPLE_PLUGINS, SAMPLE_SCHEDULES } from "@/lib/studio";
+import { ErrorState, LoadingState, SampleBadge } from "@/components/app/states";
 import { PluginRowCard, ScheduleRowCard } from "./StudioRowCards";
 import { useStudioFetch, type StudioKind } from "./useStudioFetch";
 
@@ -14,19 +13,13 @@ const COPY = {
 const list = "m-0 flex list-none flex-col gap-3 p-0";
 
 function Skeletons() {
-  return (
-    <div aria-busy="true" aria-label="Loading" className="flex flex-col gap-3">
-      {[0, 1, 2].map((n) => (
-        <Skeleton key={n} className="h-20 w-full rounded-xl motion-reduce:animate-none" />
-      ))}
-    </div>
-  );
+  return <LoadingState rowClassName="h-20" />;
 }
 
 function Rows({ kind, rows }: { kind: StudioKind; rows: readonly (typeof SAMPLE_PLUGINS.rows)[number][] | readonly (typeof SAMPLE_SCHEDULES.rows)[number][] }) {
   if (rows.length === 0) {
     return (
-      <Empty className="border border-[#d9e6fa]">
+      <Empty className="border border-(--app-divider)">
         <EmptyHeader>
           <EmptyTitle>{COPY[kind].empty}</EmptyTitle>
           <EmptyDescription>Nothing to show here yet.</EmptyDescription>
@@ -47,16 +40,7 @@ function Live({ kind }: { kind: StudioKind }) {
   const { state, retry } = useStudioFetch(kind, true);
   if (state.status === "loading") return <Skeletons />;
   if (state.status === "error") {
-    return (
-      <div role="status" className="flex flex-col items-start gap-3 rounded-xl border border-[#d9e6fa] bg-[#eef5ff] p-4 text-[#07122b]">
-        <p>{state.message}</p>
-        {state.retryable ? (
-          <Button type="button" variant="outline" className="h-11 cursor-pointer sm:h-9" onClick={retry}>
-            Retry
-          </Button>
-        ) : null}
-      </div>
-    );
+    return <ErrorState message={state.message} onRetry={state.retryable ? retry : undefined} />;
   }
   return <Rows kind={kind} rows={state.rows} />;
 }
@@ -71,9 +55,12 @@ export function StudioListPage({ kind, live }: { kind: StudioKind; live?: boolea
   return (
     <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-5 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <h1 className="text-3xl sm:text-4xl">{copy.title}</h1>
-        <p className="text-[#4a5878]">{copy.intro}</p>
-        {live === false ? <p className="text-sm text-[#4a5878]">Sample data. Real rows load when Studio runs in development.</p> : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-3xl sm:text-4xl">{copy.title}</h1>
+          {live === false ? <SampleBadge /> : null}
+        </div>
+        <p className="text-(--app-text-muted)">{copy.intro}</p>
+        {live === false ? <p className="text-sm text-(--app-text-muted)">Sample data. Real rows load when Studio runs in development.</p> : null}
       </div>
       {live === undefined ? <Skeletons /> : live ? <Live kind={kind} /> : <Rows kind={kind} rows={sample.rows} />}
     </div>

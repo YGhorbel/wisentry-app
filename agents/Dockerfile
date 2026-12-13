@@ -11,10 +11,39 @@ FROM build AS migrate
 USER node
 CMD ["npx", "tsx", "scripts/migrate.ts"]
 
-FROM node:22-alpine AS run
+# The server builds and runs on glibc (Debian slim): onnxruntime-node, which the local free-mode embedder loads, has no musl build.
+# .npmrc skips its CUDA download. Dropped from the output, as the server never loads them on Node and glibc:
+# - onnxruntime-node binaries for macOS, Windows and the other Linux CPU (the image runs on the CPU it was built on);
+# - onnxruntime-web (transformers.js loads onnxruntime-node on Node; its node build has no import of onnxruntime-web);
+# - the musl (Alpine) builds of sharp and libvips.
+FROM node:22-bookworm-slim AS build-run
 WORKDIR /app
-ENV NODE_ENV=production PORT=4111 HOST=0.0.0.0
-COPY --from=build --chown=node:node /app/.mastra/output ./
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
+COPY . .
+RUN npx mastra build \
+ && cd .mastra/output/node_modules \
+ && arch="$(node -p process.arch)" \
+ && rm -rf onnxruntime-node/bin/napi-v6/darwin onnxruntime-node/bin/napi-v6/win32 onnxruntime-web @img/sharp-linuxmusl-* @img/sharp-libvips-linuxmusl-* \
+ && find onnxruntime-node/bin/napi-v6/linux -mindepth 1 -maxdepth 1 ! -name "$arch" -exec rm -rf {} + \
+ && test -d "onnxruntime-node/bin/napi-v6/linux/$arch"
+
+# Local embedder weights (about 330 MB), downloaded at build time only when asked: docker build --target run --build-arg EMBED_MODEL_BAKE=1
+# An optional read-only Hugging Face token: --secret id=hf_token,env=HF_TOKEN. Without the weights /models stays empty and free mode
+# reports embeddings off_no_local_model; a copy can also be mounted read-only at /models.
+FROM build-run AS model
+ARG EMBED_MODEL_BAKE=0
+RUN --mount=type=secret,id=hf_token,required=false \
+    mkdir -p /models \
+ && if [ "$EMBED_MODEL_BAKE" = "1" ]; then \
+      HF_TOKEN="$(cat /run/secrets/hf_token 2>/dev/null || true)" LOCAL_EMBED_MODEL_DIR=/models npx tsx scripts/download-embedder.ts; \
+    fi
+
+FROM node:22-bookworm-slim AS run
+WORKDIR /app
+ENV NODE_ENV=production PORT=4111 HOST=0.0.0.0 LOCAL_EMBED_MODEL_DIR=/models
+COPY --from=build-run --chown=node:node /app/.mastra/output ./
+COPY --from=model --chown=node:node /models /models
 USER node
 EXPOSE 4111
 CMD ["node", "index.mjs"]

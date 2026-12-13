@@ -12,11 +12,11 @@ export function ResultCardButton({ title, expanded, onToggle }: Props) {
       type="button"
       aria-expanded={expanded}
       onClick={(event: MouseEvent<HTMLButtonElement>) => onToggle(event.currentTarget)}
-      className="mt-2 flex min-h-11 w-full max-w-full cursor-pointer items-center gap-3 rounded-xl border border-[#d9e6fa] bg-[#f8fbff] px-3 py-2 text-left text-sm hover:bg-[#eef5ff]"
+      className="mt-2 flex min-h-11 w-full max-w-full cursor-pointer items-center gap-3 rounded-xl border border-(--app-divider) bg-(--app-canvas) px-3 py-2 text-left text-sm hover:bg-(--app-sidebar)"
     >
-      <BarChart3Icon aria-hidden className="size-5 shrink-0 text-[#0a6cff]" />
+      <BarChart3Icon aria-hidden className="size-5 shrink-0 text-(--app-primary)" />
       <span className="min-w-0 flex-1 break-words">{title}</span>
-      <span className="shrink-0 font-medium text-[#00297a]">{expanded ? "Close" : "Open"}</span>
+      <span className="shrink-0 font-medium text-(--app-heading)">{expanded ? "Close" : "Open"}</span>
     </button>
   );
 }

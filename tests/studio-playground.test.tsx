@@ -194,7 +194,7 @@ describe("studio playground (UI3) continued", () => {
     fireEvent.click(card());
     const panel = screen.getByRole("complementary", { name: "Result" });
     expect(panel.className).not.toMatch(/translate|slide|animate/);
-    expect(readFileSync("src/components/studio/studio.css", "utf8")).toMatch(/prefers-reduced-motion: reduce[\s\S]*transition: none/);
+    expect(readFileSync("src/components/app/app-theme.css", "utf8")).toMatch(/prefers-reduced-motion: reduce[\s\S]*transition: none/);
   });
 
   it("uses no fixed pixel widths over 375 in the chat or panel", () => {

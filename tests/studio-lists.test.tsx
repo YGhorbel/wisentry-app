@@ -29,7 +29,8 @@ describe("studio lists (UI2)", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(SAMPLE_PLUGINS.rows.length);
     expect(screen.getAllByText("Configured")).toHaveLength(1);
     expect(screen.getAllByText("Not configured")).toHaveLength(3);
-    expect(screen.getByText(/Sample data/)).toBeTruthy();
+    expect(screen.getByText("Sample data")).toBeTruthy();
+    expect(screen.getByText(/^Sample data\. Real rows load/)).toBeTruthy();
   });
 
   it("shows seven sample schedules, off rows say Not scheduled", () => {
@@ -73,7 +74,7 @@ describe("studio lists (UI2)", () => {
   ])("maps %i to a plain message", async (status, message) => {
     stub(reply(status, { error: "boom stack trace" }));
     render(<StudioListPage kind="plugins" live />);
-    const note = await screen.findByRole("status");
+    const note = await screen.findByRole("alert");
     expect(note.textContent).toContain(message);
     expect(document.body.textContent).not.toMatch(new RegExp(`\\b${status}\\b|boom|stack`));
   });
@@ -85,14 +86,14 @@ describe("studio lists (UI2)", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ rows: SAMPLE_PLUGINS.rows }), { status: 200 }));
     stub(f);
     render(<StudioListPage kind="plugins" live />);
-    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findAllByRole("listitem")).toHaveLength(4);
   });
 
   it("rejects a row with an extra apiKey field", async () => {
     stub(reply(200, { rows: [{ ...SAMPLE_PLUGINS.rows[0], apiKey: "sk-secret" }] }));
     render(<StudioListPage kind="plugins" live />);
-    await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Studio could not load this."));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Studio could not load this."));
     expect(document.body.textContent).not.toContain("sk-secret");
   });
 

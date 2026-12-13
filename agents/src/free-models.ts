@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ZDR_ROUTED, zdrRoutingFor, type ZdrRouting } from "./zdr-routing";
 
 /**
  * MR1 (2026-11-18): free-tier fallback while Amazon Bedrock is blocked (AWS Error 002). Founder order, Telegram msg 191.
@@ -58,7 +59,8 @@ export const FREE_CHAINS: Record<FreeSlot, string[]> = {
   // Strong is the read-through: it must not share a family with cheap, mid, insight or the Verifier, which rules out every live Groq model (gpt-oss, qwen)
   // and Gemma. ling-3.2-flash (inclusionAI), ernie-5.5-flash-preview (Baidu) and dots-3-note-preview (dots.studio) were live OpenRouter :free endpoints
   // that day with tools and structured outputs; their data policy is unpublished, so TRAINING_PROVIDERS flags them. All three share OpenRouter's 50 RPD.
-  // Gemini 3.5 Flash and 2.5 Flash (on Google's live models list that day) are the last links, development only; public extracted evidence only, never founder idea text.
+  // ling is pinned to Ant Digital's ZDR endpoint (src/zdr-routing.ts) and, in development only, is not counted as training (NO_TRAINING_IF_ZDR, #237).
+  // Gemini 3.5 Flash (on Google's live models list that day) is the last link, development only; public extracted evidence only, never founder idea text.
   strong: ["openrouter/inclusionai/ling-3.2-flash:free", "openrouter/baidu/ernie-5.5-flash-preview:free", "openrouter/dots-studio/dots-3-note-preview:free", "google/gemini-3.5-flash"],
   // Injection detector, runs on every page. nemotron-3.5-lightning:free and nemotron-3-ultra-550b-a55b:free: verified (#136). OpenRouter caps free models
   // at 50 requests a day, so this will hit its cap first. TODO(verify #152): a high-limit Groq pick outside the openai-oss and qwen families (none in the registry); #152 found no Groq free-plan numbers (console only).
@@ -125,7 +127,8 @@ const SLOT_SETTING: Record<FreeSlot, string> = { cheap: "MODEL_CHEAP", mid: "MOD
 
 /** Gemini (`google/`, not Gemma on OpenRouter) runs only in development: its free plan trains on prompts and humans may read them. */
 const isGemini = (id: string): boolean => providerOfFree(id) === "google";
-const geminiAllowed = (env: Env): boolean => env.DEPLOY_ENV?.trim() === "development";
+const isDevelopment = (env: Env): boolean => env.DEPLOY_ENV?.trim() === "development";
+const geminiAllowed = isDevelopment;
 
 /** The usable chain for a slot: an override is a one-entry chain (no fallback); otherwise the defaults whose provider has a key, in order, without Gemini outside development. */
 export function freeChain(slot: FreeSlot, env: Env = process.env): string[] {
@@ -142,7 +145,8 @@ export const freePrimary = (slot: FreeSlot, env: Env = process.env): string => f
  * openrouter/nvidia/... and openrouter/google/gemma... count as well as google/gemini... . Google: the free tier trains and humans may read (Gemma :free on
  * OpenRouter is served by Google AI Studio; training there is not confirmed, flagged to be safe). NVIDIA: trial terms, no production use, may improve
  * its models. Thinking Machines: a perpetual licence to train on prompts. inclusionAI, Baidu and dots.studio (2026-11-19, strong chain): OpenRouter publishes
- * no data policy for their :free endpoints, so they are flagged until their terms are read. Their key alone must never silently carry a default chain.
+ * no data policy for their :free endpoints, so they are flagged until their terms are read (#237 read them: Baidu trains, dots.studio is unclear; ling is
+ * exempt per model through NO_TRAINING_IF_ZDR). Their key alone must never silently carry a default chain.
  */
 export const TRAINING_PROVIDERS = ["google", "nvidia", "thinkingmachines", "inclusionai", "baidu", "dots-studio"];
 
@@ -151,20 +155,44 @@ export const vendorOf = (id: string): string => {
   const parts = id.split("/");
   return (parts.length >= 3 ? parts[1] : parts[0]).toLowerCase();
 };
-export const trainsOnPrompts = (id: string): boolean => TRAINING_PROVIDERS.includes(vendorOf(id));
+/**
+ * Ids whose training flag is off although their vendor is flagged: founder approval per id, development only, and only while the id has a valid
+ * ZDR routing in src/zdr-routing.ts (no routing, no exemption). ling (2026-11-19, #237): its only endpoint, Ant Digital, is on OpenRouter's ZDR list,
+ * and the routing pins every request to it. Baidu, dots.studio and Google stay flagged.
+ */
+export const NO_TRAINING_IF_ZDR = ["openrouter/inclusionai/ling-3.2-flash:free"];
+export const trainsOnPrompts = (id: string, env: Env = process.env, routed: Record<string, ZdrRouting> = ZDR_ROUTED): boolean => {
+  if (!TRAINING_PROVIDERS.includes(vendorOf(id))) return false;
+  if (!NO_TRAINING_IF_ZDR.includes(id)) return true;
+  const routing = zdrRoutingFor(id, routed); // an invalid routing throws here, at boot
+  return !(routing && isDevelopment(env));
+};
 export const ALLOW_TRAINING_ENV = "FREE_MODE_ALLOW_TRAINING_PROVIDERS";
 
+/** The flag as written, without the environment check. Only `true` counts. */
+export const trainingFlagOn = (env: Env = process.env): boolean => env[ALLOW_TRAINING_ENV]?.trim() === "true";
+
 /**
- * MR1b: a default chain (no MODEL_* override) whose usable members all train on prompts fails at boot unless FREE_MODE_ALLOW_TRAINING_PROVIDERS=true.
- * The message names providers and key variable names only, never values.
+ * Free router brief (2026-11-19): providers that train on prompts are allowed only on a developer machine. The flag set to true anywhere but
+ * DEPLOY_ENV=development is refused (throws), so it can never carry a staging or production run. Names variables only, never values.
+ */
+export function trainingProvidersAllowed(env: Env = process.env): boolean {
+  if (!trainingFlagOn(env)) return false;
+  if (env.DEPLOY_ENV?.trim() !== "development") throw new Error(`${ALLOW_TRAINING_ENV}=true is refused: it is allowed only with DEPLOY_ENV=development. Unset it in this environment.`);
+  return true;
+}
+
+/**
+ * MR1b: a default chain (no MODEL_* override) whose usable members all train on prompts fails at boot unless FREE_MODE_ALLOW_TRAINING_PROVIDERS=true
+ * (and, since the free router brief, DEPLOY_ENV=development). The message names providers and key variable names only, never values.
  */
 function assertNoSilentTraining(env: Env): void {
-  if (env[ALLOW_TRAINING_ENV]?.trim() === "true") return;
+  if (trainingProvidersAllowed(env)) return;
   for (const slot of Object.keys(FREE_CHAINS) as FreeSlot[]) {
     if (env[SLOT_SETTING[slot]]?.trim()) continue; // an explicit override is the founder's choice
     const chain = freeChain(slot, env);
-    if (chain.length === 0 || !chain.every(trainsOnPrompts)) continue;
-    const missing = [...new Set(FREE_CHAINS[slot].filter((id) => !trainsOnPrompts(id)).flatMap((id) => FREE_KEY_ENV[providerOfFree(id)]))];
+    if (chain.length === 0 || !chain.every((id) => trainsOnPrompts(id, env))) continue;
+    const missing = [...new Set(FREE_CHAINS[slot].filter((id) => !trainsOnPrompts(id, env)).flatMap((id) => FREE_KEY_ENV[providerOfFree(id)]))];
     const fix = [...(missing.length ? [`set one of ${missing.join(", ")}`] : []), `set ${SLOT_SETTING[slot]} to a model you choose`, `set ${ALLOW_TRAINING_ENV}=true to accept it`];
     throw new Error(`Free mode: the ${slot} chain would run only on ${[...new Set(chain.map(vendorOf))].join(", ")}, whose free terms allow training on prompts. Either ${fix.join(", or ")}`);
   }

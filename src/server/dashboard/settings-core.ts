@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { CrawlPageCap } from "@/lib/dashboard/crawl-cap";
+import { ENGINE_IDS } from "@/lib/dashboard/data";
 import type { Session } from "@/server/agents/session";
 import type { RateLimiter } from "@/server/agents/rate-limit";
 import { readDashboardConfig } from "./config";
@@ -12,8 +14,9 @@ import { logDash } from "./log";
 const Name = z.string().trim().min(1).max(120);
 const Tag = z.string().trim().min(1).max(40);
 const SettingsPatch = z.object({
-  engines: z.array(z.string().max(40)).max(5).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: z.string().max(60).optional(), paused: z.boolean().optional(),
+  engines: z.array(z.string().max(40)).max(ENGINE_IDS.length).optional(), cadence: z.enum(["daily", "weekly"]).optional(), timezone: z.string().max(60).optional(), paused: z.boolean().optional(),
   maxUsdRun: z.number().min(0).max(5).optional(), maxUsdMonth: z.number().min(0).max(100).optional(),
+  crawlPageCap: CrawlPageCap.nullable().optional(), // Q5: whole pages, 1 to 200; null clears the setting
 }).strict();
 const ID = z.string().regex(/^(ent|prm)_[a-z0-9]{20}$/);
 const ENTITY_ID = z.string().regex(/^ent_[a-z0-9]{20}$/);
@@ -38,7 +41,7 @@ export type ActionResult = { ok: true } | { ok: false; code: "sample" | "invalid
 
 export type ActionDeps = {
   env: Record<string, string | undefined>;
-  getSession(): Session;
+  getSession(): Session | Promise<Session>;
   limiter: RateLimiter;
   /** Expires the cached dashboard reads of one project (updateTag, which only works inside a Server Action). */
   invalidate(tag: string): void;
@@ -71,7 +74,7 @@ export async function runAction(deps: ActionDeps, input: unknown): Promise<Actio
   const cfg = readDashboardConfig(deps.env);
   if (cfg.source !== "live" || !cfg.agents) return { ok: false, code: "sample" };
   let session: Session;
-  try { session = deps.getSession(); } catch { return { ok: false, code: "unavailable" }; }
+  try { session = await deps.getSession(); } catch { return { ok: false, code: "unavailable" }; }
   const t0 = Date.now();
   if (!deps.limiter.hit(session.userId)) return { ok: false, code: "rate_limited" };
   const call = toCall(parsed.data);

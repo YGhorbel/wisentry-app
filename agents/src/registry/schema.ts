@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BUSINESS_CLASSES } from "./classes/schema";
 import { WIDGET_GROUP_IDS, WIDGET_STUDIO } from "./widgets-data";
 
 /**
@@ -10,7 +11,7 @@ import { WIDGET_GROUP_IDS, WIDGET_STUDIO } from "./widgets-data";
  * names only, never their values. `hosts` (additive to D2) lists the hostnames an entry calls, so the boot assert can refuse banned ones.
  */
 export const REGISTRY_KINDS = ["plugin", "source", "answer_engine", "agent_tool", "mcp_server", "widget"] as const;
-export const RISKS = ["read_public", "read_founder_data", "read_untrusted_text", "paid_call", "write_external", "code_exec"] as const;
+export const RISKS = ["read_public", "read_founder_data", "read_untrusted_text", "paid_call", "write_external", "code_exec", "read_people_data"] as const;
 export const TERMS = ["ok", "internal_test_only", "needs_review", "blocked"] as const;
 export const RUN_TYPES = ["dev", "internal_test", "customer"] as const;
 
@@ -41,6 +42,11 @@ export const RegistryEntrySchema = z.object({
   freshness: z.string().min(1).max(40).optional(),
   access: z.enum(["read", "write"]),
   runTypes: z.array(z.enum(RUN_TYPES)),
+  /**
+   * C1 of ADR #179: the business classes that may use this entry, or "all". Required with no default, so a new entry is tagged on purpose.
+   * A class pack (classes/) can only use an entry tagged for its class; "all" still needs the pack's allow list.
+   */
+  classes: z.union([z.literal("all"), z.array(z.enum(BUSINESS_CLASSES)).min(1)]),
   note: z.string().max(300).optional(),
   /** Never throws; only a boolean leaves (wrap with `safeEnabled`). */
   enabled: z.custom<Enabled>((v) => typeof v === "function", "enabled must be a function"),

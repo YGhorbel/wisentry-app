@@ -35,7 +35,7 @@ export function createRealMonitorDeps(opts: { pool: pg.Pool; insight: InsightWor
     // No feed is read until the founder has cleared one in the manifest: with an empty manifest nothing here touches the network.
     ...(cleared.length > 0 ? { ingest: (projectId: string) => ingestFeeds({ ledger: insight.ledger, events, feeds: cleared, getText: liveFeedText(), entities: (p) => vis.listEntities(p), clock: () => new Date() }, projectId) } : {}),
     route: routeAlertToInbox(pgInboxStore(pool), () => new Date()),
-    pending: pgPendingPosts(pool), embedder: insight.embedder, spend: insight.spend, price: insight.price,
+    pending: pgPendingPosts(pool), embedder: insight.embedder, embedStatus: insight.embedStatus, embedSpace: insight.embedSpace, spend: insight.spend, price: insight.price,
     nameTheme: async ({ projectId, evidenceIds, budget }) => {
       const short = await shortlist(insight.ledger, projectId, evidenceIds, 8);
       const r = await labelTheme(insight.labeller, { id: "-", quotes: short }, { projectId, budget });

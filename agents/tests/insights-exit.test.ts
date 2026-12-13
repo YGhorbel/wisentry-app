@@ -48,7 +48,7 @@ async function world(niche: Niche, plant: Plant) {
   const ids = await seedGolden({ ledger, listener }, p, g);
   await seedGolden({ ledger, listener }, other, g); // the same text in another project must never be reachable
   const embedder = bagOfWordsEmbedder();
-  await embedPending(ledger, embedder, { projectId: p, model: "m" });
+  await embedPending(ledger, embedder, { projectId: p });
   const claim = (cited: string[], type: string, text: string) => ({ text, claimType: type, evidenceIds: cited.slice(0, 5), strength: "strong", kind: "observed" });
   const gen = scriptedModel((pr) => {
     const type = pr.includes("Task: find objections") ? "objection" : "segment";
