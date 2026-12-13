@@ -46,6 +46,24 @@ jobs:
     defaults:
       run:
         working-directory: agents
+    # Throwaway Postgres (same image as compose.yaml) so the DATABASE_URL-gated pg tests run.
+    # Test-only credentials, not a secret: the container lives only for this job.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: wisentry
+          POSTGRES_PASSWORD: ci-test-only
+          POSTGRES_DB: wisentry_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wisentry -d wisentry_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://wisentry:ci-test-only@localhost:5432/wisentry_test
 
     steps:
       - uses: actions/checkout@v4
@@ -62,7 +80,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test (mock-model eval, no network)
+      - name: Migrate the test database
+        run: npm run db:migrate
+
+      - name: Test (mock-model eval, no network; pg tests use the job database)
         run: npm test
 
       - name: Quality gate (hard bars and prompt lock, no model)
